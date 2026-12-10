@@ -23,7 +23,7 @@ A working web app, the P08 3D designer: a 3D view of a mesh with a chat panel be
 | Where it lives | `products/designer/`, a standalone product like Lite (A: Grant did not object to building it ahead of the MVP steps). |
 
 Still open, the run uses the (A) default:
-1. **Keys and network (A).** The night run uses a fake mesh provider and recorded Claude replies; no paid calls. The cloud environment cannot reach `docs.meshy.ai` or `api.meshy.ai`, so the real Meshy client is written from Meshy's public docs later, once Grant allows those hosts and adds a Meshy key (D06b, not tonight).
+1. **Keys (Grant 2026-12-09): placeholders.** The app reads `MESHY_API_KEY` and `ANTHROPIC_API_KEY` from its environment. `products/designer/app/.env.example` holds the placeholders `[Meshy API key]` and `[Anthropic API key]`; no real key is in the repository or the cloud environment. While a key is missing or still the placeholder, the app uses the fake mesh provider and recorded Claude replies and shows a small "Demo mode" note; with a real key it calls Meshy and Claude. The night run makes no paid calls. The cloud environment cannot reach `docs.meshy.ai` or `api.meshy.ai`, so the Meshy client is written from Meshy's v2 Text to 3D API as documented publicly and is marked unverified until the first real call.
 2. **Meshes and millimetres.** Meshy makes meshes for look, not exact CAD. Scaling a whole part works; one feature's size ("bore 10 mm") does not. **Sculta** (`Builder v0.1/sculta-install.md`, `designengineering-ai` branch `claude/quirky-brahmagupta-ur5vd7`) is a CAD engine for agents, not a mesh service: Claude writes a short script and Sculta builds a solid and exports GLB and STEP. Its brief says test only, nothing goes into DEAI yet, and it is GPL-3.0. Not in this run; option C below if Grant's test builds go well.
 
 ## Stack options (B chosen by Grant 2026-12-09)
@@ -48,7 +48,7 @@ Still open, the run uses the (A) default:
   - `transform(part, scale_xyz_mm | translate | rotate)`, `set_material(part, material)`, `set_visibility(part, shown)`: applied in the viewer, saved as a new version.
   - `ask_user(question)` when the request is unclear.
 - Each request that changes the model makes a new version (Original, Alternative A, B, C), as in the prototype.
-- The app's Anthropic and mesh provider keys live in the deployment's secrets, never in the repository. Tests use a fake provider and recorded Claude replies, so the night run needs no paid calls (A).
+- Keys: `MESHY_API_KEY` and `ANTHROPIC_API_KEY`, placeholders in `.env.example` (Grant 2026-12-09); real keys go in the deployment's secrets, never in the repository. Tests use the fake provider and recorded Claude replies, so the night run needs no paid calls.
 
 ## Team, models and schedule
 
@@ -70,12 +70,12 @@ How it starts: scheduled tasks cannot push to this repository (current-issues ro
 | D03 | Layout shell from P08: sidebar, 3D view with version strip, 380 px designer panel with header card and Chat / Parts / Details tabs; phone layout under 760 px; design tokens | Shell specs pass on both, desktop and phone | D02 |
 | D04 | Viewer: Three.js GLB viewer, orbit, zoom, pan, arrow keys, Iso / Front / Top / Right with camera animation, Shaded / Wire, Fit, click to select a part | Viewer specs; app e2e renders a non-blank canvas | D03 |
 | D05 | Parts and Details tabs: part list with body counts, eye to hide or show, size L × W × H in mm, material | Specs pass on both | D04 |
-| D06 | Mesh provider adapter: `MeshProvider` interface (generate from text, refine, task status, download GLB), fake provider for tests that returns generated sample GLBs after a short delay, job status and polling in the UI; files kept on local disk (A; R2 later). A `MeshyProvider` file is a stub that throws "not configured" until D06b | Unit tests on the fake; no real calls in CI | D01 |
-| D07 | Chat editor: composer, thread, context label for the selected part, Claude tool calls from the list above, busy and error states | Chat specs with recorded replies; each edit adds a version | D05, D06 |
+| D06 | Mesh provider adapter: `MeshProvider` interface (generate from text, refine, task status, download GLB); `FakeMeshProvider` that returns generated sample GLBs after a short delay; `MeshyProvider` for Meshy's v2 Text to 3D API (`POST /openapi/v2/text-to-3d`, `GET /openapi/v2/text-to-3d/{id}`, `Authorization: Bearer` key, poll until `SUCCEEDED`, download `model_urls.glb`; marked unverified); `ANTHROPIC_API_KEY` / `MESHY_API_KEY` read from the environment with `.env.example` placeholders; provider chosen by whether the key is real; Demo mode note; job status and polling in the UI; files on local disk (A; R2 later) | Unit tests on the fake and on `MeshyProvider` with a mocked HTTP layer; placeholder or missing key selects the fake; no real calls in CI; no key in any committed file | D01 |
+| D07 | Chat editor: composer, thread, context label for the selected part, Claude (Opus 5.5, Anthropic TypeScript SDK) tool calls from the list above, busy and error states; recorded replies when `ANTHROPIC_API_KEY` is a placeholder | Chat specs with recorded replies; each edit adds a version | D05, D06 |
 | D08 | Versions: version strip chips, switching versions, Save and Download (GLB, STL) | Specs pass; download is a valid GLB / STL | D07 |
 | D09 | Handoff: `HANDOFF.md`, screenshot diff report, `TESTER-NOTES.md`, pull request description | Matches the final board | All attempted |
 
-D01 to D05 and D09 are **must**; D06 to D08 run if usage remains. **D06b (not tonight):** the real Meshy client from Meshy's API docs, once Grant allows `api.meshy.ai` and `docs.meshy.ai` in the environment and adds the key as a network secret. Out of scope: Vault, sign-in, wallet charges per change, project-chat embedding, manual modeling tools (stated 2026-11-11).
+D01 to D05 and D09 are **must**; D06 to D08 run if usage remains. **Later (not tonight):** check `MeshyProvider` against Meshy's docs and one real call, once Grant allows `api.meshy.ai` and `docs.meshy.ai` and replaces the placeholder with a real key.
 
 ## Prices (checked 2026-12-09; confirm before buying)
 
@@ -101,6 +101,6 @@ You are Irileth (Planner) running the Designer run. Read CLAUDE.md, agents/teams
 
 ## Open questions for Grant
 
-1. Allow `api.meshy.ai` and `docs.meshy.ai` in the Project_Iron environment, and buy Meshy Pro ($20 a month) for the key, for D06b?
+1. When to replace the placeholders: allow `api.meshy.ai` and `docs.meshy.ai` in the Project_Iron environment and buy Meshy Pro ($20 a month) for the key?
 2. Read-only file searches: stay on Haiku 5.5, or Opus 5.5 too?
-3. Anthropic API key for the app's chat editor: when, and which account?
+3. Which Anthropic account for the app's real `ANTHROPIC_API_KEY`?
