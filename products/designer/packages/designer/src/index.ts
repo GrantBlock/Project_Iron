@@ -8,6 +8,7 @@ export {
   formatBodies,
   formatMm,
   formatSize,
+  freshAlternativeName,
   nextAlternativeName,
   SIZE_LABEL,
   type Design,
@@ -64,6 +65,23 @@ export {
   type MeshJobRequest,
 } from "./chat/apply";
 export { partsFromGlb } from "./chat/glb-parts";
+// D08: versions — export (GLB, STL), download file names, saved versions back from the host.
+export {
+  downloadBytes,
+  downloadFileName,
+  EXPORT_TYPES,
+  exportGlb,
+  exportScene,
+  exportStl,
+  versionDetails,
+  versionViewerModel,
+  type ExportFormat,
+  type ExportOptions,
+  type SavedVersionDetails,
+} from "./versions/export";
+export { latestPerLabel, mergeSaved, readVersionDetails, savedId, savedVersion, versionLabel, type VersionDetails } from "./versions/saved";
+export { useVersions, versionsStatusText, type Versions, type VersionsStatus, type VersionsTask } from "./versions/useVersions";
+export { VersionActions, type VersionActionsProps } from "./layout/VersionActions";
 export type { ChatAction, ChatMeshJob, ChatOutbox } from "./chat/reduce";
 export {
   isDemo,
@@ -80,7 +98,7 @@ export {
   type SaveModelInput,
 } from "./host";
 export { isMeshTaskId, MAX_PROMPT_LENGTH, MeshProviderError, type MeshErrorCode } from "./mesh/errors";
-export { GlbError, parseGlb, type GltfJson, type ParsedGlb } from "./mesh/glb";
+export { encodeGlb, GlbError, parseGlb, type GltfJson, type ParsedGlb } from "./mesh/glb";
 export { MeshJobStatus, type MeshJobStatusProps } from "./mesh/MeshJobStatus";
 export { useMeshJob, type MeshJob, type UseMeshJobOptions } from "./mesh/useMeshJob";
 export {

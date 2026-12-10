@@ -3,6 +3,7 @@
  * bar, the phone header and the phone dock's tab bar. Navigation is the host's job; until the
  * website hosts the Designer these controls are drawn but lead nowhere (A).
  */
+import type { ReactNode } from "react";
 import type { DesignerUser } from "../host";
 import { Icon, type IconName } from "./Icon";
 
@@ -96,12 +97,14 @@ export function DemoNote() {
   );
 }
 
-export function TopBar({ trail, demo }: { trail: string; demo: boolean }) {
+/** `actions`: Save and Download (D08), before the page tools, where the prototype's design has them. */
+export function TopBar({ trail, demo, actions }: { trail: string; demo: boolean; actions?: ReactNode }) {
   return (
     <header className="de-topbar">
       <div className="de-label">{trail}</div>
       <div className="dx-top" role="toolbar" aria-label="Page">
         {demo ? <DemoNote /> : null}
+        {actions}
         <button className="de-iconbtn" type="button" aria-label="Help" title="Help">
           <Icon name="help" size={18} />
         </button>

@@ -398,6 +398,97 @@
   border-color: var(--bc-steel-blue);
 }
 
+/* D08: Save and Download in the top bar (the prototype's .de-btn), the status line, the format menu. */
+.p8-designer .p8-vact {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  margin-right: var(--bc-space-2);
+}
+.p8-designer .de-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  height: var(--bc-control-height);
+  padding: var(--bc-space-0-5) var(--bc-space-3) 0;
+  border: none;
+  border-radius: var(--bc-radius-control);
+  background: none;
+  color: var(--bc-ink);
+  font: inherit;
+  font-size: var(--bc-text-sm);
+  font-weight: 500;
+  letter-spacing: var(--bc-tracking-button);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.p8-designer .de-btn .de-icon {
+  margin-top: calc(-1 * var(--bc-space-0-5));
+}
+.p8-designer .de-btn:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bc-surface-raised);
+}
+.p8-designer .de-btn:disabled,
+.p8-designer .de-btn[aria-disabled="true"] {
+  color: var(--bc-muted);
+  cursor: default;
+}
+.p8-designer .p8-vact-status {
+  max-width: var(--bc-status-max-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--bc-text-xs);
+  letter-spacing: var(--bc-tracking-tag);
+  color: var(--bc-muted);
+}
+.p8-designer .p8-vact-status.is-error {
+  color: var(--bc-ink);
+}
+.p8-designer .p8-vact-menu {
+  position: relative;
+}
+.p8-designer .p8-vact-list {
+  position: absolute;
+  top: calc(100% + var(--bc-space-1-5));
+  right: 0;
+  z-index: 60;
+  min-width: var(--bc-menu-min-width);
+  padding: var(--bc-space-1-5);
+  border: 1px solid var(--bc-edge);
+  border-radius: var(--bc-radius-card);
+  background: var(--bc-surface-raised);
+  box-shadow: var(--bc-shadow-panel);
+}
+.p8-designer .dx-item {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2-5);
+  width: 100%;
+  min-height: var(--bc-control-height);
+  padding: var(--bc-space-0-5) var(--bc-space-2-5) 0;
+  border: none;
+  border-radius: var(--bc-radius-sm);
+  background: none;
+  color: var(--bc-ink);
+  font: inherit;
+  font-size: var(--bc-text-base);
+  text-align: left;
+  cursor: pointer;
+}
+.p8-designer .dx-item:hover,
+.p8-designer .dx-item:focus-visible {
+  background: var(--bc-surface);
+}
+.p8-designer .dx-item small {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-muted);
+}
+
 /* ── Workspace: 3D view and version strip, designer panel ── */
 .p8-designer .p8 {
   flex: 1;

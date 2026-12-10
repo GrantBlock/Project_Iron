@@ -82,6 +82,8 @@
   --bc-part-row-height: 40px;
   --bc-version-min-width: 112px;
   --bc-version-strip-height: 44px;
+  --bc-status-max-width: 260px;
+  --bc-menu-min-width: 200px;
   --bc-viewport-min-height: 320px;
   --bc-viewport-min-height-phone: 340px;
   --bc-viewport-height-phone: 56vh;
