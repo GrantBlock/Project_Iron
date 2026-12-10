@@ -1,0 +1,16 @@
+{
+  "name": "@iron/designer-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Designer: the @iron/designer package and its standalone shell",
+  "author": "Block Concepts LLC",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter @iron/designer-app dev",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "lint": "pnpm -r lint",
+    "build": "pnpm -r build",
+    "e2e": "pnpm --filter @iron/designer-app e2e",
+    "ref": "pnpm --filter @iron/designer-app ref"
+  }
+}

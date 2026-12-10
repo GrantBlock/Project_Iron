@@ -1,0 +1,12 @@
+{
+  "name": "designer-reference",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Target-agnostic acceptance specs for the Designer, written from the P08 prototype.",
+  "scripts": {
+    "test": "playwright test --trace off"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
