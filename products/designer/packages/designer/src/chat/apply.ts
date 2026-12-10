@@ -2,7 +2,7 @@
 // (transform, set_material, set_visibility) of one reply make ONE new version from the version the
 // request started from: "Alternative C", "D", ... at the end of the strip. Mesh operations are
 // returned as jobs to start; ask_user questions go into the reply message.
-import { formatMm, formatSize, nextAlternativeName, type Design, type DesignPart, type DesignVersion, type ModelEdits, type SizeMm } from "../design";
+import { formatMm, formatSize, freshAlternativeName, type Design, type DesignPart, type DesignVersion, type ModelEdits, type SizeMm } from "../design";
 import { MAX_PROMPT_LENGTH } from "../mesh/errors";
 import { CHAT_LIMITS, type ChatDesignContext, type ChatHistoryMessage, type ChatOperation, type ChatRequest, type ChatResult } from "./types";
 
@@ -171,7 +171,7 @@ export function applyChatResult(design: Design, fromId: string, result: ChatResu
   if (from && edits.length) {
     const { parts, size, hidden, notes, changed, modelEdits } = applyEdits(from, edits);
     if (changed > 0) {
-      const name = nextAlternativeName(design.versions.length);
+      const name = freshAlternativeName(design.versions);
       version = { id: nextVersionId(design), name, note: "", parts, size, ...(hidden.length ? { hidden } : {}) };
       version.note = noteFor(edits, from, version);
       if (from.mesh) version.mesh = { ...from.mesh };

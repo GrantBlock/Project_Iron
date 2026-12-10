@@ -54,7 +54,7 @@ export interface ParsedGlb {
 export interface GltfJson {
   asset: { version: string; generator?: string; extras?: Record<string, unknown> };
   scene?: number;
-  scenes?: { nodes?: number[] }[];
+  scenes?: { nodes?: number[]; extras?: Record<string, unknown> }[];
   nodes?: { name?: string; mesh?: number; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
   meshes?: { name?: string; primitives: { attributes: Record<string, number>; indices?: number; material?: number; mode?: number }[] }[];
   materials?: { name?: string; pbrMetallicRoughness?: Record<string, unknown> }[];

@@ -5,6 +5,7 @@
 import { chatReducer, sendMessage, type ChatAction, type ChatMeshJob, type ChatOutbox } from "./chat/reduce";
 import { detailsFor, type Design, type DesignVersion } from "./design";
 import type { DesignerDisplay, DesignerState, DesignerTab, DesignerView } from "./test-hook";
+import { mergeSaved } from "./versions/saved";
 
 export interface DesignerUiState {
   design: Design;
@@ -53,6 +54,10 @@ export type DesignerAction =
   | { type: "view"; view: DesignerView }
   | { type: "display"; display: DesignerDisplay }
   | { type: "send"; text: string }
+  /** D08: the host's saved versions, loaded on start, into the strip (`mergeSaved`). */
+  | { type: "savedLoaded"; versions: DesignVersion[] }
+  /** D08: the host saved version `versionId`. */
+  | { type: "saved"; versionId: string; saved: { id: string; createdAt: string } }
   | ChatAction;
 
 export function initialUiState(design: Design): DesignerUiState {
@@ -116,6 +121,26 @@ export function designerReducer(s: DesignerUiState, a: DesignerAction): Designer
       return { ...s, display: a.display };
     case "send":
       return canSend(s, a.text) ? sendMessage(s, a.text, currentVersion(s)) : s;
+    case "savedLoaded": {
+      if (!a.versions.length) return s;
+      const { design, replaced } = mergeSaved(s.design, a.versions);
+      const id = (old: string) => replaced.get(old) ?? old;
+      const next: DesignerUiState = {
+        ...s,
+        design,
+        versionId: id(s.versionId),
+        outbox: s.outbox && { ...s.outbox, fromId: id(s.outbox.fromId) },
+        failed: s.failed && { ...s.failed, fromId: id(s.failed.fromId) },
+        jobs: s.jobs.map((j) => (j.fromVersionId ? { ...j, fromVersionId: id(j.fromVersionId) } : j)),
+      };
+      // A saved version that hides parts hides them when it is the one open.
+      return replaced.has(s.versionId) ? designerReducer(next, { type: "version", id: next.versionId }) : next;
+    }
+    case "saved": {
+      if (!s.design.versions.some((v) => v.id === a.versionId)) return s;
+      const versions = s.design.versions.map((v) => (v.id === a.versionId ? { ...v, saved: { ...a.saved } } : v));
+      return { ...s, design: { ...s.design, versions } };
+    }
     default:
       return chatReducer(s, a);
   }

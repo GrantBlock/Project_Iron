@@ -37,6 +37,8 @@ export interface DesignVersion {
   mesh?: { taskId: string };
   /** What the viewer draws; none: an empty view. */
   model?: VersionModel;
+  /** The host's saved copy of this version (D08): its id in `listVersions` and when it was saved. */
+  saved?: { id: string; createdAt: string };
 }
 
 /**
@@ -129,4 +131,15 @@ export function nextAlternativeName(count: number): string {
     n = Math.floor(n / 26);
   }
   return `Alternative ${letters}`;
+}
+
+/**
+ * The next alternative's name that no version has yet (D08: saved versions loaded back can leave
+ * gaps): after Original, A and B "Alternative C"; after Original, A, B and a saved D "Alternative E".
+ */
+export function freshAlternativeName(versions: readonly { name: string }[]): string {
+  const used = new Set(versions.map((v) => v.name));
+  let n = versions.length;
+  while (used.has(nextAlternativeName(n))) n += 1;
+  return nextAlternativeName(n);
 }
