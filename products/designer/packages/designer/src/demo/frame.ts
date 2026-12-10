@@ -20,6 +20,7 @@ const VERSIONS: DesignVersion[] = [
     name: "Original",
     note: "Vault v1",
     size: [2925, 985, 885],
+    model: { kind: "frame", length: 2400, width: 800, rollers: 14 },
     parts: [
       part("Frame", 10, [2400, 780, 700], "Steel, painted (A)"),
       part("Roller bed", 14, [2156, 700, 53], "Steel tube (A)"),
@@ -32,6 +33,7 @@ const VERSIONS: DesignVersion[] = [
     name: "Alternative A",
     note: "1,000 mm wide",
     size: [2925, 1185, 885],
+    model: { kind: "frame", length: 2400, width: 1000, rollers: 14 },
     parts: [
       part("Frame", 10, [2400, 980, 700], "Steel, painted (A)"),
       part("Roller bed", 14, [2156, 900, 53], "Steel tube (A)"),
@@ -44,6 +46,7 @@ const VERSIONS: DesignVersion[] = [
     name: "Alternative B",
     note: "3,000 mm long",
     size: [3525, 985, 885],
+    model: { kind: "frame", length: 3000, width: 800, rollers: 18 },
     parts: [
       part("Frame", 10, [3000, 780, 700], "Steel, painted (A)"),
       part("Roller bed", 18, [2756, 700, 53], "Steel tube (A)"),

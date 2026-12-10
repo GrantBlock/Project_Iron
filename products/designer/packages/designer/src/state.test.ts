@@ -63,6 +63,26 @@ describe("designerReducer", () => {
     expect(run(s, { type: "view", view: "front" }).camera).toEqual({ yaw: 0, pitch: 0 });
   });
 
+  it("takes the viewer's camera angles; an orbit un-presses the view button", () => {
+    let s = run(start(), { type: "camera", yaw: -20, pitch: 24, orbited: false });
+    expect(s).toMatchObject({ view: "iso", camera: { yaw: -20, pitch: 24 } });
+    s = run(s, { type: "camera", yaw: -20, pitch: 24, orbited: true });
+    expect(s).toMatchObject({ view: null, camera: { yaw: -20, pitch: 24 } });
+    expect(run(s, { type: "camera", yaw: -20, pitch: 24, orbited: true })).toBe(s);
+    expect(run(s, { type: "view", view: "top" })).toMatchObject({ view: "top", camera: { yaw: 0, pitch: 90 } });
+  });
+
+  it("a click in the view selects the part, again clears it, empty space clears it", () => {
+    let s = run(start(), { type: "pick", name: "Gearbox" });
+    expect(s.selected).toBe("Gearbox");
+    expect(run(s, { type: "pick", name: "Gearbox" }).selected).toBeNull();
+    expect(run(s, { type: "pick", name: "Frame" }).selected).toBe("Frame");
+    s = run(s, { type: "pick", name: null });
+    expect(s.selected).toBeNull();
+    expect(run(s, { type: "pick", name: null })).toBe(s);
+    expect(run(s, { type: "pick", name: "No such part" })).toBe(s);
+  });
+
   it("sends trimmed text, opens Chat and waits for the reply", () => {
     const s = run(start(), { type: "tab", tab: "parts" }, { type: "send", text: "  Make it taller \n" });
     expect(s.tab).toBe("chat");
