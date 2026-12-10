@@ -215,15 +215,47 @@ export function chatContext(design: Design, version: DesignVersion, selected: st
 export const MAX_CHAT_REQUEST_BYTES = 15 * 1024;
 
 /**
- * The request for `text`: the design context and the newest history that fits in
- * `maxBytes` of JSON (older messages are dropped first, long ones cut).
+ * Largest design context sent (A: 8 KB, about 50 parts), so a big generated mesh cannot push the
+ * request over the route's 16 KB cap: the message (at most 2,000 characters) and some history
+ * always fit beside it.
  */
-export function buildChatRequest(design: ChatDesignContext, thread: readonly ChatHistoryMessage[], text: string, maxBytes = MAX_CHAT_REQUEST_BYTES): ChatRequest {
+export const MAX_CHAT_DESIGN_BYTES = 8 * 1024;
+
+const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+
+/**
+ * `design` cut to `maxBytes` of JSON: older versions dropped first (the current one kept), then
+ * parts from the end of the list (the selected one kept).
+ */
+export function fitDesignContext(design: ChatDesignContext, maxBytes = MAX_CHAT_DESIGN_BYTES): ChatDesignContext {
+  if (jsonBytes(design) <= maxBytes) return design;
+  let versions = design.versions;
+  let parts = design.parts;
+  const fits = () => jsonBytes({ ...design, versions, parts }) <= maxBytes;
+  while (!fits() && versions.length > 1) {
+    const drop = versions.findIndex((v) => v.name !== design.version);
+    if (drop < 0) break;
+    versions = versions.filter((_, i) => i !== drop);
+  }
+  while (!fits() && parts.length > 1) {
+    let drop = parts.length - 1;
+    if (parts[drop].name === design.selected) drop -= 1;
+    parts = parts.filter((_, i) => i !== drop);
+  }
+  return { ...design, versions, parts };
+}
+
+/**
+ * The request for `text`: the design context cut to `MAX_CHAT_DESIGN_BYTES`, and the newest
+ * history that fits in `maxBytes` of JSON (older messages are dropped first, long ones cut).
+ */
+export function buildChatRequest(context: ChatDesignContext, thread: readonly ChatHistoryMessage[], text: string, maxBytes = MAX_CHAT_REQUEST_BYTES): ChatRequest {
+  const design = fitDesignContext(context, Math.min(MAX_CHAT_DESIGN_BYTES, maxBytes));
   let history = thread
     .filter((m) => m.text.trim() !== "")
     .slice(-CHAT_LIMITS.history)
     .map((m) => ({ role: m.role, text: clip(m.text.trim(), CHAT_LIMITS.historyText) }));
-  const size = (h: ChatHistoryMessage[]) => new TextEncoder().encode(JSON.stringify({ design, history: h, text })).byteLength;
+  const size = (h: ChatHistoryMessage[]) => jsonBytes({ design, history: h, text });
   while (history.length && size(history) > maxBytes) history = history.slice(1);
   return { design, history, text: text.trim() };
 }

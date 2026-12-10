@@ -73,6 +73,22 @@ export type ChatErrorCode =
   | "timeout"
   | "network";
 
+export const CHAT_ERROR_CODES: readonly ChatErrorCode[] = [
+  "invalid_input",
+  "invalid_reply",
+  "refused",
+  "unauthorized",
+  "rate_limited",
+  "upstream",
+  "timeout",
+  "network",
+];
+
+/** True for one of the ChatErrorCodes (a server's answer is checked before it is trusted). */
+export function isChatErrorCode(value: unknown): value is ChatErrorCode {
+  return typeof value === "string" && (CHAT_ERROR_CODES as readonly string[]).includes(value);
+}
+
 export class ChatClientError extends Error {
   override readonly name = "ChatClientError";
   constructor(

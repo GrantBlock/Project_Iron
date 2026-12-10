@@ -44,6 +44,8 @@ describe("operation validation", () => {
     ["a transform with nothing to do", "transform", { part: "Frame" }],
     ["a zero size", "transform", { scale_xyz_mm: [0, 1, 1] }],
     ["a negative size", "transform", { scale_xyz_mm: [-5, 1, 1] }],
+    ["a size under 1 mm", "transform", { scale_xyz_mm: [0.4, 500, 500] }],
+    ["a very long unknown field name", "ask_user", { question: "?", ["x".repeat(500)]: 1 }],
     ["a size over 100 m", "transform", { scale_xyz_mm: [100_001, 1, 1] }],
     ["two numbers", "transform", { scale_xyz_mm: [1, 1] }],
     ["a string number", "transform", { scale_xyz_mm: ["1", 1, 1] }],
@@ -55,6 +57,20 @@ describe("operation validation", () => {
     ["an empty question", "ask_user", { question: "" }],
   ])("refuses %s", (_, name, input) => {
     invalid(() => parseToolOperation(name, input), "invalid_reply", /^Invalid edit: /);
+  });
+
+  it("accepts a size of exactly 1 mm and caps echoed field names at 60 characters", () => {
+    expect(parseToolOperation("transform", { scale_xyz_mm: [1, 500, 500] })).toEqual({ type: "transform", scale_xyz_mm: [1, 500, 500] });
+    const message = (() => {
+      try {
+        parseToolOperation("ask_user", { question: "?", ["y".repeat(500)]: 1 });
+      } catch (caught) {
+        return (caught as Error).message;
+      }
+      return "";
+    })();
+    expect(message).toContain(`"${"y".repeat(60)}"`);
+    expect(message).not.toContain("y".repeat(61));
   });
 });
 

@@ -105,6 +105,10 @@ describe("the browser's chat client (lib/local-host.ts)", () => {
     await expect(down.send(chatRequest("x"))).rejects.toMatchObject({ code: "network", message: "Could not reach the chat service" });
     const html = createLocalChatClient({ chatDemo: false }, vi.fn(async () => new Response("<html>", { status: 500 })));
     await expect(html.send(chatRequest("x"))).rejects.toMatchObject({ code: "upstream", message: "Chat request failed (500)" });
+    const odd = createLocalChatClient({ chatDemo: false }, vi.fn(async () => Response.json({ error: "x", code: "<script>" }, { status: 502 })));
+    await expect(odd.send(chatRequest("x"))).rejects.toMatchObject({ code: "upstream", message: "x" });
+    const known = createLocalChatClient({ chatDemo: false }, vi.fn(async () => Response.json({ error: "slow", code: "timeout" }, { status: 504 })));
+    await expect(known.send(chatRequest("x"))).rejects.toMatchObject({ code: "timeout" });
     const bad = createLocalChatClient({ chatDemo: false }, vi.fn(async () => Response.json({ reply: "x", operations: [{ type: "nope" }] })));
     await expect(bad.send(chatRequest("x"))).rejects.toMatchObject({ code: "invalid_reply" });
   });

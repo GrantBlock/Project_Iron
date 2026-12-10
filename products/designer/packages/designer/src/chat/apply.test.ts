@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoDesign } from "../demo/frame";
-import { applyChatResult, buildChatRequest, chatContext } from "./apply";
+import { applyChatResult, buildChatRequest, chatContext, fitDesignContext, MAX_CHAT_DESIGN_BYTES } from "./apply";
+import { validateChatRequest } from "./validate";
 
 const design = demoDesign();
 const apply = (operations: Parameters<typeof applyChatResult>[2]["operations"], from = "original", reply = "") => applyChatResult(design, from, { reply, operations });
@@ -88,6 +89,25 @@ describe("applyChatResult", () => {
 });
 
 describe("buildChatRequest", () => {
+  it("cuts a large design context (a 100-part mesh, 100 versions) so the request stays under the route's cap", () => {
+    const parts = Array.from({ length: 100 }, (_, i) => ({ name: `Generated part number ${i + 1} with a long name`, bodies: 3, size: [1234, 567, 890] as const, material: "Brushed aluminum, anodized" }));
+    const versions = Array.from({ length: 100 }, (_, i) => ({ ...design.versions[0], id: `x${i}`, name: i === 0 ? "Original" : `Alternative ${i}`, note: "A long note about this version ".repeat(5).trim(), parts }));
+    const big = { ...design, versions };
+    const selected = parts[99].name;
+    const ctx = chatContext(big, versions[50], selected, []);
+    expect(new TextEncoder().encode(JSON.stringify(ctx)).byteLength).toBeGreaterThan(16 * 1024);
+    const r = buildChatRequest(ctx, design.messages, "x".repeat(2000));
+    const bytes = new TextEncoder().encode(JSON.stringify(r)).byteLength;
+    expect(bytes).toBeLessThanOrEqual(15 * 1024);
+    expect(new TextEncoder().encode(JSON.stringify(r.design)).byteLength).toBeLessThanOrEqual(MAX_CHAT_DESIGN_BYTES);
+    expect(r.design.versions.map((v) => v.name)).toContain("Alternative 50");
+    expect(r.design.parts.map((p) => p.name)).toContain(selected);
+    expect(r.design.parts.length).toBeGreaterThan(5);
+    expect(r.design.parts[0].name).toBe(parts[0].name);
+    expect(validateChatRequest(JSON.parse(JSON.stringify(r)))).toEqual(r);
+    expect(fitDesignContext(chatContext(design, design.versions[0], null, []))).toEqual(chatContext(design, design.versions[0], null, []));
+  });
+
   it("keeps the newest history that fits the byte budget", () => {
     const ctx = chatContext(design, design.versions[0], null, []);
     const thread = Array.from({ length: 30 }, (_, i) => ({ role: (i % 2 ? "assistant" : "user") as "user" | "assistant", text: `${i} ${"x".repeat(1500)}` }));

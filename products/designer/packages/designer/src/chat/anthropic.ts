@@ -17,14 +17,13 @@ import { parseToolOperation, validateChatRequest } from "./validate";
 export const CHAT_MODEL = "claude-opus-5-5";
 /** Output cap of one reply (a short text and a few tool calls; thinking counts towards it). */
 export const CHAT_MAX_TOKENS = 16_000;
-/** Server-side fallback when the model declines for policy reasons (opt-in beta). */
-const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+// Draft (not yet approved by Grant): server-side refusal fallback to another model — betas: ["server-side-fallback-2026-07-01"], fallbacks: "default". Off: RUN.md sets Opus 5.5.
 
-type CreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
+type CreateParams = Anthropic.Messages.MessageCreateParamsNonStreaming;
 
 /** The one SDK call this client makes; tests pass a mock, the default is the real SDK client. */
 export interface AnthropicMessagesClient {
-  beta: { messages: { create(body: CreateParams, options?: { signal?: AbortSignal; timeout?: number }): PromiseLike<unknown> } };
+  messages: { create(body: CreateParams, options?: { signal?: AbortSignal; timeout?: number }): PromiseLike<unknown> };
 }
 
 export interface AnthropicChatClientOptions {
@@ -71,7 +70,7 @@ export class AnthropicChatClient implements ChatClient {
     const checked = validateChatRequest(request);
     let response: unknown;
     try {
-      response = await this.#client.beta.messages.create(this.params(checked), { signal, timeout: this.#timeoutMs });
+      response = await this.#client.messages.create(this.params(checked), { signal, timeout: this.#timeoutMs });
     } catch (caught) {
       throw this.#error(caught);
     }
@@ -105,7 +104,7 @@ function classify(caught: unknown): [ChatErrorCode, string] {
  * Thread messages for the API: consecutive messages of one role merged, the thread starting with
  * a user message, and the new message last.
  */
-function apiMessages(request: ChatRequest): Anthropic.Beta.Messages.BetaMessageParam[] {
+function apiMessages(request: ChatRequest): Anthropic.Messages.MessageParam[] {
   const out: { role: "user" | "assistant"; content: string }[] = [];
   for (const m of [...request.history, { role: "user" as const, text: request.text }]) {
     if (out.length === 0 && m.role !== "user") continue;
@@ -121,8 +120,6 @@ export function buildChatParams(request: ChatRequest, model = CHAT_MODEL, effort
   return {
     model,
     max_tokens: CHAT_MAX_TOKENS,
-    betas: [FALLBACK_BETA],
-    fallbacks: "default",
     output_config: { effort },
     system: [
       { type: "text", text: CHAT_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },

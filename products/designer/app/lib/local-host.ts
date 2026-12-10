@@ -4,10 +4,10 @@
 // is a fixed local one; chat messages go through app/api/chat (Claude or recorded replies, D07).
 import {
   ChatClientError,
+  isChatErrorCode,
   MeshProviderError,
   validateChatResult,
   type ChatClient,
-  type ChatErrorCode,
   type DesignerHost,
   type MeshErrorCode,
   type MeshProvider,
@@ -81,7 +81,8 @@ export function createLocalChatClient(flags: Pick<DemoFlags, "chatDemo">, fetche
       }
       if (!response.ok) {
         const message = typeof body?.error === "string" ? body.error : `Chat request failed (${response.status})`;
-        const code = (typeof body?.code === "string" ? body.code : "upstream") as ChatErrorCode;
+        // Only a known code is trusted; anything else from the server is "upstream".
+        const code = isChatErrorCode(body?.code) ? body.code : "upstream";
         throw new ChatClientError(message, code);
       }
       return validateChatResult(body);

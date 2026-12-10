@@ -16,7 +16,7 @@ const request = (text = "Make it 200 mm wider", selected: string | null = "Gearb
 
 function mockClient(answer: unknown | (() => unknown)) {
   const create = vi.fn(async () => (typeof answer === "function" ? (answer as () => unknown)() : answer));
-  const client: AnthropicMessagesClient = { beta: { messages: { create } } };
+  const client: AnthropicMessagesClient = { messages: { create } };
   return { client, create };
 }
 
@@ -32,7 +32,10 @@ describe("AnthropicChatClient", () => {
     const [body, options] = create.mock.calls[0] as unknown as [ReturnType<typeof buildChatParams>, { timeout: number; signal?: AbortSignal }];
     expect(body.model).toBe("claude-opus-5-5");
     expect(body.max_tokens).toBe(16_000);
-    expect(body).toMatchObject({ betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: { effort: "medium" }, tool_choice: { type: "auto" } });
+    expect(body).toMatchObject({ output_config: { effort: "medium" }, tool_choice: { type: "auto" } });
+    // No server-side refusal fallback (Draft, not approved): RUN.md sets Opus 5.5.
+    expect(body).not.toHaveProperty("fallbacks");
+    expect(body).not.toHaveProperty("betas");
     expect(body).not.toHaveProperty("thinking"); // Opus 5.5 always thinks (adaptive); disabling it is a 400
     expect(body.tools!.map((t) => (t as { name: string }).name)).toEqual(["generate_mesh", "refine_mesh", "transform", "set_material", "set_visibility", "ask_user"]);
     for (const t of body.tools as unknown as { input_schema: { type: string; additionalProperties: boolean } }[]) expect(t.input_schema).toMatchObject({ type: "object", additionalProperties: false });
@@ -63,7 +66,7 @@ describe("AnthropicChatClient", () => {
         { type: "tool_use", id: "t1", name: "transform", input: { scale_xyz_mm: [2925, 1185, 885] } },
         { type: "tool_use", id: "t2", name: "set_material", input: { part: "Frame", material: "Steel" } },
         { type: "tool_use", id: "t3", name: "generate_mesh", input: { prompt: "a gearbox guard" } },
-        { type: "fallback", from: { model: "a" }, to: { model: "b" } },
+        { type: "some_future_block", data: 1 }, // unknown block types are ignored
       ]),
     );
     const result = await new AnthropicChatClient({ apiKey: KEY, client }).send(request());
@@ -141,6 +144,7 @@ describe("AnthropicChatClient", () => {
     const transform = CHAT_TOOLS.find((t) => t.name === "transform")!;
     expect(Object.keys(transform.input_schema.properties)).toEqual(["part", "scale_xyz_mm", "translate_mm", "rotate_deg"]);
     expect(CHAT_TOOLS.find((t) => t.name === "set_visibility")!.input_schema.required).toEqual(["part", "shown"]);
+    expect((transform.input_schema.properties.scale_xyz_mm as { items: { minimum: number } }).items.minimum).toBe(1);
   });
 });
 

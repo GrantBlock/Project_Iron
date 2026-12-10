@@ -26,6 +26,9 @@ export const OPERATION_TYPES: readonly ChatOperationType[] = [
   "ask_user",
 ];
 
+/** Smallest size of a transform, in mm (a part or model at least 1 mm on each axis). */
+export const MIN_SIZE_MM = 1;
+
 /** Longest ask_user question (A). */
 const MAX_QUESTION = 1000;
 
@@ -36,7 +39,7 @@ type Obj = Record<string, unknown>;
 function object(value: unknown, what: string, allowed: readonly string[]): Obj {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Invalid(`${what} must be an object`);
   const extra = Object.keys(value).filter((k) => !allowed.includes(k));
-  if (extra.length) throw new Invalid(`${what} has unknown field ${JSON.stringify(extra[0])}`);
+  if (extra.length) throw new Invalid(`${what} has unknown field ${JSON.stringify(extra[0].slice(0, 60))}`);
   return value as Obj;
 }
 
@@ -60,10 +63,9 @@ function number(value: unknown, what: string, min: number, max: number): number 
   return value;
 }
 
-function vec3(value: unknown, what: string, min: number, max: number, { positive = false } = {}): Vec3 {
+function vec3(value: unknown, what: string, min: number, max: number): Vec3 {
   if (!Array.isArray(value) || value.length !== 3) throw new Invalid(`${what} must be three numbers [x, y, z]`);
   const v = value.map((n, i) => number(n, `${what}[${i}]`, min, max));
-  if (positive && v.some((n) => n <= 0)) throw new Invalid(`${what} must be greater than 0`);
   return [v[0], v[1], v[2]];
 }
 
@@ -85,7 +87,7 @@ function operation(type: unknown, input: unknown): ChatOperation {
     case "transform": {
       const o = object(input, "transform", ["part", "scale_xyz_mm", "translate_mm", "rotate_deg"]);
       const op: Extract<ChatOperation, { type: "transform" }> = { type: "transform", ...optionalPart(o) };
-      if (o.scale_xyz_mm !== undefined) op.scale_xyz_mm = vec3(o.scale_xyz_mm, "scale_xyz_mm", 0, CHAT_LIMITS.mm, { positive: true });
+      if (o.scale_xyz_mm !== undefined) op.scale_xyz_mm = vec3(o.scale_xyz_mm, "scale_xyz_mm", MIN_SIZE_MM, CHAT_LIMITS.mm);
       if (o.translate_mm !== undefined) op.translate_mm = vec3(o.translate_mm, "translate_mm", -CHAT_LIMITS.mm, CHAT_LIMITS.mm);
       if (o.rotate_deg !== undefined) op.rotate_deg = vec3(o.rotate_deg, "rotate_deg", -CHAT_LIMITS.deg, CHAT_LIMITS.deg);
       if (!op.scale_xyz_mm && !op.translate_mm && !op.rotate_deg) throw new Invalid("transform needs scale_xyz_mm, translate_mm or rotate_deg");

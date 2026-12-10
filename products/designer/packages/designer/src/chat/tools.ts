@@ -14,10 +14,10 @@ export interface ChatToolDefinition {
   };
 }
 
-const vec3 = (description: string, min: number, max: number, exclusiveMinimum = false) => ({
+const vec3 = (description: string, min: number, max: number) => ({
   type: "array",
   description,
-  items: exclusiveMinimum ? { type: "number", exclusiveMinimum: min, maximum: max } : { type: "number", minimum: min, maximum: max },
+  items: { type: "number", minimum: min, maximum: max },
   minItems: 3,
   maxItems: 3,
 });
@@ -63,7 +63,7 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
       type: "object",
       properties: {
         part: partName("Leave out to scale the whole model."),
-        scale_xyz_mm: vec3("New size [L, W, H] in mm.", 0, CHAT_LIMITS.mm, true),
+        scale_xyz_mm: vec3("New size [L, W, H] in mm, each at least 1 mm.", 1, CHAT_LIMITS.mm),
         translate_mm: vec3("Move [x, y, z] in mm, added to the part's position.", -CHAT_LIMITS.mm, CHAT_LIMITS.mm),
         rotate_deg: vec3("Turn [x, y, z] in degrees about the part's centre.", -CHAT_LIMITS.deg, CHAT_LIMITS.deg),
       },
