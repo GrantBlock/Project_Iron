@@ -1,13 +1,17 @@
 /**
  * Grouping a model's nodes into parts by name, the prototype's rule: "frame_1" … "frame_10" are
- * the part "Frame", "roller_bed_3" is "Roller bed". A trailing "_<number>" is dropped, other
- * underscores read as spaces, and the first letter is upper case.
+ * the part "Frame", "roller_bed_3" is "Roller bed". A trailing number after "_", "-" or a space is
+ * dropped, other underscores and hyphens read as spaces, the first letter is upper case and the
+ * rest keeps its case. One rule for the viewer and for a GLB version's parts (`partsFromGlb`).
  */
 import { Mesh, type Object3D } from "three";
 
-/** The part a node name belongs to: "roller_bed_3" -> "Roller bed"; "" -> "Part". */
+/**
+ * The part a node name belongs to: "roller_bed_3" -> "Roller bed", "Roller_Bed_3" -> "Roller Bed",
+ * "frame-1" -> "Frame", "motor2" -> "Motor2"; "" -> "Part".
+ */
 export function partLabel(name: string): string {
-  const base = name.trim().replace(/_\d+$/, "").replace(/_/g, " ").replace(/\s+/g, " ").trim() || "part";
+  const base = name.trim().replace(/[\s_-]+\d+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim() || "part";
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
@@ -17,13 +21,19 @@ export function nodeName(o: Object3D): string {
   return typeof original === "string" ? original : o.name;
 }
 
+/** A node of a model tree: a three.js object, or `partsFromGlb`'s mirror of a GLB's nodes. */
+export interface TreeNode<T> {
+  readonly children: readonly T[];
+}
+
 /**
  * The nodes whose names are parts: the scene's top-level nodes, or, while the scene is a single
  * unnamed wrapper (a node with children and no mesh, as some exporters write), its children.
+ * `isMesh` tells a body from a wrapper (default: a three.js Mesh).
  */
-export function partNodes(scene: Object3D): Object3D[] {
-  let level = scene;
-  while (level.children.length === 1 && !(level.children[0] instanceof Mesh) && level.children[0].children.length > 0) {
+export function partNodes<T extends TreeNode<T>>(scene: TreeNode<T>, isMesh: (node: T) => boolean = (n) => n instanceof Mesh): T[] {
+  let level: TreeNode<T> = scene;
+  while (level.children.length === 1 && !isMesh(level.children[0]) && level.children[0].children.length > 0) {
     level = level.children[0];
   }
   return [...level.children];
