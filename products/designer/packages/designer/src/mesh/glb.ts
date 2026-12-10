@@ -55,7 +55,7 @@ export interface GltfJson {
   asset: { version: string; generator?: string; extras?: Record<string, unknown> };
   scene?: number;
   scenes?: { nodes?: number[] }[];
-  nodes?: { name?: string; mesh?: number; translation?: number[] }[];
+  nodes?: { name?: string; mesh?: number; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
   meshes?: { name?: string; primitives: { attributes: Record<string, number>; indices?: number; material?: number; mode?: number }[] }[];
   materials?: { name?: string; pbrMetallicRoughness?: Record<string, unknown> }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; min?: number[]; max?: number[] }[];
@@ -169,7 +169,11 @@ export function boxesToGlb(scene: GlbScene): Uint8Array {
     at += pad4(view.byteLength);
   }
   json.buffers = [{ byteLength: bin.byteLength }];
+  return encodeGlb(json, bin);
+}
 
+/** Packs a glTF document and its binary buffer into a GLB 2.0 container. */
+export function encodeGlb(json: GltfJson, bin: Uint8Array): Uint8Array {
   const text = new TextEncoder().encode(JSON.stringify(json));
   const jsonLength = pad4(text.byteLength);
   const binLength = pad4(bin.byteLength);

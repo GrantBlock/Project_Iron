@@ -18,6 +18,9 @@ describe("part names", () => {
     expect(partLabel("guard_rails")).toBe("Guard rails");
     expect(partLabel("Control box")).toBe("Control box");
     expect(partLabel("motor2")).toBe("Motor2");
+    expect(partLabel("Roller_Bed_3")).toBe("Roller Bed");
+    expect(partLabel("frame-1")).toBe("Frame");
+    expect(partLabel("leg 2")).toBe("Leg");
     expect(partLabel("")).toBe("Part");
     expect(partLabel("  ")).toBe("Part");
   });
