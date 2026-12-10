@@ -51,7 +51,10 @@ export function Composer({ partName, context, hidden, onSend }: ComposerProps & 
           >
             <Icon name="vault" />
           </button>
-          <span className="de-composer-meta">{context}</span>
+          {/* The chat's context (D07): the selected part the message is about, as the prototype shows it. */}
+          <span className="de-composer-meta" data-designer="chat-context" title={context ? `About: ${context}` : undefined}>
+            {context}
+          </span>
           <span className="de-spacer" />
           <button className={`de-iconbtn de-iconbtn-send${armed ? " is-armed" : ""}`} type="button" disabled={!armed} aria-label="Send" onClick={send}>
             <Icon name="send" size={18} stroke={1.8} />

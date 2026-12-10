@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useState } from "react";
+import { RECORDED_REPLY_MS } from "./chat/recorded";
+import { useChatEditor } from "./chat/useChatEditor";
 import { DEMO_RECENTS, demoDesign } from "./demo/frame";
 import type { Design } from "./design";
 import { isDemo, type DesignerHost, type DesignerUser } from "./host";
@@ -13,8 +15,8 @@ import { ViewArea } from "./layout/ViewArea";
 import { canSend, currentVersion, designerReducer, hookState, initialUiState } from "./state";
 import { useDesignerTestHook } from "./test-hook";
 
-/** How long the recorded Demo mode reply takes (the prototype's 700 ms). D07 replaces it. */
-export const DEMO_REPLY_MS = 700;
+/** How long a recorded Demo mode reply takes (the prototype's 700 ms; `RecordedChatClient`). */
+export const DEMO_REPLY_MS = RECORDED_REPLY_MS;
 
 export interface DesignerProps {
   /** Storage, user and providers from the host (the shell or the website). */
@@ -55,12 +57,8 @@ export function Designer({ host, design }: DesignerProps) {
     };
   }, [host]);
 
-  // The recorded reply (Demo mode). D07: the host's chat client answers instead.
-  useEffect(() => {
-    if (!ui.busy) return;
-    const timer = setTimeout(() => dispatch({ type: "reply" }), DEMO_REPLY_MS);
-    return () => clearTimeout(timer);
-  }, [ui.busy]);
+  // D07: the host's chat client answers each message; mesh jobs add versions when done.
+  const chat = useChatEditor(host, ui, dispatch);
 
   const onSize = useCallback((size: { width: number; height: number }) => {
     setCanvas((old) => (old && old.width === size.width && old.height === size.height ? old : size));
@@ -106,6 +104,15 @@ export function Designer({ host, design }: DesignerProps) {
               onSelect={(part) => dispatch({ type: "select", name: part })}
               onToggleHidden={(part) => dispatch({ type: "toggleHidden", name: part })}
               onSend={send}
+              chat={{
+                busy: ui.busy,
+                error: ui.failed?.error ?? null,
+                jobs: ui.jobs,
+                meshProvider: host.getMeshProvider(),
+                onJobSettled: chat.onJobSettled,
+                onRetry: () => dispatch({ type: "retry" }),
+                onDismiss: () => dispatch({ type: "dismissError" }),
+              }}
             />
           ) : null}
         </div>

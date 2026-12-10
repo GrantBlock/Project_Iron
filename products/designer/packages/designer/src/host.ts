@@ -7,6 +7,8 @@
  * provider calls that need a key run on the host's server.
  */
 
+import type { ChatRequest, ChatResult, ChatSendOptions } from "./chat/types";
+
 /** The person using the Designer, as the host knows them. */
 export interface DesignerUser {
   /** Stable id from the host (the shell uses "local"). */
@@ -93,14 +95,19 @@ export interface MeshProvider {
 }
 
 /**
- * Talks to Claude for the chat editor (recorded replies in Demo mode).
- * Placeholder: D07 adds sending a message and receiving edit operations (tool calls).
+ * Talks to Claude for the chat editor (recorded replies in Demo mode): sends the design context,
+ * the thread and the new message, and gets the reply text and the edit operations (Claude's tool
+ * calls: generate_mesh, refine_mesh, transform, set_material, set_visibility, ask_user). Errors are
+ * `ChatClientError`s. In the browser it is a client of the host's chat route, which runs Claude
+ * (`AnthropicChatClient`) or the recorded replies (`RecordedChatClient`) on the server.
  */
 export interface ChatClient {
   /** Short client name, e.g. "recorded" or "claude". */
   readonly name: string;
   /** True when replies are recorded ones (no key, or still the placeholder). */
   readonly demo: boolean;
+  /** Sends one message with its context; resolves to the reply and its operations. */
+  send(request: ChatRequest, options?: ChatSendOptions): Promise<ChatResult>;
 }
 
 /** Services the host gives the Designer. Every storage call is async; none takes a key. */

@@ -14,6 +14,10 @@ export interface DesignPart {
   /** Bounding box of the part. */
   size: SizeMm;
   material: string;
+  /** Move from the part's place in the model, `[x, y, z]` in mm (chat `transform`, D07). */
+  offsetMm?: SizeMm;
+  /** Turn about the part's centre, `[x, y, z]` in degrees (chat `transform`, D07). */
+  rotationDeg?: SizeMm;
 }
 
 export interface DesignVersion {
@@ -27,6 +31,10 @@ export interface DesignVersion {
   parts: DesignPart[];
   /** Bounding box of the whole model. */
   size: SizeMm;
+  /** Parts this version hides (chat `set_visibility`, D07); opening the version hides them. */
+  hidden?: string[];
+  /** The mesh task whose GLB this version shows, when a mesh job made it (D07). */
+  mesh?: { taskId: string };
 }
 
 export interface DesignMessage {
@@ -35,6 +43,8 @@ export interface DesignMessage {
   text: string;
   /** A file the message refers to, e.g. "palletizer-frame.step · Vault". */
   reference?: string;
+  /** The mesh job this message started (D07): its status is shown under the text. */
+  jobId?: string;
 }
 
 export interface Design {

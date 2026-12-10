@@ -72,10 +72,11 @@ describe("local DesignerHost", () => {
     expect(await host.currentUser()).toEqual(LOCAL_USER);
     expect(host.getMeshProvider()).toMatchObject({ name: "fake", demo: true });
     expect(host.getMeshProvider()).toBe(host.getMeshProvider()); // stable for useMeshJob
-    expect(host.getChatClient()).toEqual({ name: "recorded", demo: true });
+    expect(host.getChatClient()).toMatchObject({ name: "recorded", demo: true });
+    expect(host.getChatClient()).toBe(host.getChatClient());
     const real = createLocalHost({ meshDemo: false, chatDemo: false }, routeFetch);
     expect(real.getMeshProvider()).toMatchObject({ name: "meshy", demo: false });
-    expect(real.getChatClient()).toEqual({ name: "claude", demo: false });
+    expect(real.getChatClient()).toMatchObject({ name: "claude", demo: false });
   });
 
   it("generates, refines and downloads meshes through the mesh routes, then saves a version", async () => {

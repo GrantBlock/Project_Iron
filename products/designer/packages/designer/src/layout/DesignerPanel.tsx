@@ -2,8 +2,9 @@
  * The designer panel beside the 3D view: the header card, the Chat / Parts / Details tabs and,
  * on the Chat tab, the desktop composer.
  */
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { detailsFor, formatBodies, type Design, type DesignMessage, type DesignVersion } from "../design";
+import { type KeyboardEvent } from "react";
+import { ChatThread, type ChatThreadProps } from "../chat/ChatThread";
+import { detailsFor, formatBodies, type Design, type DesignVersion } from "../design";
 import type { DesignerTab } from "../test-hook";
 import { Composer } from "./Composer";
 import { Icon } from "./Icon";
@@ -24,10 +25,12 @@ export interface DesignerPanelProps {
   onSelect(part: string): void;
   onToggleHidden(part: string): void;
   onSend(text: string): boolean;
+  /** The chat thread's state and handlers (D07): busy, error, mesh jobs. */
+  chat: Omit<ChatThreadProps, "messages" | "open">;
 }
 
 export function DesignerPanel(props: DesignerPanelProps) {
-  const { design, version, tab, selected, onTab, onSend } = props;
+  const { design, version, tab, selected, onTab, onSend, chat } = props;
   return (
     <aside className="p8-side" aria-label="Designer">
       <div className="p8-panel">
@@ -52,39 +55,12 @@ export function DesignerPanel(props: DesignerPanelProps) {
             </div>
           </div>
         </div>
-        <ChatPane messages={design.messages} open={tab === "chat"} />
+        <ChatThread {...chat} messages={design.messages} open={tab === "chat"} />
         <PartsPane {...props} open={tab === "parts"} />
         <DetailsPane version={version} selected={selected} open={tab === "details"} />
         <Composer hidden={tab !== "chat"} partName={selected ? selected.toLowerCase() : null} context={selected ?? ""} onSend={onSend} />
       </div>
     </aside>
-  );
-}
-
-function ChatPane({ messages, open }: { messages: readonly DesignMessage[]; open: boolean }) {
-  const pane = useRef<HTMLDivElement>(null);
-  // Keep the newest message in sight, as the prototype does.
-  useLayoutEffect(() => {
-    const el = pane.current;
-    if (el && open) el.scrollTop = el.scrollHeight;
-  }, [messages, open]);
-  return (
-    <div ref={pane} className="p8-pane de-scroll" tabIndex={0} role="log" aria-label="Design chat" hidden={!open}>
-      <div className="p8-chat" aria-live="polite">
-        {messages.map((m, i) => (
-          <div key={i} className={`de-msg${m.role === "user" ? " is-user" : ""}`}>
-            <span className="de-label">{m.role === "user" ? "You" : "[Assistant name]"}</span>
-            <div className="de-msg-body">{m.text}</div>
-            {m.reference ? (
-              <span className="p8-chip-ref">
-                <Icon name="cube" />
-                <span>{m.reference}</span>
-              </span>
-            ) : null}
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 

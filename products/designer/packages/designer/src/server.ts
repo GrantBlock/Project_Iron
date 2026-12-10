@@ -1,7 +1,21 @@
 // Server-side entry of @iron/designer ("@iron/designer/server"): helpers for the host's route
 // handlers. Import it from server code only; nothing here renders UI. The mesh providers live here
-// because MeshyProvider holds the key; D07 adds the Claude calls.
+// because MeshyProvider holds the key; the Claude chat client (D07) for the same reason.
 export { isPlaceholderKey } from "./keys";
+export {
+  AnthropicChatClient,
+  buildChatParams,
+  CHAT_MAX_TOKENS,
+  CHAT_MODEL,
+  parseClaudeResponse,
+  type AnthropicChatClientOptions,
+  type AnthropicMessagesClient,
+} from "./chat/anthropic";
+export { answerChat, selectChatClient, type ChatAnswer, type SelectChatClientOptions } from "./chat/server";
+export { RecordedChatClient, recordedReply } from "./chat/recorded";
+export { CHAT_SYSTEM_PROMPT, CHAT_TOOLS } from "./chat/tools";
+export { chatErrorHttpStatus, ChatClientError, type ChatErrorCode, type ChatRequest, type ChatResult } from "./chat/types";
+export { validateChatRequest, validateChatResult } from "./chat/validate";
 export {
   checkPrompt,
   checkTaskId,
@@ -29,4 +43,4 @@ export {
   type ProviderEnv,
   type SelectMeshProviderOptions,
 } from "./mesh/select";
-export type { GenerateMeshInput, MeshProvider, MeshTaskState, MeshTaskStatus, RefineMeshInput } from "./host";
+export type { ChatClient, GenerateMeshInput, MeshProvider, MeshTaskState, MeshTaskStatus, RefineMeshInput } from "./host";

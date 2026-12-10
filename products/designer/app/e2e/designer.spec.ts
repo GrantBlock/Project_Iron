@@ -92,6 +92,59 @@ test("Demo mode mesh jobs: generate, poll, download a sample GLB (fake provider,
   expect((await request.get("/api/mesh/tasks/fake-unknown")).status()).toBe(404);
 });
 
+type HookState = { versions: string[]; version: string; busy: boolean; messages: { role: string; text: string }[]; details: { rows: Record<string, string> } };
+const hook = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __designer: { state(): HookState } }).__designer.state());
+
+test("D07 chat editor in Demo mode: 'make it 200 mm wider' adds a version with the new size", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => typeof (window as { __designer?: unknown }).__designer === "object");
+  const panel = page.getByRole("complementary", { name: "Designer" });
+  const box = panel.getByRole("textbox", { name: "Describe a change" });
+  await box.fill("make it 200 mm wider");
+  await box.press("Enter");
+  expect((await hook(page)).busy).toBe(true);
+  await expect(panel.locator('[data-designer="chat-busy"]')).toBeVisible();
+  const chip = page.getByRole("group", { name: "Versions" }).getByRole("button", { name: /^Alternative C\b/ });
+  await expect(chip).toBeVisible({ timeout: 10_000 });
+  await expect(chip).toContainText("1,185 mm wide");
+  const state = await hook(page);
+  expect(state.busy).toBe(false);
+  expect(state.versions).toEqual(["Original", "Alternative A", "Alternative B", "Alternative C"]);
+  expect(state.messages.at(-1)!.text).toContain("Saved as Alternative C, from Original: 2,925 × 1,185 × 885 mm.");
+  expect(state.details.rows["Size L × W × H"]).toBe("2,925 × 985 × 885 mm");
+  await chip.click();
+  await expect.poll(async () => (await hook(page)).details.rows["Size L × W × H"]).toBe("2,925 × 1,185 × 885 mm");
+});
+
+test("D07 chat route: recorded replies in Demo mode; JSON only, nosniff", async ({ request }) => {
+  const design = {
+    name: "Palletizer frame",
+    version: "Original",
+    versions: [{ name: "Original", note: "Vault v1" }],
+    parts: [{ name: "Gearbox", bodies: 1, size: [230, 250, 250], material: "Cast iron", shown: true }],
+    size: [2925, 985, 885],
+    selected: null,
+  };
+  const ok = await request.post("/api/chat", { data: { design, history: [], text: "Make an alternative in stainless steel" } });
+  expect(ok.status()).toBe(200);
+  expect(ok.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(await ok.json()).toEqual({ reply: "I set every part to stainless steel.", operations: [{ type: "set_material", material: "Stainless steel" }] });
+  expect((await request.post("/api/chat", { headers: { "content-type": "text/plain" }, data: "{}" })).status()).toBe(415);
+  expect((await request.post("/api/chat", { data: { design, history: [], text: "" } })).status()).toBe(400);
+});
+
+test("D07 chat editor: a recorded 'alternative' starts a mesh job that adds a version from the sample GLB", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => typeof (window as { __designer?: unknown }).__designer === "object");
+  const panel = page.getByRole("complementary", { name: "Designer" });
+  await panel.getByRole("textbox", { name: "Describe a change" }).fill("Make an alternative");
+  await panel.getByRole("textbox", { name: "Describe a change" }).press("Enter");
+  await expect(panel.locator('[data-designer="mesh-job"]')).toBeVisible({ timeout: 10_000 });
+  await expect(panel.locator('[data-designer="mesh-job"]')).toHaveAttribute("data-state", "succeeded", { timeout: 15_000 });
+  await expect.poll(async () => (await hook(page)).versions.at(-1), { timeout: 10_000 }).toBe("Alternative C");
+  expect((await hook(page)).messages.at(-1)!.text).toMatch(/^Alternative C is ready: new mesh from Original, /);
+});
+
 test("the read-only test hook window.__designer.state() reports the HOOK.md shape", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => typeof (window as { __designer?: unknown }).__designer === "object");
