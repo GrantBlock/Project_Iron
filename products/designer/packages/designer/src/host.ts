@@ -1,0 +1,85 @@
+/**
+ * The contract between the Designer feature and whatever hosts it.
+ *
+ * The package never signs in, stores files or charges a wallet itself. The host passes those
+ * services in as a `DesignerHost`: the standalone shell (`products/designer/app`) gives local
+ * versions; the website will give Vault, Clerk and the wallet. Keys never reach this object:
+ * provider calls that need a key run on the host's server.
+ */
+
+/** The person using the Designer, as the host knows them. */
+export interface DesignerUser {
+  /** Stable id from the host (the shell uses "local"). */
+  id: string;
+  /** Name to show in the UI. */
+  name: string;
+}
+
+/** One saved version of a model ("Original", "Alternative A", ...). */
+export interface ModelVersion {
+  /** Id of the version, unique within its model. */
+  id: string;
+  /** Id of the model (design) the version belongs to. */
+  modelId: string;
+  /** Label shown in the version strip, e.g. "Original" or "Alternative A". */
+  label: string;
+  /** When it was saved, ISO 8601. */
+  createdAt: string;
+}
+
+/** What the Designer hands the host to save a new version. */
+export interface SaveModelInput {
+  modelId: string;
+  label: string;
+  /** The model as binary glTF (GLB). */
+  glb: Uint8Array;
+}
+
+/** A version together with its GLB bytes, as loaded from the host. */
+export interface LoadedModel {
+  version: ModelVersion;
+  glb: Uint8Array;
+}
+
+/**
+ * Generates and refines meshes from text (Meshy, or a fake in Demo mode).
+ * Placeholder: D06 adds generate from text, refine, task status and download GLB.
+ */
+export interface MeshProvider {
+  /** Short provider name, e.g. "fake" or "meshy". */
+  readonly name: string;
+  /** True when the provider is the fake one (no key, or still the placeholder). */
+  readonly demo: boolean;
+}
+
+/**
+ * Talks to Claude for the chat editor (recorded replies in Demo mode).
+ * Placeholder: D07 adds sending a message and receiving edit operations (tool calls).
+ */
+export interface ChatClient {
+  /** Short client name, e.g. "recorded" or "claude". */
+  readonly name: string;
+  /** True when replies are recorded ones (no key, or still the placeholder). */
+  readonly demo: boolean;
+}
+
+/** Services the host gives the Designer. Every storage call is async; none takes a key. */
+export interface DesignerHost {
+  /** Saves `input` as a new version of its model and returns that version. */
+  saveModel(input: SaveModelInput): Promise<ModelVersion>;
+  /** Loads one version of a model, or its latest when `versionId` is left out; null if none. */
+  loadModel(modelId: string, versionId?: string): Promise<LoadedModel | null>;
+  /** Lists a model's versions, oldest first (the order of the version strip). */
+  listVersions(modelId: string): Promise<ModelVersion[]>;
+  /** The signed-in person, or null if nobody is signed in. */
+  currentUser(): Promise<DesignerUser | null>;
+  /** The mesh provider to use (fake in Demo mode). */
+  getMeshProvider(): MeshProvider;
+  /** The chat client to use (recorded replies in Demo mode). */
+  getChatClient(): ChatClient;
+}
+
+/** True when either provider runs without a real key, so the UI shows the Demo mode note. */
+export function isDemo(host: Pick<DesignerHost, "getMeshProvider" | "getChatClient">): boolean {
+  return host.getMeshProvider().demo || host.getChatClient().demo;
+}
