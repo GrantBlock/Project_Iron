@@ -580,4 +580,42 @@ else if(b.dataset.sb==="toggle"){sb.style.display="none";ex.hidden=false}
 else if(b.classList.contains("sbgrp")){var g=b.closest(".sbgroup"),c=g.classList.toggle("is-closed");b.setAttribute("aria-expanded",String(!c))}});
 ex.addEventListener("click",function(){sb.style.display="";ex.hidden=true})})();
 </script>
+<script>
+/* Test hook for the Designer run (read-only, added 2026-12-10). Reads the DOM only; changes nothing. Shape: products/designer/reference/HOOK.md */
+(function(){
+ function q(s,r){return (r||document).querySelector(s)}
+ function qa(s,r){return [].slice.call((r||document).querySelectorAll(s))}
+ function txt(e){return e?e.textContent.replace(/\s+/g,' ').trim():''}
+ function pressed(attr){var b=q('['+attr+'][aria-pressed="true"]');return b?b.getAttribute(attr):null}
+ function shown(e){return !!e&&getComputedStyle(e).display!=='none'&&!!e.getClientRects().length}
+ function state(){
+  var vers=qa('#vers [data-v]').map(function(b){return {name:txt(q('b',b)),pressed:b.getAttribute('aria-pressed')==='true'}});
+  var cur=vers.filter(function(v){return v.pressed})[0];
+  var parts=qa('#parts [data-id]').map(function(li){var n=txt(q('.p8-pn',li)),m=/(\d+)/.exec(txt(q('.p8-pc',li)));
+   return {name:n,bodies:m?+m[1]:0,shown:!li.classList.contains('is-off'),selected:li.getAttribute('aria-pressed')==='true'}});
+  var sel=parts.filter(function(p){return p.selected})[0];
+  var details={};var dts=qa('#props dt');dts.forEach(function(dt){var dd=dt.nextElementSibling;details[txt(dt)]=txt(dd)});
+  var messages=qa('#chat .de-msg').map(function(m){return {role:m.classList.contains('is-user')?'user':'assistant',text:txt(q('.de-msg-body',m))}});
+  var ax=/Yaw\s*(-?\d+).*Pitch\s*(-?\d+)/.exec(txt(q('#axes')));
+  var cv=q('#cv');
+  return {
+   version:cur?cur.name:txt(q('#fname')),
+   versions:vers.map(function(v){return v.name}),
+   parts:parts.map(function(p){return {name:p.name,bodies:p.bodies,shown:p.shown}}),
+   selected:sel?sel.name:null,
+   hidden:parts.filter(function(p){return !p.shown}).map(function(p){return p.name}),
+   view:pressed('data-view'),
+   display:pressed('data-shade'),
+   camera:ax?{yaw:+ax[1],pitch:+ax[2]}:null,
+   tab:pressed('data-tab'),
+   details:{title:txt(q('#ptitle')),rows:details},
+   messages:messages,
+   busy:messages.length>0&&messages[messages.length-1].role==='user',
+   phone:shown(q('.p8-dock')),
+   canvas:cv?{width:Math.round(cv.getBoundingClientRect().width),height:Math.round(cv.getBoundingClientRect().height)}:null
+  };
+ }
+ window.__designer={state:state};
+})();
+</script>
 </body></html>
