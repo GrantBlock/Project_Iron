@@ -1,5 +1,5 @@
 import {
-  test, expect, state, shots, panel, tabBtn, partRow, eyeBtn, composer, versionChip, viewImage, PARTS,
+  test, expect, state, poll, shots, panel, tabBtn, partRow, eyeBtn, composer, versionChip, viewImage, PARTS,
 } from "./fixture";
 
 const SIZE = "Size L × W × H";
@@ -39,7 +39,7 @@ test.describe("parts", () => {
   test("clicking a part selects it and the composer names it", async ({ designer: page }) => {
     await partRow(page, "Frame").click();
     await expect(partRow(page, "Frame")).toHaveAttribute("aria-pressed", "true");
-    expect((await state(page)).selected).toBe("Frame");
+    await poll(page, (s) => s.selected).toBe("Frame");
     await tabBtn(page, "Chat").click();
     await expect(composer(page)).toHaveAttribute("placeholder", "Describe a change to the frame");
   });
@@ -49,14 +49,14 @@ test.describe("parts", () => {
     await partRow(page, "Gearbox").click();
     await expect(partRow(page, "Gearbox")).toHaveAttribute("aria-pressed", "true");
     await expect(partRow(page, "Frame")).toHaveAttribute("aria-pressed", "false");
-    expect((await state(page)).selected).toBe("Gearbox");
+    await poll(page, (s) => s.selected).toBe("Gearbox");
   });
 
   test("clicking the selected part again clears the selection", async ({ designer: page }) => {
     await partRow(page, "Frame").click();
     await partRow(page, "Frame").click();
     await expect(partRow(page, "Frame")).toHaveAttribute("aria-pressed", "false");
-    expect((await state(page)).selected).toBeNull();
+    await poll(page, (s) => s.selected).toBeNull();
     await tabBtn(page, "Chat").click();
     await expect(composer(page)).toHaveAttribute("placeholder", "Describe a change or an alternative");
   });
@@ -64,7 +64,7 @@ test.describe("parts", () => {
   test("a part row can be selected with the keyboard", async ({ designer: page }) => {
     await partRow(page, "Drive motor").focus();
     await page.keyboard.press("Enter");
-    expect((await state(page)).selected).toBe("Drive motor");
+    await poll(page, (s) => s.selected).toBe("Drive motor");
   });
 
   test("the eye hides a part and shows it again", async ({ designer: page }) => {
@@ -92,9 +92,8 @@ test.describe("parts", () => {
   test("hiding the selected part clears the selection", async ({ designer: page }) => {
     await partRow(page, "Frame").click();
     await eyeBtn(page, "Hide", "Frame").click();
-    const s = await state(page);
-    expect(s.selected).toBeNull();
-    expect(s.hidden).toEqual(["Frame"]);
+    await poll(page, (s) => s.selected).toBeNull();
+    await poll(page, (s) => s.hidden).toEqual(["Frame"]);
   });
 
   test("hidden parts stay hidden when switching versions", async ({ designer: page }) => {

@@ -6,11 +6,13 @@ Acceptance specs for the Designer, written from the P08 prototype only (`../prot
 
 ```
 cd products/designer/reference
-pnpm install
+pnpm install --ignore-workspace --frozen-lockfile
 pnpm exec playwright test --trace off
 ```
 
-`@playwright/test` is pinned to 1.63.0, the Playwright pre-installed on the cloud box, and the config uses `/opt/pw-browsers/chromium` when present. Do not run `playwright install` there. Elsewhere, `pnpm exec playwright install chromium` once.
+Or from `products/designer`: `pnpm ref --only=prototype`.
+
+The reference specs use their own Playwright: `@playwright/test` 1.63.0 from `reference/node_modules` (installed with `pnpm install --ignore-workspace --frozen-lockfile` in `reference/`, not from the workspace). The config runs it against the pre-installed Chromium at `/opt/pw-browsers/chromium` (reports version 158) when present; 74/74 pass on it. Do not run `playwright install` on the cloud box. Elsewhere, `pnpm exec playwright install chromium` once.
 
 ## Environment variables
 
@@ -73,6 +75,6 @@ No class or id is part of the contract.
 
 - Phone layout: the prototype picks it once at load, from a coarse pointer on a screen of 760 px or less; the specs use a 400 × 800 touch context. Under 760 px: no sidebar or top bar, 3D view on top, version strip, then the panel, composer in a bottom dock, no horizontal scroll.
 - Sending switches to the Chat tab (phone dock on the Parts tab), clears the composer, sets `busy`, and ignores a second send until the reply arrives.
-- Clicking the model selects the part under the pointer; clicking it again or clicking empty space clears it. Hiding the selected part clears the selection. Hidden parts and the selection survive a version switch.
+- Clicking the model selects the part under the pointer; clicking it again or clicking empty space clears it. The "empty space" spec clicks the centre of the 3D view 15% down from its top edge, so the app's default Iso framing must leave that point empty (no part drawn there). Hiding the selected part clears the selection. Hidden parts and the selection survive a version switch.
 - Fit re-frames (zoom and pan) and keeps the angle. Dragging or arrow keys orbit and un-press the view button.
 - Your message text is shown as text, never as HTML.

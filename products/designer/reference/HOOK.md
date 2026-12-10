@@ -19,7 +19,7 @@ Read-only. Reads the existing DOM and returns a plain object; it changes nothing
   tab: 'chat' | 'parts' | 'details',
   details: {
     title: string,                 // version name when nothing is selected, else the part name
-    rows: Record<string, string>   // label -> value as shown. Nothing selected: Parts, Bodies, "Size L × W × H", Units.
+    rows: Record<string, string>   // label -> value, reported whichever tab is open (not only on Details). Nothing selected: Parts, Bodies, "Size L × W × H", Units.
                                    // A part selected: Bodies, "Size L × W × H" (e.g. "2,400 × 780 × 700 mm"), Material
   },
   messages: [{ role: 'user' | 'assistant', text: string }], // the chat thread; text is the message body only (no "You" label, no reference chip)
@@ -31,5 +31,6 @@ Read-only. Reads the existing DOM and returns a plain object; it changes nothing
 
 Notes for the app:
 - `camera` uses the prototype's convention: yaw is the turn around the vertical axis, pitch the tilt; Front looks along the depth axis. The app computes it from its Three.js camera and the orbit target and rounds to whole degrees.
+- `details.rows` (and `details.title`) are reported whichever tab is open: the app keeps them current even while Chat or Parts is shown.
 - `busy` must be `true` from the moment a message is sent until the reply is in the thread.
 - Sizes are whole millimetres with a thousands comma, `L × W × H` (L = length along x, W = depth, H = height), followed by ` mm`.

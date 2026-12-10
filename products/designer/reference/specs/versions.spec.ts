@@ -53,19 +53,18 @@ test.describe("versions", () => {
   test("switching back to Original restores its size", async ({ designer: page }) => {
     await versionChip(page, "Alternative B").click();
     await versionChip(page, "Original").click();
-    const s = await state(page);
-    expect(s.version).toBe("Original");
-    expect(s.details.rows[SIZE]).toBe("2,925 × 985 × 885 mm");
-    expect(s.parts.find((p) => p.name === "Roller bed")!.bodies).toBe(14);
+    await poll(page, (s) => s.version).toBe("Original");
+    await poll(page, (s) => s.details.rows[SIZE]).toBe("2,925 × 985 × 885 mm");
+    await poll(page, (s) => s.parts.find((p) => p.name === "Roller bed")!.bodies).toBe(14);
   });
 
   test("the selected part stays selected across versions", async ({ designer: page }) => {
     await tabBtn(page, "Parts").click();
     await partRow(page, "Roller bed").click();
     await versionChip(page, "Alternative B").click();
-    expect((await state(page)).selected).toBe("Roller bed");
+    await poll(page, (s) => s.selected).toBe("Roller bed");
     await tabBtn(page, "Details").click();
-    expect((await state(page)).details.rows.Bodies).toBe("18");
+    await poll(page, (s) => s.details.rows.Bodies).toBe("18");
   });
 
   test("a version made in chat can be opened", async ({ designer: page }) => {

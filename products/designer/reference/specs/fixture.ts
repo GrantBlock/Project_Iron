@@ -56,10 +56,19 @@ export const VERSIONS = ["Original", "Alternative A", "Alternative B"];
 
 async function open(page: Page) {
   await page.goto(TARGET_URL);
-  await page.waitForFunction(() => {
-    const d = (window as any).__designer;
-    return !!d && d.state().parts.length > 0;
-  });
+  // Setup gate: fail fast and readably when the target does not load its design.
+  await page
+    .waitForFunction(
+      () => {
+        const d = (window as any).__designer;
+        return !!d && d.state().parts.length > 0;
+      },
+      undefined,
+      { timeout: 10_000 },
+    )
+    .catch((e) => {
+      throw new Error(`design did not load: no parts in __designer.state() after 10 s at ${TARGET_URL}\n${e}`);
+    });
 }
 
 export const test = base.extend<{ designer: Page }>({

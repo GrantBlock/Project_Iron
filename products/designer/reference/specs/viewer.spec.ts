@@ -53,9 +53,8 @@ test.describe("viewer controls", () => {
     await page.mouse.move(x + 60, y, { steps: 6 });
     await page.mouse.move(x + 120, y + 20, { steps: 6 });
     await page.mouse.up();
-    const s = await state(page);
-    expect(s.view).toBeNull();
-    expect(s.camera!.yaw).not.toBe(-35);
+    await poll(page, (s) => s.view).toBeNull();
+    await poll(page, (s) => s.camera!.yaw).not.toBe(-35);
     for (const n of ["Iso", "Front", "Top", "Right"] as const)
       await expect(viewBtn(page, n)).toHaveAttribute("aria-pressed", "false");
   });
@@ -64,16 +63,14 @@ test.describe("viewer controls", () => {
     await view3d(page).focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    let s = await state(page);
-    expect(s.camera!.yaw).toBeGreaterThan(-35);
-    expect(s.view).toBeNull();
+    await poll(page, (s) => s.camera!.yaw).toBeGreaterThan(-35);
+    await poll(page, (s) => s.view).toBeNull();
     await page.keyboard.press("ArrowUp");
-    s = await state(page);
-    expect(s.camera!.pitch).toBeGreaterThan(24);
+    await poll(page, (s) => s.camera!.pitch).toBeGreaterThan(24);
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowLeft");
-    expect((await state(page)).camera!.yaw).toBeLessThan(-35);
+    await poll(page, (s) => s.camera!.yaw).toBeLessThan(-35);
   });
 
   test("scroll wheel zooms the view", async ({ designer: page }) => {
@@ -115,8 +112,8 @@ test.describe("viewer controls", () => {
   test("clicking the model selects a part and highlights it", async ({ designer: page }) => {
     const before = await viewImage(page);
     await view3d(page).click({ position: await centre(page) });
+    await poll(page, (s) => s.selected).not.toBeNull();
     const s = await state(page);
-    expect(s.selected).not.toBeNull();
     expect(s.parts.map((p) => p.name)).toContain(s.selected);
     expect((await viewImage(page)).equals(before)).toBe(false);
     await tabBtn(page, "Parts").click();
@@ -128,17 +125,18 @@ test.describe("viewer controls", () => {
   test("clicking the selected part again clears the selection", async ({ designer: page }) => {
     const pos = await centre(page);
     await view3d(page).click({ position: pos });
-    expect((await state(page)).selected).not.toBeNull();
+    await poll(page, (s) => s.selected).not.toBeNull();
     await view3d(page).click({ position: pos });
-    expect((await state(page)).selected).toBeNull();
+    await poll(page, (s) => s.selected).toBeNull();
   });
 
   test("clicking empty space clears the selection", async ({ designer: page }) => {
     await view3d(page).click({ position: await centre(page) });
-    expect((await state(page)).selected).not.toBeNull();
+    await poll(page, (s) => s.selected).not.toBeNull();
+    // 15% down the view, centred: empty in the default Iso framing (README, "Behaviour the specs check").
     const b = (await view3d(page).boundingBox())!;
     await view3d(page).click({ position: { x: b.width * 0.5, y: b.height * 0.15 } });
-    expect((await state(page)).selected).toBeNull();
+    await poll(page, (s) => s.selected).toBeNull();
   });
 
   test("screenshots", async ({ browser }) => {
