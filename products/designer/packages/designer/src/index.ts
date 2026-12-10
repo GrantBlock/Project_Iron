@@ -11,3 +11,16 @@ export {
   type ModelVersion,
   type SaveModelInput,
 } from "./host";
+export {
+  emptyDesignerState,
+  installDesignerTestHook,
+  normalizeDesignerState,
+  useDesignerTestHook,
+  type DesignerDisplay,
+  type DesignerState,
+  type DesignerStateMessage,
+  type DesignerStatePart,
+  type DesignerTab,
+  type DesignerTestHook,
+  type DesignerView,
+} from "./test-hook";

@@ -47,3 +47,25 @@ test("the local file store saves and lists versions", async ({ request }) => {
   });
   expect(wrongType.status()).toBe(415);
 });
+
+test("the read-only test hook window.__designer.state() reports the HOOK.md shape", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => typeof (window as { __designer?: unknown }).__designer === "object");
+  const state = await page.evaluate(() => (window as unknown as { __designer: { state(): Record<string, unknown> } }).__designer.state());
+  expect(Object.keys(state)).toEqual([
+    "version", "versions", "parts", "selected", "hidden", "view", "display",
+    "camera", "tab", "details", "messages", "busy", "phone", "canvas",
+  ]);
+  // D02: nothing loaded yet (D03 to D08 fill these in).
+  expect(state).toMatchObject({ versions: [], parts: [], selected: null, display: "shaded", tab: "chat", busy: false });
+  // Read-only: the hook cannot be replaced from the page.
+  const replaced = await page.evaluate(() => {
+    try {
+      (window as unknown as { __designer: unknown }).__designer = null;
+    } catch {
+      // Strict-mode assignment to a read-only property throws.
+    }
+    return (window as unknown as { __designer: unknown }).__designer === null;
+  });
+  expect(replaced).toBe(false);
+});
