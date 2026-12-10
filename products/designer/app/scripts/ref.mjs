@@ -8,15 +8,16 @@
 // It never stops early: a failed build or server start is recorded as the app's result. Each run
 // saves its screenshots in ../reference/shots/<target>/. Then it writes
 //   ../reports/ref-results.md     per spec file: prototype and app pass/total; the app's failing
-//                                 tests (the work list)
+//                                 tests (the work list). With --only=<target>:
+//                                 ../reports/ref-results-<target>.md (gitignored) instead
 //   ../reports/screenshot-diff.md each prototype/app screenshot pair compared pixel by pixel;
 //                                 pairs above 2% listed for Grant, not failed (only when both ran)
 // and stops the server it started.
 //
 // Options: --no-build (reuse .next/), --only=prototype|app; anything else goes to
 // `playwright test` (e.g. a spec file name, --workers=4).
-// Exit code: 1 only if a spec fails on the prototype (a bad spec) or the prototype run gave no
-// results; app failures are the work list.
+// Exit code: 1 unless every spec passes on the prototype (a failed or skipped spec, or no
+// results at all); app failures are the work list.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -209,7 +210,9 @@ if (targets.includes("app")) runs.app = await runApp();
 
 const date = new Date().toISOString().slice(0, 10);
 mkdirSync(reportsDir, { recursive: true });
-const resultsPath = path.join(reportsDir, "ref-results.md");
+// A partial run (--only=...) never overwrites the committed report: it goes to
+// ref-results-<target>.md (gitignored).
+const resultsPath = path.join(reportsDir, only ? `ref-results-${only}.md` : "ref-results.md");
 writeFileSync(resultsPath, resultsReport(runs, { date }));
 
 console.log(`\n${"Spec file".padEnd(20)}  ${"prototype".padEnd(12)}  app`);
@@ -231,5 +234,5 @@ if (runs.prototype && runs.app) {
 }
 
 const code = exitCode(runs.prototype);
-if (code) console.error("\n[ref] A spec fails on the prototype (or the prototype run gave no results): that is a bad spec, not an app bug.");
+if (code) console.error("\n[ref] Not every spec passes on the prototype (failed, skipped, or no results): that is a bad spec, not an app bug.");
 process.exit(code);

@@ -114,14 +114,16 @@ export function specFiles(runs: (TargetRun | undefined)[]): string[] {
 }
 
 /**
- * Exit code for `pnpm ref`: 1 when the prototype run has no results or any spec fails on it
- * (a spec that fails on the prototype is a bad spec), else 0. App failures are the work list,
- * never a failure of `pnpm ref`. Null (the prototype was not run, `--only=app`) gives 0.
+ * Exit code for `pnpm ref`: 1 unless every spec passes on the prototype, i.e. when the prototype
+ * run has no results, zero results, or any result that is not passed (failed or skipped: a spec
+ * that does not pass on the prototype is a bad spec), else 0. App failures are the work list,
+ * never a failure of `pnpm ref`. Undefined (the prototype was not run, `--only=app`) gives 0.
  */
 export function exitCode(prototype: TargetRun | undefined): number {
   if (!prototype) return 0;
   if (!prototype.results) return 1;
-  return prototype.results.some((r) => r.status === "failed") ? 1 : 0;
+  const c = count(prototype.results);
+  return c.total > 0 && c.passed === c.total ? 0 : 1;
 }
 
 function failingList(run: TargetRun, files: string[]): string[] {

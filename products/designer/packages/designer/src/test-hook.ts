@@ -4,9 +4,9 @@
  * The reference specs read the Designer's state through it, the same way on the P08 prototype
  * and on the app. It only reads: `state()` returns a fresh plain copy of the component's state
  * and changes nothing. It never throws: on any error it returns `emptyDesignerState()`.
- * The Designer installs it in the browser only (in an effect) and removes it on unmount.
+ * The Designer installs it in the browser only (in a layout effect) and removes it on unmount.
  */
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 export type DesignerView = "iso" | "front" | "top" | "right";
 export type DesignerDisplay = "shaded" | "wire";
@@ -173,14 +173,16 @@ export function installDesignerTestHook(read: () => Partial<DesignerState>, targ
 
 /**
  * Keeps `window.__designer.state()` reading `state`, the component's current state. Browser only:
- * effects do not run on the server. Removed on unmount.
+ * effects do not run on the server. Removed on unmount. Layout effects, so the hook is installed
+ * and reads the committed state as soon as React commits, before paint and before any passive
+ * effect: `state()` is never one render behind.
  */
 export function useDesignerTestHook(state: Partial<DesignerState>): void {
   const latest = useRef(state);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = state;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof window === "undefined") return;
     return installDesignerTestHook(() => latest.current, window);
   }, []);

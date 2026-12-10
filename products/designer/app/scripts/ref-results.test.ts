@@ -99,11 +99,25 @@ describe("count and formatCount", () => {
 });
 
 describe("exitCode", () => {
-  it("is 1 only when the prototype fails a spec or gave no results", () => {
-    expect(exitCode(prototype)).toBe(0);
+  const passing = { ...prototype, results: (prototype.results ?? []).map((r) => ({ ...r, status: "passed" as const })) };
+
+  it("is 0 when every prototype spec passes, or the prototype was not run (--only=app)", () => {
+    expect(exitCode(passing)).toBe(0);
     expect(exitCode(undefined)).toBe(0);
+  });
+
+  it("is 1 when the prototype fails a spec or gave no results", () => {
     expect(exitCode({ ...prototype, results: null })).toBe(1);
-    expect(exitCode({ ...prototype, results: results })).toBe(1);
+    expect(exitCode({ ...prototype, results })).toBe(1);
+  });
+
+  it("is 1 when the prototype run has zero results", () => {
+    expect(exitCode({ ...prototype, results: [] })).toBe(1);
+  });
+
+  it("is 1 when a prototype spec is skipped (skipped counts as not passed)", () => {
+    expect(count(prototype.results ?? [])).toMatchObject({ failed: 0, skipped: 1 });
+    expect(exitCode(prototype)).toBe(1);
   });
 });
 

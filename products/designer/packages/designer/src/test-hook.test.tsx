@@ -1,4 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Designer } from "./Designer";
 import type { DesignerHost } from "./host";
@@ -6,6 +7,7 @@ import {
   emptyDesignerState,
   installDesignerTestHook,
   normalizeDesignerState,
+  useDesignerTestHook,
   type DesignerState,
 } from "./test-hook";
 
@@ -164,5 +166,44 @@ describe("Designer and the test hook", () => {
     a.versions.push("Alternative Z");
     a.busy = true;
     expect(window.__designer!.state()).toEqual(emptyDesignerState());
+  });
+});
+
+describe("useDesignerTestHook", () => {
+  function Owner({ version }: { version: string }) {
+    useDesignerTestHook({ version });
+    return null;
+  }
+  /** Rendered after Owner: its layout effect runs right after Owner's, in the same commit. */
+  function Reader({ seen }: { seen: string[] }) {
+    useLayoutEffect(() => {
+      seen.push(window.__designer?.state().version ?? "(no hook)");
+    });
+    return null;
+  }
+
+  it("is never one render behind: the committed state is readable in the same commit", () => {
+    const seen: string[] = [];
+    const { rerender, unmount } = render(
+      <>
+        <Owner version="Original" />
+        <Reader seen={seen} />
+      </>,
+    );
+    rerender(
+      <>
+        <Owner version="Alternative A" />
+        <Reader seen={seen} />
+      </>,
+    );
+    rerender(
+      <>
+        <Owner version="Alternative B" />
+        <Reader seen={seen} />
+      </>,
+    );
+    expect(seen).toEqual(["Original", "Alternative A", "Alternative B"]);
+    unmount();
+    expect(window.__designer).toBeUndefined();
   });
 });
