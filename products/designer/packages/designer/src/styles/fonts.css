@@ -1,0 +1,17 @@
+/* The P08 typefaces (prototype/system-kit/fonts), served with the package: no remote fonts.
+   Overpass and Overpass Mono are under the SIL Open Font License 1.1. A host that already loads
+   them (the website) can skip this file. */
+@font-face {
+  font-family: "Overpass";
+  src: url("./fonts/Overpass.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Overpass Mono";
+  src: url("./fonts/OverpassMono.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}

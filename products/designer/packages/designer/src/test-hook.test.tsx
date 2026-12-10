@@ -2,7 +2,9 @@ import { cleanup, render } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Designer } from "./Designer";
-import type { DesignerHost } from "./host";
+import { fakeHost } from "../test/fake-host";
+import { demoDesign } from "./demo/frame";
+import { hookState, initialUiState } from "./state";
 import {
   emptyDesignerState,
   installDesignerTestHook,
@@ -11,14 +13,10 @@ import {
   type DesignerState,
 } from "./test-hook";
 
-const host: DesignerHost = {
-  saveModel: async (input) => ({ id: "v1", modelId: input.modelId, label: input.label, createdAt: "2026-12-10T00:00:00.000Z" }),
-  loadModel: async () => null,
-  listVersions: async () => [],
-  currentUser: async () => null,
-  getMeshProvider: () => ({ name: "fake", demo: true }),
-  getChatClient: () => ({ name: "recorded", demo: true }),
-};
+const host = fakeHost({ user: null });
+
+/** What the Designer reports right after mounting the sample design (jsdom: desktop, no layout). */
+const opened = () => hookState(initialUiState(demoDesign()), { phone: false, canvas: { width: 0, height: 0 } });
 
 /** The HOOK.md keys, in order. */
 const HOOK_KEYS = [
@@ -150,11 +148,12 @@ describe("installDesignerTestHook", () => {
 });
 
 describe("Designer and the test hook", () => {
-  it("installs the hook on mount with the honest D02 state and removes it on unmount", () => {
+  it("installs the hook on mount with the sample design's state and removes it on unmount", () => {
     expect(window.__designer).toBeUndefined();
     const { unmount } = render(<Designer host={host} />);
     const s = window.__designer?.state();
-    expect(s).toEqual(emptyDesignerState());
+    expect(s).toEqual(opened());
+    expect(s?.parts).toHaveLength(6);
     expect(Object.keys(s ?? {})).toEqual(HOOK_KEYS);
     unmount();
     expect(window.__designer).toBeUndefined();
@@ -164,8 +163,9 @@ describe("Designer and the test hook", () => {
     render(<Designer host={host} />);
     const a = window.__designer!.state();
     a.versions.push("Alternative Z");
+    a.parts[0].shown = false;
     a.busy = true;
-    expect(window.__designer!.state()).toEqual(emptyDesignerState());
+    expect(window.__designer!.state()).toEqual(opened());
   });
 });
 

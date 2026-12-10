@@ -1,30 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
+import { DEMO_RECENTS, demoDesign } from "./demo/frame";
+import type { Design } from "./design";
 import { isDemo, type DesignerHost, type DesignerUser } from "./host";
-import { emptyDesignerState, useDesignerTestHook, type DesignerState } from "./test-hook";
+import { Sidebar, MobileHeader, TabBar, TopBar } from "./layout/Chrome";
+import { DockComposer } from "./layout/Composer";
+import { DesignerPanel } from "./layout/DesignerPanel";
+import { usePhoneLayout } from "./layout/usePhoneLayout";
+import { VersionStrip } from "./layout/VersionStrip";
+import { ViewArea } from "./layout/ViewArea";
+import { canSend, currentVersion, designerReducer, hookState, initialUiState } from "./state";
+import { useDesignerTestHook } from "./test-hook";
 
-/**
- * What `window.__designer.state()` reports (reference/HOOK.md). D02: the Designer has no
- * versions, parts, viewer or chat yet, so every field is the honest empty value; D03 (layout,
- * tabs, phone), D04 (viewer), D05 (parts, details), D07 (chat) and D08 (versions) fill them from
- * the component's state as they add it.
- */
-const NOTHING_LOADED: DesignerState = emptyDesignerState();
+/** How long the recorded Demo mode reply takes (the prototype's 700 ms). D07 replaces it. */
+export const DEMO_REPLY_MS = 700;
 
 export interface DesignerProps {
   /** Storage, user and providers from the host (the shell or the website). */
   host: DesignerHost;
+  /**
+   * The design to open. Default: the sample palletizer frame (Demo mode), which the Designer shows
+   * while the host has no saved model (A: loading saved models comes with the viewer, D04).
+   */
+  design?: Design;
 }
 
 /**
- * The 3D designer. D01: a placeholder page with the P08 title; the layout shell (D03),
- * viewer (D04), tabs (D05) and chat editor (D07) build on it.
+ * The 3D designer (P08): sidebar and top bar, the 3D view with its version strip, and the
+ * designer panel with the Chat / Parts / Details tabs. Under 760 px the phone layout: a back bar,
+ * the view on top, then the strip and the panel, and the composer in a bottom dock.
  */
-export function Designer({ host }: DesignerProps) {
-  const [user, setUser] = useState<DesignerUser | null>(null);
+export function Designer({ host, design }: DesignerProps) {
+  const [ui, dispatch] = useReducer(designerReducer, design, (d) => initialUiState(d ?? demoDesign()));
+  // undefined until the host answers, so the sidebar does not flash "Not signed in".
+  const [user, setUser] = useState<DesignerUser | null | undefined>(undefined);
+  const [canvas, setCanvas] = useState<{ width: number; height: number } | null>(null);
+  const phone = usePhoneLayout();
   const demo = isDemo(host);
-  useDesignerTestHook(NOTHING_LOADED);
+  useDesignerTestHook(hookState(ui, { phone, canvas }));
 
   useEffect(() => {
     let live = true;
@@ -41,26 +55,65 @@ export function Designer({ host }: DesignerProps) {
     };
   }, [host]);
 
+  // The recorded reply (Demo mode). D07: the host's chat client answers instead.
+  useEffect(() => {
+    if (!ui.busy) return;
+    const timer = setTimeout(() => dispatch({ type: "reply" }), DEMO_REPLY_MS);
+    return () => clearTimeout(timer);
+  }, [ui.busy]);
+
+  const onSize = useCallback((size: { width: number; height: number }) => {
+    setCanvas((old) => (old && old.width === size.width && old.height === size.height ? old : size));
+  }, []);
+
+  const send = (text: string): boolean => {
+    if (!canSend(ui, text)) return false;
+    dispatch({ type: "send", text });
+    return true;
+  };
+
+  const version = currentVersion(ui);
+  const name = ui.design.name;
+  const partName = ui.selected ? ui.selected.toLowerCase() : null;
+
   return (
-    <div className="p8-designer" data-designer="root">
-      <header className="de-topbar">
-        <div className="de-label">Design / 3D designer</div>
-        {demo ? (
-          <span className="de-tag" data-designer="demo" title="No real key: fake mesh provider and recorded replies">
-            Demo mode
-          </span>
-        ) : null}
-      </header>
-      <main className="p8-stage">
-        <div className="de-eyebrow">3D design</div>
-        <h1>3D designer</h1>
-        <p>Describe a part and the mesh provider generates it. Then edit it in the chat; each change is a new version.</p>
-        {user ? (
-          <p className="de-label" data-designer="user">
-            Signed in as {user.name}
-          </p>
-        ) : null}
+    <div className="p8-designer de-shell" data-designer="root">
+      <Sidebar user={user} recents={DEMO_RECENTS} />
+      <main className="de-shell-main">
+        <TopBar trail={`Design / 3D designer / ${name}`} demo={demo} />
+        <MobileHeader project={ui.design.project} demo={demo} />
+        <div className="p8">
+          <div className="p8-stage">
+            <ViewArea
+              subject={name.toLowerCase()}
+              view={ui.view}
+              display={ui.display}
+              camera={ui.camera}
+              onView={(view) => dispatch({ type: "view", view })}
+              onDisplay={(display) => dispatch({ type: "display", display })}
+              onSize={onSize}
+            />
+            <VersionStrip versions={ui.design.versions} currentId={version?.id ?? ""} onPick={(id) => dispatch({ type: "version", id })} />
+          </div>
+          {version ? (
+            <DesignerPanel
+              design={ui.design}
+              version={version}
+              tab={ui.tab}
+              selected={ui.selected}
+              hidden={ui.hidden}
+              onTab={(tab) => dispatch({ type: "tab", tab })}
+              onSelect={(part) => dispatch({ type: "select", name: part })}
+              onToggleHidden={(part) => dispatch({ type: "toggleHidden", name: part })}
+              onSend={send}
+            />
+          ) : null}
+        </div>
       </main>
+      <div className="p8-dock">
+        <DockComposer partName={partName} onSend={send} />
+        <TabBar />
+      </div>
     </div>
   );
 }

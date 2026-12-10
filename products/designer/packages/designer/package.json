@@ -12,6 +12,7 @@
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
     "./designer.css": "./src/styles/designer.css",
+    "./fonts.css": "./src/styles/fonts.css",
     "./mesh.css": "./src/styles/mesh.css",
     "./tokens.css": "./src/styles/tokens.css"
   },

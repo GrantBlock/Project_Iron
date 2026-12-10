@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 import "@iron/designer/tokens.css";
+import "@iron/designer/fonts.css";
 import "@iron/designer/designer.css";
 import "@iron/designer/mesh.css";
 
