@@ -20,11 +20,24 @@ A working web app, the P08 3D designer: a 3D view of a mesh with a chat panel be
 | Mesh generation | Meshy, behind a `MeshProvider` adapter. |
 | Models | Opus 5.5 for every role: Planner session, Coder, Reviewer and Tester (Opus is the standard, Grant 2026-12-09). |
 | Schedule | 1:00 AM Central, 2026-12-10. |
-| Where it lives | `products/designer/`, a standalone product like Lite (A: Grant did not object to building it ahead of the MVP steps). |
+| Where it lives | `products/designer/`, built standalone first, then integrated into the website as the Design page at `/design` (Grant 2026-12-09). Two parts: `packages/designer/` (the feature) and `app/` (a thin standalone shell). |
 
 Still open, the run uses the (A) default:
 1. **Keys (Grant 2026-12-09): placeholders.** The app reads `MESHY_API_KEY` and `ANTHROPIC_API_KEY` from its environment. `products/designer/app/.env.example` holds the placeholders `[Meshy API key]` and `[Anthropic API key]`; no real key is in the repository or the cloud environment. While a key is missing or still the placeholder, the app uses the fake mesh provider and recorded Claude replies and shows a small "Demo mode" note; with a real key it calls Meshy and Claude. The night run makes no paid calls. The cloud environment cannot reach `docs.meshy.ai` or `api.meshy.ai`, so the Meshy client is written from Meshy's v2 Text to 3D API as documented publicly and is marked unverified until the first real call.
 2. **Meshes and millimetres.** Meshy makes meshes for look, not exact CAD. Scaling a whole part works; one feature's size ("bore 10 mm") does not. **Sculta** (`Builder v0.1/sculta-install.md`, `designengineering-ai` branch `claude/quirky-brahmagupta-ur5vd7`) is a CAD engine for agents, not a mesh service: Claude writes a short script and Sculta builds a solid and exports GLB and STEP. Its brief says test only, nothing goes into DEAI yet, and it is GPL-3.0. Not in this run; option C below if Grant's test builds go well.
+
+## Standalone first, website later (Grant 2026-12-09)
+
+| Part | Holds | Later |
+| --- | --- | --- |
+| `products/designer/packages/designer/` (`@iron/designer`) | Viewer, chat editor, versions, Meshy and Claude adapters, data types; React components and logic only | Moves into the website as one package; the Design page at `/design` |
+| `products/designer/app/` | Thin standalone Next.js shell: one page, local file store, keys from `.env` | Stays as the demo and test app |
+
+Rules for the package:
+- It never signs in, stores files or charges a wallet itself. The shell passes these in as a `DesignerHost` object: `saveModel`, `loadModel`, `listVersions`, `currentUser`, `getMeshProvider`, `getChatClient`. The standalone shell gives local versions; the website will give Vault, Clerk and the wallet.
+- Next.js route handlers that call Meshy and Claude live in the shell and call functions the package exports, so keys stay on the server.
+- It imports nothing from `app/`. A lint rule enforces this.
+- Styles use the design tokens from the P08 prototype as CSS variables, so the website's tokens replace them.
 
 ## Stack options (B chosen by Grant 2026-12-09)
 
@@ -65,7 +78,7 @@ How it starts: scheduled tasks cannot push to this repository (current-issues ro
 
 | ID | Task | Acceptance check | Depends on |
 | --- | --- | --- | --- |
-| D01 | Scaffold `products/designer/app/`: Next.js + TypeScript, pnpm, Tailwind, ESLint, Vitest, Playwright, app `CLAUDE.md`. No Cloudflare deploy tonight. | `pnpm dev` shows an empty page; test, lint and e2e pass | — |
+| D01 | Scaffold a pnpm workspace in `products/designer/`: `packages/designer/` (`@iron/designer`, TypeScript, React, Vitest) and `app/` (Next.js + TypeScript, Tailwind, Playwright) that imports it; ESLint with a rule that the package never imports from `app/`; the `DesignerHost` interface with local implementations in the shell; app `CLAUDE.md`. No Cloudflare deploy tonight. | `pnpm dev` shows the page from the package; test, lint and e2e pass; the lint rule fails on an import from `app/` | — |
 | D02 | Reference harness: prototype copy + `window.__designer.state()`; `pnpm ref` runs specs on prototype and app | Every spec passes on the prototype | D01 |
 | D03 | Layout shell from P08: sidebar, 3D view with version strip, 380 px designer panel with header card and Chat / Parts / Details tabs; phone layout under 760 px; design tokens | Shell specs pass on both, desktop and phone | D02 |
 | D04 | Viewer: Three.js GLB viewer, orbit, zoom, pan, arrow keys, Iso / Front / Top / Right with camera animation, Shaded / Wire, Fit, click to select a part | Viewer specs; app e2e renders a non-blank canvas | D03 |
