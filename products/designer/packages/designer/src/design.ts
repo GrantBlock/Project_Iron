@@ -1,0 +1,95 @@
+/**
+ * The design the Designer shows: its versions, each version's parts, and the chat thread.
+ * Sizes are whole millimetres, `[L, W, H]`: L along x, W the depth, H the height (HOOK.md).
+ */
+
+/** `[L, W, H]` in mm. */
+export type SizeMm = readonly [number, number, number];
+
+export interface DesignPart {
+  /** "Frame", "Roller bed", ... */
+  name: string;
+  /** Number of bodies (meshes) in the part. */
+  bodies: number;
+  /** Bounding box of the part. */
+  size: SizeMm;
+  material: string;
+}
+
+export interface DesignVersion {
+  /** Unique within the design. */
+  id: string;
+  /** "Original", "Alternative A", ... */
+  name: string;
+  /** Short note under the name in the version strip, e.g. "Vault v1" or "1,000 mm wide". */
+  note: string;
+  /** Parts in model order. */
+  parts: DesignPart[];
+  /** Bounding box of the whole model. */
+  size: SizeMm;
+}
+
+export interface DesignMessage {
+  role: "user" | "assistant";
+  /** Plain text; always rendered as text, never as HTML. */
+  text: string;
+  /** A file the message refers to, e.g. "palletizer-frame.step · Vault". */
+  reference?: string;
+}
+
+export interface Design {
+  id: string;
+  /** "Palletizer frame": the header card's title and the breadcrumb's last step. */
+  name: string;
+  /** The project the design belongs to, shown above the title on a phone. */
+  project: string;
+  /** Oldest first: the order of the version strip. */
+  versions: DesignVersion[];
+  /** The chat thread so far. */
+  messages: DesignMessage[];
+}
+
+/** Whole millimetres with a thousands comma: 2925 -> "2,925". */
+export function formatMm(n: number): string {
+  return Math.round(n).toLocaleString("en-US");
+}
+
+/** "2,925 × 985 × 885 mm". */
+export function formatSize(size: SizeMm): string {
+  return `${size.map(formatMm).join(" × ")} mm`;
+}
+
+/** "10 bodies", "1 body". */
+export function formatBodies(n: number): string {
+  return `${n} ${n === 1 ? "body" : "bodies"}`;
+}
+
+export const SIZE_LABEL = "Size L × W × H";
+
+/**
+ * The Details rows (HOOK.md `details`): with no part selected the version's name, parts, bodies,
+ * overall size and units; with a part selected its name, bodies, size and material.
+ */
+export function detailsFor(version: DesignVersion, selected: string | null): { title: string; rows: Record<string, string> } {
+  const part = selected ? version.parts.find((p) => p.name === selected) : undefined;
+  if (part) {
+    return { title: part.name, rows: { Bodies: String(part.bodies), [SIZE_LABEL]: formatSize(part.size), Material: part.material } };
+  }
+  const bodies = version.parts.reduce((sum, p) => sum + p.bodies, 0);
+  return {
+    title: version.name,
+    rows: { Parts: String(version.parts.length), Bodies: String(bodies), [SIZE_LABEL]: formatSize(version.size), Units: "Millimeters" },
+  };
+}
+
+/** Name of the next alternative after `count` versions: 3 -> "Alternative C" (Original is the first). */
+export function nextAlternativeName(count: number): string {
+  let n = Math.max(1, count);
+  let letters = "";
+  while (n > 0) {
+    n -= 1;
+    letters = String.fromCharCode(65 + (n % 26)) + letters;
+    n = Math.floor(n / 26);
+  }
+  return `Alternative ${letters}`;
+}

@@ -1,7 +1,33 @@
 // Public API of @iron/designer. Styles: import "@iron/designer/tokens.css" (or the host's own
-// tokens), "@iron/designer/designer.css" and "@iron/designer/mesh.css". Server helpers and the
+// tokens), "@iron/designer/fonts.css" (Overpass, served with the package; skip it if the host loads
+// the fonts), "@iron/designer/designer.css" and "@iron/designer/mesh.css". Server helpers and the
 // mesh providers (they hold keys): "@iron/designer/server".
-export { Designer, type DesignerProps } from "./Designer";
+export { DEMO_REPLY_MS, Designer, type DesignerProps } from "./Designer";
+export {
+  detailsFor,
+  formatBodies,
+  formatMm,
+  formatSize,
+  nextAlternativeName,
+  SIZE_LABEL,
+  type Design,
+  type DesignMessage,
+  type DesignPart,
+  type DesignVersion,
+  type SizeMm,
+} from "./design";
+export { DEMO_RECENTS, demoDesign } from "./demo/frame";
+export {
+  canSend,
+  currentVersion,
+  designerReducer,
+  hookState,
+  initialUiState,
+  VIEW_ANGLES,
+  type DesignerAction,
+  type DesignerUiState,
+} from "./state";
+export { PHONE_QUERY } from "./layout/usePhoneLayout";
 export {
   isDemo,
   type ChatClient,
