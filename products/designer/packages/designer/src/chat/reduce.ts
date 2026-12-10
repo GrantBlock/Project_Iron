@@ -1,6 +1,6 @@
 // The chat editor's part of the Designer's reducer (pure): sending a message, applying the
 // reply's operations, the error state and retry, and mesh jobs from start to the version they add.
-import { formatSize, nextAlternativeName, type DesignPart, type DesignVersion, type SizeMm } from "../design";
+import { formatSize, freshAlternativeName, type DesignPart, type DesignVersion, type SizeMm } from "../design";
 import type { DesignerUiState } from "../state";
 import { applyChatResult, buildChatRequest, chatContext, nextVersionId, type MeshJobRequest } from "./apply";
 import type { ChatRequest, ChatResult } from "./types";
@@ -75,7 +75,7 @@ export function chatReducer(s: DesignerUiState, a: ChatAction): DesignerUiState 
       const job = s.jobs.find((j) => j.id === a.jobId);
       if (!job || job.status !== "running" || !job.taskId) return s;
       const from = job.fromVersionId ? s.design.versions.find((v) => v.id === job.fromVersionId) : undefined;
-      const name = nextAlternativeName(s.design.versions.length);
+      const name = freshAlternativeName(s.design.versions);
       const note = job.kind === "refine" && from ? `Refined from ${from.name}` : from ? `New mesh from ${from.name}` : "Generated mesh";
       const version: DesignVersion = { id: nextVersionId(s.design), name, note, parts: a.parts, size: a.size, mesh: { taskId: job.taskId } };
       // The viewer draws the finished mesh (D04's GLB model).

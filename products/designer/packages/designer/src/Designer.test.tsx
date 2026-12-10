@@ -331,11 +331,11 @@ describe("Designer chat editor (D07)", () => {
     expect(state().messages.at(-1)!.text).toContain("Generating a table.");
     expect(state().busy).toBe(false);
     await act(async () => {});
-    expect(screen.getByRole("status").getAttribute("data-state")).toMatch(/pending|in_progress/);
+    expect(within(panel()).getByRole("status").getAttribute("data-state")).toMatch(/pending|in_progress/);
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(state().versions.at(-1)).toBe("Alternative C");
     expect(state().messages.at(-1)!.text).toMatch(/^Alternative C is ready: generated mesh, 1,200 × 600 × 750 mm\.$/);
-    expect(screen.getByRole("status").getAttribute("data-state")).toBe("succeeded");
+    expect(within(panel()).getByRole("status").getAttribute("data-state")).toBe("succeeded");
     fireEvent.click(chip("Alternative C"));
     expect(state().parts.map((p) => [p.name, p.bodies])).toEqual([
       ["Table top", 1],
@@ -350,8 +350,8 @@ describe("Designer chat editor (D07)", () => {
     sendText("Generate x");
     await act(async () => {});
     await act(async () => {});
-    expect(screen.getByRole("status").getAttribute("data-state")).toBe("failed");
-    expect(screen.getByRole("status").textContent).toContain("Prompt must be");
+    expect(within(panel()).getByRole("status").getAttribute("data-state")).toBe("failed");
+    expect(within(panel()).getByRole("status").textContent).toContain("Prompt must be");
     expect(state().versions).toHaveLength(3);
   });
 });

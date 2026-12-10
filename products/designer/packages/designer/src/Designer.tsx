@@ -10,10 +10,12 @@ import { Sidebar, MobileHeader, TabBar, TopBar } from "./layout/Chrome";
 import { DockComposer } from "./layout/Composer";
 import { DesignerPanel } from "./layout/DesignerPanel";
 import { usePhoneLayout } from "./layout/usePhoneLayout";
+import { VersionActions } from "./layout/VersionActions";
 import { VersionStrip } from "./layout/VersionStrip";
 import { ViewArea } from "./layout/ViewArea";
 import { canSend, currentVersion, designerReducer, hookState, initialUiState } from "./state";
 import { useDesignerTestHook } from "./test-hook";
+import { useVersions, versionsStatusText } from "./versions/useVersions";
 
 /** How long a recorded Demo mode reply takes (the prototype's 700 ms; `RecordedChatClient`). */
 export const DEMO_REPLY_MS = RECORDED_REPLY_MS;
@@ -27,6 +29,11 @@ export interface DesignerProps {
    * sample frame built in code, or a GLB (D08 loads the host's saved versions).
    */
   design?: Design;
+  /**
+   * The host's model id the versions are saved under and loaded from (D08). Default: the design's
+   * id ("palletizer-frame" for the sample).
+   */
+  modelId?: string;
 }
 
 /**
@@ -34,7 +41,7 @@ export interface DesignerProps {
  * designer panel with the Chat / Parts / Details tabs. Under 760 px the phone layout: a back bar,
  * the view on top, then the strip and the panel, and the composer in a bottom dock.
  */
-export function Designer({ host, design }: DesignerProps) {
+export function Designer({ host, design, modelId }: DesignerProps) {
   const [ui, dispatch] = useReducer(designerReducer, design, (d) => initialUiState(d ?? demoDesign()));
   // undefined until the host answers, so the sidebar does not flash "Not signed in".
   const [user, setUser] = useState<DesignerUser | null | undefined>(undefined);
@@ -60,6 +67,8 @@ export function Designer({ host, design }: DesignerProps) {
 
   // D07: the host's chat client answers each message; mesh jobs add versions when done.
   const chat = useChatEditor(host, ui, dispatch);
+  // D08: saved versions back into the strip on start; Save and Download.
+  const versions = useVersions(host, modelId ?? ui.design.id, ui, dispatch);
 
   const onSize = useCallback((size: { width: number; height: number }) => {
     setCanvas((old) => (old && old.width === size.width && old.height === size.height ? old : size));
@@ -84,7 +93,20 @@ export function Designer({ host, design }: DesignerProps) {
     <div className="p8-designer de-shell" data-designer="root">
       <Sidebar user={user} recents={DEMO_RECENTS} />
       <main className="de-shell-main">
-        <TopBar trail={`Design / 3D designer / ${name}`} demo={demo} />
+        <TopBar
+          trail={`Design / 3D designer / ${name}`}
+          demo={demo}
+          actions={
+            <VersionActions
+              busy={versions.status.kind === "busy"}
+              disabled={!version?.model}
+              status={versionsStatusText(versions.status, version, versions.loading)}
+              error={versions.status.kind === "error" && (versions.status.task === "load" || versions.status.versionId === version?.id)}
+              onSave={versions.save}
+              onDownload={versions.download}
+            />
+          }
+        />
         <MobileHeader project={ui.design.project} demo={demo} />
         <div className="p8">
           <div className="p8-stage">

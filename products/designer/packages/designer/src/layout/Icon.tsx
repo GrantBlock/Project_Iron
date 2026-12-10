@@ -12,6 +12,9 @@ const PATHS = {
   cube: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
   vault: "M3 7h18v13H3zM3 7l2-3h14l2 3M10 12h4",
   upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
+  // D08: the prototype's top-bar "Save to Vault" and "Download" icons.
+  save: "M4 8h16v12H4zM4 8l2-4h12l2 4M10 13h4",
+  download: "M12 4v12M7 11l5 5 5-5M5 20h14",
   box: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   down: "M6 9l6 6 6-6",
