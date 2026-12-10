@@ -11,3 +11,4 @@ site/
 
 products/lite/reference/shots/
 products/lite/reference/test-results/
+.claude/worktrees/
