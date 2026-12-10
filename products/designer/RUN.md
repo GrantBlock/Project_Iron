@@ -18,7 +18,7 @@ A working web app, the P08 3D designer: a 3D view of a mesh with a chat panel be
 | --- | --- |
 | Stack | Option B below: Next.js + TypeScript only. No Java. Fits D1 (Cloudflare Workers) and D2 (Next.js). |
 | Mesh generation | Meshy, behind a `MeshProvider` adapter. |
-| Models | Opus 5.5 for the Planner session, the Coder (in place of Fable 5.2) and the Reviewer. Tester stays on Sonnet 5.5 (A). |
+| Models | Opus 5.5 for every role: Planner session, Coder, Reviewer and Tester (Opus is the standard, Grant 2026-12-09). |
 | Schedule | 1:00 AM Central, 2026-12-10. |
 | Where it lives | `products/designer/`, a standalone product like Lite (A: Grant did not object to building it ahead of the MVP steps). |
 
@@ -43,7 +43,7 @@ Still open, the run uses the (A) default:
 
 ## How the chat editor works (Draft)
 
-- Claude (Sonnet 5.5 for chat edits (A); Opus 5.5 is the choice if quality falls short) gets the design's parts, sizes and versions and answers with tool calls:
+- Claude (Opus 5.5, the standard (A)) gets the design's parts, sizes and versions and answers with tool calls:
   - `generate_mesh(prompt)` and `refine_mesh(version, prompt)`: call the mesh provider, start a job, add a version when done.
   - `transform(part, scale_xyz_mm | translate | rotate)`, `set_material(part, material)`, `set_visibility(part, shown)`: applied in the viewer, saved as a new version.
   - `ask_user(question)` when the request is unclear.
@@ -52,7 +52,7 @@ Still open, the run uses the (A) default:
 
 ## Team, models and schedule
 
-Same roles and task loop as the Lite run (`../lite/RUN.md`, `../collide/SPEC.md`): Planner session on Opus 5.5 runs Coder (Hrongar, Opus 5.5 high effort, Grant 2026-12-09) → Reviewer (Farengar, Opus 5.5) → Tester (Lydia, Sonnet 5.5 (A)) per task; Haiku 5.5 for file searches. At most 2 review rounds; 2 failed Coder cycles → Blocked with a row in `ISSUES.md`. Write the start time in `HANDOFF.md`; commit and push after every task. From 4 h 15 min after the start, or at the first usage warning, start no new task: finish or park, update `HANDOFF.md`, push. One integration branch `designer/run`, cut from `development` with this brief; one draft pull request into `development`. No agent merges.
+Same roles and task loop as the Lite run (`../lite/RUN.md`, `../collide/SPEC.md`): Planner session on Opus 5.5 runs Coder (Hrongar, Opus 5.5 high effort, Grant 2026-12-09) → Reviewer (Farengar, Opus 5.5) → Tester (Lydia, Opus 5.5) per task; Haiku 5.5 for file searches. At most 2 review rounds; 2 failed Coder cycles → Blocked with a row in `ISSUES.md`. Write the start time in `HANDOFF.md`; commit and push after every task. From 4 h 15 min after the start, or at the first usage warning, start no new task: finish or park, update `HANDOFF.md`, push. One integration branch `designer/run`, cut from `development` with this brief; one draft pull request into `development`. No agent merges.
 
 | Session | Time (Central) | Does |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ D01 to D05 and D09 are **must**; D06 to D08 run if usage remains. **D06b (not to
 | Item | Price | Note |
 | --- | --- | --- |
 | The night run | Counts against the Claude plan's usage, no extra charge on a subscription (A) | Stops at 75% (stated 2026-11-13) |
-| Claude API for the app's chat editor | Sonnet 5.5 $2 / $10 per million input / output tokens; Opus 5.5 $4 / $20; Haiku 5.5 $0.10 / $0.50 | About $0.03 per chat edit on Sonnet 5.5 (A: 6,000 tokens in, 1,500 out) |
+| Claude API for the app's chat editor | Sonnet 5.5 $2 / $10 per million input / output tokens; Opus 5.5 $4 / $20; Haiku 5.5 $0.10 / $0.50 | About $0.05 per chat edit on Opus 5.5 (A: 6,000 tokens in, 1,500 out) |
 | Meshy | Pro plan $20 a month ($16 yearly), 1,000 credits; API needs Pro or higher; a mesh is 20 credits, texture 10 | About $0.40 per mesh on plan credits (A) |
 | Tripo | $0.10 to $0.30 per generation through resellers; official price not found | |
 | Rodin (Hyper3D) | $0.40 per generation on fal.ai | |
@@ -96,11 +96,11 @@ D01 to D05 and D09 are **must**; D06 to D08 run if usage remains. **D06b (not to
 The 1:00 AM wake starts the run session with this prompt:
 
 ```
-You are Irileth (Planner) running the Designer run. Read CLAUDE.md, agents/teams.md, products/designer/RUN.md, products/lite/RUN.md and products/collide/SPEC.md. First check you can push: create designer/run from origin/ccr-3c35b6cb-5s8464, push it, and stop at once if the push fails. Write the start time in products/designer/HANDOFF.md, then work the task board from D01 with the task loop, using subagents for Coder (Opus 5.5), Reviewer (Opus 5.5) and Tester (Sonnet 5.5). Commit and push after every task. Never merge into development or main. At the end, open one draft pull request from designer/run into development and post the night's report on issue #2 in the format in docs/morning-report.md.
+You are Irileth (Planner) running the Designer run. Read CLAUDE.md, agents/teams.md, products/designer/RUN.md, products/lite/RUN.md and products/collide/SPEC.md. First check you can push: create designer/run from origin/ccr-3c35b6cb-5s8464, push it, and stop at once if the push fails. Write the start time in products/designer/HANDOFF.md, then work the task board from D01 with the task loop, using subagents for Coder (Opus 5.5), Reviewer (Opus 5.5) and Tester (Opus 5.5). Commit and push after every task. Never merge into development or main. At the end, open one draft pull request from designer/run into development and post the night's report on issue #2 in the format in docs/morning-report.md.
 ```
 
 ## Open questions for Grant
 
 1. Allow `api.meshy.ai` and `docs.meshy.ai` in the Project_Iron environment, and buy Meshy Pro ($20 a month) for the key, for D06b?
-2. Tester on Sonnet 5.5, or Opus 5.5 too?
+2. Read-only file searches: stay on Haiku 5.5, or Opus 5.5 too?
 3. Anthropic API key for the app's chat editor: when, and which account?
