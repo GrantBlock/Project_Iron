@@ -17,7 +17,7 @@ import { parseToolOperation, validateChatRequest } from "./validate";
 export const CHAT_MODEL = "claude-opus-5-5";
 /** Output cap of one reply (a short text and a few tool calls; thinking counts towards it). */
 export const CHAT_MAX_TOKENS = 16_000;
-// Draft (not yet approved by Grant): server-side refusal fallback to another model — betas: ["server-side-fallback-2026-07-01"], fallbacks: "default". Off: RUN.md sets Opus 5.5.
+// Opus 5.5 only (Grant 2026-12-10): no server-side refusal fallback to another model.
 
 type CreateParams = Anthropic.Messages.MessageCreateParamsNonStreaming;
 
