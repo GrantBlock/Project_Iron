@@ -48,8 +48,12 @@ export function useVersions(host: DesignerHost, modelId: string, ui: DesignerUiS
   const [status, setStatus] = useState<VersionsStatus>({ kind: "idle" });
   const [loading, setLoading] = useState(true);
   const latest = useRef(ui);
+  // Save waits until the saved versions are in: a save before then could be replaced by an older
+  // copy of the same version when the load lands.
+  const loadingRef = useRef(true);
   useLayoutEffect(() => {
     latest.current = ui;
+    loadingRef.current = loading;
   });
   const busy = useRef(false);
 
@@ -106,6 +110,7 @@ export function useVersions(host: DesignerHost, modelId: string, ui: DesignerUiS
   }, []);
 
   const save = useCallback(() => {
+    if (loadingRef.current) return;
     void run("save", async (version, s) => {
       // Every part is saved (the parts hidden in the view too): the saved version is the whole model.
       const glb = await exportGlb(version, { designName: s.design.name });

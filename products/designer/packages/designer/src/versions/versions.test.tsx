@@ -9,7 +9,7 @@ import { boxesToGlb, encodeGlb, GlbError, parseGlb } from "../mesh/glb";
 import { sampleGlb } from "../mesh/samples";
 import { designerReducer, initialUiState } from "../state";
 import { exportGlb } from "./export";
-import { latestPerLabel, mergeSaved, readVersionDetails, savedId, savedVersion } from "./saved";
+import { latestPerLabel, mergeSaved, readVersionDetails, savedId, savedVersion, versionLabel } from "./saved";
 import { versionsStatusText } from "./useVersions";
 
 const hostVersion = (id: string, label: string, createdAt = "2026-12-10T01:00:00.000Z"): ModelVersion => ({ id, modelId: "palletizer-frame", label, createdAt });
@@ -97,6 +97,64 @@ describe("saved versions", () => {
   });
 });
 
+/** `glb` with its stored details changed by `edit`. */
+function withDetails(glb: Uint8Array, edit: (d: Record<string, unknown>) => void): Uint8Array {
+  const { json, bin } = parseGlb(glb);
+  const d = structuredClone(json.scenes![0].extras!.designer) as Record<string, unknown>;
+  edit(d);
+  json.scenes![0] = { ...json.scenes![0], extras: { designer: d } };
+  return encodeGlb(json, bin!);
+}
+type P = { name: string; bodies: number; size: number[]; material: string };
+
+describe("saved versions: checks on the stored details (review fixes)", () => {
+  it("details whose parts or body counts differ from the file's nodes are not used", async () => {
+    const glb = await exportGlb(original);
+    for (const edit of [
+      (d: Record<string, unknown>) => ((d.parts as P[])[0].name = "Chassis"),
+      (d: Record<string, unknown>) => ((d.parts as P[])[1].bodies = 99),
+      (d: Record<string, unknown>) => (d.parts as P[]).pop(),
+    ]) {
+      const changed = withDetails(glb, edit);
+      expect(readVersionDetails(changed)).not.toBeNull();
+      const v = savedVersion({ version: hostVersion("v1", "Original"), glb: changed });
+      expect(v.note).toBe("Saved 10 Dec 2026");
+      expect(v.parts.map((p) => [p.name, p.bodies])).toEqual(original.parts.map((p) => [p.name, p.bodies]));
+    }
+    // Unchanged details are used as stored.
+    expect(savedVersion({ version: hostVersion("v1", "Original"), glb }).note).toBe("Vault v1");
+  });
+
+  it("rejects duplicate part names, sizes over 100 m and too many bodies", async () => {
+    const glb = await exportGlb(original);
+    expect(readVersionDetails(withDetails(glb, (d) => ((d.parts as P[])[1].name = "Frame")))).toBeNull();
+    expect(readVersionDetails(withDetails(glb, (d) => (d.size = [100_001, 1, 1])))).toBeNull();
+    expect(readVersionDetails(withDetails(glb, (d) => ((d.parts as P[])[0].size = [1, 1e9, 1])))).toBeNull();
+    expect(readVersionDetails(withDetails(glb, (d) => ((d.parts as P[])[0].bodies = 100_001)))).toBeNull();
+    expect(readVersionDetails(withDetails(glb, (d) => (d.size = [100_000, 1, 1])))).not.toBeNull();
+  });
+
+  it("keeps only hidden names that are parts, once each, and ignores an oversized list", async () => {
+    const glb = await exportGlb(original);
+    const kept = readVersionDetails(withDetails(glb, (d) => (d.hidden = ["Gearbox", "Nope", "Gearbox", 7, "Frame"])));
+    expect(kept!.hidden).toEqual(["Gearbox", "Frame"]);
+    const big = readVersionDetails(withDetails(glb, (d) => (d.hidden = Array.from({ length: 1001 }, () => "Gearbox"))));
+    expect(big).not.toBeNull();
+    expect(big!.hidden).toBeUndefined();
+  });
+
+  it("caps the host's label at 80 characters and names a blank one after its id", () => {
+    expect(versionLabel({ id: "v7", label: "  Alternative   C " })).toBe("Alternative C");
+    const long = versionLabel({ id: "v7", label: "x".repeat(500) });
+    expect(long).toHaveLength(80);
+    expect(long.endsWith("…")).toBe(true);
+    expect(versionLabel({ id: "v7", label: "   " })).toBe("Saved v7");
+    expect(versionLabel({ id: "v7", label: undefined as unknown as string })).toBe("Saved v7");
+    expect(savedVersion({ version: hostVersion("v2", "y".repeat(300)), glb: sampleGlb("block") }).name).toHaveLength(80);
+    expect(latestPerLabel([hostVersion("v1", "A "), hostVersion("v2", " A")]).map((v) => v.id)).toEqual(["v2"]);
+  });
+});
+
 const chip = (name: string) => within(screen.getByRole("group", { name: "Versions" })).getByRole("button", { name: new RegExp(`^${name}\\b`) });
 const status = () => within(screen.getByRole("toolbar", { name: "Page" })).getByRole("status");
 const state = () => window.__designer!.state();
@@ -109,6 +167,25 @@ function designWithC(): Design {
 }
 
 describe("Save and load through the host (Designer)", () => {
+  it("Save waits while the saved versions are loading; Download does not", async () => {
+    let finish!: (v: ModelVersion[]) => void;
+    const save = vi.fn(async () => hostVersion("v1", "Original"));
+    const host: DesignerHost = { ...fakeHost(), listVersions: () => new Promise((resolve) => (finish = resolve)), saveModel: save };
+    render(<Designer host={host} />);
+    const saveBtn = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(status().textContent).toBe("Loading saved versions…");
+    expect(saveBtn.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(saveBtn);
+    await act(async () => {});
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => finish([]));
+    expect(saveBtn.disabled).toBe(false);
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(status().textContent).toBe("Saved"));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it("Save stores the current version as a GLB; a new Designer on the same store shows it again", async () => {
     const store: MemoryStore = { versions: [] };
     const first = render(<Designer host={memoryHost(store)} design={designWithC()} />);

@@ -28,6 +28,8 @@ interface GlbObject {
 const TRIANGLES = new Set([undefined, 4, 5, 6]);
 /** Deepest node nesting followed (a cycle or a pathological file stops here). */
 const MAX_DEPTH = 64;
+/** Most nodes plus primitives mirrored from one file (A: 100,000). */
+export const MAX_OBJECTS = 100_000;
 
 /** "roller_bed_3" -> "Roller bed": the viewer's rule (`partLabel`). Kept for callers of D07. */
 export function partNameOf(nodeName: string | undefined): string {
@@ -50,15 +52,29 @@ function localMatrix(node: NonNullable<GltfJson["nodes"]>[number]): Matrix4 {
   return new Matrix4().compose(new Vector3(t[0], t[1], t[2]), new Quaternion(r[0], r[1], r[2], r[3]), new Vector3(s[0], s[1], s[2]));
 }
 
-/** The default scene as GLTFLoader builds it (a group of the scene's root nodes). */
+/**
+ * The default scene as GLTFLoader builds it (a group of the scene's root nodes). Each node is
+ * built once, under the first parent that lists it (glTF allows one parent per node; a repeat,
+ * or a cycle, is skipped), so a file cannot blow up by listing a node many times; and at most
+ * `MAX_OBJECTS` nodes and primitives are mirrored (a GlbError past that).
+ */
 function mirror(json: GltfJson): GlbObject {
+  const visited = new Set<number>();
+  let budget = MAX_OBJECTS;
+  const spend = (n: number) => {
+    budget -= n;
+    if (budget < 0) throw new GlbError(`The model has more than ${MAX_OBJECTS} nodes and primitives`);
+  };
   const build = (index: number, depth: number): GlbObject | null => {
     const def = json.nodes?.[index];
-    if (!def || depth > MAX_DEPTH) return null;
+    if (!def || depth > MAX_DEPTH || visited.has(index)) return null;
+    visited.add(index);
+    spend(1);
     let node: GlbObject | null = null;
     const meshDef = def.mesh === undefined ? undefined : json.meshes?.[def.mesh];
     if (meshDef) {
       const meshName = PropertyBinding.sanitizeNodeName(meshDef.name || `mesh_${def.mesh}`);
+      spend(meshDef.primitives?.length ?? 0);
       const prims = (meshDef.primitives ?? []).map((p) => {
         const o = object(meshName, TRIANGLES.has(p.mode));
         const acc = json.accessors?.[p.attributes?.POSITION];

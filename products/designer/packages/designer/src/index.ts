@@ -79,7 +79,7 @@ export {
   type ExportOptions,
   type SavedVersionDetails,
 } from "./versions/export";
-export { latestPerLabel, mergeSaved, readVersionDetails, savedId, savedVersion } from "./versions/saved";
+export { latestPerLabel, mergeSaved, readVersionDetails, savedId, savedVersion, versionLabel, type VersionDetails } from "./versions/saved";
 export { useVersions, versionsStatusText, type Versions, type VersionsStatus, type VersionsTask } from "./versions/useVersions";
 export { VersionActions, type VersionActionsProps } from "./layout/VersionActions";
 export type { ChatAction, ChatMeshJob, ChatOutbox } from "./chat/reduce";

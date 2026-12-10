@@ -100,6 +100,7 @@ export function Designer({ host, design, modelId }: DesignerProps) {
             <VersionActions
               busy={versions.status.kind === "busy"}
               disabled={!version?.model}
+              saveDisabled={versions.loading}
               status={versionsStatusText(versions.status, version, versions.loading)}
               error={versions.status.kind === "error" && (versions.status.task === "load" || versions.status.versionId === version?.id)}
               onSave={versions.save}

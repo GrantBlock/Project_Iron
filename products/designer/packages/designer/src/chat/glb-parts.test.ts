@@ -3,7 +3,7 @@ import { boxesToGlb, encodeGlb, GlbError, parseGlb, type GltfJson } from "../mes
 import { sampleGlb } from "../mesh/samples";
 import { loadGlbModel } from "../viewer/model";
 import { partLabel } from "../viewer/parts";
-import { partNameOf, partsFromGlb } from "./glb-parts";
+import { MAX_OBJECTS, partNameOf, partsFromGlb } from "./glb-parts";
 
 const MAT = [{ name: "steel", color: [0.5, 0.5, 0.5, 1] as [number, number, number, number], metallic: 0.5, roughness: 0.5 }];
 
@@ -70,6 +70,35 @@ describe("partsFromGlb", () => {
     ]);
     const model = await loadGlbModel(glb);
     expect(model.partList).toEqual(parts.map((p) => ({ name: p.name, bodies: p.bodies })));
+  });
+
+  it("a node listed twice is built once: a 30-level doubled tree finishes fast", () => {
+    const glb = glbWith(["leaf_1"], (json) => {
+      // node 0 is the leaf body; nodes 1..30 each list the next one down twice.
+      for (let i = 1; i <= 30; i++) json.nodes!.push({ name: `wrap_${i}`, children: [i - 1, i - 1] });
+      json.scenes = [{ nodes: [30, 30] }];
+    });
+    const started = performance.now();
+    const { parts } = partsFromGlb(glb);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(parts.map((p) => [p.name, p.bodies])).toEqual([["Leaf", 1]]);
+    // A cycle stops too.
+    const cyclic = glbWith(["a_1"], (json) => {
+      json.nodes!.push({ name: "loop", children: [0, 1] });
+      json.scenes = [{ nodes: [1] }];
+    });
+    expect(partsFromGlb(cyclic).parts.map((p) => p.name)).toEqual(["A"]);
+  });
+
+  it("refuses a file past the node and primitive budget", () => {
+    const glb = glbWith(["big_1"], (json) => {
+      const prim = json.meshes![0].primitives[0];
+      json.meshes![0].primitives = Array.from({ length: 1000 }, () => ({ ...prim }));
+      for (let i = 0; i < 120; i++) json.nodes!.push({ name: `copy_${i}`, mesh: 0 });
+      json.scenes = [{ nodes: json.nodes!.map((_, i) => i) }];
+    });
+    expect(MAX_OBJECTS).toBe(100_000);
+    expect(() => partsFromGlb(glb)).toThrow(/more than 100000 nodes/);
   });
 
   it("refuses a GLB without meshes", () => {

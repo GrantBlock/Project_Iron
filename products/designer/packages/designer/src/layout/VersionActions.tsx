@@ -14,6 +14,8 @@ export interface VersionActionsProps {
   busy: boolean;
   /** No current version with a model: nothing to save or download. */
   disabled: boolean;
+  /** Saved versions are still loading: Save waits (Download does not). */
+  saveDisabled?: boolean;
   /** The status line ("Saving…", "Saved", an error); empty for none. */
   status: string;
   /** True when `status` is an error. */
@@ -27,7 +29,7 @@ const FORMATS: ReadonlyArray<{ format: ExportFormat; label: string; hint: string
   { format: "stl", label: "STL", hint: "binary, mm" },
 ];
 
-export function VersionActions({ busy, disabled, status, error, onSave, onDownload }: VersionActionsProps) {
+export function VersionActions({ busy, disabled, saveDisabled = false, status, error, onSave, onDownload }: VersionActionsProps) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -75,7 +77,7 @@ export function VersionActions({ busy, disabled, status, error, onSave, onDownlo
         {status}
       </span>
       {/* While busy the buttons are aria-disabled (not disabled), so focus stays on them. */}
-      <button className="de-btn" type="button" onClick={() => !off && onSave()} disabled={disabled} aria-disabled={busy || undefined}>
+      <button className="de-btn" type="button" onClick={() => !off && !saveDisabled && onSave()} disabled={disabled || saveDisabled} aria-disabled={busy || undefined}>
         <Icon name="save" />
         Save
       </button>
