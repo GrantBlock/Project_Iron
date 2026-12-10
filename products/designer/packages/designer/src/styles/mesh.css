@@ -1,0 +1,38 @@
+/* Mesh job status (MeshJobStatus). Tokens only (var(--bc-*)). Kept apart from designer.css so the
+   layout work (D03) and the mesh job UI (D06, wired into the chat in D07) do not clash. */
+.p8-designer .de-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-2) var(--bc-space-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bc-muted);
+}
+.p8-designer .de-job-bar {
+  flex: 1;
+  min-width: var(--bc-space-16);
+  height: var(--bc-space-1);
+  appearance: none;
+  border: 0;
+  border-radius: var(--bc-radius-pill);
+  background: var(--bc-edge);
+  overflow: hidden;
+}
+.p8-designer .de-job-bar::-webkit-progress-bar {
+  background: var(--bc-edge);
+}
+.p8-designer .de-job-bar::-webkit-progress-value {
+  background: var(--bc-steel-blue);
+}
+.p8-designer .de-job-bar::-moz-progress-bar {
+  background: var(--bc-steel-blue);
+}
+.p8-designer .de-job-error {
+  flex-basis: 100%;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--bc-ink);
+}

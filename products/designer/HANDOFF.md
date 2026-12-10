@@ -16,7 +16,7 @@
 | D03 | Layout shell | Not started | |
 | D04 | Viewer | Not started | |
 | D05 | Parts and Details tabs | Not started | |
-| D06 | Mesh provider adapter | Not started | |
+| D06 | Mesh provider adapter | Done | Fake (sample GLBs built in code) + MeshyProvider (unverified, GLB host allowlist `assets.meshy.ai` (A)); Vitest 174, e2e 5; 2 review rounds (SSRF guard, full GLB check, key redaction, download dedupe); no new deps |
 | D07 | Chat editor | Not started | |
 | D08 | Versions | Not started | |
 | D09 | Handoff | Not started | |
