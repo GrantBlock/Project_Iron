@@ -14,6 +14,10 @@ export interface DesignPart {
   /** Bounding box of the part. */
   size: SizeMm;
   material: string;
+  /** Move from the part's place in the model, `[x, y, z]` in mm (chat `transform`, D07). */
+  offsetMm?: SizeMm;
+  /** Turn about the part's centre, `[x, y, z]` in degrees (chat `transform`, D07). */
+  rotationDeg?: SizeMm;
 }
 
 export interface DesignVersion {
@@ -27,6 +31,10 @@ export interface DesignVersion {
   parts: DesignPart[];
   /** Bounding box of the whole model. */
   size: SizeMm;
+  /** Parts this version hides (chat `set_visibility`, D07); opening the version hides them. */
+  hidden?: string[];
+  /** The mesh task whose GLB this version shows, when a mesh job made it (D07). */
+  mesh?: { taskId: string };
   /** What the viewer draws; none: an empty view. */
   model?: VersionModel;
 }
@@ -36,9 +44,25 @@ export interface DesignVersion {
  * with these sizes in mm), or a GLB from the host or the mesh provider, its nodes grouped into
  * parts by name ("frame_1" -> "Frame").
  */
-export type VersionModel =
+export type VersionModel = (
   | { kind: "frame"; length: number; width: number; rollers: number }
-  | { kind: "glb"; glb: Uint8Array };
+  | { kind: "glb"; glb: Uint8Array }
+) & {
+  /** Chat edits drawn on top of the model (D07); none: the model as built or loaded. */
+  edits?: ModelEdits;
+};
+
+/**
+ * Chat edits as the viewer applies them (D07). Vectors are `[L, W, H]` axes (x, depth, height).
+ * Each part is scaled about its own centre, then moved and turned; then the whole model is scaled
+ * about the centre of its base.
+ */
+export interface ModelEdits {
+  /** Whole-model scale factors. */
+  scale?: SizeMm;
+  /** Per part: scale factors, a move in mm and a turn in degrees. */
+  parts?: Record<string, { scale?: SizeMm; offsetMm?: SizeMm; rotationDeg?: SizeMm }>;
+}
 
 export interface DesignMessage {
   role: "user" | "assistant";
@@ -46,6 +70,8 @@ export interface DesignMessage {
   text: string;
   /** A file the message refers to, e.g. "palletizer-frame.step · Vault". */
   reference?: string;
+  /** The mesh job this message started (D07): its status is shown under the text. */
+  jobId?: string;
 }
 
 export interface Design {

@@ -7,6 +7,7 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import type { VersionModel } from "../design";
 import type { DesignerDisplay, DesignerView } from "../test-hook";
+import { applyModelEdits, noEdits } from "./edits";
 import { createViewer, webglAvailable, type Viewer } from "./engine";
 import { buildFrameModel, disposeModel, loadGlbModel } from "./model";
 
@@ -104,6 +105,8 @@ export const ModelView = forwardRef<ModelViewHandle, ModelViewProps>(function Mo
   const hiddenKey = props.hidden.join("\n");
   // What identifies the model: the frame's sizes, or the GLB's bytes (the same object).
   const modelId = !model ? null : model.kind === "frame" ? `frame ${model.length} ${model.width} ${model.rollers}` : model.glb;
+  // D07: chat edits drawn on top of the model (scale, move, turn).
+  const editsId = noEdits(model?.edits) ? "" : JSON.stringify(model!.edits);
 
   useLayoutEffect(() => {
     canvasRef.current?.setAttribute("aria-label", label);
@@ -133,13 +136,13 @@ export const ModelView = forwardRef<ModelViewHandle, ModelViewProps>(function Mo
       return;
     }
     if (model.kind === "frame") {
-      viewer.setModel(buildFrameModel(model));
+      viewer.setModel(applyModelEdits(buildFrameModel(model), model.edits, 1));
       return;
     }
     let live = true;
     loadGlbModel(model.glb).then(
       (loaded) => {
-        if (live && viewerRef.current === viewer) viewer.setModel(loaded);
+        if (live && viewerRef.current === viewer) viewer.setModel(applyModelEdits(loaded, model.edits, 0.001));
         else disposeModel(loaded);
       },
       (e) => {
@@ -153,7 +156,7 @@ export const ModelView = forwardRef<ModelViewHandle, ModelViewProps>(function Mo
       live = false;
     };
     // modelKey: a new version re-frames even when its model is the same.
-  }, [modelKey, modelId]);
+  }, [modelKey, modelId, editsId]);
 
   return <div className="p8-gl" ref={host} />;
 });

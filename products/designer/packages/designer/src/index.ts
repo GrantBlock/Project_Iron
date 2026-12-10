@@ -33,6 +33,38 @@ export { createViewer, webglAvailable, type Viewer, type ViewerCallbacks, type V
 export { buildFrameModel, disposeModel, loadGlbModel, modelFromScene, type GridSpec, type ViewerModel } from "./viewer/model";
 export { partLabel } from "./viewer/parts";
 export { PHONE_QUERY } from "./layout/usePhoneLayout";
+// D07: the chat editor's contract, the recorded replies (browser-safe) and the validators.
+export {
+  CHAT_ERROR_CODES,
+  CHAT_LIMITS,
+  chatErrorHttpStatus,
+  ChatClientError,
+  isChatErrorCode,
+  type ChatDesignContext,
+  type ChatErrorCode,
+  type ChatHistoryMessage,
+  type ChatOperation,
+  type ChatOperationType,
+  type ChatPartContext,
+  type ChatRequest,
+  type ChatResult,
+  type ChatSendOptions,
+  type Vec3,
+} from "./chat/types";
+export { OPERATION_TYPES, parseToolOperation, validateChatRequest, validateChatResult, validateOperation } from "./chat/validate";
+export { RECORDED_REPLY_MS, RecordedChatClient, recordedReply, type RecordedChatClientOptions } from "./chat/recorded";
+export {
+  applyChatResult,
+  buildChatRequest,
+  chatContext,
+  fitDesignContext,
+  MAX_CHAT_DESIGN_BYTES,
+  MAX_CHAT_REQUEST_BYTES,
+  type AppliedReply,
+  type MeshJobRequest,
+} from "./chat/apply";
+export { partsFromGlb } from "./chat/glb-parts";
+export type { ChatAction, ChatMeshJob, ChatOutbox } from "./chat/reduce";
 export {
   isDemo,
   type ChatClient,

@@ -2,7 +2,8 @@
  * The Designer's UI state and its reducer: current version, open tab, selected and hidden parts,
  * view tools and the chat thread. Pure functions, so they are tested without React.
  */
-import { detailsFor, nextAlternativeName, type Design, type DesignVersion } from "./design";
+import { chatReducer, sendMessage, type ChatAction, type ChatMeshJob, type ChatOutbox } from "./chat/reduce";
+import { detailsFor, type Design, type DesignVersion } from "./design";
 import type { DesignerDisplay, DesignerState, DesignerTab, DesignerView } from "./test-hook";
 
 export interface DesignerUiState {
@@ -24,6 +25,12 @@ export interface DesignerUiState {
   camera: { yaw: number; pitch: number };
   /** A reply is pending. */
   busy: boolean;
+  /** The chat request in flight while `busy` (D07). */
+  outbox: ChatOutbox | null;
+  /** The last chat request that failed, with its error, until retried or dismissed (D07). */
+  failed: (ChatOutbox & { error: string }) | null;
+  /** Mesh jobs started from the chat (D07). */
+  jobs: ChatMeshJob[];
 }
 
 /** Camera angles of the standard views (HOOK.md): yaw, pitch in degrees. */
@@ -46,7 +53,7 @@ export type DesignerAction =
   | { type: "view"; view: DesignerView }
   | { type: "display"; display: DesignerDisplay }
   | { type: "send"; text: string }
-  | { type: "reply" };
+  | ChatAction;
 
 export function initialUiState(design: Design): DesignerUiState {
   return {
@@ -59,6 +66,9 @@ export function initialUiState(design: Design): DesignerUiState {
     display: "shaded",
     camera: { ...VIEW_ANGLES.iso },
     busy: false,
+    outbox: null,
+    failed: null,
+    jobs: [],
   };
 }
 
@@ -72,35 +82,17 @@ export function canSend(s: DesignerUiState, text: string): boolean {
   return !s.busy && text.trim().length > 0;
 }
 
-/**
- * The recorded reply in Demo mode (the prototype's): a new alternative made from the current
- * version, same geometry. D07 replaces it with the host's chat client (Claude or recorded replies).
- */
-function demoReply(s: DesignerUiState): DesignerUiState {
-  const from = currentVersion(s);
-  if (!from) return { ...s, busy: false };
-  const name = nextAlternativeName(s.design.versions.length);
-  const version: DesignVersion = { ...from, id: `v${s.design.versions.length + 1}`, name, note: `From ${from.name}` };
-  return {
-    ...s,
-    busy: false,
-    design: {
-      ...s.design,
-      versions: [...s.design.versions, version],
-      messages: [
-        ...s.design.messages,
-        { role: "assistant", text: `I added ${name} from ${from.name}. In Demo mode the geometry does not change.` },
-      ],
-    },
-  };
-}
-
 export function designerReducer(s: DesignerUiState, a: DesignerAction): DesignerUiState {
   switch (a.type) {
     case "tab":
       return s.tab === a.tab ? s : { ...s, tab: a.tab };
-    case "version":
-      return s.design.versions.some((v) => v.id === a.id) ? { ...s, versionId: a.id } : s;
+    case "version": {
+      const version = s.design.versions.find((v) => v.id === a.id);
+      if (!version) return s;
+      // A version made by hiding parts (chat set_visibility) hides them when opened (D07).
+      const extra = (version.hidden ?? []).filter((n) => !s.hidden.includes(n));
+      return { ...s, versionId: a.id, ...(extra.length ? { hidden: [...s.hidden, ...extra] } : {}) };
+    }
     case "select": {
       const version = currentVersion(s);
       if (!version?.parts.some((p) => p.name === a.name)) return s;
@@ -122,17 +114,10 @@ export function designerReducer(s: DesignerUiState, a: DesignerAction): Designer
       return { ...s, view: a.view, camera: { ...VIEW_ANGLES[a.view] } };
     case "display":
       return { ...s, display: a.display };
-    case "send": {
-      if (!canSend(s, a.text)) return s;
-      return {
-        ...s,
-        tab: "chat",
-        busy: true,
-        design: { ...s.design, messages: [...s.design.messages, { role: "user", text: a.text.trim() }] },
-      };
-    }
-    case "reply":
-      return s.busy ? demoReply(s) : s;
+    case "send":
+      return canSend(s, a.text) ? sendMessage(s, a.text, currentVersion(s)) : s;
+    default:
+      return chatReducer(s, a);
   }
 }
 

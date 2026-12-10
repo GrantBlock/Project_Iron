@@ -17,6 +17,6 @@
 | D04 | Viewer | Done | Three.js 0.187.0 (approved by Planner (A), same as Lite); sample frame built from the prototype's geometry, GLB loading (no outside URLs); `pnpm ref` 74/74 both; Vitest 292, e2e 13; 2 review rounds (GLB uri fetch, browser shortcuts, load-error clear); follow-up: reject GLB chunks after BIN |
 | D05 | Parts and Details tabs | Done | Built inside D03/D04 (part list, body counts, eye, sizes, material); parts 18/18 both; tester report `reports/D05.md` |
 | D06 | Mesh provider adapter | Done | Fake (sample GLBs built in code) + MeshyProvider (unverified, GLB host allowlist `assets.meshy.ai` (A)); Vitest 174, e2e 5; 2 review rounds (SSRF guard, full GLB check, key redaction, download dedupe); no new deps |
-| D07 | Chat editor | Not started | |
+| D07 | Chat editor | Done | `ChatClient`; recorded replies in Demo mode; Claude Opus 5.5 via `@anthropic-ai/sdk` 1.19.0 (server only; no fallback to another model); 6 tools validated; one new version per edit, drawn in the viewer; `pnpm ref` 74/74 both; Vitest 394, e2e 16; 2 review rounds + merge review |
 | D08 | Versions | Not started | |
 | D09 | Handoff | Not started | |

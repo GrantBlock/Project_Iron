@@ -36,3 +36,29 @@
   letter-spacing: 0;
   color: var(--bc-ink);
 }
+
+/* Chat editor (D07): the pending reply, the error row with Retry / Dismiss. */
+.p8-designer .de-msg-pending .de-msg-body {
+  color: var(--bc-muted);
+}
+.p8-designer .de-msg-error .de-msg-body {
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border-color: var(--bc-steel-blue-edge);
+  background: var(--bc-steel-blue-tint);
+  color: var(--bc-ink);
+}
+.p8-designer .de-msg-actions {
+  display: flex;
+  gap: var(--bc-space-3);
+}
+.p8-designer .de-btn-text {
+  padding: var(--bc-space-1) var(--bc-space-2);
+  border: 1px solid var(--bc-hairline);
+  border-radius: var(--bc-radius-control);
+  background: var(--bc-surface-raised);
+  color: var(--bc-ink);
+  font-size: var(--bc-text-sm);
+}
+.p8-designer .de-btn-text:hover {
+  border-color: var(--bc-steel-blue-edge);
+}
