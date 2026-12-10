@@ -40,4 +40,10 @@ test("the local file store saves and lists versions", async ({ request }) => {
   const bytes = await request.get(`/api/models/${modelId}/versions/v1`);
   expect([...(await bytes.body())]).toEqual([0x67, 0x6c, 0x54, 0x46]);
   expect((await request.get(`/api/models/..%2Fx/versions`)).status()).toBe(400);
+  expect(bytes.headers()["x-content-type-options"]).toBe("nosniff");
+  const wrongType = await request.post(`/api/models/${modelId}/versions?label=Form`, {
+    headers: { "content-type": "text/plain" },
+    data: "glTF",
+  });
+  expect(wrongType.status()).toBe(415);
 });

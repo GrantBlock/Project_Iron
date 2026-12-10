@@ -1,5 +1,6 @@
 // Server-only: reads the provider keys from the environment and turns them into demo flags.
 // Only the flags reach the browser; the keys never do.
+import "server-only";
 import { isPlaceholderKey } from "@iron/designer/server";
 
 export interface DemoFlags {

@@ -40,10 +40,18 @@ const rule = {
   },
   create(context) {
     const filename = context.filename ?? context.getFilename();
+    /** The import path of a string literal or a template literal without expressions. */
+    function sourceOf(node) {
+      if (!node) return null;
+      if (node.type === "Literal" && typeof node.value === "string") return node.value;
+      if (node.type === "TemplateLiteral" && node.expressions.length === 0) return node.quasis[0].value.cooked;
+      return null;
+    }
     function check(node) {
-      if (!node || node.type !== "Literal" || typeof node.value !== "string") return;
-      const reason = appImportReason(node.value, filename);
-      if (reason) context.report({ node, messageId: "appImport", data: { reason, source: node.value } });
+      const source = sourceOf(node);
+      if (source === null) return;
+      const reason = appImportReason(source, filename);
+      if (reason) context.report({ node, messageId: "appImport", data: { reason, source } });
     }
     return {
       ImportDeclaration: (node) => check(node.source),

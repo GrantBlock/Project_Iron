@@ -18,6 +18,8 @@ const routeFetch: typeof fetch = async (input, init) => {
   return handler(request, { params: Promise.resolve({ modelId }) });
 };
 
+const glb = (...tail: number[]) => new Uint8Array([0x67, 0x6c, 0x54, 0x46, ...tail]);
+
 let root: string;
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "designer-host-"));
@@ -33,16 +35,16 @@ describe("local DesignerHost", () => {
 
   it("saves, lists and loads versions through the route handlers", async () => {
     expect(await host.loadModel("frame")).toBeNull();
-    const original = await host.saveModel({ modelId: "frame", label: "Original", glb: new Uint8Array([1, 2, 3]) });
-    const alt = await host.saveModel({ modelId: "frame", label: "Alternative A", glb: new Uint8Array([4, 5]) });
+    const original = await host.saveModel({ modelId: "frame", label: "Original", glb: glb(1, 2, 3) });
+    const alt = await host.saveModel({ modelId: "frame", label: "Alternative A", glb: glb(4, 5) });
     expect((await host.listVersions("frame")).map((v) => v.label)).toEqual(["Original", "Alternative A"]);
-    expect(await host.loadModel("frame")).toEqual({ version: alt, glb: new Uint8Array([4, 5]) });
-    expect(await host.loadModel("frame", original.id)).toEqual({ version: original, glb: new Uint8Array([1, 2, 3]) });
+    expect(await host.loadModel("frame")).toEqual({ version: alt, glb: glb(4, 5) });
+    expect(await host.loadModel("frame", original.id)).toEqual({ version: original, glb: glb(1, 2, 3) });
     expect(await host.loadModel("frame", "v9")).toBeNull();
   });
 
   it("surfaces store errors", async () => {
-    await expect(host.saveModel({ modelId: "../x", label: "Original", glb: new Uint8Array([1]) })).rejects.toThrow(
+    await expect(host.saveModel({ modelId: "../x", label: "Original", glb: glb(1) })).rejects.toThrow(
       /400/,
     );
   });

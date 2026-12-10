@@ -27,6 +27,9 @@ describe("lint rule iron-designer/no-app-imports", () => {
     ['import x from "@iron/designer-app/lib/local-host";', "an app package subpath"],
     ['import x from "@/lib/local-host";', "the app's @/ alias"],
     ['export async function f() { return import("../../../app/lib/x"); }', "dynamic import()"],
+    ["export async function f() { return import(`../../../app/lib/x`); }", "dynamic import() with a template literal"],
+    ["export async function f() { return import(`@iron/designer-app`); }", "template literal with the app package"],
+    ["declare const require: (p: string) => unknown;\nexport const r = require(`../../../app/lib/x`);", "require() with a template literal"],
   ])("fails on %s (%s)", async (code) => {
     const errors = await appImportErrors(`${code}\nexport const used = 1;\n`);
     expect(errors).toHaveLength(1);
@@ -51,6 +54,7 @@ describe("lint rule iron-designer/no-app-imports", () => {
     'import { useState } from "react";',
     'import x from "./app/local-thing";',
     'import x from "../../designer-app-notes";',
+    "export async function f(name: string) { return import(`./parts/${name}`); }",
   ])("passes on %s", async (code) => {
     expect(await appImportErrors(`${code}\nexport const used = 1;\n`)).toEqual([]);
   });
