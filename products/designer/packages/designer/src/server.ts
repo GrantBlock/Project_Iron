@@ -12,8 +12,16 @@ export {
   type MeshErrorCode,
 } from "./mesh/errors";
 export { FAKE_MESH_DELAY_MS, FakeMeshProvider, type FakeMeshProviderOptions } from "./mesh/fake";
-export { hasGlbMagic, parseGlb } from "./mesh/glb";
-export { MESHY_BASE_URL, MESHY_MAX_GLB_BYTES, MeshyProvider, type MeshyProviderOptions } from "./mesh/meshy";
+export { GlbError, hasGlbMagic, parseGlb } from "./mesh/glb";
+export {
+  allowedGlbUrl,
+  MESHY_BASE_URL,
+  MESHY_GLB_HOSTS,
+  MESHY_MAX_GLB_BYTES,
+  MeshyProvider,
+  redactSecrets,
+  type MeshyProviderOptions,
+} from "./mesh/meshy";
 export { SAMPLE_GENERATOR } from "./mesh/samples";
 export {
   providerDemoFlags,

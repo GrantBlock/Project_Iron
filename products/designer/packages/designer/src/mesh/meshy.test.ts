@@ -108,8 +108,17 @@ describe("MeshyProvider requests", () => {
     const meshy = provider(fetcher);
     await expect(meshy.downloadGlb(TASK)).rejects.toMatchObject({ code: "not_ready" });
     await expect(meshy.downloadGlb(TASK)).rejects.toMatchObject({ code: "upstream", message: "Meshy gave no GLB URL for the task" });
-    await expect(meshy.downloadGlb(TASK)).rejects.toMatchObject({ code: "upstream", message: "Meshy gave no GLB URL for the task" });
-    await expect(meshy.downloadGlb(TASK)).rejects.toMatchObject({ code: "upstream", message: "Meshy's model is not a GLB file" });
+    await expect(meshy.downloadGlb(TASK)).rejects.toMatchObject({ code: "upstream", message: "Meshy gave a GLB URL that is not allowed" });
+    await expect(meshy.downloadGlb(TASK)).rejects.toMatchObject({ code: "upstream", message: "Meshy's model is not a valid GLB file" });
+  });
+
+  it("refuses a file that only starts like a GLB (full parse, not just the magic bytes)", async () => {
+    const truncated = sampleGlb("block").slice(0, 64);
+    const { fetcher } = mockFetch({
+      [`GET /openapi/v2/text-to-3d/${TASK}`]: () => json({ status: "SUCCEEDED", progress: 100, model_urls: { glb: GLB_URL } }),
+      [`GET ${GLB_URL}`]: () => new Response(truncated),
+    });
+    await expect(provider(fetcher).downloadGlb(TASK)).rejects.toMatchObject({ code: "upstream", message: "Meshy's model is not a valid GLB file" });
   });
 
   it("stops a download past the size cap", async () => {
@@ -208,5 +217,89 @@ describe("MeshyProvider errors", () => {
     const meshy = new MeshyProvider({ apiKey: KEY });
     await expect(meshy.generate({ prompt: "x" })).rejects.toMatchObject({ code: "network" });
     expect(blockedCalls).toEqual(["https://api.meshy.ai/openapi/v2/text-to-3d"]);
+  });
+
+  it("redacts keys from task_error text before it reaches the browser", async () => {
+    const other = ["sk-ant", "-api03-", "Qw1Er2Ty3Ui4Op5As6Df7Gh8"].join("");
+    const { fetcher } = mockFetch({
+      [`GET /openapi/v2/text-to-3d/${TASK}`]: () =>
+        json({ status: "FAILED", progress: 0, task_error: { message: `Auth ${KEY} failed; also ${other} and msy_abcdefgh12345678` } }),
+    });
+    const status = await provider(fetcher).status(TASK);
+    expect(status.error).toBe("Auth [redacted] failed; also [redacted] and [redacted]");
+  });
+});
+
+describe("MeshyProvider GLB download guard (SSRF)", () => {
+  const glb = sampleGlb("block");
+
+  /** A provider whose task points at `glbUrl`; records every URL fetched. */
+  function withGlbUrl(glbUrl: string, options: Partial<ConstructorParameters<typeof MeshyProvider>[0]> = {}) {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.startsWith("https://api.meshy.ai/")) return json({ status: "SUCCEEDED", progress: 100, model_urls: { glb: glbUrl } });
+      return new Response(glb as Uint8Array<ArrayBuffer>);
+    }) as unknown as typeof fetch;
+    return { meshy: provider(fetcher, options), calls };
+  }
+
+  it.each([
+    ["a host not on the list", "https://evil.example/model.glb"],
+    ["user info pointing elsewhere", "https://assets.meshy.ai@evil.example/model.glb"],
+    ["user info on the allowed host", "https://user:pass@assets.meshy.ai/model.glb"],
+    ["a non-default port", "https://assets.meshy.ai:8443/model.glb"],
+    ["the http scheme", "http://assets.meshy.ai/model.glb"],
+    ["a look-alike host", "https://assets.meshy.ai.evil.example/model.glb"],
+    ["a suffix-only match", "https://evilassets.meshy.ai/model.glb"],
+    ["an internal address", "https://169.254.169.254/latest/meta-data"],
+    ["a file URL", "file:///etc/passwd"],
+    ["garbage", "not a url"],
+  ])("refuses %s without fetching it or echoing it", async (_, glbUrl) => {
+    const { meshy, calls } = withGlbUrl(glbUrl);
+    const error = (await meshy.downloadGlb(TASK).catch((e: unknown) => e)) as MeshProviderError;
+    expect(error).toMatchObject({ code: "upstream", message: "Meshy gave a GLB URL that is not allowed" });
+    expect(error.message).not.toContain(glbUrl);
+    expect(calls.map((c) => c.url)).toEqual([`https://api.meshy.ai/openapi/v2/text-to-3d/${TASK}`]);
+  });
+
+  it.each([["https://assets.meshy.ai/t/model.glb"], ["https://cdn.assets.meshy.ai/t/model.glb"], ["https://ASSETS.meshy.ai:443/t/model.glb"]])(
+    "downloads from the allowed host or its subdomains: %s",
+    async (glbUrl) => {
+      const { meshy, calls } = withGlbUrl(glbUrl);
+      expect(await meshy.downloadGlb(TASK)).toEqual(glb);
+      expect(calls[1].init?.redirect).toBe("error");
+      expect(new Headers(calls[1].init?.headers).get("authorization")).toBeNull();
+    },
+  );
+
+  it("takes its own host list", async () => {
+    const { meshy } = withGlbUrl("https://files.example.com/model.glb", { glbHosts: ["example.com"] });
+    expect(await meshy.downloadGlb(TASK)).toEqual(glb);
+    const refused = withGlbUrl("https://assets.meshy.ai/model.glb", { glbHosts: ["example.com"] });
+    await expect(refused.meshy.downloadGlb(TASK)).rejects.toMatchObject({ message: "Meshy gave a GLB URL that is not allowed" });
+  });
+
+  it("refuses a redirect", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.startsWith("https://api.meshy.ai/")) return json({ status: "SUCCEEDED", progress: 100, model_urls: { glb: GLB_URL } });
+      // What fetch does with redirect "error" on a 3xx: a network error.
+      if (init?.redirect === "error") throw new TypeError("fetch failed: unexpected redirect");
+      return new Response(glb as Uint8Array<ArrayBuffer>);
+    }) as unknown as typeof fetch;
+    await expect(provider(fetcher).downloadGlb(TASK)).rejects.toMatchObject({ code: "network" });
+    expect(calls).toHaveLength(2);
+
+    // A fetch that hands back the 3xx itself (redirect "manual" style) is refused too.
+    const manual = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).startsWith("https://api.meshy.ai/")
+        ? json({ status: "SUCCEEDED", progress: 100, model_urls: { glb: GLB_URL } })
+        : new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } }),
+    ) as unknown as typeof fetch;
+    await expect(provider(manual).downloadGlb(TASK)).rejects.toMatchObject({ code: "upstream", message: "Meshy gave a GLB URL that is not allowed" });
   });
 });

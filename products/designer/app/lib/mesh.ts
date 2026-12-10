@@ -7,7 +7,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { checkTaskId, selectMeshProvider, type MeshProvider } from "@iron/designer/server";
+import { checkTaskId, GlbError, MeshProviderError, parseGlb, selectMeshProvider, type MeshProvider } from "@iron/designer/server";
 import { dataDir } from "./local-store";
 
 // One provider per server process, kept on globalThis so every route handler (and dev reloads)
@@ -57,11 +57,32 @@ export async function keepGlb(taskId: string, glb: Uint8Array): Promise<void> {
   }
 }
 
-/** The finished task's GLB: from disk when kept, else from the provider (then kept). */
-export async function taskGlb(taskId: string, provider: MeshProvider = meshProvider()): Promise<Uint8Array> {
-  const kept = await readKeptGlb(taskId);
-  if (kept) return kept;
+// Downloads in flight, per task id: concurrent requests for one task share one download.
+const IN_FLIGHT = Symbol.for("iron.designer.app.meshDownloads");
+type Flights = { [IN_FLIGHT]?: Map<string, Promise<Uint8Array>> };
+const flights = () => ((globalThis as Flights)[IN_FLIGHT] ??= new Map());
+
+/** Downloads the GLB, checks it is a whole GLB 2.0 file, then keeps it on disk. */
+async function downloadAndKeep(taskId: string, provider: MeshProvider): Promise<Uint8Array> {
   const glb = await provider.downloadGlb(taskId);
+  try {
+    parseGlb(glb);
+  } catch (caught) {
+    if (caught instanceof GlbError) throw new MeshProviderError("The provider's model is not a valid GLB file", "upstream");
+    throw caught;
+  }
   await keepGlb(taskId, glb);
   return glb;
+}
+
+/** The finished task's GLB: from disk when kept, else from the provider (then kept). */
+export async function taskGlb(taskId: string, provider: MeshProvider = meshProvider()): Promise<Uint8Array> {
+  const id = checkTaskId(taskId);
+  const kept = await readKeptGlb(id);
+  if (kept) return kept;
+  const running = flights().get(id);
+  if (running) return (await running).slice();
+  const download = downloadAndKeep(id, provider).finally(() => flights().delete(id));
+  flights().set(id, download);
+  return (await download).slice();
 }

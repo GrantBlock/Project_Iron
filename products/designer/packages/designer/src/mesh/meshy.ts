@@ -9,16 +9,50 @@
 //   POST {base}/openapi/v2/text-to-3d   {mode: "refine", preview_task_id, ...}    -> {result: id}
 //   GET  {base}/openapi/v2/text-to-3d/{id}
 //        -> {id, status: PENDING|IN_PROGRESS|SUCCEEDED|FAILED|CANCELED, progress, model_urls: {glb}, task_error: {message}}
-//   GET  model_urls.glb (a signed asset URL: no Authorization header is sent to it)
+//   GET  model_urls.glb (a signed asset URL: no Authorization header is sent to it; only https on
+//        an allowed host, default port, no user info, no redirects, so the server cannot be steered
+//        to fetch another address)
 import type { GenerateMeshInput, MeshProvider, MeshTaskState, MeshTaskStatus, RefineMeshInput } from "../host";
 import { isPlaceholderKey } from "../keys";
 import { checkPrompt, checkTaskId, isMeshTaskId, MeshProviderError, type MeshErrorCode } from "./errors";
-import { hasGlbMagic } from "./glb";
+import { GlbError, parseGlb } from "./glb";
 
 export const MESHY_BASE_URL = "https://api.meshy.ai";
 const TEXT_TO_3D = "/openapi/v2/text-to-3d";
 /** Largest GLB downloaded (A: the local store's 50 MB cap). */
 export const MESHY_MAX_GLB_BYTES = 50 * 1024 * 1024;
+/** Hosts the GLB may be downloaded from, each with its subdomains (A: unverified, RUN.md). */
+export const MESHY_GLB_HOSTS: readonly string[] = ["assets.meshy.ai"];
+const URL_REFUSED = "Meshy gave a GLB URL that is not allowed";
+
+/** Key-shaped text (Meshy or Anthropic), replaced before any upstream text reaches the browser. */
+const KEY_SHAPED = /msy_[A-Za-z0-9_-]{8,}|sk-ant-[A-Za-z0-9_-]{8,}/g;
+
+/** `text` with `key` and anything key-shaped replaced by "[redacted]". */
+export function redactSecrets(text: string, key = ""): string {
+  const withoutKey = key.length >= 4 ? text.split(key).join("[redacted]") : text;
+  return withoutKey.replace(KEY_SHAPED, "[redacted]");
+}
+
+/**
+ * The URL when it is https on the default port, without user info, and its host is one of
+ * `hosts` or a subdomain of one; else null.
+ */
+export function allowedGlbUrl(raw: string, hosts: readonly string[]): URL | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") return null;
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const ok = hosts.some((allowed) => {
+    const a = allowed.toLowerCase();
+    return a !== "" && (host === a || host.endsWith(`.${a}`));
+  });
+  return ok ? url : null;
+}
 
 export interface MeshyProviderOptions {
   /** MESHY_API_KEY from the server's environment. */
@@ -33,6 +67,8 @@ export interface MeshyProviderOptions {
   downloadTimeoutMs?: number;
   /** Largest GLB accepted (default 50 MB, A). */
   maxGlbBytes?: number;
+  /** Hosts (and their subdomains) the GLB may come from (default MESHY_GLB_HOSTS, A). */
+  glbHosts?: readonly string[];
 }
 
 const STATES: Record<string, MeshTaskState> = {
@@ -62,6 +98,7 @@ export class MeshyProvider implements MeshProvider {
   readonly #timeoutMs: number;
   readonly #downloadTimeoutMs: number;
   readonly #maxGlbBytes: number;
+  readonly #glbHosts: readonly string[];
 
   constructor(options: MeshyProviderOptions) {
     if (isPlaceholderKey(options.apiKey)) {
@@ -73,6 +110,7 @@ export class MeshyProvider implements MeshProvider {
     this.#timeoutMs = options.timeoutMs ?? 30_000;
     this.#downloadTimeoutMs = options.downloadTimeoutMs ?? 120_000;
     this.#maxGlbBytes = options.maxGlbBytes ?? MESHY_MAX_GLB_BYTES;
+    this.#glbHosts = [...(options.glbHosts ?? MESHY_GLB_HOSTS)];
   }
 
   async generate(input: GenerateMeshInput): Promise<string> {
@@ -90,7 +128,10 @@ export class MeshyProvider implements MeshProvider {
 
   async status(taskId: string): Promise<MeshTaskStatus> {
     const id = checkTaskId(taskId);
-    return toStatus(id, await this.#task(id));
+    const status = toStatus(id, await this.#task(id));
+    // task_error text goes to the browser: never with a key in it.
+    if (status.error) status.error = redactSecrets(status.error, this.#apiKey);
+    return status;
   }
 
   async downloadGlb(taskId: string): Promise<Uint8Array> {
@@ -99,12 +140,22 @@ export class MeshyProvider implements MeshProvider {
     const task = await this.#task(id);
     const status = toStatus(id, task);
     if (status.state !== "succeeded") throw new MeshProviderError("The mesh is not ready yet", "not_ready");
-    const url = typeof task.model_urls?.glb === "string" ? task.model_urls.glb : "";
-    if (!/^https:\/\//i.test(url)) throw new MeshProviderError("Meshy gave no GLB URL for the task", "upstream");
-    const bytes = await this.#send("download", url, { method: "GET" }, this.#downloadTimeoutMs, false, async (response) =>
+    const raw = typeof task.model_urls?.glb === "string" ? task.model_urls.glb.trim() : "";
+    if (raw === "") throw new MeshProviderError("Meshy gave no GLB URL for the task", "upstream");
+    // SSRF guard: only an allowed asset host; the message never echoes the URL.
+    const url = allowedGlbUrl(raw, this.#glbHosts);
+    if (!url) throw new MeshProviderError(URL_REFUSED, "upstream");
+    // redirect "error": a redirect from the asset host cannot send the server elsewhere.
+    const init: RequestInit = { method: "GET", redirect: "error" };
+    const bytes = await this.#send("download", url.href, init, this.#downloadTimeoutMs, false, (response) =>
       readCapped(response, this.#maxGlbBytes),
     );
-    if (!hasGlbMagic(bytes)) throw new MeshProviderError("Meshy's model is not a GLB file", "upstream");
+    try {
+      parseGlb(bytes);
+    } catch (caught) {
+      if (caught instanceof GlbError) throw new MeshProviderError("Meshy's model is not a valid GLB file", "upstream");
+      throw caught;
+    }
     return bytes;
   }
 
@@ -151,6 +202,9 @@ export class MeshyProvider implements MeshProvider {
     if (withKey) headers.set("authorization", `Bearer ${this.#apiKey}`);
     try {
       const response = await this.#fetch(url, { ...init, headers, signal: controller.signal });
+      // With redirect "error" a redirect must never be followed; refuse one a fetch handed back.
+      const redirect = response.redirected || response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
+      if (init.redirect === "error" && redirect) throw new MeshProviderError(URL_REFUSED, "upstream");
       if (!response.ok) throw await httpError(what, response);
       return await read(response);
     } catch (caught) {
@@ -164,8 +218,8 @@ export class MeshyProvider implements MeshProvider {
 
   /** The same error with the key replaced, in case an upstream message ever echoes it. */
   #redact(error: MeshProviderError): MeshProviderError {
-    if (!error.message.includes(this.#apiKey)) return error;
-    return new MeshProviderError(error.message.split(this.#apiKey).join("[redacted]"), error.code);
+    const message = redactSecrets(error.message, this.#apiKey);
+    return message === error.message ? error : new MeshProviderError(message, error.code);
   }
 }
 
