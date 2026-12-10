@@ -123,7 +123,7 @@ export const ModelView = forwardRef<ModelViewHandle, ModelViewProps>(function Mo
   }, [selected]);
 
   // The model: the sample frame is built at once; a GLB is parsed first (the view keeps the
-  // previous model until it is ready).
+  // previous model until it is ready, and none if it fails to load).
   useLayoutEffect(() => {
     const viewer = viewerRef.current;
     const model = latest.current.model;
@@ -143,7 +143,10 @@ export const ModelView = forwardRef<ModelViewHandle, ModelViewProps>(function Mo
         else disposeModel(loaded);
       },
       (e) => {
-        if (live) latest.current.onModelError?.(e);
+        if (!live) return;
+        // Never leave the previous version's model on view under this version.
+        if (viewerRef.current === viewer) viewer.setModel(null);
+        latest.current.onModelError?.(e);
       },
     );
     return () => {

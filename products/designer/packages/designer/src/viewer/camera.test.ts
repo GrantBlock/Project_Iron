@@ -140,6 +140,16 @@ describe("controls", () => {
     expect(keyOrbit(o, "a")).toBeNull();
   });
 
+  it("leaves keys with Ctrl, Cmd or Alt to the browser (Ctrl + / -, Alt + arrows)", () => {
+    const o = initialOrbit();
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-"]) {
+      expect(keyOrbit(o, key, { ctrlKey: true })).toBeNull();
+      expect(keyOrbit(o, key, { metaKey: true })).toBeNull();
+      expect(keyOrbit(o, key, { altKey: true })).toBeNull();
+      expect(keyOrbit(o, key, { ctrlKey: false, metaKey: false, altKey: false })).not.toBeNull();
+    }
+  });
+
   it("the wheel zooms 10 % a notch within 0.4 … 5 and never turns the camera", () => {
     const o = initialOrbit();
     expect(wheelZoom(o, -100)).toEqual({ ...o, zoom: 1.1 });

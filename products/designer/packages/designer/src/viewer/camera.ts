@@ -102,10 +102,19 @@ export function wheelZoom(o: Orbit, deltaY: number): Orbit {
   return zoomBy(o, deltaY < 0 ? 1.1 : 0.9);
 }
 
+/** Modifier keys of a key press. */
+export interface KeyModifiers {
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+}
+
 /**
- * The keyboard: arrows orbit (`orbits: true`), + / = and - zoom; null for any other key.
+ * The keyboard: arrows orbit (`orbits: true`), + / = and - zoom; null for any other key, and for
+ * any key with Ctrl, Cmd or Alt held (browser and system shortcuts such as Ctrl + / - zoom pass through).
  */
-export function keyOrbit(o: Orbit, key: string): { orbit: Orbit; orbits: boolean } | null {
+export function keyOrbit(o: Orbit, key: string, mods: KeyModifiers = {}): { orbit: Orbit; orbits: boolean } | null {
+  if (mods.ctrlKey || mods.metaKey || mods.altKey) return null;
   switch (key) {
     case "ArrowLeft":
       return { orbit: { ...o, yaw: o.yaw - KEY_STEP }, orbits: true };

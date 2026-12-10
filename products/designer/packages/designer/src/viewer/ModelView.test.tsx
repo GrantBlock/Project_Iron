@@ -94,6 +94,17 @@ describe("ModelView", () => {
     expect(viewer.setModel).toHaveBeenLastCalledWith(null);
   });
 
+  it("a GLB that fails to load clears the view (the old version's model is not left on show)", async () => {
+    const onModelError = vi.fn();
+    const { rerender } = render(<ModelView {...props()} />);
+    const { viewer } = engine.viewers[0];
+    expect(viewer.setModel).toHaveBeenCalledTimes(1);
+    rerender(<ModelView {...props({ modelKey: "broken", model: { kind: "glb", glb: new Uint8Array([1, 2, 3]) }, onModelError })} />);
+    await vi.waitFor(() => expect(onModelError).toHaveBeenCalledTimes(1));
+    expect(viewer.setModel).toHaveBeenLastCalledWith(null);
+    expect(viewer.setModel.mock.invocationCallOrder.at(-1)!).toBeLessThan(onModelError.mock.invocationCallOrder[0]);
+  });
+
   it("turns the camera and fits through its handle", () => {
     const ref = createRef<ModelViewHandle>();
     render(<ModelView ref={ref} {...props()} />);

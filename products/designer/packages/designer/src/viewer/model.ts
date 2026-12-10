@@ -10,6 +10,7 @@ import {
   Float32BufferAttribute,
   Group,
   LineSegments,
+  LoadingManager,
   Mesh,
   Texture,
   Vector3,
@@ -17,6 +18,7 @@ import {
   type Object3D,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GlbError, parseGlb } from "../mesh/glb";
 import { FRAME_GRID, FRAME_PARTS, frameBodies, type FrameBody, type FrameParams } from "./frame-model";
 import { countMeshes, groupByPart, nodeName, partNodes } from "./parts";
 
@@ -166,23 +168,69 @@ export function modelFromScene(scene: Object3D): ViewerModel {
   });
   for (const g of groups) {
     const meshes: Mesh[] = [];
+    const others: Object3D[] = [];
     g.traverse((o) => {
       if (o instanceof Mesh) meshes.push(o);
+      else if ("geometry" in o || "material" in o) others.push(o); // lines, line loops, points, sprites
     });
+    // The viewer draws solid bodies only: other drawables are dropped, their GPU data freed.
+    for (const o of others) {
+      const drawable = o as Object3D & { geometry?: BufferGeometry; material?: Material | Material[] };
+      drawable.geometry?.dispose();
+      disposeMaterials(drawable.material);
+      o.removeFromParent();
+    }
     for (const mesh of meshes) {
       disposeMaterials(mesh.material as Material | Material[]);
       const ok = mesh.geometry?.getAttribute("position");
       tag(mesh, g.name, ok ? new EdgesGeometry(mesh.geometry, EDGE_ANGLE) : new BufferGeometry());
     }
   }
-  return finish(root, groups, gridFor);
+  // A part left with no bodies (it held only lines or points) is no part.
+  const kept = groups.filter((g) => {
+    if (countMeshes(g) > 0) return true;
+    g.removeFromParent();
+    return false;
+  });
+  return finish(root, kept, gridFor);
 }
 
-/** Parses a GLB (binary glTF) and groups its nodes into parts. */
+/**
+ * Every `uri` in a glTF document that is not a `data:` URI (buffers, images, or any extension's).
+ * A model must be self-contained: the viewer never fetches from a host a file names.
+ */
+export function externalUris(json: unknown): string[] {
+  const found: string[] = [];
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 64 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const item of v) walk(item, depth + 1);
+      return;
+    }
+    for (const [k, item] of Object.entries(v)) {
+      if (k === "uri" && (typeof item !== "string" || !item.trim().toLowerCase().startsWith("data:"))) found.push(String(item));
+      else walk(item, depth + 1);
+    }
+  };
+  walk(json, 0);
+  return found;
+}
+
+/** Refuses every URL the loader asks for except data: and blob: (embedded data), as a second guard. */
+const localOnly = new LoadingManager();
+localOnly.setURLModifier((url) => (/^(data|blob):/i.test(url.trim()) ? url : "data:application/octet-stream,"));
+
+/**
+ * Parses a GLB (binary glTF) and groups its nodes into parts. Rejects (before parsing) a GLB that
+ * points at any external file: buffers and images must be inside the GLB or `data:` URIs.
+ */
 export async function loadGlbModel(glb: ArrayBuffer | Uint8Array): Promise<ViewerModel> {
-  const bytes =
-    glb instanceof Uint8Array ? (glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer) : glb;
-  const gltf = await new GLTFLoader().parseAsync(bytes, "");
+  const view = glb instanceof Uint8Array ? glb : new Uint8Array(glb);
+  const { json } = parseGlb(view);
+  const external = externalUris(json);
+  if (external.length) throw new GlbError(`The model refers to external files (${external.length}); only self-contained GLBs are shown`);
+  const bytes = view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength) as ArrayBuffer;
+  const gltf = await new GLTFLoader(localOnly).parseAsync(bytes, "");
   return modelFromScene(gltf.scene);
 }
 

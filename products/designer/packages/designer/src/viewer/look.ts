@@ -21,7 +21,10 @@ export interface ViewerColors {
   blueText: Rgb;
 }
 
-/** The prototype's fallbacks, used when a token is missing. */
+/**
+ * The prototype's fallbacks, used when a token is missing. They mirror the P08 tokens
+ * (`styles/tokens.css`, and the prototype's own `tok(...)||'#…'` defaults): keep them in step.
+ */
 export const DEFAULT_COLORS: Record<keyof ViewerColors, string> = {
   ink: "#ececed",
   surface: "#353538",

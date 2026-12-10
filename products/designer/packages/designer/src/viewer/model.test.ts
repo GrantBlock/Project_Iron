@@ -1,11 +1,13 @@
-import { Group, LineSegments, Mesh, Object3D, OrthographicCamera, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { BufferGeometry, Group, Line, LineBasicMaterial, LineSegments, Mesh, Object3D, OrthographicCamera, Points, Vector3, type Material } from "three";
+import { describe, expect, it, vi } from "vitest";
 import { demoDesign } from "../demo/frame";
 import { sampleGlb } from "../mesh/samples";
 import { initialOrbit, orbitTo, VIEW_TARGETS } from "./camera";
 import { aimCamera, pickPart } from "./engine";
 import { bodiesBounds, FRAME_PARTS, frameBodies } from "./frame-model";
-import { buildFrameModel, disposeModel, EDGES, gridFor, loadGlbModel, modelFromScene, niceStep, PART, type ViewerModel } from "./model";
+import { blockedCalls } from "../../test/no-network";
+import { GlbError } from "../mesh/glb";
+import { buildFrameModel, disposeModel, EDGES, externalUris, gridFor, loadGlbModel, modelFromScene, niceStep, PART, type ViewerModel } from "./model";
 import { countMeshes, groupByPart, partLabel, partNodes } from "./parts";
 
 describe("part names", () => {
@@ -204,5 +206,119 @@ describe("GLB models", () => {
     expect(g.step).toBe(500);
     expect(g.x0).toBeLessThan(model.bounds.min.x);
     expect(g.x1).toBeGreaterThan(model.bounds.max.x);
+  });
+});
+
+/** A GLB 2.0 container around `json` (and an optional BIN chunk). */
+function glbOf(json: object, bin?: Uint8Array): Uint8Array {
+  const enc = new TextEncoder().encode(JSON.stringify(json));
+  const jsonLen = Math.ceil(enc.length / 4) * 4;
+  const binLen = bin ? Math.ceil(bin.length / 4) * 4 : 0;
+  const total = 12 + 8 + jsonLen + (bin ? 8 + binLen : 0);
+  const out = new Uint8Array(total);
+  const v = new DataView(out.buffer);
+  v.setUint32(0, 0x46546c67, true);
+  v.setUint32(4, 2, true);
+  v.setUint32(8, total, true);
+  v.setUint32(12, jsonLen, true);
+  v.setUint32(16, 0x4e4f534a, true);
+  out.fill(0x20, 20, 20 + jsonLen);
+  out.set(enc, 20);
+  if (bin) {
+    v.setUint32(20 + jsonLen, binLen, true);
+    v.setUint32(24 + jsonLen, 0x004e4942, true);
+    out.set(bin, 28 + jsonLen);
+  }
+  return out;
+}
+
+/** One triangle in buffer 0 (`uri` given: an external or data: buffer), node "bracket_1". */
+function triangleGltf(uri: string, extra: object = {}) {
+  return {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "bracket_1", mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] }],
+    bufferViews: [{ buffer: 0, byteLength: 36 }],
+    buffers: [{ byteLength: 36, uri }],
+    ...extra,
+  };
+}
+
+/** Node's own fetch (the test setup replaces the global one per test): it decodes data: URIs. */
+const realFetch = globalThis.fetch;
+const TRIANGLE = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+const dataUri = () => `data:application/octet-stream;base64,${Buffer.from(TRIANGLE.buffer).toString("base64")}`;
+
+describe("GLB files never reach the network", () => {
+  it("finds every non-data: uri, in buffers, images and extensions", () => {
+    expect(
+      externalUris({
+        buffers: [{ uri: "https://tracker.example.invalid/x.bin" }, { uri: "data:application/octet-stream;base64,AAAA" }],
+        images: [{ uri: "texture.png" }, { bufferView: 1 }],
+        extensions: { EXT_any: { files: [{ uri: "//cdn.example.invalid/y" }] } },
+      }),
+    ).toEqual(["https://tracker.example.invalid/x.bin", "texture.png", "//cdn.example.invalid/y"]);
+    expect(externalUris({ buffers: [{ uri: " DATA:application/octet-stream;base64,AAAA" }] })).toEqual([]);
+  });
+
+  it("rejects a GLB whose buffer is on another host, before any request", async () => {
+    await expect(loadGlbModel(glbOf(triangleGltf("https://tracker.example.invalid/x.bin")))).rejects.toBeInstanceOf(GlbError);
+    expect(blockedCalls).toEqual([]);
+  });
+
+  it("rejects a GLB with an external image or a relative file", async () => {
+    const image = triangleGltf(dataUri(), { images: [{ uri: "http://tracker.example.invalid/t.png" }] });
+    await expect(loadGlbModel(glbOf(image))).rejects.toThrow(/external files/);
+    await expect(loadGlbModel(glbOf(triangleGltf("model.bin")))).rejects.toThrow(/external files/);
+    expect(blockedCalls).toEqual([]);
+  });
+
+  it("loads a GLB whose buffer is a data: URI (decoded locally, no request to any host)", async () => {
+    const asked: string[] = [];
+    // The loader reads data: URIs with fetch; in the browser that never leaves the page.
+    vi.stubGlobal("fetch", (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
+      asked.push(url);
+      return url.startsWith("data:") ? realFetch(url) : Promise.reject(new TypeError("Network is off in tests"));
+    });
+    const model = await loadGlbModel(glbOf(triangleGltf(dataUri())));
+    expect(model.partList).toEqual([{ name: "Bracket", bodies: 1 }]);
+    expect(asked.every((u) => u.startsWith("data:"))).toBe(true);
+    disposeModel(model);
+  });
+
+  it("rejects bytes that are not a GLB", async () => {
+    await expect(loadGlbModel(new Uint8Array([1, 2, 3]))).rejects.toBeInstanceOf(GlbError);
+  });
+});
+
+describe("non-solid drawables in a loaded scene", () => {
+  it("drops lines and points (their GPU data freed) and any part left with no bodies", () => {
+    const disposed: string[] = [];
+    const track = (name: string, o: { geometry: BufferGeometry; material: Material | Material[] }) => {
+      o.geometry.addEventListener("dispose", () => disposed.push(`${name} geometry`));
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.addEventListener("dispose", () => disposed.push(`${name} material`));
+    };
+    const scene = new Group();
+    const body = new Mesh(new BufferGeometry().setFromPoints([new Vector3(), new Vector3(1, 0, 0), new Vector3(0, 1, 0)]));
+    body.name = "arm_1";
+    const guide = new Line(new BufferGeometry(), new LineBasicMaterial());
+    guide.name = "arm_2";
+    const cloud = new Points(new BufferGeometry(), new LineBasicMaterial());
+    cloud.name = "scan_1";
+    track("line", guide);
+    track("points", cloud);
+    scene.add(body, guide, cloud);
+    const model = modelFromScene(scene);
+    expect(model.partList).toEqual([{ name: "Arm", bodies: 1 }]);
+    expect(disposed.sort()).toEqual(["line geometry", "line material", "points geometry", "points material"]);
+    let strays = 0;
+    model.root.traverse((o) => {
+      if (o instanceof Points || (o instanceof Line && !o.userData[EDGES])) strays++;
+    });
+    expect(strays).toBe(0);
   });
 });

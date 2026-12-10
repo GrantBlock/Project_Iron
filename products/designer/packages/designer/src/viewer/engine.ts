@@ -162,7 +162,14 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions):
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setClearColor(0x000000, 0);
 
-  const materials: ViewerMaterials = createMaterials(options.colors ?? readColors(canvas));
+  let materials: ViewerMaterials;
+  try {
+    materials = createMaterials(options.colors ?? readColors(canvas));
+  } catch (e) {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw e;
+  }
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const grid = new LineSegments(new BufferGeometry(), materials.grid);
@@ -330,6 +337,8 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions):
   on("pointerup", (e) => release(e, false));
   on("pointercancel", (e) => release(e, true));
   on("contextmenu", (e) => e.preventDefault());
+  // The browser gave a lost context back (Three.js re-creates its GPU data): draw again.
+  canvas.addEventListener("webglcontextrestored", () => render(), { signal: events.signal });
   on(
     "wheel",
     (e) => {
@@ -341,7 +350,7 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions):
     { passive: false },
   );
   on("keydown", (e) => {
-    const next = keyOrbit(orbit, e.key);
+    const next = keyOrbit(orbit, e.key, e);
     if (!next) return;
     e.preventDefault();
     stopAnimation();
