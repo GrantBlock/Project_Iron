@@ -27,7 +27,18 @@ export interface DesignVersion {
   parts: DesignPart[];
   /** Bounding box of the whole model. */
   size: SizeMm;
+  /** What the viewer draws; none: an empty view. */
+  model?: VersionModel;
 }
+
+/**
+ * A version's 3D model: the sample frame built in code (`kind: "frame"`, the prototype's geometry
+ * with these sizes in mm), or a GLB from the host or the mesh provider, its nodes grouped into
+ * parts by name ("frame_1" -> "Frame").
+ */
+export type VersionModel =
+  | { kind: "frame"; length: number; width: number; rollers: number }
+  | { kind: "glb"; glb: Uint8Array };
 
 export interface DesignMessage {
   role: "user" | "assistant";

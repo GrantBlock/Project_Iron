@@ -21,7 +21,8 @@ export interface DesignerProps {
   host: DesignerHost;
   /**
    * The design to open. Default: the sample palletizer frame (Demo mode), which the Designer shows
-   * while the host has no saved model (A: loading saved models comes with the viewer, D04).
+   * while the host has no saved model (A). A version's `model` is what the 3D view draws: the
+   * sample frame built in code, or a GLB (D08 loads the host's saved versions).
    */
   design?: Design;
 }
@@ -66,6 +67,11 @@ export function Designer({ host, design }: DesignerProps) {
     setCanvas((old) => (old && old.width === size.width && old.height === size.height ? old : size));
   }, []);
 
+  const onCamera = useCallback((angles: { yaw: number; pitch: number }, orbited: boolean) => {
+    dispatch({ type: "camera", yaw: angles.yaw, pitch: angles.pitch, orbited });
+  }, []);
+  const onPick = useCallback((part: string | null) => dispatch({ type: "pick", name: part }), []);
+
   const send = (text: string): boolean => {
     if (!canSend(ui, text)) return false;
     dispatch({ type: "send", text });
@@ -86,11 +92,17 @@ export function Designer({ host, design }: DesignerProps) {
           <div className="p8-stage">
             <ViewArea
               subject={name.toLowerCase()}
+              modelKey={version?.id ?? ""}
+              model={version?.model}
+              hidden={ui.hidden}
+              selected={ui.selected}
               view={ui.view}
               display={ui.display}
               camera={ui.camera}
               onView={(view) => dispatch({ type: "view", view })}
               onDisplay={(display) => dispatch({ type: "display", display })}
+              onCamera={onCamera}
+              onPick={onPick}
               onSize={onSize}
             />
             <VersionStrip versions={ui.design.versions} currentId={version?.id ?? ""} onPick={(id) => dispatch({ type: "version", id })} />

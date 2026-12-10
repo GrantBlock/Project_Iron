@@ -423,6 +423,11 @@
   box-shadow: var(--bc-shadow-panel);
   overflow: hidden;
 }
+/* The viewer's wrapper (D04): the canvas inside it fills the view. */
+.p8-designer .p8-gl {
+  display: contents;
+}
+
 .p8-designer .p8-vp canvas {
   position: absolute;
   inset: 0;

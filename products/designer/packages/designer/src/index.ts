@@ -14,6 +14,7 @@ export {
   type DesignMessage,
   type DesignPart,
   type DesignVersion,
+  type VersionModel,
   type SizeMm,
 } from "./design";
 export { DEMO_RECENTS, demoDesign } from "./demo/frame";
@@ -27,6 +28,10 @@ export {
   type DesignerAction,
   type DesignerUiState,
 } from "./state";
+export { ModelView, type ModelViewHandle, type ModelViewProps } from "./viewer/ModelView";
+export { createViewer, webglAvailable, type Viewer, type ViewerCallbacks, type ViewerOptions } from "./viewer/engine";
+export { buildFrameModel, disposeModel, loadGlbModel, modelFromScene, type GridSpec, type ViewerModel } from "./viewer/model";
+export { partLabel } from "./viewer/parts";
 export { PHONE_QUERY } from "./layout/usePhoneLayout";
 export {
   isDemo,

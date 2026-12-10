@@ -17,7 +17,10 @@ export interface DesignerUiState {
   /** The pressed standard-view button. */
   view: DesignerView | null;
   display: DesignerDisplay;
-  /** Camera angles in degrees (the view tools set them; D04's viewer reports its own). */
+  /**
+   * Camera angles in degrees: the viewer reports them from its camera (D04); a standard view sets
+   * its target at once (what is reported without WebGL).
+   */
   camera: { yaw: number; pitch: number };
   /** A reply is pending. */
   busy: boolean;
@@ -35,6 +38,10 @@ export type DesignerAction =
   | { type: "tab"; tab: DesignerTab }
   | { type: "version"; id: string }
   | { type: "select"; name: string }
+  /** A click in the 3D view: a part (selects it, or clears it when already selected) or empty space (null, clears). */
+  | { type: "pick"; name: string | null }
+  /** The viewer's camera moved (rounded degrees); `orbited` (drag, arrow keys) un-presses the view button. */
+  | { type: "camera"; yaw: number; pitch: number; orbited: boolean }
   | { type: "toggleHidden"; name: string }
   | { type: "view"; view: DesignerView }
   | { type: "display"; display: DesignerDisplay }
@@ -98,6 +105,14 @@ export function designerReducer(s: DesignerUiState, a: DesignerAction): Designer
       const version = currentVersion(s);
       if (!version?.parts.some((p) => p.name === a.name)) return s;
       return { ...s, selected: s.selected === a.name ? null : a.name };
+    }
+    case "pick":
+      if (a.name === null) return s.selected === null ? s : { ...s, selected: null };
+      return designerReducer(s, { type: "select", name: a.name });
+    case "camera": {
+      const view = a.orbited ? null : s.view;
+      if (s.camera.yaw === a.yaw && s.camera.pitch === a.pitch && s.view === view) return s;
+      return { ...s, view, camera: { yaw: a.yaw, pitch: a.pitch } };
     }
     case "toggleHidden": {
       if (s.hidden.includes(a.name)) return { ...s, hidden: s.hidden.filter((n) => n !== a.name) };
