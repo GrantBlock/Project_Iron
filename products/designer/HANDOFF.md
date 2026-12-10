@@ -41,9 +41,9 @@
 | Package | Version | Approved by |
 | --- | --- | --- |
 | next, react, react-dom, tailwindcss, vitest, @playwright/test, eslint and tooling | pinned in `pnpm-lock.yaml` | Stack in RUN.md |
-| `three`, `@types/three` | 0.187.0 | Planner for D04 (A), same version as Lite |
+| `three`, `@types/three` | 0.187.0 | Grant 2026-12-10 |
 | `@anthropic-ai/sdk` | 1.19.0 | RUN.md (Anthropic TypeScript SDK) |
-| `server-only` | 0.0.1 | Asked by the Reviewer in D01; **needs Grant** |
+| `server-only` | 0.0.1 | Grant 2026-12-10 |
 
 ### Assumptions (A) for Grant
 
@@ -51,7 +51,7 @@
 2. The sample frame design is the demo data while the host has no saved model.
 3. Phone layout follows window width (≤ 760 px) only; the prototype also needs a coarse pointer.
 4. Meshy: unverified client; GLB downloads only from `https://assets.meshy.ai` (and subdomains), no redirects; prompt cap 600 characters; refine sends `texture_prompt`.
-5. Chat: Opus 5.5 at medium effort, 60 s timeout, 1 retry; no server-side fallback to another model (left as a Draft comment); design context capped at 8 KB.
+5. Chat: Opus 5.5 at medium effort, 60 s timeout, 1 retry; no server-side fallback to another model (Grant 2026-12-10: Opus 5.5 only); design context capped at 8 KB.
 6. A chat-made version does not become the current one (as in the prototype); hidden parts carry over between versions; the view shows no material colours.
 7. Limits on files read: 100,000 mm per axis, 100,000 bodies per part, 100,000 nodes plus primitives per GLB.
 8. Save is desktop only; Download leaves out hidden parts; STL is in mm and Y-up; GLB in metres.

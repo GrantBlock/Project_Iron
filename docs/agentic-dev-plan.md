@@ -122,6 +122,8 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-09: Opus 5.5 is the standard model for every agent role (Planner, Coder, Reviewer, Tester) on both teams and in scheduled runs, including tonight's Designer run; it replaces the Fable 5.2 Coder and Sonnet 5.5 Tester in the 2026-11-15 line (Grant). Assumed (A): read-only file searches stay on Haiku 5.5; the Designer app's chat editor also uses Opus 5.5.
 - [stated] 2026-12-09: The Designer app uses placeholders for the Meshy and Anthropic API keys (`MESHY_API_KEY`, `ANTHROPIC_API_KEY`, `.env.example`); with a placeholder it runs on the fake mesh provider and recorded Claude replies (Grant). Assumed (A): the Meshy client is written from the public v2 Text to 3D API and marked unverified until a real key is added.
 - [stated] 2026-12-09: Designer is built standalone first, then integrated into the website as the Design page at `/design`. Tonight's run lays it out as a package (`products/designer/packages/designer/`, the feature) and a thin standalone shell (`products/designer/app/`); the shell passes in storage, sign-in and keys, so the website can pass in Vault, Clerk and the wallet later (Grant).
+- [stated] 2026-12-10: Designer dependencies `server-only` 0.0.1 and `three` 0.187.0 (with `@types/three` 0.187.0) are approved (Grant).
+- [stated] 2026-12-10: The Designer chat editor uses Opus 5.5 only; no server-side fallback to another model (Grant).
 
 ## Roles
 
