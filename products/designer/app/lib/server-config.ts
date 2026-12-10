@@ -1,7 +1,8 @@
 // Server-only: reads the provider keys from the environment and turns them into demo flags.
-// Only the flags reach the browser; the keys never do.
+// Only the flags reach the browser; the keys never do. The same check picks the mesh provider
+// (lib/mesh.ts, selectMeshProvider).
 import "server-only";
-import { isPlaceholderKey } from "@iron/designer/server";
+import { providerDemoFlags } from "@iron/designer/server";
 
 export interface DemoFlags {
   /** MESHY_API_KEY missing or placeholder: the fake mesh provider is used. */
@@ -11,8 +12,5 @@ export interface DemoFlags {
 }
 
 export function demoFlags(env: Record<string, string | undefined> = process.env): DemoFlags {
-  return {
-    meshDemo: isPlaceholderKey(env.MESHY_API_KEY),
-    chatDemo: isPlaceholderKey(env.ANTHROPIC_API_KEY),
-  };
+  return providerDemoFlags(env);
 }

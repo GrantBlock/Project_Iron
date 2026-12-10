@@ -1,7 +1,17 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Designer } from "./Designer";
-import { isDemo, type DesignerHost } from "./host";
+import { isDemo, type DesignerHost, type MeshProvider } from "./host";
+
+/** A mesh provider stub: only name and demo matter here (D06 tests the real ones). */
+const meshStub = (demo: boolean): MeshProvider => ({
+  name: demo ? "fake" : "meshy",
+  demo,
+  generate: async () => "task",
+  refine: async () => "task",
+  status: async (id) => ({ id, state: "pending", progress: 0 }),
+  downloadGlb: async () => new Uint8Array(),
+});
 
 function fakeHost(options: { demo?: boolean; user?: string | null } = {}): DesignerHost {
   const demo = options.demo ?? true;
@@ -11,7 +21,7 @@ function fakeHost(options: { demo?: boolean; user?: string | null } = {}): Desig
     loadModel: async () => null,
     listVersions: async () => [],
     currentUser: async () => (user === null ? null : { id: "u1", name: user }),
-    getMeshProvider: () => ({ name: demo ? "fake" : "meshy", demo }),
+    getMeshProvider: () => meshStub(demo),
     getChatClient: () => ({ name: demo ? "recorded" : "claude", demo }),
   };
 }
@@ -59,6 +69,6 @@ describe("isDemo", () => {
     const host = fakeHost({ demo: false });
     expect(isDemo(host)).toBe(false);
     expect(isDemo({ ...host, getChatClient: () => ({ name: "recorded", demo: true }) })).toBe(true);
-    expect(isDemo({ ...host, getMeshProvider: () => ({ name: "fake", demo: true }) })).toBe(true);
+    expect(isDemo({ ...host, getMeshProvider: () => meshStub(true) })).toBe(true);
   });
 });

@@ -41,15 +41,55 @@ export interface LoadedModel {
   glb: Uint8Array;
 }
 
+/** Where a mesh task is. Mirrors Meshy's PENDING / IN_PROGRESS / SUCCEEDED / FAILED / CANCELED. */
+export type MeshTaskState = "pending" | "in_progress" | "succeeded" | "failed" | "canceled";
+
+/** A mesh task's status, as `MeshProvider.status` reports it. */
+export interface MeshTaskStatus {
+  /** The task id from `generate` or `refine`. */
+  id: string;
+  state: MeshTaskState;
+  /** 0 to 100; 100 once the task succeeded. */
+  progress: number;
+  /** Why the task failed or was canceled, when the provider says. */
+  error?: string;
+}
+
+/** Input of `MeshProvider.generate`: a text prompt describing the part. */
+export interface GenerateMeshInput {
+  /** What to make, e.g. "a 2.4 m roller conveyor with a drive motor"; 1 to 600 characters (A). */
+  prompt: string;
+}
+
+/** Input of `MeshProvider.refine`. */
+export interface RefineMeshInput {
+  /**
+   * The task whose mesh to refine (a succeeded `generate` task). The chat editor keeps which task
+   * made which version (A: D07), so a version is refined through its task id.
+   */
+  taskId: string;
+  /** Optional guidance for the refine pass (Meshy: the texture prompt, A). */
+  prompt?: string;
+}
+
 /**
- * Generates and refines meshes from text (Meshy, or a fake in Demo mode).
- * Placeholder: D06 adds generate from text, refine, task status and download GLB.
+ * Generates and refines meshes from text: Meshy on the server, the fake one in Demo mode, or (in
+ * the browser) a client of the host's route handlers, which run one of those two. Every call is
+ * async and none takes a key. Errors are `MeshProviderError`s.
  */
 export interface MeshProvider {
   /** Short provider name, e.g. "fake" or "meshy". */
   readonly name: string;
   /** True when the provider is the fake one (no key, or still the placeholder). */
   readonly demo: boolean;
+  /** Starts generating a mesh from text; returns the task id. */
+  generate(input: GenerateMeshInput): Promise<string>;
+  /** Starts refining the mesh of a succeeded task; returns the new task id. */
+  refine(input: RefineMeshInput): Promise<string>;
+  /** The task's state and progress. */
+  status(taskId: string): Promise<MeshTaskStatus>;
+  /** The finished task's model as binary glTF (GLB). Fails with `not_ready` before it succeeded. */
+  downloadGlb(taskId: string): Promise<Uint8Array>;
 }
 
 /**

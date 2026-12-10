@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import "@iron/designer/tokens.css";
 import "@iron/designer/designer.css";
+import "@iron/designer/mesh.css";
 
 export const metadata: Metadata = {
   title: "3D designer — Design Engineering",

@@ -47,3 +47,27 @@ test("the local file store saves and lists versions", async ({ request }) => {
   });
   expect(wrongType.status()).toBe(415);
 });
+
+test("Demo mode mesh jobs: generate, poll, download a sample GLB (fake provider, no network)", async ({ request }) => {
+  const started = await request.post("/api/mesh/generate", { data: { prompt: "A roller conveyor" } });
+  expect(started.status()).toBe(202);
+  const { taskId } = await started.json();
+  expect(taskId).toMatch(/^fake-/);
+  await expect
+    .poll(async () => (await (await request.get(`/api/mesh/tasks/${taskId}`)).json()).state, { timeout: 10_000, intervals: [250] })
+    .toBe("succeeded");
+  const glb = await request.get(`/api/mesh/tasks/${taskId}/glb`);
+  expect(glb.status()).toBe(200);
+  expect(glb.headers()["content-type"]).toBe("model/gltf-binary");
+  expect(glb.headers()["x-content-type-options"]).toBe("nosniff");
+  const bytes = await glb.body();
+  expect(bytes.subarray(0, 4).toString("latin1")).toBe("glTF");
+  expect(bytes.readUInt32LE(8)).toBe(bytes.length);
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString("utf8"));
+  expect(json.asset).toMatchObject({ version: "2.0", generator: "Designer sample", extras: { sample: true } });
+
+  expect((await request.post("/api/mesh/refine", { data: { taskId } })).status()).toBe(202);
+  expect((await request.post("/api/mesh/generate", { headers: { "content-type": "text/plain" }, data: "{}" })).status()).toBe(415);
+  expect((await request.get("/api/mesh/tasks/..%2Fx")).status()).toBe(400);
+  expect((await request.get("/api/mesh/tasks/fake-unknown")).status()).toBe(404);
+});
