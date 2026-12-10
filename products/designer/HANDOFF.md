@@ -14,8 +14,8 @@
 | D01 | Scaffold workspace, package + shell, lint rule, `DesignerHost` | Done | Vitest 81, e2e 4, lint and build clean; 2 review rounds (stream size cap, serialized saves, 127.0.0.1 + 415, GLB check, nosniff, server-only); new dep `server-only` 0.0.1 (needs Grant) |
 | D02 | Reference harness | Done | Prototype hook (read-only) + 74 specs; `pnpm ref` prototype 74/74 (no flakes in 3 repeats), app 0/74 (work list: every spec waits for parts, D03–D05); screenshot diff; reference default `?project=frame` (A); 1 review round |
 | D03 | Layout shell | Done | shell 12/12, phone 9/9 on both; app total 67/74 (7 need the D04 viewer); also part select, eye toggle, version switch, recorded Demo reply; sample frame design as demo data (A); phone layout by width only (A); Vitest 242, e2e 7; approved round 1 |
-| D04 | Viewer | Not started | |
-| D05 | Parts and Details tabs | Not started | |
+| D04 | Viewer | Done | Three.js 0.187.0 (approved by Planner (A), same as Lite); sample frame built from the prototype's geometry, GLB loading (no outside URLs); `pnpm ref` 74/74 both; Vitest 292, e2e 13; 2 review rounds (GLB uri fetch, browser shortcuts, load-error clear); follow-up: reject GLB chunks after BIN |
+| D05 | Parts and Details tabs | Done | Built inside D03/D04 (part list, body counts, eye, sizes, material); parts 18/18 both; tester report `reports/D05.md` |
 | D06 | Mesh provider adapter | Done | Fake (sample GLBs built in code) + MeshyProvider (unverified, GLB host allowlist `assets.meshy.ai` (A)); Vitest 174, e2e 5; 2 review rounds (SSRF guard, full GLB check, key redaction, download dedupe); no new deps |
 | D07 | Chat editor | Not started | |
 | D08 | Versions | Not started | |

@@ -2,7 +2,7 @@
 // (transform, set_material, set_visibility) of one reply make ONE new version from the version the
 // request started from: "Alternative C", "D", ... at the end of the strip. Mesh operations are
 // returned as jobs to start; ask_user questions go into the reply message.
-import { formatMm, formatSize, nextAlternativeName, type Design, type DesignPart, type DesignVersion, type SizeMm } from "../design";
+import { formatMm, formatSize, nextAlternativeName, type Design, type DesignPart, type DesignVersion, type ModelEdits, type SizeMm } from "../design";
 import { MAX_PROMPT_LENGTH } from "../mesh/errors";
 import { CHAT_LIMITS, type ChatDesignContext, type ChatHistoryMessage, type ChatOperation, type ChatRequest, type ChatResult } from "./types";
 
@@ -75,8 +75,15 @@ function noteFor(edits: readonly ChatOperation[], from: DesignVersion, to: Desig
  * edit that could not be applied (unknown part). Sizes: `scale_xyz_mm` is the new `[L, W, H]` in
  * mm; on the whole model every part is scaled by the same factors (a mesh scales as a whole, A).
  */
-function applyEdits(from: DesignVersion, edits: readonly ChatOperation[]): { parts: DesignPart[]; size: SizeMm; hidden: string[]; notes: string[]; changed: number } {
+function applyEdits(
+  from: DesignVersion,
+  edits: readonly ChatOperation[],
+): { parts: DesignPart[]; size: SizeMm; hidden: string[]; notes: string[]; changed: number; modelEdits: ModelEdits } {
   let parts = from.parts.map((p) => ({ ...p }));
+  // What the viewer draws on top of the version's model (cumulative over versions).
+  const prev = from.model?.edits;
+  const modelEdits: ModelEdits = { ...(prev?.scale ? { scale: prev.scale } : {}), parts: { ...(prev?.parts ?? {}) } };
+  const partEdit = (name: string) => (modelEdits.parts![name] = { ...(modelEdits.parts![name] ?? {}) });
   let size: SizeMm = from.size;
   const hidden = new Set(from.hidden ?? []);
   const notes: string[] = [];
@@ -92,11 +99,9 @@ function applyEdits(from: DesignVersion, edits: readonly ChatOperation[]): { par
       if (op.part === undefined) {
         const target = op.scale_xyz_mm!;
         const f = [0, 1, 2].map((i) => (size[i] > 0 ? target[i] / size[i] : 1));
-        parts = parts.map((p) => ({
-          ...p,
-          size: roundSize(p.size.map((s, i) => s * f[i])),
-          ...(p.offsetMm ? { offsetMm: roundSize(p.offsetMm.map((s, i) => s * f[i])) } : {}),
-        }));
+        // (A) Part moves stay in the model's own mm: the viewer scales them with the model.
+        parts = parts.map((p) => ({ ...p, size: roundSize(p.size.map((s, i) => s * f[i])) }));
+        modelEdits.scale = factors(modelEdits.scale, f);
         size = roundSize(target);
         changed += 1;
         continue;
@@ -107,10 +112,12 @@ function applyEdits(from: DesignVersion, edits: readonly ChatOperation[]): { par
         const next = roundSize(op.scale_xyz_mm);
         // (A) Without part positions, the overall box grows to hold a part that outgrows it.
         size = roundSize(size.map((s, i) => Math.max(s, next[i])));
+        const e = partEdit(p.name);
+        e.scale = factors(e.scale, next.map((n, i) => (p.size[i] > 0 ? n / p.size[i] : 1)));
         p.size = next;
       }
-      if (op.translate_mm) p.offsetMm = roundSize((p.offsetMm ?? [0, 0, 0]).map((s, i) => s + op.translate_mm![i]));
-      if (op.rotate_deg) p.rotationDeg = roundSize((p.rotationDeg ?? [0, 0, 0]).map((s, i) => normalizeDeg(s + op.rotate_deg![i])));
+      if (op.translate_mm) p.offsetMm = partEdit(p.name).offsetMm = roundSize((p.offsetMm ?? [0, 0, 0]).map((s, i) => s + op.translate_mm![i]));
+      if (op.rotate_deg) p.rotationDeg = partEdit(p.name).rotationDeg = roundSize((p.rotationDeg ?? [0, 0, 0]).map((s, i) => normalizeDeg(s + op.rotate_deg![i])));
       changed += 1;
     } else if (op.type === "set_material") {
       if (op.part === undefined) {
@@ -130,7 +137,15 @@ function applyEdits(from: DesignVersion, edits: readonly ChatOperation[]): { par
       changed += 1;
     }
   }
-  return { parts, size, hidden: parts.filter((p) => hidden.has(p.name)).map((p) => p.name), notes, changed };
+  if (Object.keys(modelEdits.parts!).length === 0) delete modelEdits.parts;
+  return { parts, size, hidden: parts.filter((p) => hidden.has(p.name)).map((p) => p.name), notes, changed, modelEdits };
+}
+
+/** `prev` (or 1, 1, 1) times `f`, per axis, rounded to 6 decimals. */
+function factors(prev: SizeMm | undefined, f: readonly number[]): SizeMm {
+  const p = prev ?? [1, 1, 1];
+  const r = (n: number) => Math.round(n * 1e6) / 1e6;
+  return [r(p[0] * f[0]), r(p[1] * f[1]), r(p[2] * f[2])];
 }
 
 function normalizeDeg(d: number): number {
@@ -154,12 +169,15 @@ export function applyChatResult(design: Design, fromId: string, result: ChatResu
 
   const edits = result.operations.filter(isEdit);
   if (from && edits.length) {
-    const { parts, size, hidden, notes, changed } = applyEdits(from, edits);
+    const { parts, size, hidden, notes, changed, modelEdits } = applyEdits(from, edits);
     if (changed > 0) {
       const name = nextAlternativeName(design.versions.length);
       version = { id: nextVersionId(design), name, note: "", parts, size, ...(hidden.length ? { hidden } : {}) };
       version.note = noteFor(edits, from, version);
       if (from.mesh) version.mesh = { ...from.mesh };
+      // The same model, drawn with the edits: sizes and moves reach the viewer; hidden parts are
+      // hidden when the version is opened. (A) The viewer's flat look shows no materials.
+      if (from.model) version.model = { ...from.model, edits: modelEdits };
       next = { ...design, versions: [...design.versions, version] };
       lines.push(`Saved as ${name}, from ${from.name}: ${formatSize(size)}.`);
     }

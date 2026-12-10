@@ -64,6 +64,26 @@ describe("designerReducer", () => {
     expect(run(s, { type: "view", view: "front" }).camera).toEqual({ yaw: 0, pitch: 0 });
   });
 
+  it("takes the viewer's camera angles; an orbit un-presses the view button", () => {
+    let s = run(start(), { type: "camera", yaw: -20, pitch: 24, orbited: false });
+    expect(s).toMatchObject({ view: "iso", camera: { yaw: -20, pitch: 24 } });
+    s = run(s, { type: "camera", yaw: -20, pitch: 24, orbited: true });
+    expect(s).toMatchObject({ view: null, camera: { yaw: -20, pitch: 24 } });
+    expect(run(s, { type: "camera", yaw: -20, pitch: 24, orbited: true })).toBe(s);
+    expect(run(s, { type: "view", view: "top" })).toMatchObject({ view: "top", camera: { yaw: 0, pitch: 90 } });
+  });
+
+  it("a click in the view selects the part, again clears it, empty space clears it", () => {
+    let s = run(start(), { type: "pick", name: "Gearbox" });
+    expect(s.selected).toBe("Gearbox");
+    expect(run(s, { type: "pick", name: "Gearbox" }).selected).toBeNull();
+    expect(run(s, { type: "pick", name: "Frame" }).selected).toBe("Frame");
+    s = run(s, { type: "pick", name: null });
+    expect(s.selected).toBeNull();
+    expect(run(s, { type: "pick", name: null })).toBe(s);
+    expect(run(s, { type: "pick", name: "No such part" })).toBe(s);
+  });
+
   it("sends trimmed text, opens Chat and waits for the reply", () => {
     const s = run(start(), { type: "tab", tab: "parts" }, { type: "send", text: "  Make it taller \n" });
     expect(s.tab).toBe("chat");
@@ -145,13 +165,15 @@ describe("designerReducer", () => {
       { id: "job-1", kind: "generate", prompt: "Palletizer frame, rounder", fromVersionId: "original", sourceTaskId: null, taskId: null, status: "starting", error: null },
     ]);
     expect(s.design.messages.at(-1)).toMatchObject({ role: "assistant", jobId: "job-1" });
-    const done = { type: "jobDone" as const, jobId: "job-1", parts: [{ name: "Block", bodies: 1, size: [200, 150, 100] as const, material: "Robot gray" }], size: [200, 150, 100] as const };
+    const done = { type: "jobDone" as const, jobId: "job-1", parts: [{ name: "Block", bodies: 1, size: [200, 150, 100] as const, material: "Robot gray" }], size: [200, 150, 100] as const, glb: new Uint8Array([0x67, 0x6c, 0x54, 0x46]) };
     expect(run(s, done)).toBe(s); // not started yet
     s = run(s, { type: "jobStarted", jobId: "job-1", taskId: "fake-1" });
     expect(s.jobs[0]).toMatchObject({ status: "running", taskId: "fake-1" });
     s = run(s, done);
     expect(s.jobs[0].status).toBe("done");
     expect(s.design.versions.at(-1)).toMatchObject({ name: "Alternative C", note: "New mesh from Original", size: [200, 150, 100], mesh: { taskId: "fake-1" } });
+    // The viewer draws the finished mesh: a GLB model (D04).
+    expect(s.design.versions.at(-1)!.model).toEqual({ kind: "glb", glb: new Uint8Array([0x67, 0x6c, 0x54, 0x46]) });
     expect(s.design.messages.at(-1)!.text).toBe("Alternative C is ready: new mesh from Original, 200 × 150 × 100 mm.");
     expect(run(s, done)).toBe(s);
     expect(run(s, { type: "jobFailed", jobId: "job-1", error: "x" })).toBe(s);

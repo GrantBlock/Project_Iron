@@ -75,7 +75,7 @@ export function useChatEditor(host: DesignerHost, ui: DesignerUiState, dispatch:
         .downloadGlb(job.taskId)
         .then((glb) => {
           const { parts, size } = partsFromGlb(glb);
-          dispatch({ type: "jobDone", jobId, parts, size });
+          dispatch({ type: "jobDone", jobId, parts, size, glb });
         })
         .catch((caught) => dispatch({ type: "jobFailed", jobId, error: errorText(caught, "Could not read the finished mesh") }));
     },

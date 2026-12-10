@@ -35,6 +35,33 @@ export interface DesignVersion {
   hidden?: string[];
   /** The mesh task whose GLB this version shows, when a mesh job made it (D07). */
   mesh?: { taskId: string };
+  /** What the viewer draws; none: an empty view. */
+  model?: VersionModel;
+}
+
+/**
+ * A version's 3D model: the sample frame built in code (`kind: "frame"`, the prototype's geometry
+ * with these sizes in mm), or a GLB from the host or the mesh provider, its nodes grouped into
+ * parts by name ("frame_1" -> "Frame").
+ */
+export type VersionModel = (
+  | { kind: "frame"; length: number; width: number; rollers: number }
+  | { kind: "glb"; glb: Uint8Array }
+) & {
+  /** Chat edits drawn on top of the model (D07); none: the model as built or loaded. */
+  edits?: ModelEdits;
+};
+
+/**
+ * Chat edits as the viewer applies them (D07). Vectors are `[L, W, H]` axes (x, depth, height).
+ * Each part is scaled about its own centre, then moved and turned; then the whole model is scaled
+ * about the centre of its base.
+ */
+export interface ModelEdits {
+  /** Whole-model scale factors. */
+  scale?: SizeMm;
+  /** Per part: scale factors, a move in mm and a turn in degrees. */
+  parts?: Record<string, { scale?: SizeMm; offsetMm?: SizeMm; rotationDeg?: SizeMm }>;
 }
 
 export interface DesignMessage {

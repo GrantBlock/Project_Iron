@@ -28,7 +28,7 @@ export type ChatAction =
   | { type: "dismissError" }
   | { type: "jobStarted"; jobId: string; taskId: string }
   | { type: "jobFailed"; jobId: string; error: string }
-  | { type: "jobDone"; jobId: string; parts: DesignPart[]; size: SizeMm };
+  | { type: "jobDone"; jobId: string; parts: DesignPart[]; size: SizeMm; glb?: Uint8Array };
 
 /** The state after the user sends `text` (the caller checked `canSend`). */
 export function sendMessage(s: DesignerUiState, text: string, from: DesignVersion | undefined): DesignerUiState {
@@ -78,6 +78,8 @@ export function chatReducer(s: DesignerUiState, a: ChatAction): DesignerUiState 
       const name = nextAlternativeName(s.design.versions.length);
       const note = job.kind === "refine" && from ? `Refined from ${from.name}` : from ? `New mesh from ${from.name}` : "Generated mesh";
       const version: DesignVersion = { id: nextVersionId(s.design), name, note, parts: a.parts, size: a.size, mesh: { taskId: job.taskId } };
+      // The viewer draws the finished mesh (D04's GLB model).
+      if (a.glb) version.model = { kind: "glb", glb: a.glb };
       const next = updateJob(s, a.jobId, (j) => ({ ...j, status: "done" }));
       return {
         ...next,

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { decodePng } from "../scripts/screenshot-diff";
 
 test("the page renders the Designer from @iron/designer in Demo mode", async ({ page }) => {
   await page.goto("/");
@@ -112,9 +113,29 @@ test("D07 chat editor in Demo mode: 'make it 200 mm wider' adds a version with t
   expect(state.versions).toEqual(["Original", "Alternative A", "Alternative B", "Alternative C"]);
   expect(state.messages.at(-1)!.text).toContain("Saved as Alternative C, from Original: 2,925 × 1,185 × 885 mm.");
   expect(state.details.rows["Size L × W × H"]).toBe("2,925 × 985 × 885 mm");
+  // The viewer draws the chat-made version: the frame, wider (a different, non-blank picture).
+  await expect(page.locator(".p8-gl")).toHaveAttribute("data-state", "ready");
+  const before = await drawn(page);
   await chip.click();
   await expect.poll(async () => (await hook(page)).details.rows["Size L × W × H"]).toBe("2,925 × 1,185 × 885 mm");
+  await page.waitForTimeout(800); // the re-frame animation
+  const after = await drawn(page);
+  expect(after.model).toBeGreaterThan(0.05);
+  expect(after.png.equals(before.png)).toBe(false);
 });
+
+/** The 3D view's picture (tools and hint hidden) and its share of model (non-background) pixels. */
+async function drawn(page: import("@playwright/test").Page) {
+  const overlays = await page.addStyleTag({ content: ".p8-tools, .p8-hint, .p8-axes { visibility: hidden !important; }" });
+  const png = await page.getByRole("img", { name: /^3D model/ }).screenshot();
+  await overlays.evaluate((el) => (el as Element).remove());
+  const img = decodePng(png);
+  const n = img.width * img.height;
+  const bg = [img.data[0], img.data[1], img.data[2]];
+  let model = 0;
+  for (let i = 0; i < n * 4; i += 4) if (Math.abs(img.data[i] - bg[0]) + Math.abs(img.data[i + 1] - bg[1]) + Math.abs(img.data[i + 2] - bg[2]) > 24) model++;
+  return { png, model: model / n };
+}
 
 test("D07 chat route: recorded replies in Demo mode; JSON only, nosniff", async ({ request }) => {
   const design = {
@@ -143,6 +164,11 @@ test("D07 chat editor: a recorded 'alternative' starts a mesh job that adds a ve
   await expect(panel.locator('[data-designer="mesh-job"]')).toHaveAttribute("data-state", "succeeded", { timeout: 15_000 });
   await expect.poll(async () => (await hook(page)).versions.at(-1), { timeout: 10_000 }).toBe("Alternative C");
   expect((await hook(page)).messages.at(-1)!.text).toMatch(/^Alternative C is ready: new mesh from Original, /);
+  // The viewer draws the finished mesh (a GLB model) when the version is opened.
+  await page.getByRole("group", { name: "Versions" }).getByRole("button", { name: /^Alternative C\b/ }).click();
+  await expect.poll(async () => (await hook(page)).version).toBe("Alternative C");
+  await page.waitForTimeout(800);
+  expect((await drawn(page)).model).toBeGreaterThan(0.02);
 });
 
 test("the read-only test hook window.__designer.state() reports the HOOK.md shape", async ({ page }) => {
