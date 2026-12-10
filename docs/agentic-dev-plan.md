@@ -118,6 +118,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-11-20: Team A runs as five scheduled tasks on the main account from the night of 2026-11-20 (Central): Lydia 5:44pm and 4:44am, Hrongar 7:44pm and 2:44am, Farengar 12:47am; one-line prompts per `agents/teams.md`; models as in Roles: Lydia Sonnet 5.5, Hrongar Fable 5.2, Farengar Opus 5.5 (Grant).
 - [stated] 2026-11-20: Test pull requests are merged by Grant in the evening (about 6:30pm to 7:40pm) so the testers can label issues `ready` before the coders start (Grant).
 - [stated] 2026-11-20: Grant asked to merge the unmerged remote branches. All of them are already contained in `claude/hopeful-rubin-82u2jg` (Collide runs 1 to 4, Lite run, Grant's sessions); the `task/*` branches were squash-integrated through `collide/run` and `lite/run`. `task/T48-fit-key-compact` (WIP, stopped by Grant) is left out (Grant).
+- [stated] 2026-12-09: Designer run: build the P08 3D designer as a mesh viewer with a chat editor, in `products/designer/` (brief `products/designer/RUN.md`, prototype copy in `products/designer/prototype/`). Next.js + TypeScript only, no Java; Meshy for mesh generation behind an adapter; Opus 5.5 for the Planner session, Coder and Reviewer; run at 1:00 AM Central on 2026-12-10 (Grant). Assumed (A): Tester on Sonnet 5.5; fake mesh provider and recorded Claude replies tonight, no paid calls; session 2 at 6:00 AM.
 
 ## Roles
 
