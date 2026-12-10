@@ -20,3 +20,16 @@ export { isMeshTaskId, MAX_PROMPT_LENGTH, MeshProviderError, type MeshErrorCode 
 export { GlbError, parseGlb, type GltfJson, type ParsedGlb } from "./mesh/glb";
 export { MeshJobStatus, type MeshJobStatusProps } from "./mesh/MeshJobStatus";
 export { useMeshJob, type MeshJob, type UseMeshJobOptions } from "./mesh/useMeshJob";
+export {
+  emptyDesignerState,
+  installDesignerTestHook,
+  normalizeDesignerState,
+  useDesignerTestHook,
+  type DesignerDisplay,
+  type DesignerState,
+  type DesignerStateMessage,
+  type DesignerStatePart,
+  type DesignerTab,
+  type DesignerTestHook,
+  type DesignerView,
+} from "./test-hook";

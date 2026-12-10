@@ -7,7 +7,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["lib/**/*.test.ts", "app/**/*.test.ts"],
+    include: ["lib/**/*.test.ts", "app/**/*.test.ts", "scripts/**/*.test.ts"],
     // Replaces the global fetch with one that fails: no test reaches the network (api.meshy.ai).
     setupFiles: ["./test/no-network.ts"],
   },

@@ -9,3 +9,5 @@ next-env.d.ts
 .env*.local
 # Local file store of the standalone shell (saved models and versions)
 app/.data
+# Partial `pnpm ref --only=...` reports (the committed one is reports/ref-results.md)
+reports/ref-results-*.md

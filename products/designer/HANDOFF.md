@@ -12,7 +12,7 @@
 | ID | Task | Status | Notes |
 | --- | --- | --- | --- |
 | D01 | Scaffold workspace, package + shell, lint rule, `DesignerHost` | Done | Vitest 81, e2e 4, lint and build clean; 2 review rounds (stream size cap, serialized saves, 127.0.0.1 + 415, GLB check, nosniff, server-only); new dep `server-only` 0.0.1 (needs Grant) |
-| D02 | Reference harness | In progress | Prototype side done: hook + 74 specs, 74/74 on prototype (`?project=frame`, (A)) |
+| D02 | Reference harness | Done | Prototype hook (read-only) + 74 specs; `pnpm ref` prototype 74/74 (no flakes in 3 repeats), app 0/74 (work list: every spec waits for parts, D03–D05); screenshot diff; reference default `?project=frame` (A); 1 review round |
 | D03 | Layout shell | Not started | |
 | D04 | Viewer | Not started | |
 | D05 | Parts and Details tabs | Not started | |

@@ -2,6 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { isDemo, type DesignerHost, type DesignerUser } from "./host";
+import { emptyDesignerState, useDesignerTestHook, type DesignerState } from "./test-hook";
+
+/**
+ * What `window.__designer.state()` reports (reference/HOOK.md). D02: the Designer has no
+ * versions, parts, viewer or chat yet, so every field is the honest empty value; D03 (layout,
+ * tabs, phone), D04 (viewer), D05 (parts, details), D07 (chat) and D08 (versions) fill them from
+ * the component's state as they add it.
+ */
+const NOTHING_LOADED: DesignerState = emptyDesignerState();
 
 export interface DesignerProps {
   /** Storage, user and providers from the host (the shell or the website). */
@@ -15,6 +24,7 @@ export interface DesignerProps {
 export function Designer({ host }: DesignerProps) {
   const [user, setUser] = useState<DesignerUser | null>(null);
   const demo = isDemo(host);
+  useDesignerTestHook(NOTHING_LOADED);
 
   useEffect(() => {
     let live = true;
