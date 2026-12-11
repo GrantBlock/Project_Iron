@@ -1,13 +1,16 @@
 // Shatter — Electron main process (T1, the snip tool's main process renamed and cut down to the shell).
 // Opens the shell in a native-frame window with a locked-down page (contextIsolation on, sandbox on, no Node in the
 // page), serves the Vite build from its own shatter:// origin, exposes `window.shatter` (electron/preload.cjs), keeps
-// settings.json in the user-data folder (%APPDATA%/Shatter/) and shows the tray icon.
+// settings.json in the user-data folder (%APPDATA%/Shatter/), runs the sessions and the Shatter host server (T2) and
+// shows the tray icon.
 // This file only creates windows and passes Electron's modules on: the logic lives in src/native/ (TypeScript,
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, Tray, ipcMain, net, protocol } = require("electron");
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, net, protocol, safeStorage } = require("electron");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
+const http = require("node:http");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -59,6 +62,7 @@ const webPreferences = {
 
 let main = null;
 let tray = null;
+let runtime = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
 function createMainWindow() {
@@ -105,11 +109,46 @@ if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
+  // settings.json sits in the user-data folder (%APPDATA%/Shatter/, from productName).
+  const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
+  // T2: sessions in the save location (Shatter host) or from the host (Connected PC); the host server starts only
+  // once an access password is set. Every change goes to the window.
+  runtime = native.createRuntime({
+    fs,
+    path,
+    http,
+    crypto,
+    fetch: globalThis.fetch,
+    home: () => app.getPath("home"),
+    userData: () => app.getPath("userData"),
+    settings,
+    secrets: {
+      isAvailable: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (text) => safeStorage.encryptString(text),
+      decrypt: (data) => safeStorage.decryptString(Buffer.from(data)),
+    },
+    onEvent: (e) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.sessions, e);
+    },
+  });
+  void runtime.apply();
   native.registerBridge({
     ipcMain,
     isTrusted: isAppUrl,
-    // settings.json sits in the user-data folder (%APPDATA%/Shatter/, from productName).
-    settings: native.createSettings({ fs, path, userData: () => app.getPath("userData") }),
+    settings,
+    runtime,
+    chooseFolder: async (current) => {
+      const options = { title: "Save location", properties: ["openDirectory", "createDirectory"], defaultPath: current || undefined };
+      const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, options) : await dialog.showOpenDialog(options);
+      return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+    },
+    saveFile: async (name, data) => {
+      const options = { title: "Export session", defaultPath: path.join(app.getPath("downloads"), name), filters: [{ name: "Zip", extensions: ["zip"] }] };
+      const r = main && !main.isDestroyed() ? await dialog.showSaveDialog(main, options) : await dialog.showSaveDialog(options);
+      if (r.canceled || !r.filePath) return null;
+      fs.writeFileSync(r.filePath, Buffer.from(data));
+      return r.filePath;
+    },
   });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
@@ -132,4 +171,5 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   if (tray && !tray.isDestroyed()) tray.destroy();
+  if (runtime) void runtime.close();
 });

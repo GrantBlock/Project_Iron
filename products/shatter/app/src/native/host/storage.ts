@@ -37,11 +37,13 @@ export function resolveInside(root: string, ...parts: string[]): string {
 /** JSON.parse + zod; the error names `file`, and each bad field (or "JSON" for bad JSON). */
 export function parseSession(raw: string, file: string): Session {
   let value: unknown;
+  let bad: string | null = null;
   try {
     value = JSON.parse(raw);
   } catch (e) {
-    throw new Error(`${file} is not valid JSON (${e instanceof Error ? e.message : String(e)}). Fix or remove the file.`);
+    bad = e instanceof Error ? e.message : String(e);
   }
+  if (bad !== null) throw new Error(`${file} is not valid JSON (${bad}). Fix or remove the file.`);
   return check(SessionSchema, value, file);
 }
 

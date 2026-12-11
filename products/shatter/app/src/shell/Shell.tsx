@@ -3,14 +3,16 @@
 // (Sessions), the viewing area (the empty session area or Settings) and the right panel (Clipboard, empty until T5),
 // and the status bar. Theme and Settings live in prefs.ts (and settings.json in the desktop app). The test hook
 // window.__shatter.state() is refState.ts (reference/HOOK.md).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
-import type { ShatterBridge } from "../native/bridge";
-import { EmptyArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
+import type { RuntimeStatus, ShatterBridge } from "../native/bridge";
+import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
+import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
+import { applyEvent, pickBackend } from "./sessions";
 import { Sidebar } from "./Sidebar";
-import { activateTab, activeTab, closeTab, noTabs, openTab, type TabsState } from "./tabs";
+import { activateTab, activeTab, closeTab, noTabs, openTab, patchTab, type Tab, type TabsState } from "./tabs";
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
 export const PHONE_QUERY = "(max-width: 820px)";
@@ -28,6 +30,21 @@ const MODE_NAME = { host: "Shatter host", connected: "Connected PC" } as const;
 /** window.shatter in the desktop app; undefined in a browser. */
 const bridge = (): ShatterBridge | undefined => (window as unknown as { shatter?: ShatterBridge }).shatter;
 
+const sessionTabKey = (id: string) => `session:${id}`;
+const sessionTab = (s: Session): Tab => ({ id: `session-${s.id}`, key: sessionTabKey(s.id), kind: "session", title: s.name, dirty: false, sessionId: s.id });
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Session tabs follow their session: the title follows a rename; a removed session's tab closes. */
+export function syncSessionTabs(tabs: TabsState, sessions: readonly Session[]): TabsState {
+  let next = tabs;
+  for (const t of tabs.tabs) {
+    if (t.kind !== "session" || !t.sessionId) continue;
+    const s = sessions.find((x) => x.id === t.sessionId);
+    next = s ? patchTab(next, t.id, { title: s.name }) : closeTab(next, t.id);
+  }
+  return next;
+}
+
 export function Shell() {
   const [prefs] = useState(loadPrefs);
   const [theme, setTheme] = useState<Theme>(prefs.theme);
@@ -40,6 +57,43 @@ export function Shell() {
   const [tabs, setTabs] = useState<TabsState>(noTabs);
   const [focus, setFocus] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // T2: the sessions (sessions.ts picks the desktop app, the browser's localStorage or ?sample).
+  const [backend] = useState(() => pickBackend(window.location.search, bridge()));
+  const [sessionList, setSessionList] = useState<Session[]>(() => backend.initial());
+  const [problem, setProblem] = useState<string | null>(null);
+  const [host, setHost] = useState<RuntimeStatus | null>(null);
+  const sessions = useMemo(() => sortForList(sessionList), [sessionList]);
+  const fail = useCallback((e: unknown) => setNotice({ tone: "error", text: message(e) }), []);
+
+  const refreshHost = useCallback(() => {
+    bridge()
+      ?.host?.status()
+      .then(setHost)
+      .catch(() => undefined);
+  }, []);
+
+  const reload = useCallback(() => {
+    backend
+      .list()
+      .then((list) => {
+        setSessionList(list);
+        setProblem(null);
+      })
+      .catch((e: unknown) => setProblem(message(e)));
+  }, [backend]);
+
+  // Load the list, then follow changes made elsewhere (another PC through the host, another browser tab).
+  useEffect(() => {
+    const stop = backend.subscribe((e) => setSessionList((l) => applyEvent(l, e)));
+    reload();
+    refreshHost();
+    return stop;
+  }, [backend, reload, refreshHost]);
+
+  // Session tabs follow their sessions.
+  useEffect(() => {
+    setTabs((t) => syncSessionTabs(t, sessionList));
+  }, [sessionList]);
 
   // The theme on <html>, remembered; "system" follows the computer while it is on.
   useEffect(() => {
@@ -77,13 +131,60 @@ export function Shell() {
 
   // The read-only test hook: always the latest state.
   const snapshot = useRef<ShellSnapshot | null>(null);
-  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: panels.left, right: panels.right, mode: settings.mode, port: settings.port };
+  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: panels.left, right: panels.right, mode: settings.mode, port: settings.port, sessions };
   useEffect(() => installHook(() => snapshot.current!), []);
 
   const openSettings = useCallback((section: string | null) => {
     setTabs((s) => openTab(s, { ...SETTINGS_TAB }));
     setFocus(section);
   }, []);
+
+  const openSession = useCallback((s: Session) => {
+    setTabs((t) => openTab(t, sessionTab(s)));
+    // On a phone the left panel lies over the viewing area: get it out of the way (A).
+    if (isPhone()) setPanels((p) => ({ ...p, left: false }));
+  }, []);
+
+  const newSession = async () => {
+    try {
+      const s = await backend.create({ name: defaultName(sessionList) });
+      setSessionList((l) => applyEvent(l, { type: "session-created", session: s }));
+      openSession(s);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const updateSession = async (id: string, patch: SessionPatch) => {
+    try {
+      const s = await backend.update(id, patch);
+      setSessionList((l) => applyEvent(l, { type: "session-changed", session: s }));
+    } catch (e) {
+      fail(e);
+      reload();
+    }
+  };
+
+  const exportSession = async (id: string) => {
+    try {
+      const text = await backend.exportZip(id);
+      if (text) setNotice({ tone: "success", text });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const setPassword = async (password: string) => {
+    const b = bridge();
+    if (!b?.host) return;
+    try {
+      setHost(await b.host.setPassword(password));
+      setNotice({ tone: "success", text: password ? "Access password set" : "Access password removed" });
+      reload();
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   const save = async (next: Settings) => {
     setSettings(next);
@@ -96,12 +197,16 @@ export function Shell() {
     try {
       setSettings(readSettings(await b.settings.save(next)));
       setNotice({ tone: "success", text: "Settings saved" });
+      // The save location, the mode or the host may have changed: list again.
+      reload();
+      refreshHost();
     } catch (e) {
       setNotice({ tone: "error", text: e instanceof Error ? e.message : String(e) });
     }
   };
 
   const front = activeTab(tabs);
+  const frontSession = front?.kind === "session" ? (sessionList.find((x) => x.id === front.sessionId) ?? null) : null;
   return (
     <div className="app" data-testid="shell">
       <header className="topbar">
@@ -139,7 +244,22 @@ export function Shell() {
         </span>
       </header>
       <div className="rowbody">
-        {panels.left && <Sidebar onAppearance={() => openSettings("appearance")} onSettings={() => openSettings(null)} />}
+        {panels.left && (
+          <Sidebar
+            onAppearance={() => openSettings("appearance")}
+            onSettings={() => openSettings(null)}
+            sessions={sessions}
+            activeSession={frontSession?.id ?? null}
+            problem={problem}
+            onNewSession={() => void newSession()}
+            onOpenSession={(id) => {
+              const s = sessionList.find((x) => x.id === id);
+              if (s) openSession(s);
+            }}
+            onUpdateSession={(id, patch) => void updateSession(id, patch)}
+            onExportSession={(id) => void exportSession(id)}
+          />
+        )}
         <main className="view">
           {front?.kind === "settings" ? (
             <SettingsTab
@@ -151,7 +271,13 @@ export function Shell() {
               onAura={setAura}
               onClose={() => setTabs((s) => closeTab(s, SETTINGS_TAB.id))}
               focus={focus}
+              desktop={!!bridge()?.dialog}
+              host={host}
+              onChooseFolder={(current) => bridge()?.dialog?.chooseFolder(current) ?? Promise.resolve(null)}
+              onPassword={(pw) => void setPassword(pw)}
             />
+          ) : frontSession ? (
+            <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)} />
           ) : (
             <EmptyArea />
           )}
@@ -171,7 +297,8 @@ export function Shell() {
           {MODE_NAME[settings.mode]} · port {settings.port}
         </span>
         <span className="grow" />
-        <span>{front?.kind === "settings" ? "Settings" : "No session open"}</span>
+        {host?.mode === "host" && settings.mode === "host" && <span data-testid="status-server">{host.server === "listening" ? `Host server on port ${host.port}` : host.server === "no-password" ? "Host server off: no access password" : "Host server not running"}</span>}
+        <span>{front?.kind === "settings" ? "Settings" : frontSession ? frontSession.name : "No session open"}</span>
       </footer>
       <Toasts notice={notice} />
     </div>

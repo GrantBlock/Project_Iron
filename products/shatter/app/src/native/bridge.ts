@@ -1,15 +1,33 @@
 // T1: the type of `window.shatter`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
-// and the IPC channel names behind it (the pattern of the snip tool's bridge, renamed). Later tasks add channels.
-
+// and the IPC channel names behind it (the pattern of the snip tool's bridge, renamed). T2 adds sessions, the access
+// password and the folder picker.
+import type { RuntimeStatus } from "./runtime";
+import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { ShatterSettings } from "./settings";
+
 export type { ShatterSettings } from "./settings";
+export type { RuntimeStatus } from "./runtime";
+export type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
 export const INVOKE_CHANNELS = {
   "settings.get": "shatter:settings-get",
   "settings.save": "shatter:settings-save",
+  "sessions.list": "shatter:sessions-list",
+  "sessions.create": "shatter:sessions-create",
+  "sessions.update": "shatter:sessions-update",
+  "sessions.remove": "shatter:sessions-remove",
+  "sessions.exportZip": "shatter:sessions-export-zip",
+  "host.status": "shatter:host-status",
+  "host.setPassword": "shatter:host-set-password",
+  "dialog.chooseFolder": "shatter:dialog-choose-folder",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
+
+/** Main → page pushes (`webContents.send`). */
+export const EVENT_CHANNELS = {
+  sessions: "shatter:sessions-event",
+} as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
 export type IpcReply<T = unknown> = { ok: true; value: T } | { ok: false; error: string };
@@ -19,10 +37,31 @@ export interface ShatterBridge {
   settings: {
     /** settings.json in the user-data folder (%APPDATA%/Shatter/), with the defaults for anything missing. */
     get(): Promise<ShatterSettings>;
-    /** Checks and writes settings.json; resolves with what was saved. */
+    /** Checks and writes settings.json, then applies it (host server, save location, connection); resolves with what was saved. */
     save(settings: ShatterSettings): Promise<ShatterSettings>;
+  };
+  /** T2: the sessions of the Shatter host: in process on the host, over HTTP on a Connected PC. */
+  sessions: {
+    list(): Promise<Session[]>;
+    create(input: NewSession): Promise<Session>;
+    update(id: string, patch: SessionPatch): Promise<Session>;
+    remove(id: string): Promise<void>;
+    /** Asks where to save `<slug>.zip` and writes it; resolves with the file, or null when cancelled. */
+    exportZip(id: string): Promise<string | null>;
+    /** Every change (this PC's or another's); returns a function that stops listening. */
+    onEvent(listener: (e: SessionEvent) => void): () => void;
+  };
+  /** T2: the host server and the access password (never sent back to the page). */
+  host: {
+    status(): Promise<RuntimeStatus>;
+    /** Sets (or with "" clears) the access password for this PC's mode. */
+    setPassword(password: string): Promise<RuntimeStatus>;
+  };
+  dialog: {
+    /** The OS folder picker; the chosen folder or null. */
+    chooseFolder(current?: string): Promise<string | null>;
   };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["settings"] as const;
+export const BRIDGE_KEYS = ["dialog", "host", "sessions", "settings"] as const;

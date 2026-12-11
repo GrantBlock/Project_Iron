@@ -18,4 +18,26 @@ contextBridge.exposeInMainWorld("shatter", {
     get: () => call("shatter:settings-get"),
     save: (settings) => call("shatter:settings-save", settings),
   },
+  // T2: sessions of the Shatter host (in process on the host, over HTTP on a Connected PC).
+  sessions: {
+    list: () => call("shatter:sessions-list"),
+    create: (input) => call("shatter:sessions-create", input),
+    update: (id, patch) => call("shatter:sessions-update", id, patch),
+    remove: (id) => call("shatter:sessions-remove", id),
+    exportZip: (id) => call("shatter:sessions-export-zip", id),
+    onEvent: (listener) => {
+      // The page gets the event only, never the IPC event (it holds the sender).
+      const wrapped = (_event, e) => listener(e);
+      ipcRenderer.on("shatter:sessions-event", wrapped);
+      return () => ipcRenderer.removeListener("shatter:sessions-event", wrapped);
+    },
+  },
+  // T2: the host server's state and the access password (set only; never read back).
+  host: {
+    status: () => call("shatter:host-status"),
+    setPassword: (password) => call("shatter:host-set-password", password),
+  },
+  dialog: {
+    chooseFolder: (current) => call("shatter:dialog-choose-folder", current),
+  },
 });

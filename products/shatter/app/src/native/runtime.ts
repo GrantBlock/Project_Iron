@@ -1,0 +1,246 @@
+// T2: what the desktop app's main process runs for sessions, by the settings (settings.json):
+//   - Shatter host: the sessions live in the save location (storage.ts, through one hub); the host server
+//     (server.ts, port from the settings) starts only once an access password is set (A), so a fresh install opens
+//     no port. The window uses the hub in process; Connected PCs use the server.
+//   - Connected PC: the sessions come from the host through the client (client/index.ts), with its /events stream
+//     forwarded to the window. The access password for the host is kept encrypted by the OS (Electron safeStorage)
+//     in the user-data folder (A); without OS encryption it is not stored.
+// Node and Electron pieces are passed in, so this is tested with temp folders and real HTTP on 127.0.0.1.
+import { createAccessStore, type AccessFileDeps } from "./host/access";
+import { createHub, type SessionHub } from "./host/hub";
+import { createHostServer, type HostServer, type HostServerDeps } from "./host/server";
+import { createStorage, type StorageFs } from "./host/storage";
+import { createClient, type ShatterClient } from "./client";
+import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
+import type { SettingsStore, ShatterSettings } from "./settings";
+
+/** The OS's encryption for the Connected PC's password (Electron safeStorage). */
+export interface SecretBox {
+  isAvailable(): boolean;
+  encrypt(text: string): Uint8Array;
+  decrypt(data: Uint8Array): string;
+}
+
+export interface RuntimeDeps {
+  fs: StorageFs & AccessFileDeps["fs"] & { readFileSync(p: string): Uint8Array; writeFileSync(p: string, data: Uint8Array): void };
+  path: Parameters<typeof createStorage>[0]["path"] & { join(...parts: string[]): string };
+  http: HostServerDeps["http"];
+  crypto: AccessFileDeps["crypto"];
+  fetch?: typeof fetch;
+  /** The user's home folder (app.getPath("home")): the default save location is <home>/Shatter/sessions (A). */
+  home: () => string;
+  userData: () => string;
+  settings: SettingsStore;
+  secrets?: SecretBox;
+  /** Every session change, for the window. */
+  onEvent: (e: SessionEvent) => void;
+  /** The address the host server binds (A: every interface, so the tailnet reaches it; password-protected). */
+  bindAddress?: string;
+  /** Wait before reconnecting a dropped /events stream (default 5 s). */
+  retryMs?: number;
+}
+
+export type ServerState = "off" | "no-password" | "listening" | "error";
+
+export interface RuntimeStatus {
+  mode: ShatterSettings["mode"];
+  /** The save location in use (host mode). */
+  saveLocation: string | null;
+  server: ServerState;
+  port: number | null;
+  /** A password is stored: the host's hash (host mode) or the Connected PC's key (connected mode). */
+  hasPassword: boolean;
+  /** Why the server or the connection is not working, with the fix. */
+  error: string | null;
+}
+
+export interface SessionsApi {
+  list(): Promise<Session[]>;
+  create(input: NewSession): Promise<Session>;
+  update(id: string, patch: SessionPatch): Promise<Session>;
+  remove(id: string): Promise<void>;
+  exportZip(id: string): Promise<Uint8Array>;
+}
+
+export interface Runtime {
+  sessions: SessionsApi;
+  status(): RuntimeStatus;
+  /** Re-read the settings and restart what they change (server, save location, connection). */
+  apply(): Promise<RuntimeStatus>;
+  /** Set (or with "" clear) the access password for this PC's mode, then apply. */
+  setPassword(password: string): Promise<RuntimeStatus>;
+  close(): Promise<void>;
+}
+
+export const CONNECT_KEY_FILE = "connect-key.bin";
+
+/** The save location from the settings: "" = <home>/Shatter/sessions (A); a relative one is under home (A). */
+export function saveLocationOf(settings: ShatterSettings, home: string, path: { resolve(...p: string[]): string; join(...p: string[]): string }): string {
+  return settings.saveLocation ? path.resolve(home, settings.saveLocation) : path.join(home, "Shatter", "sessions");
+}
+
+export function createRuntime(deps: RuntimeDeps): Runtime {
+  const access = createAccessStore({ fs: deps.fs, path: deps.path, crypto: deps.crypto, userData: deps.userData });
+  const keyFile = () => deps.path.join(deps.userData(), CONNECT_KEY_FILE);
+  let settings = deps.settings.get();
+  let hub: SessionHub | null = null;
+  let hubRoot = "";
+  let stopHub: (() => void) | null = null;
+  let server: HostServer | null = null;
+  let serverKey = "";
+  let client: ShatterClient | null = null;
+  let stopEvents: (() => void) | null = null;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  let state: RuntimeStatus = { mode: settings.mode, saveLocation: null, server: "off", port: null, hasPassword: false, error: null };
+  let closed = false;
+
+  const connectKey = (): string | null => {
+    try {
+      if (!deps.secrets?.isAvailable() || !deps.fs.existsSync(keyFile())) return null;
+      return deps.secrets.decrypt(deps.fs.readFileSync(keyFile())) || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const stopServer = async () => {
+    const s = server;
+    server = null;
+    serverKey = "";
+    if (s) await s.close();
+  };
+  const stopClient = () => {
+    if (retry) clearTimeout(retry);
+    retry = null;
+    stopEvents?.();
+    stopEvents = null;
+    client = null;
+  };
+  const ensureHub = (root: string): SessionHub => {
+    if (hub && hubRoot === root) return hub;
+    stopHub?.();
+    hub = createHub(createStorage({ fs: deps.fs, path: deps.path, root }));
+    hubRoot = root;
+    stopHub = hub.subscribe((e) => deps.onEvent(e));
+    return hub;
+  };
+
+  const listenEvents = (c: ShatterClient) => {
+    c.subscribe(deps.onEvent, () => {
+      // The stream ended (the host restarted or the network dropped): try again later.
+      if (client === c && !closed) retry = setTimeout(() => listenEvents(c), deps.retryMs ?? 5000);
+    })
+      .then((stop) => {
+        if (client === c) {
+          stopEvents = stop;
+          state = { ...state, error: null };
+        } else stop();
+      })
+      .catch((e: unknown) => {
+        if (client !== c || closed) return;
+        state = { ...state, error: e instanceof Error ? e.message : String(e) };
+        retry = setTimeout(() => listenEvents(c), deps.retryMs ?? 5000);
+      });
+  };
+
+  const apply = async (): Promise<RuntimeStatus> => {
+    settings = deps.settings.get();
+    if (settings.mode === "host") {
+      stopClient();
+      const root = saveLocationOf(settings, deps.home(), deps.path);
+      const h = ensureHub(root);
+      const hash = access.hash();
+      const key = `${root}|${settings.port}|${hash}`;
+      if (!hash) {
+        await stopServer();
+        state = { mode: "host", saveLocation: root, server: "no-password", port: null, hasPassword: false, error: null };
+        return state;
+      }
+      if (server && serverKey === key) return state;
+      await stopServer();
+      const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash });
+      try {
+        const port = await s.listen(settings.port, deps.bindAddress ?? "0.0.0.0");
+        server = s;
+        serverKey = key;
+        state = { mode: "host", saveLocation: root, server: "listening", port, hasPassword: true, error: null };
+      } catch (e) {
+        await s.close();
+        const why = e instanceof Error ? e.message : String(e);
+        state = { mode: "host", saveLocation: root, server: "error", port: null, hasPassword: true, error: `The Shatter host could not open port ${settings.port} (${why}). Close what uses it or pick another port in Settings.` };
+      }
+      return state;
+    }
+    // Connected PC.
+    await stopServer();
+    stopHub?.();
+    stopHub = null;
+    hub = null;
+    stopClient();
+    const key = connectKey();
+    state = { mode: "connected", saveLocation: null, server: "off", port: null, hasPassword: !!key, error: null };
+    if (!settings.host) state.error = "Type the Shatter host's address in Settings → This computer.";
+    else if (!key) state.error = "Type the Shatter host's access password in Settings → This computer.";
+    else {
+      client = createClient({ baseUrl: `http://${settings.host.includes(":") && !settings.host.startsWith("[") ? `[${settings.host}]` : settings.host}:${settings.port}`, password: key, fetch: deps.fetch });
+      listenEvents(client);
+    }
+    return state;
+  };
+
+  const needClient = (): ShatterClient => {
+    if (!client) throw new Error(state.error ?? "This PC is not connected to a Shatter host. Check Settings → This computer.");
+    return client;
+  };
+  const needHub = (): SessionHub => hub ?? ensureHub(saveLocationOf(settings, deps.home(), deps.path));
+  const noSession = () => new Error("That session is not on the Shatter host any more. It may have been removed on another PC.");
+
+  const sessions: SessionsApi = {
+    async list() {
+      return settings.mode === "host" ? needHub().list() : needClient().list();
+    },
+    async create(input) {
+      return settings.mode === "host" ? needHub().create(input) : needClient().create(input);
+    },
+    async update(id, patch) {
+      if (settings.mode !== "host") return needClient().update(id, patch);
+      const s = needHub().update(id, patch);
+      if (!s) throw noSession();
+      return s;
+    },
+    async remove(id) {
+      if (settings.mode !== "host") return needClient().remove(id);
+      if (!needHub().remove(id)) throw noSession();
+    },
+    async exportZip(id) {
+      if (settings.mode !== "host") return needClient().exportZip(id);
+      const z = needHub().exportZip(id);
+      if (!z) throw noSession();
+      return z;
+    },
+  };
+
+  return {
+    sessions,
+    status: () => ({ ...state, hasPassword: settings.mode === "host" ? access.hash() !== null : connectKey() !== null }),
+    apply,
+    async setPassword(password) {
+      if (typeof password !== "string") throw new Error("The access password was not readable. Type it again.");
+      settings = deps.settings.get();
+      if (settings.mode === "host") access.set(password);
+      else if (password === "") deps.fs.rmSync(keyFile(), { force: true });
+      else {
+        if (!deps.secrets?.isAvailable()) throw new Error("This computer cannot encrypt the access password, so Shatter does not store it. Sign in to the computer's keyring, then save again.");
+        deps.fs.mkdirSync(deps.userData(), { recursive: true });
+        deps.fs.writeFileSync(keyFile(), deps.secrets.encrypt(password));
+      }
+      return apply();
+    },
+    async close() {
+      closed = true;
+      stopClient();
+      stopHub?.();
+      await stopServer();
+    },
+  };
+}

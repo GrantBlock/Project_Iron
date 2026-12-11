@@ -3,6 +3,8 @@
 // Appearance, About) and the toasts.
 import { useEffect, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
+import type { RuntimeStatus } from "../native/bridge";
+import type { Session } from "../native/session";
 import { AURA_GROUNDS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type Settings, type Theme } from "./prefs";
 import type { Tab, TabKind } from "./tabs";
 
@@ -67,6 +69,33 @@ export function EmptyArea() {
   );
 }
 
+const STATE_TEXT: Record<Session["state"], string> = { wip: "Work in progress", usable: "Usable", archived: "Archived" };
+
+/** The viewing area with a session tab in front (T2: the session's facts; nodes, shortcuts and views come with T3–T8). */
+export function SessionArea({ session, onExport }: { session: Session; onExport: () => void }) {
+  return (
+    <div className="blank" data-testid="session-area">
+      <div className="in">
+        <Icon name="folder" size={28} />
+        <b>{session.name}</b>
+        <span>
+          {STATE_TEXT[session.state]}
+          {session.pinned ? " · pinned" : ""}
+          {session.tags.length ? ` · ${session.tags.join(", ")}` : ""}
+        </span>
+        <span className="hint">
+          Shatter file <code>{session.shatterFile}</code>
+        </span>
+        <span className="hint">No nodes or shortcuts yet.</span>
+        <button type="button" className="btn" onClick={onExport}>
+          <Icon name="file-down" />
+          Export zip
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const THEME_NAME: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark", aura: "Aura" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -80,29 +109,47 @@ export interface SettingsTabProps {
   onClose: () => void;
   /** A section to bring into view when the tab opens ("appearance"). */
   focus?: string | null;
+  /** T2: the desktop app (folder picker, access password). */
+  desktop?: boolean;
+  /** T2: the host server's state in the desktop app. */
+  host?: RuntimeStatus | null;
+  onChooseFolder?: (current: string) => Promise<string | null>;
+  /** Set (or with "" clear) the access password; it is never shown again. */
+  onPassword?: (password: string) => void;
 }
 
 /** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
-export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string }): { settings: Settings } | { error: string } {
+export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string; saveLocation: string }): { settings: Settings } | { error: string } {
   const port = validPort(d.port);
   if (port === null) return { error: "The port must be a whole number from 1 to 65535." };
-  return { settings: { mode: d.mode, port, host: d.host.trim() } };
+  return { settings: { mode: d.mode, port, host: d.host.trim(), saveLocation: d.saveLocation.trim() } };
+}
+
+/** What the host server is doing, in words (desktop app). */
+export function serverText(h: RuntimeStatus): string {
+  if (h.mode === "connected") return h.error ?? (h.hasPassword ? "An access password is stored for the Shatter host." : "No access password stored.");
+  if (h.server === "listening") return `The Shatter host server listens on port ${h.port}. Connected PCs need the access password.`;
+  if (h.server === "no-password") return "The Shatter host server is off until an access password is set.";
+  return h.error ?? "The Shatter host server is not running.";
 }
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus }: SettingsTabProps) {
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword }: SettingsTabProps) {
   const [mode, setMode] = useState(saved.mode);
   const [port, setPort] = useState(String(saved.port));
   const [host, setHost] = useState(saved.host);
+  const [saveLocation, setSaveLocation] = useState(saved.saveLocation);
+  const [password, setPassword] = useState("");
   // What was saved can change underneath (the desktop app reads settings.json after the tab opened).
   useEffect(() => {
     setMode(saved.mode);
     setPort(String(saved.port));
     setHost(saved.host);
+    setSaveLocation(saved.saveLocation);
   }, [saved]);
-  const checked = checkDraft({ mode, port, host });
+  const checked = checkDraft({ mode, port, host, saveLocation });
   const error = "error" in checked ? checked.error : null;
-  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host;
+  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host || saveLocation.trim() !== saved.saveLocation;
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = focus ? body.current?.querySelector<HTMLElement>(`[data-section="${focus}"]`) : null;
@@ -150,7 +197,65 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
               {error}
             </span>
           )}
+          {desktop && onPassword && (
+            <form
+              className="field"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!password) return;
+                onPassword(password);
+                setPassword("");
+              }}
+            >
+              <span className="hint">Access password {server?.hasPassword ? "(set; type a new one to change it)" : "(not set)"}</span>
+              <span className="inrow">
+                <input type="password" autoComplete="new-password" aria-label="Access password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="submit" className="btn" disabled={!password}>
+                  <Icon name="key" />
+                  Set password
+                </button>
+              </span>
+              {server && (
+                <span className="hint" data-testid="host-status">
+                  {serverText(server)}
+                </span>
+              )}
+            </form>
+          )}
         </section>
+        {mode === "host" && (
+          <section className="card" data-section="sessions" aria-labelledby="set-sessions">
+            <h3 id="set-sessions">
+              <Icon name="folder" size={14} />
+              Sessions
+            </h3>
+            <label className="field">
+              <span className="hint">Save location: one folder per session (empty = Shatter\sessions in your user folder)</span>
+              <span className="inrow">
+                <input type="text" aria-label="Save location" value={saveLocation} placeholder={desktop ? "[your user folder]\\Shatter\\sessions" : "Shatter/sessions"} onChange={(e) => setSaveLocation(e.target.value)} />
+                {desktop && onChooseFolder && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      void onChooseFolder(saveLocation).then((dir) => {
+                        if (dir) setSaveLocation(dir);
+                      });
+                    }}
+                  >
+                    <Icon name="folder-open" />
+                    Choose folder
+                  </button>
+                )}
+              </span>
+            </label>
+            {desktop && server?.saveLocation && (
+              <span className="hint">
+                In use: <code>{server.saveLocation}</code>
+              </span>
+            )}
+          </section>
+        )}
         <section className="card" data-section="appearance" aria-labelledby="set-appearance">
           <h3 id="set-appearance">
             <Icon name="palette" size={14} />

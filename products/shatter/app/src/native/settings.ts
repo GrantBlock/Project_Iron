@@ -1,6 +1,6 @@
 // T1: Shatter's per-PC settings (SPEC.md "Per-PC data"): `settings.json` in Electron's user-data folder
 // (%APPDATA%/Shatter/ on Windows). T1 has the mode (Shatter host / Connected PC, the snip tool's Server / Connected
-// renamed), the host port (D5: 3600) and the host address. Later tasks add fields (clip count, storage limit, ...).
+// renamed), the host port (D5: 3600) and the host address; T2 adds the save location. Later tasks add fields (clip count, storage limit, ...).
 // Nothing here imports Node or Electron: `fs` and `path` are passed in, so the tests run with a temp folder.
 // The renderer uses the same defaults and checks (src/shell/prefs.ts imports them).
 
@@ -16,9 +16,12 @@ export interface ShatterSettings {
   port: number;
   /** The host's address, for a Connected PC ("" = not set). */
   host: string;
+  /** T2: the Shatter host's save location, the folder that holds one folder per session (D19).
+   *  "" = the default <home>/Shatter/sessions (A). */
+  saveLocation: string;
 }
 
-export const DEFAULT_SETTINGS: ShatterSettings = { mode: "host", port: DEFAULT_PORT, host: "" };
+export const DEFAULT_SETTINGS: ShatterSettings = { mode: "host", port: DEFAULT_PORT, host: "", saveLocation: "" };
 export const FILE_NAME = "settings.json";
 
 /** A port as a whole number 1-65535 (a number or digits), or null. */
@@ -36,6 +39,7 @@ export function readSettings(raw: unknown): ShatterSettings {
     mode: (MODES as readonly unknown[]).includes(r.mode) ? (r.mode as Mode) : d.mode,
     port: validPort(r.port) ?? d.port,
     host: typeof r.host === "string" ? r.host.trim().slice(0, 255) : d.host,
+    saveLocation: typeof r.saveLocation === "string" ? r.saveLocation.trim().slice(0, 1024) : d.saveLocation,
   };
 }
 

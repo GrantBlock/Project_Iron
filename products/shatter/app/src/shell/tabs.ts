@@ -13,6 +13,8 @@ export interface Tab {
   title: string;
   /** Unsaved changes: the amber dot. */
   dirty: boolean;
+  /** T2: the session a "session" tab shows (null or missing for Settings). */
+  sessionId?: string | null;
 }
 
 export interface TabsState {
