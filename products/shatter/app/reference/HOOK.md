@@ -1,6 +1,6 @@
 # `window.__shatter.state()`: the read-only test hook (version 1)
 
-T1, written by Lydia (Tester) before the app. Used by the acceptance tests (`e2e/`, `e2e-electron/`) and the reference harness (`reference/`). Same rules as Collide's `window.__collide` (`../../collide/prototype-checks/HOOK.md`).
+T1 (T2 fields added below), written by Lydia (Tester) before the app. Used by the acceptance tests (`e2e/`, `e2e-electron/`) and the reference harness (`reference/`). Same rules as Collide's `window.__collide` (`../../collide/prototype-checks/HOOK.md`).
 
 ## Rules
 
@@ -22,6 +22,14 @@ T1, written by Lydia (Tester) before the app. Used by the acceptance tests (`e2e
 | `mode` | `"host" \| "connected"` (A) | `"host"` | Settings mode: Shatter host or Connected PC (Collide's server / client renamed). |
 | `port` | `number` | `3600` | The Shatter host port (D5). |
 
+## Fields added in T2 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `sessions` | `{ id: string, name: string, state: "wip" \| "usable" \| "archived", pinned: boolean, tags: string[] }[]` | `[]` | The sessions in the order the left panel's Sessions list shows them: pinned first, then newest `lastActivity` first. Sample sessions (only with `?sample` in the URL) carry the tag `"sample"`. |
+| `activeSession` | `string \| null` | `null` | The id of the session whose tab is in front; `null` when the empty session area or Settings is in front. |
+| `tabs[].sessionId` | `string \| null` | — | Every tab item gains it: the session a `"session"` tab shows, `null` for Settings. A session tab has `kind: "session"` and `title` = the session's name (it follows a rename). `view` is `"session"` while one is in front. |
+
 ## On the design screens
 
 `reference/screens-support.js` (the shim for the design tool's missing `support.js`) gives the screens the same hook with the fields the screens have: `{ version: 1, view, sidebar: { left, right } }`, read from the screen component's `state` (`view`, `left`, `right`; a screen without `left`/`right` reports `true`). Reference specs use only these fields.
@@ -30,6 +38,8 @@ T1, written by Lydia (Tester) before the app. Used by the acceptance tests (`e2e
 
 - Inline mark: `<svg data-testid="shatter-mark" fill="currentColor" viewBox="0 0 64 64">` with the path data of `design/icons/shatter-mark.svg` (component `src/ds/ShatterMark.tsx`). No `<img>` of the mark or of the coloured icon in the app.
 - Panel buttons (as on screens 1 and 1c): `Show or hide left panel` and `Show or hide clipboard`, each with `aria-pressed`; the right sidebar is `<aside aria-label="Clipboard">`; the left sidebar is a complementary landmark of its own.
+- T2 Sessions (left panel `<aside aria-label="Sessions">`): button `New session`; `<input type="search" aria-label="Search">`; a list (role `list`) named `Sessions`, one `listitem` per session with a button named exactly the session's name (opens or goes to its tab), the state as visible text, `sample` for a sample session, and a button `Options for <name>` opening a menu with the menuitems `Rename`, `Pin` / `Unpin`, `Mark wip`, `Mark usable`, `Mark archived`; Rename shows a textbox `Session name` (Enter saves). Settings has a text field `Save location` (browser build).
+- T2 browser-build sessions: kept in `localStorage["shatter.sessions"]` (A) so a reload lists them again; samples are never saved. In the desktop app they live in the save location (`settings.json` field `saveLocation`, `""` = `<home>/Shatter/sessions` (A)), one folder per session (D19).
 - Theme pref: `localStorage["shatter.theme"]` (`system | light | dark | aura`) and `localStorage["shatter.aura"]` (an Aura ground), read on start; Settings → Appearance writes the same keys.
 
 ## Main-process test hook (Electron, tests only)

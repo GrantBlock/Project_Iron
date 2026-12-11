@@ -1,8 +1,9 @@
 // T1: the main-process side of `window.shatter` (the snip tool's IPC table, renamed). `registerBridge` wires every
 // channel of the preload bridge; Electron's modules are passed in, so the whole table is unit-tested with a fake `ipcMain`.
-
+// T2: sessions (runtime.ts), the access password and the folder picker.
 import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
-import type { SettingsStore } from "./settings";
+import type { Runtime } from "./runtime";
+import type { SettingsStore, ShatterSettings } from "./settings";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -18,14 +19,26 @@ export interface BridgeDeps {
   isTrusted: (url: string) => boolean;
   /** settings.json in the user-data folder (settings.ts). */
   settings: SettingsStore;
+  /** T2: sessions, host server and access password (runtime.ts). Re-applied after every settings save. */
+  runtime?: Runtime;
+  /** T2: the OS folder picker (dialog.showOpenDialog). */
+  chooseFolder?: (current: string) => Promise<string | null>;
+  /** T2: asks where to save a file (dialog.showSaveDialog) and writes it; the path or null when cancelled. */
+  saveFile?: (suggestedName: string, data: Uint8Array) => Promise<string | null>;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
+export const NOT_READY = "Shatter's sessions are not ready. Restart Shatter.";
 
 /** The text the page gets for a failure: the error's own cause-and-fix message. */
 export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
+
+const text = (v: unknown, what: string): string => {
+  if (typeof v !== "string") throw new Error(`Shatter could not read the ${what}. Try again.`);
+  return v;
+};
 
 /** Register every bridge channel. Returns the channels registered (for the tests). */
 export function registerBridge(deps: BridgeDeps): string[] {
@@ -42,9 +55,36 @@ export function registerBridge(deps: BridgeDeps): string[] {
       }
     });
   };
+  const runtime = () => {
+    if (!deps.runtime) throw new Error(NOT_READY);
+    return deps.runtime;
+  };
 
   handle("settings.get", () => deps.settings.get());
   // The value comes from the page: settings.ts checks every field.
-  handle("settings.save", (value) => deps.settings.save(value));
+  handle("settings.save", async (value) => {
+    const saved: ShatterSettings = deps.settings.save(value);
+    await deps.runtime?.apply();
+    return saved;
+  });
+  // Every value below comes from the page too: runtime.ts / storage.ts check them with zod.
+  handle("sessions.list", () => runtime().sessions.list());
+  handle("sessions.create", (input) => runtime().sessions.create(input as never));
+  handle("sessions.update", (id, patch) => runtime().sessions.update(text(id, "session"), patch as never));
+  handle("sessions.remove", (id) => runtime().sessions.remove(text(id, "session")));
+  handle("sessions.exportZip", async (id) => {
+    const sid = text(id, "session");
+    const list = await runtime().sessions.list();
+    const s = list.find((x) => x.id === sid);
+    const zip = await runtime().sessions.exportZip(sid);
+    if (!deps.saveFile) throw new Error(NOT_READY);
+    return deps.saveFile(`${s?.slug ?? "session"}.zip`, zip);
+  });
+  handle("host.status", () => runtime().status());
+  handle("host.setPassword", (pw) => runtime().setPassword(text(pw, "access password")));
+  handle("dialog.chooseFolder", (current) => {
+    if (!deps.chooseFolder) throw new Error(NOT_READY);
+    return deps.chooseFolder(typeof current === "string" ? current : "");
+  });
   return registered;
 }

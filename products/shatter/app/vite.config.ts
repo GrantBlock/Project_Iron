@@ -10,6 +10,9 @@ export default defineConfig({
   // The favicon (index.html) is electron/icons/favicon.svg, served at /favicon.svg and copied into dist/.
   publicDir: "electron/icons",
   define: { __SHATTER_VERSION__: JSON.stringify(version) },
+  // T2: pre-bundle the session model's dependencies at start, so the dev server never reloads the page mid-test
+  // when it first meets them.
+  optimizeDeps: { include: ["fflate", "zod"] },
   server: {
     port: 1420,
     strictPort: true,

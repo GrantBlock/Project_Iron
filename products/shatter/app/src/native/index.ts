@@ -1,6 +1,8 @@
 // Entry of the main-process bundle (`pnpm build:electron` -> dist-electron/native.cjs), loaded by electron/main.cjs.
 // Nothing here imports Electron or Node modules: main.cjs passes them in.
 export { registerBridge } from "./ipc";
+export { EVENT_CHANNELS } from "./bridge";
 export { APP_NAME, devServerUrl, distFile, sameOrigin } from "./shell";
 export { createSettings } from "./settings";
+export { createRuntime, saveLocationOf } from "./runtime";
 export { createTray, WINDOW_ICON_FILE } from "./tray";

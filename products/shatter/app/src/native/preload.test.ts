@@ -41,7 +41,7 @@ describe("electron/preload.cjs", () => {
   it("each method calls its own channel with its arguments and resolves with the value", async () => {
     const { shatter, invoked } = loadPreload((channel) => ({ ok: true, value: `value of ${channel}` }));
     expect(await shatter.settings.get()).toBe(`value of ${INVOKE_CHANNELS["settings.get"]}`);
-    const s = { mode: "host" as const, port: 3600, host: "" };
+    const s = { mode: "host" as const, port: 3600, host: "", saveLocation: "" };
     expect(await shatter.settings.save(s)).toBe(`value of ${INVOKE_CHANNELS["settings.save"]}`);
     expect(invoked).toEqual([[INVOKE_CHANNELS["settings.get"]], [INVOKE_CHANNELS["settings.save"], s]]);
   });
