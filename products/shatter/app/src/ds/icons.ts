@@ -37,6 +37,9 @@ import plusIcon from "lucide-static/icons/plus.svg?url";
 import packageIcon from "lucide-static/icons/package.svg?url";
 import folderIcon from "lucide-static/icons/folder.svg?url";
 import chevronRightIcon from "lucide-static/icons/chevron-right.svg?url";
+// Shatter T2: the Sessions list (row options, pinned mark).
+import ellipsisIcon from "lucide-static/icons/ellipsis.svg?url";
+import pinIcon from "lucide-static/icons/pin.svg?url";
 // RUN3 T38: the PDF tab and its page arrows.
 import chevronLeftIcon from "lucide-static/icons/chevron-left.svg?url";
 import fileTypeIcon from "lucide-static/icons/file-type.svg?url";
@@ -148,4 +151,6 @@ export const ICON_URLS: Record<string, string> = {
   "minus": minusIcon,
   "pen-line": penLineIcon,
   "square-dashed": squareDashedIcon,
+  "ellipsis": ellipsisIcon,
+  "pin": pinIcon,
 };

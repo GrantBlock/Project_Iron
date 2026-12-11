@@ -3,6 +3,15 @@
 import type { AuraGround, Mode, Theme } from "./prefs";
 import type { Tab } from "./tabs";
 
+/** T2: a session as the hook gives it. */
+export interface RefSession {
+  id: string;
+  name: string;
+  state: "wip" | "usable" | "archived";
+  pinned: boolean;
+  tags: string[];
+}
+
 export interface ShellSnapshot {
   tabs: readonly Tab[];
   active: string | null;
@@ -12,18 +21,24 @@ export interface ShellSnapshot {
   right: boolean;
   mode: Mode;
   port: number;
+  /** T2: the sessions in the Sessions list's order (pinned first, then newest lastActivity first). */
+  sessions: readonly RefSession[];
 }
 
 export interface RefStateV1 {
   version: 1;
   /** "empty" (no tab in front: the empty session area) or the kind of the tab in front ("settings"; T2: "session"). */
   view: string;
-  tabs: { id: string; kind: string; title: string }[];
+  tabs: { id: string; kind: string; title: string; sessionId: string | null }[];
   theme: Theme;
   aura: AuraGround;
   sidebar: { left: boolean; right: boolean };
   mode: Mode;
   port: number;
+  /** T2 */
+  sessions: RefSession[];
+  /** T2: the id of the session whose tab is in front, or null. */
+  activeSession: string | null;
 }
 
 export function refState(s: ShellSnapshot): RefStateV1 {
@@ -31,12 +46,14 @@ export function refState(s: ShellSnapshot): RefStateV1 {
   return {
     version: 1,
     view: front ? front.kind : "empty",
-    tabs: s.tabs.map((t) => ({ id: t.id, kind: t.kind, title: t.title })),
+    tabs: s.tabs.map((t) => ({ id: t.id, kind: t.kind, title: t.title, sessionId: t.sessionId ?? null })),
     theme: s.theme,
     aura: s.aura,
     sidebar: { left: s.left, right: s.right },
     mode: s.mode,
     port: s.port,
+    sessions: (s.sessions ?? []).map((x) => ({ id: x.id, name: x.name, state: x.state, pinned: x.pinned, tags: [...x.tags] })),
+    activeSession: front?.kind === "session" ? (front.sessionId ?? null) : null,
   };
 }
 
