@@ -1,6 +1,6 @@
 # Shatter — Starting Handoff (Run 1 brief, v9; formerly Netting)
 
-Dec 10, 2026 · Grant. **Status: D1–D8, D17–D26, D30 and D33 decided by Grant (2026-12-10). D9 (layout), D27–D29 and D34 are still open. D31–D32 wait for the Frag run.**
+Dec 10, 2026 · Grant. **Status: D1–D8, D17–D26, D30 and D33 decided by Grant (2026-12-10). D9, D27–D29 and D34 decided later the same day: the recommended defaults in section B (Grant). D31–D32 wait for the Frag run.**
 
 > **Initial build scope (Grant, 2026-12-10): Frag will be built later. In the right sidebar, the clipboard (Clipboard + Copies) is the only thing in scope for the initial build.** Everything about Frag in this brief describes the later run, so the sidebar is laid out with room for it now.
 

@@ -1,6 +1,6 @@
 # Shatter: Run 1 setup
 
-2026-12-10 · Planner (Irileth) with Grant. Brief: `START.md` (v9, Grant 2026-12-10; replaces the renamed v6). Lines marked (A) are assumptions the run uses until Grant answers.
+2026-12-10 · Planner (Irileth) with Grant. Brief: `START.md` (v9, Grant 2026-12-10; replaces the renamed v6). D9, D27–D29 and D34 are decided (recommended defaults). Lines marked (A) are assumptions the run uses until Grant answers.
 
 ## Decided by Grant (2026-12-10)
 
@@ -13,9 +13,9 @@
 - Everything already decided in `START.md` v9 (D1–D8, D17–D26, D30, D33).
 - **Right sidebar, Run 1 (D30, D33): Clipboard and Copies only.** Frag is a later run: no Frag rows, placeholders, Host API or `packages/frag` in Run 1; keep the row order and room for it (START.md "Right sidebar").
 
-## Run uses the recommended defaults (A) for the open decisions
+## Open decisions: recommended defaults approved by Grant (2026-12-10)
 
-| ID | Run uses (A) |
+| ID | Decided (Grant 2026-12-10: "use the recommended defaults") |
 | --- | --- |
 | D9 Layout | The right sidebar from D30 (Clipboard and Copies only in Run 1) and the design canvas, copied to `design/screens/` with the new name and icon: screens 1 (live view), 1b (take snip), 1c (panels collapsed), 1d (add port), 1e (new file), 2 (full-screen VNC), 3 (Settings), plus improvements 1, 2, 4, 5, 6 from screen 4. Improvement 3 (Live/Mark) waits for Run 2. |
 | D27 Claude Code summaries | b) session-end hook writes the summary `.md` into the inbox folder, plus the D22 copy field as backup. |
@@ -57,6 +57,5 @@ You are Irileth (Planner) running Shatter Run 1. Read CLAUDE.md, agents/teams.md
 
 ## Open questions for Grant
 
-1. D9 layout and D27–D29: OK to keep the (A) defaults above, or change before 10:00 PM?
-2. The items in `START.md` "What Grant still needs to provide" (host PC, tailnet names, Collide folders, Claude Code project folders, test sessions, ports, sample summary, Control rule). The run uses placeholders until then.
-3. Rename the design canvas itself (title and the two icons) to Shatter too?
+1. The items in `START.md` "What Grant still needs to provide" (host PC, tailnet names, Collide folders, Claude Code project folders, test sessions, ports, sample summary, Control rule). The run uses placeholders until then.
+2. Rename the design canvas itself (title and the two icons) to Shatter too?
