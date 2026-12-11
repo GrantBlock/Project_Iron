@@ -134,6 +134,14 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-11: The out-of-app Collide icon is now blue `#4C87C4` with off-white `#F3F2EF` scatter: `collide-icon-512.svg`, `favicon.svg`, Electron `icon.png` and `icon.ico` regenerated (Grant).
 - [stated] 2026-12-10: Frag brief v8 added as `products/frag/START.md`; run setup `products/frag/RUN.md`. Frag Run 1 runs the night of 2026-12-11 (Central), once Grant's Frag design is done during the day (Grant). Assumed (A): prep check 8:30 PM, session 1 10:00 PM, session 2 3:00 AM; integration branch `frag/run`; open decisions D1–D25 and Shatter D31–D32 take the recommended defaults unless Grant answers; Shatter half of T8 only if Shatter Run 1 built the right sidebar and a viewing area.
 - [stated] 2026-12-11: Frag Run 1 moves one night later, to the night of 2026-12-12 (prep 8:30 PM, start 10:00 PM, session 2 3:00 AM 2026-12-13), so Shatter Run 1 can finish first; the start also checks that Shatter Run 1 has finished. The design gate stays (Grant, relayed by the Shatter planning session).
+- [stated] 2026-12-11: Morning report format (`docs/morning-report.md`) approved; no 6:30am phone notification; business hours 7am to 6pm Central confirmed; Claude Code runs on a Claude Pro subscription (Grant).
+- [stated] 2026-12-11: Grant does not use Agent Chat; no pull request for `claude/intelligent-brown-2hlzyu` (Grant).
+- [stated] 2026-12-11: Windows builds may set the exe icon and version without Wine, using the `resedit` dev dependency in an `afterPack` step (`win.signAndEditExecutable: false`), for Shatter T11 and for Collide's test build (Collide ISSUES 63) (Grant).
+- [stated] 2026-12-11: Shatter's "What Grant still needs to provide" items (host PC, tailnet names, Collide save folders, Claude Code project folders, sessions, ports, summary wording, Control rule) are Settings fields in the app, filled automatically where Shatter can find them (Tailscale status, Collide's settings); placeholders until Grant fills them in (Grant). Shatter Run 1's (A) rows in `products/shatter/ISSUES.md` are approved as built (Grant).
+- [stated] 2026-12-11: Frag design: the "Frag prototype" artifact and the newest "Frag app favicon design" canvas; Frag D1–D25 and Shatter D31–D32 use the brief's recommended defaults (Grant).
+- [stated] 2026-12-11: Designer: yes to PR #11 / issue #2 questions 1–6; Meshy (domains, key, Pro plan) is held until it is really needed (Grant).
+- [stated] 2026-12-11: Collide 0.1.2 is marked "build 0.1.2 on Windows" (Grant). Collide Run 4 decisions (ISSUES 50, 52–54), the other owed Collide decisions and the 3D viewer Ollama question are delayed (Grant).
+- [stated] 2026-12-11: Team A's Farengar 12:47 AM and Lydia 4:44 AM scheduled tasks are paused for the Shatter night of 2026-12-11; Team A's schedule is to be corrected (Grant).
 
 ## Roles
 

@@ -1,6 +1,6 @@
 # Morning Report (Lydia)
 
-Updated 2026-11-13 · Grant Block. **Draft (not yet approved by Grant).** When approved, this becomes the "Morning report" section of `agents/tester.md`.
+Updated 2026-11-13 · Grant Block. **Approved by Grant 2026-12-11.** `agents/tester.md` uses this format. No phone notification (Grant 2026-12-11).
 
 Decided ([stated] 2026-11-13, see `docs/agentic-dev-plan.md`): the morning report is a comment on GitHub issue **#2 "Nightly report"** in this repository, and Agent Chat (`tools/project-chat/`) pulls it into Grant's chat. Only Lydia's report goes to the chat.
 

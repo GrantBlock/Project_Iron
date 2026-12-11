@@ -50,6 +50,7 @@ Night 1 did T1–T3; the 5-hour limit stopped it twice (10:38 PM and 3:46 AM). G
 - **Models (replaces "all on Opus 5.5" for the rest of Run 1):** Planner and Coder (Hrongar) Opus 5.5; Tester (Lydia) and Reviewer (Farengar) **Sonnet 5.5**; read-only searches Haiku 5.5. Coder effort medium (A), high only for T8 (VNC).
 - **Leaner loop (A):** one review round, then the Planner fixes nits itself; the Tester runs the task's own specs plus `pnpm test` and lint, and the full e2e and reference suites once every two tasks and at the end; subagents report in under 150 words; the Planner reads reports, not files.
 - **Restart at each limit reset:** 10:00 PM start, then a wake every hour from 11:05 PM to 6:05 AM. A wake that finds the run stopped at the usage limit resumes it; otherwise it does nothing. Stop by 7:00 AM Central.
+- **Grant 2026-12-11:** `resedit` approved for T11 (exe icon and version without Wine, `win.signAndEditExecutable: false`, `afterPack` step; add the PLAN.md dependency line). Shatter's (A) rows in ISSUES.md are approved. Grant's inputs (host PC, tailnet names, Collide save folders, Claude Code project folders, sessions, ports, summary wording, Control rule) are **Settings fields**, auto-filled where Shatter can find them (Tailscale status for nodes, Collide's settings for its save folders), placeholders otherwise; add them to the Settings card in the task that uses each.
 - **Order:** finish T4 (on `shatter/T4-collide-transfer`), T5 (tests on `shatter/T5-clipboard`), T6, then T11 (test build), then T7–T10 if usage remains.
 
 ## Task board
