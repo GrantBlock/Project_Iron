@@ -6,7 +6,10 @@
 
 - **Run tonight at 10:00 PM Central**, 2026-12-10.
 - **Name: Shatter** (was Netting). App name, window title, tray, installer, `shatter` command, folders `%USERPROFILE%\Shatter\` and `%APPDATA%/Shatter/`, product folder `products/shatter/`.
-- **Icon: the new white-on-olive shatter mark** (`design/icons/shatter-icon-512.svg`, olive `#6C7464`). Electron `icon.png` (512) and `icon.ico` (16–256) are already made from it in `design/icons/`; T1 copies them into the app. The black mark (`shatter-mark-black.png`) is the monochrome version (A: tray icon on light taskbars, rendered white on dark).
+- **Icons (Grant 2026-12-10): two kinds.**
+  - **Out of the app: the coloured icon**, white on olive `#6C7464` (`design/icons/shatter-icon-512.svg`, `favicon.svg`, and `icon.png` (512) / `icon.ico` (16–256) made from it). Used for the Windows app icon, installer, taskbar, desktop and Start menu shortcuts, and the browser favicon of the D15 page.
+  - **Inside the app: the plain mark, always the same colour as the text around it.** `design/icons/shatter-mark.svg` uses `fill="currentColor"`; the app inlines it (no `<img>`), so it follows the font colour of each theme: black-ish on light themes, white on dark. Fixed copies for places that can't inherit a colour: `shatter-mark-black.svg/.png` and `shatter-mark-white.svg/.png` (transparent). Assumed (A): the tray icon uses the white or black copy to match the Windows taskbar theme.
+  - `design/screens/` already uses the inline colour-matched mark in place of the coloured icon.
 - Everything already decided in `START.md` (D1–D8, D17–D26).
 
 ## Run uses the recommended defaults (A) for the open decisions
@@ -40,7 +43,7 @@ How it starts: scheduled tasks cannot push to this repository (`docs/current-iss
 
 ## Task board
 
-`START.md` "Run 1 scope" is the board, with these changes: every "Netting" is "Shatter"; T1 also places the new icon (`design/icons/icon.png`, `icon.ico`, `favicon.svg`) in `products/shatter/app/electron/icons/` and the app's design system; T1 adds a reference harness against `design/screens/` (specs pass on the screens first, as in the Collide and Designer runs, with a read-only `window.__shatter.state()` hook).
+`START.md` "Run 1 scope" is the board, with these changes: every "Netting" is "Shatter"; T1 places the coloured icon (`design/icons/icon.png`, `icon.ico`, `favicon.svg`) in `products/shatter/app/electron/icons/` for out-of-app use, and the `currentColor` mark (`shatter-mark.svg`) in the app's design system as an inline icon component for every in-app use (header, sidebar, splash, About), with a test that the mark's colour equals the computed text colour in a light and a dark theme; T1 adds a reference harness against `design/screens/` (specs pass on the screens first, as in the Collide and Designer runs, with a read-only `window.__shatter.state()` hook).
 
 **Must:** T1–T6 and T11 (core line). T7–T10 if usage remains. Anything not reached rolls to Run 2 in the same order.
 
