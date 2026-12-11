@@ -1,7 +1,7 @@
 // The Frag shell (T1): the Collide shell, scaffolded the way Shatter's T1 was, renamed to Frag.
-// Header strip: left panel button, the mark and name, tabs, the mode pill, the Chat button. Then the left panel
-// (Threads, Local and Shared), the viewing area (the empty area or Settings) and the right panel (the Frag chat),
-// and the status bar. Theme and Settings live in prefs.ts (and settings.json in the desktop app). The test hook
+// Header strip: the mark and name, tabs, then on the right the mode pill, Appearance, Settings and the Chat button
+// (Grant 2026-12-11: no left panel). Then the viewing area (the empty area or Settings), the right panel (the Frag
+// chat) and the status bar. The hook keeps sidebar.left (always false) so its shape stays version 1. Theme and Settings live in prefs.ts (and settings.json in the desktop app). The test hook
 // window.__frag.state() is refState.ts (reference/HOOK.md).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
@@ -9,7 +9,6 @@ import type { FragBridge } from "../native/bridge";
 import { EmptyArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
-import { Sidebar } from "./Sidebar";
 import { ChatPanel } from "../chat/ChatPanel";
 import { activateTab, activeTab, closeTab, noTabs, openTab, type TabsState } from "./tabs";
 
@@ -34,10 +33,7 @@ export function Shell() {
   const [theme, setTheme] = useState<Theme>(prefs.theme);
   const [aura, setAura] = useState<AuraGround>(prefs.aura);
   const [settings, setSettings] = useState<Settings>(prefs.settings);
-  const [panels, setPanels] = useState(() => {
-    const open = !isPhone();
-    return { left: open, right: open };
-  });
+  const [panels, setPanels] = useState(() => ({ right: !isPhone() }));
   const [tabs, setTabs] = useState<TabsState>(noTabs);
   const [focus, setFocus] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -78,7 +74,7 @@ export function Shell() {
 
   // The read-only test hook: always the latest state.
   const snapshot = useRef<ShellSnapshot | null>(null);
-  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: panels.left, right: panels.right, mode: settings.mode, port: settings.port };
+  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: false, right: panels.right, mode: settings.mode, port: settings.port };
   useEffect(() => installHook(() => snapshot.current!), []);
 
   const openSettings = useCallback((section: string | null) => {
@@ -106,16 +102,6 @@ export function Shell() {
   return (
     <div className="app" data-testid="shell">
       <header className="topbar">
-        <button
-          type="button"
-          className="paneltog"
-          aria-label="Show or hide left panel"
-          title="Show or hide left panel"
-          aria-pressed={panels.left}
-          onClick={() => setPanels((p) => ({ ...p, left: !p.left }))}
-        >
-          <Icon name="panel-left" />
-        </button>
         <span className="brand">
           <FragMark size={28} />
           <span className="word">Frag</span>
@@ -125,6 +111,12 @@ export function Shell() {
           <button type="button" className="mode label" data-testid="mode-pill" title={`This PC is the ${MODE_NAME[settings.mode]} (port ${settings.port}). Open Settings`} onClick={() => openSettings("computer")}>
             <span className="dot" />
             {MODE_NAME[settings.mode]}
+          </button>
+          <button type="button" className="paneltog" style={{ marginBottom: 0 }} aria-label="Appearance" title="Appearance" onClick={() => openSettings("appearance")}>
+            <Icon name="palette" />
+          </button>
+          <button type="button" className="paneltog" style={{ marginBottom: 0 }} aria-label="Settings" title="Settings" onClick={() => openSettings(null)}>
+            <Icon name="settings" />
           </button>
           <button
             type="button"
@@ -140,7 +132,6 @@ export function Shell() {
         </span>
       </header>
       <div className="rowbody">
-        {panels.left && <Sidebar onAppearance={() => openSettings("appearance")} onSettings={() => openSettings(null)} />}
         <main className="view">
           {front?.kind === "settings" ? (
             <SettingsTab

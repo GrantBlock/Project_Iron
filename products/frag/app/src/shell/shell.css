@@ -1,5 +1,5 @@
 /* The Frag shell (T1): app tokens per theme, copied from the Collide shell (products/collide/app/src/shell/shell.css),
-   and the layout of design/screens (screen 1 Main, 1c Focus): header strip, left panel, viewing area, the Frag chat, status bar.
+   and the layout of design/screens (screen 1 Main, 1c Focus): header strip, viewing area, the Frag chat, status bar.
    Themes: Light (the base), Dark (the Collide design system as written) and Aura (aura.css grounds; Lichen is the default).
    <html data-app-theme="light|dark|aura"> is set by prefs.ts; "system" resolves to dark, or to aura with the paper ground.
    Colours come only from tokens; the Frag mark takes currentColor and is never themed by hand. */

@@ -17,31 +17,35 @@ afterEach(() => {
 describe("the Frag shell", () => {
   it("opens with both panels, Aura Lichen, Frag host on port 3700, and the hook", () => {
     render(<App />);
-    expect(hook().state()).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3700 });
+    expect(hook().state()).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: false, right: true }, mode: "host", port: 3700 });
     expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
-    expect(screen.getByRole("complementary", { name: "Threads" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Threads" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show or hide left panel" })).toBeNull();
     expect(document.documentElement.dataset).toMatchObject({ appTheme: "aura", auraTheme: "lichen" });
     expect(screen.getByTestId("status-mode").textContent).toBe("Frag host · port 3700");
   });
 
-  it("the panel buttons hide and show each panel, with aria-pressed and the hook following", () => {
+  it("the top bar holds Appearance, Settings and the chat button, in that order after the mode pill", () => {
     render(<App />);
-    const left = screen.getByRole("button", { name: "Show or hide left panel" });
+    const end = screen.getByTestId("mode-pill").parentElement!;
+    expect([...end.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? "mode")).toEqual(["mode", "Appearance", "Settings", "Show or hide chat"]);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(hook().state().view).toBe("settings");
+  });
+
+  it("the chat button hides and shows the chat, with aria-pressed and the hook following", () => {
+    render(<App />);
     const right = screen.getByRole("button", { name: "Show or hide chat" });
-    fireEvent.click(left);
-    expect(left.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.queryByRole("complementary", { name: "Threads" })).toBeNull();
-    expect(hook().state().sidebar).toEqual({ left: false, right: true });
     fireEvent.click(right);
     expect(right.getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
     expect(hook().state().sidebar).toEqual({ left: false, right: false });
   });
 
-  it("every mark is the inline FragMark: header, left panel, empty area, chat", () => {
+  it("every mark is the inline FragMark: header, empty area, chat", () => {
     const { container } = render(<App />);
     const marks = [...container.querySelectorAll('[data-testid="frag-mark"]')];
-    expect(marks.length).toBe(4);
+    expect(marks.length).toBe(3);
     for (const m of marks) expect([m.localName, m.getAttribute("fill"), m.getAttribute("viewBox")]).toEqual(["svg", "currentColor", "0 0 48 48"]);
     expect(container.querySelector("img")).toBeNull();
   });
@@ -93,7 +97,7 @@ describe("the Frag shell", () => {
     expect(hook().state().mode).toBe("host");
   });
 
-  it("on a phone the side panels start hidden (A)", () => {
+  it("on a phone the chat starts hidden (A)", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
     render(<App />);
     expect(hook().state().sidebar).toEqual({ left: false, right: false });
