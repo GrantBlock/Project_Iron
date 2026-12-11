@@ -120,6 +120,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-11-20: Grant asked to merge the unmerged remote branches. All of them are already contained in `claude/hopeful-rubin-82u2jg` (Collide runs 1 to 4, Lite run, Grant's sessions); the `task/*` branches were squash-integrated through `collide/run` and `lite/run`. `task/T48-fit-key-compact` (WIP, stopped by Grant) is left out (Grant).
 - [stated] 2026-12-10: Collide icon replaced with Grant's new navy/blue mark: `collide-icon-512.svg` and `favicon.svg` in the design system, Electron `icon.png` (512) and `icon.ico` (16–256) regenerated from it (Grant).
 - [stated] 2026-12-11: Collide logo split: the blue icon is for use outside the app (Electron `icon.png`/`icon.ico`, `collide-icon-512.svg`, `favicon.svg`); inside the app UI (sidebar, blank canvas, splash) the logo is the black `collide-mark-app.svg` (Grant).
+- [stated] 2026-12-11: The in-app Collide mark always matches the font colour (`--t1`): black in light themes, white in dark. White copy added as `collide-mark-app-white.svg` (Grant).
 
 ## Roles
 
