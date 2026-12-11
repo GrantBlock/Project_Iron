@@ -14,10 +14,21 @@ export interface Message {
   pending?: boolean;
   /** True when the engine could not answer; text says why. */
   error?: boolean;
+  /** A snapshot sent with a question (data: URL, shown as a thumbnail). */
+  image?: string;
+}
+
+/** A snapshot waiting in the message box (from the Frag circle). */
+export interface Attachment {
+  /** The PNG as a data: URL. */
+  dataUrl: string;
+  /** Where it was saved on this PC (Local). */
+  path: string;
+  takenAt: string;
 }
 
 /** Answers one question. Throws with a plain-language message when it cannot. */
-export type Engine = (question: string, history: readonly Message[]) => Promise<string>;
+export type Engine = (question: string, history: readonly Message[], attachment?: Attachment) => Promise<string>;
 
 export const NO_ENGINE = "No engine connected yet. Frag will answer here once the engine is chosen (START.md D1).";
 

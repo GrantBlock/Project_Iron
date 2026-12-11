@@ -18,4 +18,12 @@ contextBridge.exposeInMainWorld("frag", {
     get: () => call("frag:settings-get"),
     save: (settings) => call("frag:settings-save", settings),
   },
+  snap: {
+    take: () => call("frag:snap-take"),
+    onTaken: (listener) => {
+      const wrapped = (_event, snapshot) => listener(snapshot);
+      ipcRenderer.on("frag:snap-taken", wrapped);
+      return () => ipcRenderer.removeListener("frag:snap-taken", wrapped);
+    },
+  },
 });

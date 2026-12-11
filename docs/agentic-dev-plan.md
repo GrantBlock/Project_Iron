@@ -127,6 +127,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-10: Shatter brief v9 replaces v6 (`products/shatter/START.md`). D30: the right sidebar holds, top to bottom, Frag header, Clipboard, Copies, Frag chat history and a fixed message box. D33: Frag is built in a later run; Run 1's right sidebar has Clipboard and Copies only (Grant). Assumed (A): D34 option a (Collide only through its save folders in Run 1).
 - [stated] 2026-12-10: Shatter's tray icon is the coloured white-on-olive logo. The Frag brief and run wait until Grant has designed the Frag prototype (Grant).
 - [stated] 2026-12-10: Shatter open decisions take the recommended defaults: D9 screens 1–3 (with 1b–1e) plus improvements 1, 2, 4, 5, 6 and the D30 right sidebar; D27 session-end hook into the inbox folder plus the copy field; D28 watch Collide's save folders; D29 capture what Grant copies, tagged by app; D34 Collide only through its save folders in Run 1 (Grant).
+- [stated] 2026-12-11: Frag is scaffolded from the Collide shell like Shatter (branch `frag/run`), with no left panel, Appearance and Settings in the top bar, and the chat in the right panel; the Frag circle is an always-on-top desktop button that minimizes Frag if open and snapshots the screen it sits on, replacing START.md's "never capture outside a viewing area" for that button.
 
 ## Roles
 

@@ -39,7 +39,7 @@ describe("ChatPanel", () => {
     fireEvent.click(send());
     expect(box().value).toBe("");
     await screen.findByText("first answer");
-    expect(engine).toHaveBeenCalledWith("What is open?", []);
+    expect(engine).toHaveBeenCalledWith("What is open?", [], undefined);
     fireEvent.change(box(), { target: { value: "And then?" } });
     fireEvent.keyDown(box(), { key: "Enter" });
     await screen.findByText("second answer");

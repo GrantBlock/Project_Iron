@@ -4,3 +4,4 @@ export { registerBridge } from "./ipc";
 export { APP_NAME, devServerUrl, distFile, sameOrigin } from "./shell";
 export { createSettings } from "./settings";
 export { createTray, WINDOW_ICON_FILE } from "./tray";
+export { overlayOptions, takeSnapshot } from "./snap";

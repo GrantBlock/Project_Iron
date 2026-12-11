@@ -19,6 +19,7 @@ function setup(store?: Partial<SettingsStore>) {
     ipcMain: { handle: (channel, listener) => void handlers.set(channel, listener) },
     isTrusted: (url) => url.startsWith("frag://app/"),
     settings,
+    snap: async () => ({ path: "p.png", dataUrl: "data:,", width: 1, height: 1, takenAt: "t", minimized: false }),
   });
   const call = (channel: string, url: string, ...args: unknown[]) => handlers.get(channel)!({ senderFrame: { url } }, ...args);
   return { channels, handlers, call, saved };
@@ -36,6 +37,11 @@ describe("registerBridge", () => {
     expect(await call("frag:settings-get", "frag://app/")).toEqual({ ok: true, value: DEFAULT_SETTINGS });
     expect(await call("frag:settings-save", "frag://app/index.html", { port: 3700 })).toEqual({ ok: true, value: { ...DEFAULT_SETTINGS, port: 3700 } });
     expect(saved).toEqual([{ port: 3700 }]);
+  });
+
+  it("snap.take answers with the snapshot", async () => {
+    const { call } = setup();
+    expect(await call("frag:snap-take", "frag://app/#overlay")).toMatchObject({ ok: true, value: { path: "p.png" } });
   });
 
   it("refuses any other sender, and turns a failure into its message", async () => {

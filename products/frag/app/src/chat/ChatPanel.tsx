@@ -2,15 +2,18 @@
 // next to the message box), the message box fixed at the bottom. Enter sends, Shift+Enter starts a new line.
 import { useEffect, useRef, useState } from "react";
 import { FragMark, Icon } from "../ds";
-import { addMessage, cleanQuestion, placeholderEngine, settle, type Engine, type Message } from "./chat";
+import { addMessage, cleanQuestion, placeholderEngine, settle, type Attachment, type Engine, type Message } from "./chat";
 
 export interface ChatPanelProps {
   engine?: Engine;
   /** Collapse the chat to the Frag circle (the shell shows ChatBubble). */
   onCollapse?: () => void;
+  /** A snapshot from the Frag circle, sent with the next question. */
+  attachment?: Attachment | null;
+  onClearAttachment?: () => void;
 }
 
-export function ChatPanel({ engine = placeholderEngine, onCollapse }: ChatPanelProps) {
+export function ChatPanel({ engine = placeholderEngine, onCollapse, attachment = null, onClearAttachment }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,14 +28,16 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse }: ChatPanelP
     const q = cleanQuestion(draft);
     if (!q || busy) return;
     const history = messages.filter((m) => !m.pending && !m.error);
-    let withQ = addMessage(messages, "grant", q);
+    const sent = attachment ?? undefined;
+    let withQ = addMessage(messages, "grant", q, sent ? { image: sent.dataUrl } : {});
     withQ = addMessage(withQ, "frag", "", { pending: true });
     const pendingId = withQ[withQ.length - 1].id;
     setMessages(withQ);
     setDraft("");
+    onClearAttachment?.();
     setBusy(true);
     try {
-      const answer = await engine(q, history);
+      const answer = await engine(q, history, sent);
       setMessages((l) => settle(l, pendingId, { text: answer, pending: false }));
     } catch (e) {
       setMessages((l) => settle(l, pendingId, { text: e instanceof Error ? e.message : String(e), pending: false, error: true }));
@@ -65,6 +70,7 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse }: ChatPanelP
                 </span>
               )}
               <p>{m.pending ? "Thinking…" : m.text}</p>
+              {m.image && <img src={m.image} alt="Snapshot sent with this question" />}
             </div>
           ))
         )}
@@ -76,6 +82,15 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse }: ChatPanelP
           void send();
         }}
       >
+        {attachment && (
+          <div className="attach" data-testid="attachment">
+            <img src={attachment.dataUrl} alt="Snapshot" />
+            <span>Snapshot {new Date(attachment.takenAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+            <button type="button" className="paneltog" aria-label="Remove snapshot" title="Remove snapshot" onClick={onClearAttachment}>
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        )}
         <textarea
           aria-label="Message"
           placeholder="Ask Frag…"

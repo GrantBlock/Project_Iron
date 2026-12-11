@@ -31,10 +31,10 @@ test("the window is titled Frag and the app is named Frag", async () => {
     expect(page.url()).not.toMatch(/^collide:/);
     const main = await app.evaluate(({ app: a, BrowserWindow }) => ({
       name: a.getName(),
-      windows: BrowserWindow.getAllWindows().map((w) => w.getTitle()),
+      windows: BrowserWindow.getAllWindows().map((w) => w.getTitle()).sort(),
     }));
     expect(main.name).toBe("Frag");
-    expect(main.windows).toEqual(["Frag"]);
+    expect(main.windows).toEqual(["Frag", "Frag circle"]);
   } finally {
     await close();
   }

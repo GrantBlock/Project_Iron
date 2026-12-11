@@ -10,6 +10,7 @@ import { EmptyArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
 import { ChatBubble, ChatPanel } from "../chat/ChatPanel";
+import type { Attachment } from "../chat/chat";
 import { activateTab, activeTab, closeTab, noTabs, openTab, type TabsState } from "./tabs";
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
@@ -37,6 +38,16 @@ export function Shell() {
   const [tabs, setTabs] = useState<TabsState>(noTabs);
   const [focus, setFocus] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+
+  // The Frag circle (desktop app): each snapshot opens the chat with the snapshot attached; nothing is sent yet.
+  useEffect(() => {
+    const stop = bridge()?.snap?.onTaken((s) => {
+      setAttachment({ dataUrl: s.dataUrl, path: s.path, takenAt: s.takenAt });
+      setPanels({ right: true });
+    });
+    return () => stop?.();
+  }, []);
 
   // The theme on <html>, remembered; "system" follows the computer while it is on.
   useEffect(() => {
@@ -148,7 +159,12 @@ export function Shell() {
             <EmptyArea />
           )}
         </main>
-        {panels.right ? <ChatPanel onCollapse={() => setPanels({ right: false })} /> : <ChatBubble onOpen={() => setPanels({ right: true })} />}
+        {panels.right ? (
+          <ChatPanel onCollapse={() => setPanels({ right: false })} attachment={attachment} onClearAttachment={() => setAttachment(null)} />
+        ) : (
+          // In the desktop app the circle is its own always-on-top window (Overlay); in a browser it sits here.
+          !bridge() && <ChatBubble onOpen={() => setPanels({ right: true })} />
+        )}
       </div>
       <footer className="statusbar">
         <span data-testid="status-mode">

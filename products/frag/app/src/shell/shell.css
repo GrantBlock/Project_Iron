@@ -129,6 +129,16 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 /* The collapsed chat (Grant 2026-12-11): the mark in a light circle, bottom right of the viewing area. */
 .chatbubble { position: absolute; right: 20px; bottom: 20px; z-index: 30; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--bubble-bg); color: var(--bubble-ink); box-shadow: var(--bubble-shadow); transition: transform 120ms; }
 .chatbubble:hover { transform: scale(1.06); }
+.chatbubble.failed { box-shadow: var(--bubble-shadow), 0 0 0 2px var(--accent); }
+.chatbubble[aria-busy="true"] { opacity: .6; }
+/* The circle's own window (#overlay): transparent page, the circle centred, no app frame. */
+:root[data-overlay] body, :root[data-overlay] #root { background: transparent; overflow: hidden; }
+.overlay { position: fixed; inset: 0; display: grid; place-items: center; }
+.overlay .chatbubble { position: static; }
+.attach { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: var(--r-ctl); background: var(--raised); font-size: 12px; color: var(--t3); }
+.attach img { width: 56px; height: 36px; object-fit: cover; border-radius: 4px; flex: none; }
+.attach span { flex: 1; }
+.msg.grant img { display: block; width: 120px; margin-top: 6px; border-radius: 6px; }
 
 /* ---------- Left panel ---------- */
 .sidehead { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; color: var(--t1); }

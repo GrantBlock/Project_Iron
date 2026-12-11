@@ -1,13 +1,15 @@
 // Frag — Electron main process (T1, the snip tool's main process renamed and cut down to the shell).
 // Opens the shell in a native-frame window with a locked-down page (contextIsolation on, sandbox on, no Node in the
 // page), serves the Vite build from its own frag:// origin, exposes `window.frag` (electron/preload.cjs), keeps
-// settings.json in the user-data folder (%APPDATA%/Frag/) and shows the tray icon.
+// settings.json in the user-data folder (%APPDATA%/Frag/) and shows the tray icon. The Frag circle (Grant 2026-12-11)
+// is a second, always-on-top window: pressing it takes a snapshot of its screen (src/native/snap.ts).
 // This file only creates windows and passes Electron's modules on: the logic lives in src/native/ (TypeScript,
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, Tray, ipcMain, net, protocol } = require("electron");
+const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, net, protocol, screen } = require("electron");
 const fs = require("node:fs");
+const { setTimeout: wait } = require("node:timers/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -58,6 +60,7 @@ const webPreferences = {
 };
 
 let main = null;
+let overlay = null;
 let tray = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
@@ -77,6 +80,8 @@ function createMainWindow() {
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => {
     main = null;
+    // Closing Frag's window closes the circle too, so the app quits as before.
+    if (overlay && !overlay.isDestroyed()) overlay.destroy();
   });
   void win.loadURL(startUrl);
   return win;
@@ -87,6 +92,44 @@ function showMain() {
   if (main.isMinimized()) main.restore();
   main.show();
   main.focus();
+}
+
+// The Frag circle: the same page with #overlay, in a small frameless, transparent, always-on-top window.
+function createOverlay() {
+  const win = new BrowserWindow({ ...native.overlayOptions(screen.getPrimaryDisplay().workArea), title: `${native.APP_NAME} circle`, icon: windowIcon, webPreferences });
+  win.setAlwaysOnTop(true, "screen-saver");
+  win.on("page-title-updated", (event) => event.preventDefault());
+  win.once("ready-to-show", () => win.showInactive());
+  win.on("closed", () => {
+    overlay = null;
+  });
+  void win.loadURL(`${startUrl}#overlay`);
+  return win;
+}
+
+/** Send the snapshot to Frag's page once it can hear it. */
+function deliverSnapshot(snapshot) {
+  if (!main || main.isDestroyed()) return;
+  const send = () => main.webContents.send("frag:snap-taken", snapshot);
+  if (main.webContents.isLoading()) main.webContents.once("did-finish-load", send);
+  else send();
+}
+
+async function snap() {
+  const snapshot = await native.takeSnapshot({
+    main: () => main,
+    overlay: () => overlay,
+    display: () => (overlay && !overlay.isDestroyed() ? screen.getDisplayMatching(overlay.getBounds()) : screen.getPrimaryDisplay()),
+    getSources: (opts) => desktopCapturer.getSources(opts),
+    fs,
+    path,
+    userData: () => app.getPath("userData"),
+    wait: (ms) => wait(ms),
+    now: () => new Date(),
+  });
+  showMain();
+  deliverSnapshot(snapshot);
+  return snapshot;
 }
 
 // Every page, present and future, stays on the app: no pop-ups, no webviews, no navigation or redirect elsewhere.
@@ -110,10 +153,15 @@ app.whenReady().then(() => {
     isTrusted: isAppUrl,
     // settings.json sits in the user-data folder (%APPDATA%/Frag/, from productName).
     settings: native.createSettings({ fs, path, userData: () => app.getPath("userData") }),
+    snap,
   });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
+  // The circle comes second, once Frag's window is up, so Frag's window is always the first window.
+  main.once("ready-to-show", () => {
+    if (!overlay) overlay = createOverlay();
+  });
   const created = native.createTray({
     createTray: (icon) => new Tray(icon),
     buildMenu: (template) => Menu.buildFromTemplate(template),
@@ -125,7 +173,7 @@ app.whenReady().then(() => {
   });
   tray = created.tray;
   if (testHook) {
-    globalThis.__fragMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon });
+    globalThis.__fragMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, overlay: () => overlay, main: () => main });
   }
 });
 

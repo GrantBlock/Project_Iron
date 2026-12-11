@@ -3,6 +3,7 @@
 
 import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
 import type { SettingsStore } from "./settings";
+import type { Snapshot } from "./snap";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -18,6 +19,8 @@ export interface BridgeDeps {
   isTrusted: (url: string) => boolean;
   /** settings.json in the user-data folder (settings.ts). */
   settings: SettingsStore;
+  /** The Frag circle's snapshot (main.cjs: takeSnapshot, then bring Frag back and tell its page). */
+  snap: () => Promise<Snapshot>;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Frag's desktop features. Restart Frag.";
@@ -46,5 +49,6 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("settings.get", () => deps.settings.get());
   // The value comes from the page: settings.ts checks every field.
   handle("settings.save", (value) => deps.settings.save(value));
+  handle("snap.take", () => deps.snap());
   return registered;
 }

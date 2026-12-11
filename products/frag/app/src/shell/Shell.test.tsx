@@ -120,3 +120,24 @@ describe("the Frag shell", () => {
     expect(checkDraft({ mode: "host", port: "0", host: "" })).toHaveProperty("error");
   });
 });
+
+describe("the Frag circle's snapshot", () => {
+  it("a snapshot from the desktop app opens the chat with it attached; Send carries it; nothing is sent before", async () => {
+    let fire: ((s: unknown) => void) | undefined;
+    (window as unknown as { frag: unknown }).frag = {
+      settings: { get: async () => ({ mode: "host", port: 3700, host: "" }), save: async (s: unknown) => s },
+      snap: { take: vi.fn(), onTaken: (l: (s: unknown) => void) => ((fire = l), () => (fire = undefined)) },
+    };
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse chat" }));
+    expect(screen.queryByTestId("chat-bubble")).toBeNull();
+    act(() => fire!({ path: "/ud/Local/captures/snap.png", dataUrl: "data:image/png;base64,AQID", width: 1, height: 1, takenAt: "2026-12-11T16:09:05.000Z", minimized: true }));
+    expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
+    expect(screen.getByTestId("attachment")).toBeTruthy();
+    expect(screen.queryByTestId("msg-grant")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "What's on screen?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByTestId("msg-grant").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AQID"));
+    expect(screen.queryByTestId("attachment")).toBeNull();
+  });
+});

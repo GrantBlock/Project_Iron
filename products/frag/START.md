@@ -4,6 +4,11 @@ Dec 10, 2026 · Grant. **Status:** draft; decisions marked OPEN block tickets.
 Proposed home: `products/frag/` in `project_iron`. Character reference: `Agent_Profile_Setup.md` (Thud, Batter, Quiver; there the octopus is named Frag, the dog Bracket and the cat Rupert, and all three need renaming).
 Answer the decisions in section B (add your answer in the last column) or reply "use the defaults."
 
+**Changes after v8 (Grant, 2026-12-11, built on `frag/run`):**
+- App restarted on the Collide shell, scaffolded like Shatter T1. No left panel; Appearance and Settings sit in the top bar; the chat is the right panel and collapses.
+- **The Frag circle:** an always-on-top round button on the desktop. Pressing it minimizes Frag if it is open, snapshots the screen the circle is on (the circle hides itself for the shot), then brings Frag back with the chat open and the snapshot attached. Nothing is sent until Grant asks. This replaces "Never in scope: capture of anything outside a viewing area" for this button; the success criterion "the capture contains only the active viewing area" no longer holds for it. Snapshots save to Local (`<user data>/Local/captures/`).
+- D8 answered: Grant's standard icons (white on umber; black and white marks).
+
 **Changes in v8:**
 - **Characters renamed:** the octopus is now **Thud**, the dog **Batter** and the cat **Quiver** (earlier names: octopus Frag; dog Bracket/Quake; cat Rupert/Thud). Pack folders: `packs/thud/`, `packs/batter/`, `packs/quiver/`.
 - **Frag is the standard option:** the no-personality option (called Plain in v3) is now named **Frag** and uses the default Frag app icon (D8). Pack folder: `packs/frag/`. It is the default on first run (D25).
