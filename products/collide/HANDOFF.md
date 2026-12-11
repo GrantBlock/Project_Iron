@@ -49,7 +49,7 @@ Tests at the end: Vitest 576 (507 at the start), Playwright e2e 86 (56), Electro
 
 - **Windows checks:** `TESTER-NOTES.md` "Run 4" items 1 to 12; none could be run from the cloud (crosshair look, delay, Documents folder, collapse sizes, DPI, second monitor, Save dialogs).
 - **Decide:** ISSUES 53 (update the three reference specs to the header, or keep them as the prototype's record), ISSUES 50 (autosave is the first save only; later edits wait for Save), ISSUES 52 (Markdown Export removed, header Copy and Save as instead), ISSUES 54 (added snips keep their own pixel size).
-- **Version and release:** package.json is still 0.1.1. Bump the version before `pnpm dist` and `pnpm release`, or installed copies see nothing new.
+- **Version and release:** package.json is 0.1.2 (Grant, 2026-12-11: new blue app icon, in-app mark in the font colour). Build and release it from Windows (`pnpm dist`, `pnpm release`); the cloud build is blocked by Wine (ISSUES row 63).
 - **Scheduled task:** `trig_01HrkMzX7oCpyRwUePpJ4Lcx` (2:45 AM, 2026-11-20) would find the board done; disable it or let it check.
 - **Not built (unchanged):** zip open and save, Insert snip, Connected mode and server, access code, Recents thumbnails, Light and Aura polish.
 
