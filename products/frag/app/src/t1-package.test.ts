@@ -101,7 +101,7 @@ describe("T1 FragMark", () => {
     const src = source();
     expect(src).toMatch(/<svg\b/);
     expect(src).toMatch(/fill=["{]+\s*["']?currentColor["']?/);
-    expect(src).toMatch(/viewBox=["{]+\s*["']?0 0 64 64["']?/);
+    expect(src).toMatch(/viewBox=["{]+\s*["']?0 0 48 48["']?/);
     expect(src).toContain('data-testid="frag-mark"');
     expect(src).not.toMatch(/<img\b/);
   });

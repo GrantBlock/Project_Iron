@@ -42,7 +42,7 @@ describe("the Frag shell", () => {
     const { container } = render(<App />);
     const marks = [...container.querySelectorAll('[data-testid="frag-mark"]')];
     expect(marks.length).toBe(4);
-    for (const m of marks) expect([m.localName, m.getAttribute("fill"), m.getAttribute("viewBox")]).toEqual(["svg", "currentColor", "0 0 64 64"]);
+    for (const m of marks) expect([m.localName, m.getAttribute("fill"), m.getAttribute("viewBox")]).toEqual(["svg", "currentColor", "0 0 48 48"]);
     expect(container.querySelector("img")).toBeNull();
   });
 

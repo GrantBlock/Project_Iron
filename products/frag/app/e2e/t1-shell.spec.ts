@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 //   - window.__frag.state() (reference/HOOK.md, version 1): a fresh plain object on every call with
 //     { version: 1, view: string, tabs: array, theme, aura, sidebar: { left: boolean, right: boolean },
 //       mode: "host" | "connected", port: number }; defaults theme "aura", aura "lichen", mode "host", port 3700.
-//   - every inline Frag mark is <svg data-testid="frag-mark" fill="currentColor" viewBox="0 0 64 64"> with
+//   - every inline Frag mark is <svg data-testid="frag-mark" fill="currentColor" viewBox="0 0 48 48"> with
 //     exactly the path data of design/icons/frag-mark.svg (the FragMark component in src/ds/); one is visible
 //     in the header strip (top 60 px). No <img> of the mark or of the coloured icon inside the app.
 //   - THEME SWITCH used here (a documented pref, Collide's prefs.ts renamed): localStorage "frag.theme" is one of
@@ -112,7 +112,7 @@ test.describe("T1 shell (desktop 1440 × 900)", () => {
     for (const m of marks) {
       expect(m.tag).toBe("svg");
       expect(m.fillAttr).toBe("currentColor");
-      expect(m.viewBox).toBe("0 0 64 64");
+      expect(m.viewBox).toBe("0 0 48 48");
       expect(m.d).toEqual([MARK_PATH]);
     }
     // Every mark in the page (visible or not) is the same inline svg.
