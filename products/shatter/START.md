@@ -4,7 +4,7 @@ Dec 10, 2026 · Grant. **Status: D1–D8, D17–D26, D30 and D33 decided by Gran
 
 > **Initial build scope (Grant, 2026-12-10): Frag will be built later. In the right sidebar, the clipboard (Clipboard + Copies) is the only thing in scope for the initial build.** Everything about Frag in this brief describes the later run, so the sidebar is laid out with room for it now.
 
-Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Netting app design" canvas (claude.ai artifact `WtNsWuoCrj3ycDp4QSTjJb`, Dec 10; drawn before the rename), copied with the Shatter name and icon to `design/screens/` (8 boards: 1, 1b–1e, 2, 3, 4). Frag reference: `products/frag/` brief (Frag-START v5) (not in this repository yet; not needed for Run 1).
+Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Netting app design" canvas (claude.ai artifact `WtNsWuoCrj3ycDp4QSTjJb`, Dec 10; drawn before the rename), copied with the Shatter name and icon to `design/screens/` (8 boards: 1, 1b–1e, 2, 3, 4). Frag reference: `products/frag/` brief (Frag-START v5) (not in this repository yet: Grant designs the Frag prototype first; not needed for Run 1).
 
 **Icons (Grant 2026-12-10):** the coloured white-on-olive icon outside the app; inside the app a plain mark that always matches the text colour (white on dark themes). Files and rules: `design/icons/` and `RUN.md`. Run setup and the (A) defaults for open decisions: `RUN.md`.
 
