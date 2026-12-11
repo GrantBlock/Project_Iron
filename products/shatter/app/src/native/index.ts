@@ -7,3 +7,4 @@ export { createSettings } from "./settings";
 export { createRuntime, saveLocationOf } from "./runtime";
 export { createTray, WINDOW_ICON_FILE } from "./tray";
 export { createVpnService } from "./vpn";
+export { createCollideService } from "./collide/service";

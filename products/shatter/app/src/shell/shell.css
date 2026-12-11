@@ -209,6 +209,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .card code { font: 12px var(--font-mono); background: var(--sunk); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
 .field { display: grid; gap: 5px; }
 .field input { height: 32px; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 0 10px; color: var(--t1); min-width: 0; }
+.field textarea { border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 6px 10px; color: var(--t1); min-width: 0; resize: vertical; font-family: var(--font-label); font-size: 12px; }
 .field input[aria-invalid="true"] { border-color: var(--accent); }
 .radio { display: flex; gap: 8px; align-items: center; }
 .radio input { accent-color: var(--accent); }
@@ -236,3 +237,10 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
   .mode, .topbar .tabbar { display: none; }
   .brand { padding-right: 4px; }
 }
+
+/* ---------- T4: Clipboard list (right panel) ---------- */
+.cliplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.clipitem { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; row-gap: 2px; padding: 8px 10px; border-radius: var(--r-card); background: var(--raised); color: var(--t1); min-width: 0; }
+.clipitem .cn { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.clipitem .cm { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; color: var(--t3); font-size: 11.5px; min-width: 0; }
+.clipitem .origin { color: var(--t2); }

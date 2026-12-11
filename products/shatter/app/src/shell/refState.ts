@@ -27,6 +27,17 @@ export interface ShellSnapshot {
   sessions: readonly RefSession[];
   /** T3: the mesh VPN watcher's snapshot (off when absent). */
   vpn?: VpnSnapshot;
+  /** T4: the last 20 clips from Collide (clips.ts transfersOf), newest first. */
+  transfers?: readonly RefTransfer[];
+}
+
+/** T4: a clip that came from Collide, as the hook gives it. */
+export interface RefTransfer {
+  id: string;
+  kind: "snip" | "markdown";
+  name: string;
+  from: string;
+  at: string;
 }
 
 /** T3: a node as the hook gives it (no OS, no login). */
@@ -52,6 +63,8 @@ export interface RefStateV1 {
   activeSession: string | null;
   /** T3 */
   vpn: { state: VpnState; self: RefNode | null; nodes: RefNode[] };
+  /** T4 */
+  transfers: RefTransfer[];
 }
 
 export function refState(s: ShellSnapshot): RefStateV1 {
@@ -68,6 +81,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     sessions: (s.sessions ?? []).map((x) => ({ id: x.id, name: x.name, state: x.state, pinned: x.pinned, tags: [...x.tags] })),
     activeSession: front?.kind === "session" ? (front.sessionId ?? null) : null,
     vpn: hookVpn(s.vpn),
+    transfers: (s.transfers ?? []).map((t) => ({ id: t.id, kind: t.kind, name: t.name, from: t.from, at: t.at })),
   };
 }
 
