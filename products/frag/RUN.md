@@ -4,10 +4,10 @@
 
 ## Decided by Grant (2026-12-10)
 
-- **Run tomorrow night, 2026-12-11 (Central), once Grant's Frag design is done during the day.** Start time 10:00 PM Central (A, same as Shatter Run 1).
+- ~~Run the night of 2026-12-11~~ **Moved one night later (Grant, 2026-12-11): Frag Run 1 runs the night of 2026-12-12 (Central), so Shatter Run 1 can finish first.** It still waits for Grant's Frag design. Start time 10:00 PM Central (A).
 - Everything in `START.md` section A (D-A1 to D-A12) and D24.
 
-## The design (Grant, during the day on 2026-12-11)
+## The design (Grant, before the prep check on 2026-12-12)
 
 The run is tested against Grant's design, the same way as the Collide, Lite, Designer and Shatter runs. Where it goes and what it needs: `design/README.md`.
 
@@ -17,13 +17,15 @@ The run is tested against Grant's design, the same way as the Collide, Lite, Des
 
 ## Open decisions: the run uses the recommended defaults (A)
 
-Unless Grant answers before 8:30 PM on 2026-12-11, every open decision in `START.md` section B takes its **bold** recommended default: D1 Claude Code CLI · D2 in-process package · D3 button + Ctrl+Shift+F · D4 docked right · D5 whole viewing area · D6 7-day Local captures · D7 per document · D8 pixel octopus · D10 Frag + Thud on, Batter + Quiver off · D11 General, CAD, PLC/automation, Windows/software, Documents · D13 files and web pages · D14 one panel per window · D15 port 3700 · D16 threads/captures Local, packs Shared · D17 two groups + badge · D18 ask once, text only · D19 `packages/scope/` · D20 rename to Shared · D21 `Frag/Local/`, `Frag/Shared/` · D22 queue offline · D23 pinned versions · D25 Frag (standard) on first run.
+Unless Grant answers before 8:30 PM on 2026-12-12, every open decision in `START.md` section B takes its **bold** recommended default: D1 Claude Code CLI · D2 in-process package · D3 button + Ctrl+Shift+F · D4 docked right · D5 whole viewing area · D6 7-day Local captures · D7 per document · D8 pixel octopus · D10 Frag + Thud on, Batter + Quiver off · D11 General, CAD, PLC/automation, Windows/software, Documents · D13 files and web pages · D14 one panel per window · D15 port 3700 · D16 threads/captures Local, packs Shared · D17 two groups + badge · D18 ask once, text only · D19 `packages/scope/` · D20 rename to Shared · D21 `Frag/Local/`, `Frag/Shared/` · D22 queue offline · D23 pinned versions · D25 Frag (standard) on first run.
 
 Shatter's brief leaves two decisions for this run (A, recommended defaults): **Shatter D31 a)** Frag is allowed under Shatter's "no API" rule, since it uses the Claude Code CLI with no key; **Shatter D32** web pages and VNC frames, Local by default, Pause capture, no capture while the VNC stream is stale.
 
 Brief fixes the run applies (A): `Capture.app` is `frag | collide | shatter` (the brief lists shatter twice); "chat history (bottom to top)" means newest message just above the message box.
 
-## Depends on Shatter Run 1 (tonight, 2026-12-10)
+## Depends on Shatter Run 1
+
+- **Gate (Grant, 2026-12-11):** the 10 PM start checks that Shatter Run 1 has finished (`origin/shatter/run`, `products/shatter/HANDOFF.md`, no Shatter run session still working). If it is still running, the Frag run does not start and Grant is told.
 
 - Frag's integration branch is cut from this planning branch with `origin/shatter/run` merged in, if it exists, so the Shatter adapter builds on Shatter's code. Shatter's draft pull request is not merged by the Frag run.
 - **Shatter half of T8 only if `shatter/run` has the right sidebar (Shatter T5) and a viewing area to capture (Shatter T7 web view or T8 VNC).** If not, T8 does the Collide adapter only and the Shatter adapter rolls to Run 2 (A).
@@ -49,9 +51,9 @@ Same roles and task loop as the Collide, Lite, Designer and Shatter runs (`../co
 
 | Step | Time (Central) | Does |
 | --- | --- | --- |
-| Prep check | 8:30 PM, 2026-12-11 | Planning session: finds Grant's Frag design, copies it to `design/screens/` (and icons, character art), records any answers Grant gave, pushes. If no design: tells Grant and does not start the run |
-| Session 1 | 10:00 PM, 2026-12-11 | Push check, then T1 onward |
-| Session 2 | 3:00 AM, 2026-12-12 | Continues from `HANDOFF.md` until the board is done or usage reaches 75%; stops by 7:00 AM |
+| Prep check | 8:30 PM, 2026-12-12 | Planning session: finds Grant's Frag design, copies it to `design/screens/` (and icons, character art), records any answers Grant gave, pushes. If no design: tells Grant and does not start the run |
+| Session 1 | 10:00 PM, 2026-12-12 | Checks the design and Shatter gates, then push check, then T1 onward |
+| Session 2 | 3:00 AM, 2026-12-13 | Continues from `HANDOFF.md` until the board is done or usage reaches 75%; stops by 7:00 AM |
 
 How it starts: as for Shatter, scheduled tasks cannot push (`docs/current-issues.md` row 8), so each step is a scheduled wake into this planning session (`session_01EJCU4FvVP7FETurPp7d9e8`), which starts the run session in the Project_Iron environment on Opus 5.5 with the repository attached. Wakes: prep `trig_01JtEgyxWu7HZSWBNxEbKdmv`, start `trig_015VHFt7K1PiJAuTtNRhoEWi`, session 2 `trig_01TwezqiXkPReSXz7hhWj1To`. Needs this planning session to stay reachable.
 
@@ -73,7 +75,7 @@ How it starts: as for Shatter, scheduled tasks cannot push (`docs/current-issues
 You are Irileth (Planner) running Frag Run 1. Read CLAUDE.md, agents/teams.md, products/frag/RUN.md, products/frag/START.md, products/frag/design/README.md, products/shatter/RUN.md and products/collide/SPEC.md. First check you can push: create frag/run from origin/claude/happy-edison-u0x6j8, merge origin/shatter/run into it if that branch exists, push it, and stop at once if the push fails. Write the start time in products/frag/HANDOFF.md, create products/frag/SPEC.md, PLAN.md, PROGRESS.md, ISSUES.md, TESTER-NOTES.md and tickets/T1.md to T12.md from START.md and RUN.md (assumptions marked (A)), then work the board from T1 with the task loop, using subagents for Tester (Lydia), Coder (Hrongar) and Reviewer (Farengar), all on Opus 5.5. The design in products/frag/design/ is the reference. No real Claude Code CLI calls and no Windows builds. Commit and push after every task. Never merge into development or main. At the end, open one draft pull request from frag/run into development and post the night's report on issue #2 in the format in docs/morning-report.md.
 ```
 
-## What Grant needs to provide before 8:30 PM on 2026-12-11
+## What Grant needs to provide before 8:30 PM on 2026-12-12
 
 1. The Frag design (canvas link or files): see `design/README.md` for the screens.
 2. `Agent_Profile_Setup.md` (Thud, Batter, Quiver), into `design/characters/` or as a link.

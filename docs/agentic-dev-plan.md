@@ -132,6 +132,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-11: The next Collide release is 0.1.2 (new icon and in-app mark); `package.json` bumped. T51's proposed 0.2.0 is superseded (Grant).
 - [stated] 2026-12-11: The out-of-app Collide icon is now blue `#4C87C4` with off-white `#F3F2EF` scatter: `collide-icon-512.svg`, `favicon.svg`, Electron `icon.png` and `icon.ico` regenerated (Grant).
 - [stated] 2026-12-10: Frag brief v8 added as `products/frag/START.md`; run setup `products/frag/RUN.md`. Frag Run 1 runs the night of 2026-12-11 (Central), once Grant's Frag design is done during the day (Grant). Assumed (A): prep check 8:30 PM, session 1 10:00 PM, session 2 3:00 AM; integration branch `frag/run`; open decisions D1–D25 and Shatter D31–D32 take the recommended defaults unless Grant answers; Shatter half of T8 only if Shatter Run 1 built the right sidebar and a viewing area.
+- [stated] 2026-12-11: Frag Run 1 moves one night later, to the night of 2026-12-12 (prep 8:30 PM, start 10:00 PM, session 2 3:00 AM 2026-12-13), so Shatter Run 1 can finish first; the start also checks that Shatter Run 1 has finished. The design gate stays (Grant, relayed by the Shatter planning session).
 
 ## Roles
 
