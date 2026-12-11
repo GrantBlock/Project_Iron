@@ -12,15 +12,25 @@
 | T1 | Scaffold from the Collide shell + icons + reference harness | Done (04:22Z): Vitest 65, e2e 8, Electron 4, ref screens 4/4 app 4/4, lint clean; review 1 round; ISSUES 3, 4 |
 | T2 | Sessions + Shatter files + save location + Sessions list | Done (09:18Z): Vitest 98, e2e 17, Electron 6, ref 8/8, lint clean; review 2 rounds; ISSUES 5 |
 | T3 | Mesh VPN control + status light + Nodes list | Done (09:33Z): Vitest 148, e2e 25, Electron 8, ref 8/8, lint clean; review 1 round + 2 nits; ISSUES 6 |
-| T4 | Collide transfer (watch save folders) | Not started |
-| T5 | Clipboard: right sidebar, Clipboard + Copies | Not started |
-| T6 | Claude Code hand-off: inbox, `shatter` command, hook, summaries | Not started |
+| T4 | Collide transfer (watch save folders) | Built, not reviewed, not merged: see Stop note |
+| T5 | Clipboard: right sidebar, Clipboard + Copies | Tests written, no code: see Stop note |
+| T6 | Claude Code hand-off: inbox, `shatter` command, hook, summaries | Tests partly written: see Stop note |
 | T7 | Source shortcuts + Resume + web view | Not started |
 | T8 | Embedded VNC | Not started |
 | T9 | Open port + New VNC session | Not started |
 | T10 | Saved chat list | Not started |
 | T11 | Test build (offline installer) | Not started |
 
+## Stop note (2026-12-11 16:30Z, Planner)
+
+- **Session 1** (04:02Z–~05:00Z) stopped at the 5-hour usage limit during T2. **Session 2** (09:00Z) merged T2 and T3, then hit the 5-hour limit again at about 09:50Z, during the T4 review. At 16:27Z the planning session (Grant's business hours) said: start or continue no task; push everything and stop. Not done for that reason: the draft pull request `shatter/run` → `development` and the issue #2 morning report.
+- **`shatter/run`** (this branch): T1, T2, T3 Done and merged (Vitest 148, e2e 25, Electron e2e 8, ref 8/8, lint clean at the T3 merge).
+- **T4 Collide transfer** — branch `shatter/T4-collide-transfer` at `afb1007` (pushed). Holds T1–T3 (merge b7c8902), Lydia's tests (831bbf0, 98ab6e6, afb1007) and Hrongar's build (ade2f16). Last run (Hrongar + Lydia's two test fixes): Vitest 198/198, T4 e2e 4/4, Electron e2e 8/8, ref 8/8, lint/build clean; the full browser e2e was 28/29 before Lydia's list-order fix and was not re-run after it. **Farengar's review was cut off by the usage limit: no verdict.** Next: Farengar reviews `b7c8902..afb1007` (brief in this run's task loop), Lydia runs all suites, Planner merges. Hrongar's (A) choices are in `ISSUES.md` row 7 on that branch (Collide folders in `collide-folders.json`; Unsorted session when none open; `sourcePC` = tailnet name or computer name; first look is the baseline, re-saved markup re-sent; flagged files only logged).
+- **T5 Clipboard** — branch `shatter/T5-clipboard` at `b3a769e` (pushed), cut from the T4 *tests* (no T4 code). Lydia's acceptance tests only; no app code. Next: merge `shatter/run` (after T4) into it, then Hrongar builds. Lydia's (A): clip count per session but storage limit per PC; copied files kept by reference (0 bytes); plain text from Claude/ChatGPT/Claude Code saved as Markdown; the clipboard at start and Shatter's own copies are not captured; Pin moves a clip from Copies to Clipboard; a pull lands in Copies; the host waits 2 s for a PC's answer.
+- **T6 Claude Code hand-off** — branch `shatter/T6-claude-code` at `4129321` (pushed), cut from the T5 tests. Lydia's tests **incomplete** (stopped at the limit): `src/native/host/summaries.test.ts`, `src/native/inbox/`, `src/native/local/`, `tests/fixtures/inbox/` only; no CLI, e2e or hook-doc tests yet. Next: Lydia finishes them.
+- **T7–T11** not started. T11: Wine still segfaults in this container (`wine cmd /c echo` → segmentation fault, 04:07Z), and the repo holds no recorded Wine fix from Collide Run 4b (ISSUES 63 there is still Open). Draft (not yet approved by Grant): set the exe's icon and version without Wine (`win.signAndEditExecutable: false` plus a pure-JS resource editor such as `resedit` in an `afterPack` step; new dev dependency, needs a PLAN.md line).
+- Known: T2's `runtime.test.ts` failed once in a full run and passed alone (possible flake); Hrongar saw one unexplained unit failure once in 10 runs during T3.
+
 ## Next step
 
-T4 (Lydia's tests on `shatter/T4-collide-transfer`, 98ab6e6), then T5 (tests being written on `shatter/T5-clipboard`).
+Farengar reviews T4 (`shatter/T4-collide-transfer`, afb1007), merge it, then T5 build, T6 tests and build, T11.
