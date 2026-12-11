@@ -58,4 +58,3 @@ You are Irileth (Planner) running Shatter Run 1. Read CLAUDE.md, agents/teams.md
 ## Open questions for Grant
 
 1. The items in `START.md` "What Grant still needs to provide" (host PC, tailnet names, Collide folders, Claude Code project folders, test sessions, ports, sample summary, Control rule). The run uses placeholders until then.
-2. Rename the design canvas itself (title and the two icons) to Shatter too?
