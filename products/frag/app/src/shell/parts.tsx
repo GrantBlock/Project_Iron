@@ -1,12 +1,11 @@
-// The pieces of the Frag shell (T1), copied and cut down from the Collide shell's parts.tsx: the tab bar, the empty
-// session area (the splash with the mark), the Settings tab (card frame of design/screens/Settings: This computer,
+// The pieces of the Frag shell (T1), copied and cut down from the Collide shell's parts.tsx: the tab bar, the Settings tab (card frame of design/screens/Settings: This computer,
 // Appearance, About) and the toasts.
 import { useEffect, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
 import { AURA_GROUNDS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type Settings, type Theme } from "./prefs";
 import type { Tab, TabKind } from "./tabs";
 
-const TAB_ICON: Record<TabKind, string> = { session: "folder", settings: "settings" };
+const TAB_ICON: Record<TabKind, string> = { session: "image", settings: "settings" };
 
 /** Tabs in the header: × or a middle click closes. */
 export function TabBar({ tabs, active, onActivate, onClose }: { tabs: readonly Tab[]; active: string | null; onActivate: (id: string) => void; onClose: (id: string) => void }) {
@@ -34,6 +33,8 @@ export function TabBar({ tabs, active, onActivate, onClose }: { tabs: readonly T
         >
           <Icon name={TAB_ICON[t.kind]} size={14} />
           <span className="tn">{t.title}</span>
+          {/* The shot tab (kind "session") always stays: it shows the session's current shot (Grant 2026-12-11). */}
+          {t.kind !== "session" && (
           <button
             type="button"
             className="tx"
@@ -46,23 +47,9 @@ export function TabBar({ tabs, active, onActivate, onClose }: { tabs: readonly T
           >
             <Icon name="x" size={14} />
           </button>
+          )}
         </div>
       ))}
-    </div>
-  );
-}
-
-/** The viewing area with no tab in front: the empty area, with the mark (the splash of T1). */
-export function EmptyArea() {
-  return (
-    <div className="blank" data-testid="empty-area">
-      <div className="in">
-        <span className="markwrap">
-          <FragMark size={56} />
-        </span>
-        <b>No file open</b>
-        <span>Files and web pages open here in tabs. Ask Frag about them in the chat on the right.</span>
-      </div>
     </div>
   );
 }

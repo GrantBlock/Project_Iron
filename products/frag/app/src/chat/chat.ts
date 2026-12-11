@@ -14,17 +14,21 @@ export interface Message {
   pending?: boolean;
   /** True when the engine could not answer; text says why. */
   error?: boolean;
-  /** A snapshot sent with a question (data: URL, shown as a thumbnail). */
+  /** What Frag saw with this question (data: URL, shown as a thumbnail). */
   image?: string;
+  /** Its name ("Shot 2 · 10:23:03 AM"). */
+  imageName?: string;
 }
 
-/** A snapshot waiting in the message box (from the Frag circle). */
+/** What the viewing area shows: Frag sees it with every question (Grant 2026-12-11). */
 export interface Attachment {
-  /** The PNG as a data: URL. */
+  /** The image as a data: URL. */
   dataUrl: string;
-  /** Where it was saved on this PC (Local). */
-  path: string;
-  takenAt: string;
+  /** "Shot 2 · 10:23:03 AM" or "Photo · name.png". */
+  name: string;
+  kind: "shot" | "photo";
+  /** Where a shot was saved on this PC (Local). */
+  path?: string;
 }
 
 /** Answers one question. Throws with a plain-language message when it cannot. */

@@ -69,6 +69,15 @@ describe("takeSnapshot", () => {
     expect(s).toMatchObject({ path: "/ud/Frag/Local/captures/snap-20261211-100905.png", dataUrl: "data:image/png;base64,AQID", width: 2880, height: 1620 });
   });
 
+  it("Take shot from Frag's window: the circle was hidden and stays hidden", async () => {
+    const { d, main } = deps();
+    const hidden = win(false);
+    const s = await takeSnapshot({ ...d, overlay: () => hidden });
+    expect(s.minimized).toBe(true);
+    expect(main.log).toEqual(["minimize"]);
+    expect(hidden.log).toEqual([]);
+  });
+
   it("Frag already minimized or closed: nothing to minimize", async () => {
     const a = deps({ main: () => win(true, true) });
     expect((await takeSnapshot(a.d)).minimized).toBe(false);

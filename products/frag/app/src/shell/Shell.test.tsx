@@ -121,23 +121,71 @@ describe("the Frag shell", () => {
   });
 });
 
-describe("the Frag circle's snapshot", () => {
-  it("a snapshot from the desktop app opens the chat with it attached; Send carries it; nothing is sent before", async () => {
+describe("the session: shots in the viewing area (Grant 2026-12-11)", () => {
+  const shot = (sec: number) => ({ path: `/ud/Local/captures/snap-${sec}.png`, dataUrl: `data:image/png;base64,S${sec}`, width: 1, height: 1, takenAt: `2026-12-11T16:09:0${sec}.000Z`, minimized: true });
+  const desktop = () => {
     let fire: ((s: unknown) => void) | undefined;
+    const take = vi.fn(async () => {
+      fire?.(shot(1));
+      return shot(1);
+    });
     (window as unknown as { frag: unknown }).frag = {
       settings: { get: async () => ({ mode: "host", port: 3700, host: "" }), save: async (s: unknown) => s },
-      snap: { take: vi.fn(), onTaken: (l: (s: unknown) => void) => ((fire = l), () => (fire = undefined)) },
+      snap: { take, onTaken: (l: (s: unknown) => void) => ((fire = l), () => (fire = undefined)) },
     };
+    return { take, fire: (s: unknown) => act(() => fire!(s)) };
+  };
+
+  it("starts empty: No shots yet, no tab, Take shot disabled outside the desktop app", () => {
+    render(<App />);
+    expect(screen.getByText("No shots yet")).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect((screen.getByRole("button", { name: "Take shot" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("sees").textContent).toBe("Nothing in the viewing area");
+  });
+
+  it("Take shot asks the desktop app; the shot is shown with one tab named for it, and the chat sees it", async () => {
+    const { take } = desktop();
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Collapse chat" }));
-    expect(screen.queryByTestId("chat-bubble")).toBeNull();
-    act(() => fire!({ path: "/ud/Local/captures/snap.png", dataUrl: "data:image/png;base64,AQID", width: 1, height: 1, takenAt: "2026-12-11T16:09:05.000Z", minimized: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Take shot" }));
+    await waitFor(() => expect(take).toHaveBeenCalledOnce());
+    const tab = await screen.findByRole("tab");
+    expect(tab.textContent).toMatch(/^Shot 1 · /);
+    expect(tab.querySelector("button")).toBeNull();
+    expect(screen.getByTestId("stage").querySelector("img")!.getAttribute("src")).toBe("data:image/png;base64,S1");
     expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
-    expect(screen.getByTestId("attachment")).toBeTruthy();
+    expect(screen.getByTestId("sees").textContent).toMatch(/^Frag sees: Shot 1 · /);
     expect(screen.queryByTestId("msg-grant")).toBeNull();
+  });
+
+  it("keeps every shot; the newest is shown and the strip shows any of them; Send carries the shown one", async () => {
+    const d = desktop();
+    render(<App />);
+    d.fire(shot(1));
+    d.fire(shot(2));
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(screen.getByRole("tab").textContent).toMatch(/^Shot 2/);
+    const thumbs = screen.getAllByRole("listitem");
+    expect(thumbs.map((t) => t.textContent)).toEqual([expect.stringMatching(/^Shot 2/), expect.stringMatching(/^Shot 1/)]);
+    fireEvent.click(thumbs[1]);
+    expect(screen.getByRole("tab").textContent).toMatch(/^Shot 1/);
     fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "What's on screen?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(screen.getByTestId("msg-grant").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AQID"));
-    expect(screen.queryByTestId("attachment")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("msg-grant").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,S1"));
+  });
+
+  it("New session clears the shots and the chat", async () => {
+    const d = desktop();
+    render(<App />);
+    d.fire(shot(1));
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByTestId("msg-grant");
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    expect(screen.getByText("No shots yet")).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByTestId("msg-grant")).toBeNull();
+    expect((screen.getByRole("button", { name: "New session" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

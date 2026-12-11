@@ -8,12 +8,13 @@ export interface ChatPanelProps {
   engine?: Engine;
   /** Collapse the chat to the Frag circle (the shell shows ChatBubble). */
   onCollapse?: () => void;
-  /** A snapshot from the Frag circle, sent with the next question. */
-  attachment?: Attachment | null;
-  onClearAttachment?: () => void;
+  /** What the viewing area shows; Frag sees it with every question. */
+  viewing?: Attachment | null;
+  /** Called once a question is sent (the shell enables New session). */
+  onSent?: () => void;
 }
 
-export function ChatPanel({ engine = placeholderEngine, onCollapse, attachment = null, onClearAttachment }: ChatPanelProps) {
+export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = null, onSent }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,13 +29,13 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, attachment =
     const q = cleanQuestion(draft);
     if (!q || busy) return;
     const history = messages.filter((m) => !m.pending && !m.error);
-    const sent = attachment ?? undefined;
-    let withQ = addMessage(messages, "grant", q, sent ? { image: sent.dataUrl } : {});
+    const sent = viewing ?? undefined;
+    let withQ = addMessage(messages, "grant", q, sent ? { image: sent.dataUrl, imageName: sent.name } : {});
     withQ = addMessage(withQ, "frag", "", { pending: true });
     const pendingId = withQ[withQ.length - 1].id;
     setMessages(withQ);
     setDraft("");
-    onClearAttachment?.();
+    onSent?.();
     setBusy(true);
     try {
       const answer = await engine(q, history, sent);
@@ -59,7 +60,7 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, attachment =
       </div>
       <div className="chatlist" ref={list} role="log" aria-live="polite" data-testid="chat-list">
         {messages.length === 0 ? (
-          <p className="empty">Ask Frag about what's open in the viewing area.</p>
+          <p className="empty">Ask Frag about the shot in the viewing area.</p>
         ) : (
           messages.map((m) => (
             <div key={m.id} className={`msg ${m.role}${m.error ? " err" : ""}`} data-testid={`msg-${m.role}`}>
@@ -70,7 +71,7 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, attachment =
                 </span>
               )}
               <p>{m.pending ? "Thinking…" : m.text}</p>
-              {m.image && <img src={m.image} alt="Snapshot sent with this question" />}
+              {m.image && <img src={m.image} alt={`Frag saw ${m.imageName ?? "the viewing area"}`} title={m.imageName} />}
             </div>
           ))
         )}
@@ -82,15 +83,6 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, attachment =
           void send();
         }}
       >
-        {attachment && (
-          <div className="attach" data-testid="attachment">
-            <img src={attachment.dataUrl} alt="Snapshot" />
-            <span>Snapshot {new Date(attachment.takenAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
-            <button type="button" className="paneltog" aria-label="Remove snapshot" title="Remove snapshot" onClick={onClearAttachment}>
-              <Icon name="x" size={14} />
-            </button>
-          </div>
-        )}
         <textarea
           aria-label="Message"
           placeholder="Ask Frag…"
@@ -104,9 +96,12 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, attachment =
             }
           }}
         />
-        <button type="submit" className="btn primary" disabled={busy || !cleanQuestion(draft)}>
+        <div className="composerbar">
+          <span className="sees" data-testid="sees">{viewing ? `Frag sees: ${viewing.name}` : "Nothing in the viewing area"}</span>
+          <button type="submit" className="btn primary" disabled={busy || !cleanQuestion(draft)}>
           Send
-        </button>
+          </button>
+        </div>
       </form>
     </aside>
   );

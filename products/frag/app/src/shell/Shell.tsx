@@ -6,11 +6,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
 import type { FragBridge } from "../native/bridge";
-import { EmptyArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
+import { SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
 import { ChatBubble, ChatPanel } from "../chat/ChatPanel";
-import type { Attachment } from "../chat/chat";
+import { SessionView } from "../session/SessionView";
+import { addPhoto, addShot, currentItem, emptySession, select, type Session } from "../session/session";
+import type { Tab } from "./tabs";
 import { activateTab, activeTab, closeTab, noTabs, openTab, type TabsState } from "./tabs";
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
@@ -38,16 +40,59 @@ export function Shell() {
   const [tabs, setTabs] = useState<TabsState>(noTabs);
   const [focus, setFocus] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  // The session (Grant 2026-12-11): every shot and photo until New session; the chat restarts with it (chatKey).
+  const [session, setSession] = useState<Session>(emptySession);
+  const [chatKey, setChatKey] = useState(0);
+  const [chatted, setChatted] = useState(false);
+  const [shooting, setShooting] = useState(false);
 
-  // The Frag circle (desktop app): each snapshot opens the chat with the snapshot attached; nothing is sent yet.
+  // Each shot (Take shot or the Frag circle) is added to the session and shown; the chat opens. Nothing is sent yet.
   useEffect(() => {
     const stop = bridge()?.snap?.onTaken((s) => {
-      setAttachment({ dataUrl: s.dataUrl, path: s.path, takenAt: s.takenAt });
+      setSession((x) => addShot(x, { dataUrl: s.dataUrl, path: s.path, takenAt: s.takenAt }));
+      setTabs((t) => ({ ...t, active: null }));
       setPanels({ right: true });
     });
     return () => stop?.();
   }, []);
+
+  const takeShot = async () => {
+    const b = bridge();
+    if (!b || shooting) return;
+    setShooting(true);
+    try {
+      await b.snap.take();
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setShooting(false);
+    }
+  };
+
+  const addPhotoFile = (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setNotice({ tone: "error", text: "Add photo takes images only (PNG, JPG, …)." });
+      return;
+    }
+    const r = new FileReader();
+    r.onload = () => {
+      setSession((x) => addPhoto(x, { dataUrl: String(r.result), fileName: file.name, takenAt: new Date().toISOString() }));
+      setTabs((t) => ({ ...t, active: null }));
+    };
+    r.onerror = () => setNotice({ tone: "error", text: `Could not read ${file.name}.` });
+    r.readAsDataURL(file);
+  };
+
+  const newSession = () => {
+    setSession(emptySession);
+    setChatKey((k) => k + 1);
+    setChatted(false);
+    setNotice({ tone: "success", text: "New session started" });
+  };
+
+  const shown = currentItem(session);
+  // One tab for the viewing area: the shot (or photo) shown now. It has no close button.
+  const shotTab: Tab | null = shown ? { id: "shot", key: "shot", kind: "session", title: shown.name, dirty: false } : null;
 
   // The theme on <html>, remembered; "system" follows the computer while it is on.
   useEffect(() => {
@@ -117,7 +162,14 @@ export function Shell() {
           <FragMark size={28} />
           <span className="word">Frag</span>
         </span>
-        <TabBar tabs={tabs.tabs} active={tabs.active} onActivate={(id) => setTabs((s) => activateTab(s, id))} onClose={(id) => setTabs((s) => closeTab(s, id))} />
+        <TabBar
+          tabs={shotTab ? [shotTab, ...tabs.tabs] : tabs.tabs}
+          active={tabs.active ?? (shotTab ? shotTab.id : null)}
+          onActivate={(id) => setTabs((s) => (id === "shot" ? { ...s, active: null } : activateTab(s, id)))}
+          onClose={(id) => {
+            if (id !== "shot") setTabs((s) => closeTab(s, id));
+          }}
+        />
         <span className="topend">
           <button type="button" className="mode label" data-testid="mode-pill" title={`This PC is the ${MODE_NAME[settings.mode]} (port ${settings.port}). Open Settings`} onClick={() => openSettings("computer")}>
             <span className="dot" />
@@ -156,11 +208,24 @@ export function Shell() {
               focus={focus}
             />
           ) : (
-            <EmptyArea />
+            <SessionView
+              session={session}
+              onTakeShot={bridge() ? () => void takeShot() : undefined}
+              shooting={shooting}
+              onAddPhoto={addPhotoFile}
+              onSelect={(id) => setSession((x) => select(x, id))}
+              onNewSession={newSession}
+              canReset={session.items.length > 0 || chatted}
+            />
           )}
         </main>
         {panels.right ? (
-          <ChatPanel onCollapse={() => setPanels({ right: false })} attachment={attachment} onClearAttachment={() => setAttachment(null)} />
+          <ChatPanel
+            key={chatKey}
+            onCollapse={() => setPanels({ right: false })}
+            viewing={shown ? { dataUrl: shown.dataUrl, name: shown.name, kind: shown.kind, path: shown.path } : null}
+            onSent={() => setChatted(true)}
+          />
         ) : (
           // In the desktop app the circle is its own always-on-top window (Overlay); in a browser it sits here.
           !bridge() && <ChatBubble onOpen={() => setPanels({ right: true })} />
@@ -171,7 +236,7 @@ export function Shell() {
           {MODE_NAME[settings.mode]} · port {settings.port}
         </span>
         <span className="grow" />
-        <span>{front?.kind === "settings" ? "Settings" : "No file open"}</span>
+        <span data-testid="status-view">{front?.kind === "settings" ? "Settings" : (shown?.name ?? "No shots")}</span>
       </footer>
       <Toasts notice={notice} />
     </div>

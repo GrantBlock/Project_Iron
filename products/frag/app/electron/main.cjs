@@ -61,6 +61,8 @@ const webPreferences = {
 
 let main = null;
 let overlay = null;
+// True while a shot is being taken: minimizing Frag for the shot must not bring up the circle.
+let shooting = false;
 let tray = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
@@ -78,6 +80,15 @@ function createMainWindow() {
     webPreferences,
   });
   win.once("ready-to-show", () => win.show());
+  // The Frag circle shows only while this window is minimized.
+  win.on("minimize", () => {
+    if (!shooting && overlay && !overlay.isDestroyed()) overlay.showInactive();
+  });
+  for (const back of ["restore", "show"]) {
+    win.on(back, () => {
+      if (overlay && !overlay.isDestroyed() && !win.isMinimized()) overlay.hide();
+    });
+  }
   win.on("closed", () => {
     main = null;
     // Closing Frag's window closes the circle too, so the app quits as before.
@@ -94,12 +105,16 @@ function showMain() {
   main.focus();
 }
 
-// The Frag circle: the same page with #overlay, in a small frameless, transparent, always-on-top window.
+// The Frag circle: the same page with #overlay, in a small frameless, transparent, always-on-top window, shown
+// only while Frag's window is minimized; pressing it takes a shot.
 function createOverlay() {
   const win = new BrowserWindow({ ...native.overlayOptions(screen.getPrimaryDisplay().workArea), title: `${native.APP_NAME} circle`, icon: windowIcon, webPreferences });
   win.setAlwaysOnTop(true, "screen-saver");
   win.on("page-title-updated", (event) => event.preventDefault());
-  win.once("ready-to-show", () => win.showInactive());
+  // Shown only while Frag's window is minimized (Grant 2026-12-11).
+  win.once("ready-to-show", () => {
+    if (main && !main.isDestroyed() && main.isMinimized()) win.showInactive();
+  });
   win.on("closed", () => {
     overlay = null;
   });
@@ -116,18 +131,30 @@ function deliverSnapshot(snapshot) {
 }
 
 async function snap() {
-  const snapshot = await native.takeSnapshot({
-    main: () => main,
-    overlay: () => overlay,
-    display: () => (overlay && !overlay.isDestroyed() ? screen.getDisplayMatching(overlay.getBounds()) : screen.getPrimaryDisplay()),
-    getSources: (opts) => desktopCapturer.getSources(opts),
-    fs,
-    path,
-    userData: () => app.getPath("userData"),
-    wait: (ms) => wait(ms),
-    now: () => new Date(),
-  });
+  if (shooting) throw new Error("A shot is already being taken.");
+  shooting = true;
+  // The screen to shoot: the circle's when it was pressed, else the screen Frag's window is on.
+  const from = overlay && !overlay.isDestroyed() && overlay.isVisible() ? overlay : main && !main.isDestroyed() ? main : null;
+  const target = from ? screen.getDisplayMatching(from.getBounds()) : screen.getPrimaryDisplay();
+  let snapshot;
+  try {
+    snapshot = await native.takeSnapshot({
+      main: () => main,
+      overlay: () => overlay,
+      display: () => target,
+      getSources: (opts) => desktopCapturer.getSources(opts),
+      fs,
+      path,
+      userData: () => app.getPath("userData"),
+      wait: (ms) => wait(ms),
+      now: () => new Date(),
+    });
+  } finally {
+    shooting = false;
+  }
   showMain();
+  // Frag is back, so the circle goes away.
+  if (overlay && !overlay.isDestroyed()) overlay.hide();
   deliverSnapshot(snapshot);
   return snapshot;
 }

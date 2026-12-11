@@ -1,7 +1,7 @@
-// The Frag circle (Grant 2026-12-11): an always-on-top round window on the desktop. Pressing it takes a snapshot of
-// the screen the circle is on. If Frag's window is open, it is minimized first so the snapshot shows what is behind
-// it; the circle hides itself for the shot. Afterwards Frag's window comes back with the chat open and the snapshot
-// attached; nothing is sent until Grant asks. Electron's modules are passed in, so all of this is unit-tested.
+// Take shot (Grant 2026-12-11): the Take shot button in Frag's viewing area, or the Frag circle, an always-on-top
+// round window shown only while Frag is minimized. If Frag's window is open it is minimized first so the shot shows
+// what is behind it; the circle hides itself for the shot. Afterwards Frag's window comes back and the shot is shown
+// in its viewing area (the session keeps every shot until New session); nothing is sent to the engine until Grant asks. Electron's modules are passed in, so all of this is unit-tested.
 // Grant's decision replaces START.md "Never in scope: capture of anything outside a viewing area" for this button.
 
 /** The circle window's size in px (the circle is 56 px; the rest is room for its shadow). */
@@ -104,15 +104,16 @@ export function snapFileName(d: Date): string {
 const live = (w: WindowLike | null): w is WindowLike => !!w && !w.isDestroyed();
 
 /**
- * Take the snapshot. The circle is always shown again, even when the shot fails. Bringing Frag's window back is the
+ * Take the snapshot. A circle that was shown is shown again, even when the shot fails. Bringing Frag's window back is the
  * caller's job (main.cjs: showMain, then send the snapshot to the page).
  */
 export async function takeSnapshot(deps: SnapDeps): Promise<Snapshot> {
   const main = deps.main();
   const overlay = deps.overlay();
   const minimized = live(main) && main.isVisible() && !main.isMinimized();
+  const circleShown = live(overlay) && overlay.isVisible();
   if (minimized) main.minimize();
-  if (live(overlay)) overlay.hide();
+  if (circleShown) overlay.hide();
   try {
     await deps.wait(MINIMIZE_WAIT_MS);
     const d = deps.display();
@@ -130,6 +131,6 @@ export async function takeSnapshot(deps: SnapDeps): Promise<Snapshot> {
     const dataUrl = `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
     return { path: file, dataUrl, width, height, takenAt: at.toISOString(), minimized };
   } finally {
-    if (live(overlay)) overlay.showInactive();
+    if (circleShown && live(overlay)) overlay.showInactive();
   }
 }

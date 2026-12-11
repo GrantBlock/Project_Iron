@@ -1,51 +1,78 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { launch } from "./launch";
+import { launch, type Launched } from "./launch";
 
-// The Frag circle (Grant 2026-12-11): an always-on-top window; pressing it minimizes Frag, snapshots the screen,
-// brings Frag back with the chat open and the snapshot attached.
+// Take shot (Grant 2026-12-11): the Take shot button in the viewing area, or the Frag circle, an always-on-top window
+// shown only while Frag is minimized. A shot minimizes Frag if it is open, captures the screen, brings Frag back and
+// shows the shot in the viewing area (one tab, named for the shot); the session keeps every shot.
+// xvfb has no window manager, so BrowserWindow.minimize() does nothing here: the tests emit the window's own
+// "minimize" and "restore" events instead (TESTER-NOTES: check a real minimize on Windows).
 
-test("the circle is its own small, frameless, always-on-top window showing the Frag mark", async () => {
+type Hook = { main(): Electron.BrowserWindow; overlay(): Electron.BrowserWindow | null };
+
+const emit = (run: Launched, event: "minimize" | "restore") =>
+  run.app.evaluate((_e, ev) => void (globalThis as unknown as { __fragMain: Hook }).__fragMain.main().emit(ev as "minimize"), event);
+
+const state = (run: Launched) =>
+  run.app.evaluate(() => {
+    const h = (globalThis as unknown as { __fragMain: Hook }).__fragMain;
+    const o = h.overlay();
+    return { mainMin: h.main().isMinimized(), circle: !!o && o.isVisible(), onTop: !!o && o.isAlwaysOnTop(), size: o ? o.getSize() : null };
+  });
+
+async function ready(run: Launched): Promise<{ main: Page; circle: Page }> {
+  await expect.poll(() => run.app.windows().length).toBe(2);
+  const main = await run.app.firstWindow();
+  const circle = run.app.windows().find((w) => w.url().endsWith("#overlay"))!;
+  await expect(circle.getByTestId("overlay-circle")).toBeAttached();
+  return { main, circle };
+}
+
+test("the circle is a small always-on-top window, hidden while Frag is open and shown while it is minimized", async () => {
   const run = await launch();
   try {
-    await expect.poll(() => run.app.windows().length).toBe(2);
-    const info = await run.app.evaluate(() => {
-      const hook = (globalThis as unknown as { __fragMain: { overlay(): Electron.BrowserWindow } }).__fragMain;
-      const o = hook.overlay();
-      return { onTop: o.isAlwaysOnTop(), size: o.getSize(), url: o.webContents.getURL() };
-    });
-    expect(info.onTop).toBe(true);
-    expect(info.size).toEqual([72, 72]);
-    expect(info.url.endsWith("#overlay")).toBe(true);
-    const circle = run.app.windows().find((w) => w.url().endsWith("#overlay"))!;
-    await expect(circle.getByTestId("overlay-circle")).toBeVisible();
+    const { circle } = await ready(run);
+    expect(await state(run)).toMatchObject({ circle: false, onTop: true, size: [72, 72] });
     await expect(circle.locator('[data-testid="frag-mark"]')).toHaveCount(1);
+    await emit(run, "minimize");
+    await expect.poll(async () => (await state(run)).circle).toBe(true);
+    await emit(run, "restore");
+    await expect.poll(async () => (await state(run)).circle).toBe(false);
   } finally {
     await run.close();
   }
 });
 
-test("pressing the circle saves a snapshot in Local/captures and opens Frag's chat with it attached", async () => {
+test("Take shot in the viewing area: saved in Local/captures, shown in the one tab, Frag back, circle hidden", async () => {
   const run = await launch();
   try {
-    await expect.poll(() => run.app.windows().length).toBe(2);
-    const main = await run.app.firstWindow();
-    await main.getByRole("button", { name: "Collapse chat" }).click();
-    const circle = run.app.windows().find((w) => w.url().endsWith("#overlay"))!;
+    const { main } = await ready(run);
+    await main.getByRole("button", { name: "Take shot" }).click();
+    await expect(main.getByRole("tab")).toHaveText(/^Shot 1 · /);
+    await expect(main.getByTestId("stage").locator("img")).toBeVisible();
+    await expect(main.getByTestId("sees")).toHaveText(/^Frag sees: Shot 1 · /);
+    expect(await state(run)).toMatchObject({ mainMin: false, circle: false });
+    await main.getByRole("button", { name: "Take shot" }).click();
+    await expect(main.getByRole("tab")).toHaveText(/^Shot 2 · /);
+    await expect(main.getByRole("listitem")).toHaveCount(2);
+  } finally {
+    await run.close();
+  }
+});
+
+test("the circle while Frag is minimized: takes the shot and brings Frag back showing it", async () => {
+  const run = await launch();
+  try {
+    const { main, circle } = await ready(run);
+    await emit(run, "minimize");
+    await expect.poll(async () => (await state(run)).circle).toBe(true);
     const shot = (await circle.evaluate(() => (window as unknown as { frag: { snap: { take(): Promise<{ path: string; minimized: boolean }> } } }).frag.snap.take())) as {
       path: string;
-      minimized: boolean;
     };
-    expect(shot.minimized).toBe(true);
     expect(shot.path).toMatch(/Local[\\/]captures[\\/]snap-\d{8}-\d{6}\.png$/);
     expect(existsSync(shot.path)).toBe(true);
-    await expect(main.getByRole("complementary", { name: "Chat" })).toBeVisible();
-    await expect(main.getByTestId("attachment")).toBeVisible();
-    const state = await run.app.evaluate(() => {
-      const hook = (globalThis as unknown as { __fragMain: { main(): Electron.BrowserWindow; overlay(): Electron.BrowserWindow } }).__fragMain;
-      return { mainMin: hook.main().isMinimized(), overlayVisible: hook.overlay().isVisible() };
-    });
-    expect(state).toEqual({ mainMin: false, overlayVisible: true });
+    await expect(main.getByRole("tab")).toHaveText(/^Shot 1 · /);
+    await expect.poll(async () => await state(run)).toMatchObject({ mainMin: false, circle: false });
   } finally {
     await run.close();
   }
