@@ -57,4 +57,4 @@ You are Irileth (Planner) running Shatter Run 1. Read CLAUDE.md, agents/teams.md
 
 ## Open questions for Grant
 
-1. The items in `START.md` "What Grant still needs to provide" (host PC, tailnet names, Collide folders, Claude Code project folders, test sessions, ports, sample summary, Control rule). The run uses placeholders until then.
+1. The items in `START.md` "What Grant still needs to provide" (host PC, tailnet names, Collide folders, Claude Code project folders, test sessions, ports, sample summary, Control rule): placeholders for Run 1 (Grant 2026-12-10); Grant supplies them later.
