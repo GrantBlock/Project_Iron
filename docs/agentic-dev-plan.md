@@ -122,6 +122,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-11: Collide logo split: the blue icon is for use outside the app (Electron `icon.png`/`icon.ico`, `collide-icon-512.svg`, `favicon.svg`); inside the app UI (sidebar, blank canvas, splash) the logo is the black `collide-mark-app.svg` (Grant).
 - [stated] 2026-12-11: The in-app Collide mark always matches the font colour (`--t1`): black in light themes, white in dark. White copy added as `collide-mark-app-white.svg` (Grant).
 - [stated] 2026-12-11: The next Collide release is 0.1.2 (new icon and in-app mark); `package.json` bumped. T51's proposed 0.2.0 is superseded (Grant).
+- [stated] 2026-12-11: The out-of-app Collide icon is now blue `#4C87C4` with off-white `#F3F2EF` scatter: `collide-icon-512.svg`, `favicon.svg`, Electron `icon.png` and `icon.ico` regenerated (Grant).
 
 ## Roles
 
