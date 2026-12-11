@@ -115,7 +115,8 @@ test.describe("T4 Collide transfer (desktop 1440 × 900)", () => {
     const s = await newSession(page);
     const injected: ReturnType<typeof clip>[] = [];
     for (let i = 0; i < 25; i++) injected.push(await inject(page, clip(s.id, { name: `snip ${String(i + 1).padStart(2, "0")}` })));
-    const other = await inject(page, clip(s.id, { origin: "claude-app", type: "markdown", name: "from claude app", files: [{ name: "reply.md", size: 10 }] }));
+    // A non-Collide clip in the same session, older than every snip: the hook leaves it out, the list shows it last.
+    const other = await inject(page, clip(s.id, { origin: "claude-app", type: "markdown", name: "from claude app", files: [{ name: "reply.md", size: 10 }], createdAt: new Date(Date.UTC(2026, 11, 11, 9, 0, 0)).toISOString() }));
 
     await expect.poll(async () => (await state(page)).transfers.length).toBe(20);
     const t = (await state(page)).transfers;
@@ -139,6 +140,7 @@ test.describe("T4 Collide transfer (desktop 1440 × 900)", () => {
     const i24 = texts.findIndex((x) => x.includes("snip 24"));
     expect(i25).toBeGreaterThanOrEqual(0);
     expect(i24).toBeGreaterThan(i25);
+    expect(texts.findIndex((x) => x.includes("from claude app"))).toBe(texts.length - 1);
   });
 });
 
