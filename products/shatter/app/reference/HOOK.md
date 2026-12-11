@@ -44,3 +44,19 @@ With `SHATTER_E2E=1` in the environment (set by `e2e-electron/launch.ts`; ignore
 | `windowIcon` | `string` | Absolute path given to `new BrowserWindow({ icon })` (`electron/icons/icon.png`, or `.ico` on Windows). |
 
 Electron has no getters for a tray's tooltip or a window's icon, so the main process records what it passed.
+
+## T3: mesh VPN (`vpn`)
+
+T3, written by Lydia before the code. Added field (version stays `1`; T1 fields unchanged):
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `vpn.state` | `"off" \| "connecting" \| "connected" \| "dropped" \| "not-installed"` | The watcher's state (`src/native/vpnWatcher.ts`, polls `tailscale status --json` every 2 s). `dropped`: the route went down (Running → Stopped, or the CLI failed) without the user disconnecting. |
+| `vpn.self` | `{ name, address, online } \| null` | This PC (Tailscale Self): HostName, first TailscaleIP, Online. `null` before the first answer and when not installed. |
+| `vpn.nodes` | `[{ name, address, online }]` | Self first, then the peers by name. No other keys (no OS, no login). |
+
+Selectors: header `role="status"` named `Mesh VPN`, visible text `Off` / `Connecting` / `Connected` / `Dropped` / `Not installed` and `data-state` = `vpn.state`; in the left panel (`data-testid="sidebar"`) a button `Connect` (off, not installed) or `Disconnect` (connecting, connected, dropped) and a list named `Nodes` above Sessions, each item with the node name and the word `online` or `offline`.
+
+Test-only browser fake: in a dev build without `window.shatter`, the URL query `fakeVpn=1` runs the watcher over an in-page fake and sets `window.__shatterFake = { vpn: { backend, connectDelayMs, drop(), set({ backend }) } }` (see `e2e/t3-vpn.spec.ts`). Never present otherwise.
+
+Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on PATH. Tests use `tests/fixtures/fake-tailscale.mjs` with its state file in `SHATTER_FAKE_TAILSCALE_STATE`.

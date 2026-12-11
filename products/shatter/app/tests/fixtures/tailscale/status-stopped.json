@@ -1,0 +1,25 @@
+{
+  "Version": "1.76.6-placeholder",
+  "TUN": true,
+  "BackendState": "Stopped",
+  "HaveNodeKey": true,
+  "AuthURL": "",
+  "TailscaleIPs": null,
+  "Self": {
+    "ID": "n-self-placeholder",
+    "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000001",
+    "HostName": "pc-1",
+    "DNSName": "pc-1.example-tailnet.ts.net.",
+    "OS": "windows",
+    "UserID": 1,
+    "TailscaleIPs": ["100.64.0.1", "fd7a:115c:a1e0::1"],
+    "Online": false,
+    "ExitNode": false,
+    "Active": false
+  },
+  "Health": ["Tailscale is stopped."],
+  "MagicDNSSuffix": "example-tailnet.ts.net",
+  "CurrentTailnet": null,
+  "Peer": null,
+  "User": null
+}
