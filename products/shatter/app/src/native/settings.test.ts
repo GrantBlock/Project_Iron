@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("settings.json", () => {
   it("defaults: Shatter host on port 3600", () => {
-    expect(DEFAULT_SETTINGS).toEqual({ mode: "host", port: 3600, host: "" });
+    expect(DEFAULT_SETTINGS).toEqual({ mode: "host", port: 3600, host: "", saveLocation: "" });
   });
 
   it("a missing file is written with the defaults", () => {
@@ -32,8 +32,8 @@ describe("settings.json", () => {
   it("save checks the value and writes it; get reads it back", () => {
     const dir = temp();
     const store = createSettings({ fs, path, userData: () => dir });
-    expect(store.save({ mode: "connected", port: "3611", host: " [host-pc] ", extra: "dropped" })).toEqual({ mode: "connected", port: 3611, host: "[host-pc]" });
-    expect(store.get()).toEqual({ mode: "connected", port: 3611, host: "[host-pc]" });
+    expect(store.save({ mode: "connected", port: "3611", host: " [host-pc] ", extra: "dropped" })).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "" });
+    expect(store.get()).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "" });
     expect(() => store.save("not settings")).toThrow(/could not save/);
   });
 
@@ -47,9 +47,19 @@ describe("settings.json", () => {
 
   it("a bad field falls back on its own", () => {
     expect(readSettings({ mode: "server", port: 99999, host: 3 })).toEqual(DEFAULT_SETTINGS);
-    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3600, host: "" });
+    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3600, host: "", saveLocation: "" });
     expect(readSettings([1, 2])).toEqual(DEFAULT_SETTINGS);
     expect([validPort(3600), validPort("80"), validPort(0), validPort(1.5), validPort("x")]).toEqual([3600, 80, null, null, null]);
+  });
+
+  it("T2: saveLocation is a trimmed string; \"\" (the default) means <home>/Shatter/sessions (A)", () => {
+    expect(DEFAULT_SETTINGS.saveLocation).toBe("");
+    expect(readSettings({ saveLocation: "  /data/shatter sessions  " }).saveLocation).toBe("/data/shatter sessions");
+    expect(readSettings({ saveLocation: 5 }).saveLocation).toBe("");
+    const dir = temp();
+    const store = createSettings({ fs, path, userData: () => dir });
+    store.save({ mode: "host", port: 3600, host: "", saveLocation: "D:\\Shatter" });
+    expect(store.get().saveLocation).toBe("D:\\Shatter");
   });
 
   it("a write that fails names the file and the fix", () => {

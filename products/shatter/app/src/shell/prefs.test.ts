@@ -15,31 +15,31 @@ describe("shell prefs", () => {
   it("nothing stored, or no storage at all: the defaults (Aura Lichen, Shatter host on port 3600)", () => {
     expect(loadPrefs(fake())).toEqual(defaultPrefs);
     expect(loadPrefs(null)).toEqual(defaultPrefs);
-    expect(defaultPrefs).toEqual({ theme: "aura", aura: "lichen", settings: { mode: "host", port: 3600, host: "" } });
+    expect(defaultPrefs).toEqual({ theme: "aura", aura: "lichen", settings: { mode: "host", port: 3600, host: "", saveLocation: "" } });
   });
 
   it("each choice is remembered under the shatter.* keys and read back", () => {
     const s = fake();
     savePref("theme", "dark", s);
     savePref("aura", "cobalt", s);
-    savePref("settings", { mode: "connected", port: 3611, host: "[host-pc]" }, s);
+    savePref("settings", { mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "" }, s);
     expect([...s.m.keys()].sort()).toEqual(["shatter.aura", "shatter.settings", "shatter.theme"]);
     expect(s.m.get("shatter.theme")).toBe("dark");
-    expect(loadPrefs(s)).toEqual({ theme: "dark", aura: "cobalt", settings: { mode: "connected", port: 3611, host: "[host-pc]" } });
+    expect(loadPrefs(s)).toEqual({ theme: "dark", aura: "cobalt", settings: { mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "" } });
   });
 
   it("values that are not a choice fall back to the default", () => {
     const s = fake({ "shatter.theme": "neon", "shatter.aura": "mud", "shatter.settings": "{not json" });
     expect(loadPrefs(s)).toEqual(defaultPrefs);
     expect(loadPrefs(fake({ "shatter.settings": '{"mode":"server","port":70000,"host":5}' })).settings).toEqual(defaultPrefs.settings);
-    expect(loadPrefs(fake({ "shatter.settings": '{"mode":"connected","port":"3700"}' })).settings).toEqual({ mode: "connected", port: 3700, host: "" });
+    expect(loadPrefs(fake({ "shatter.settings": '{"mode":"connected","port":"3700"}' })).settings).toEqual({ mode: "connected", port: 3700, host: "", saveLocation: "" });
   });
 
   it("validPort and readSettings", () => {
     expect([validPort(1), validPort(65535), validPort("3600"), validPort(" 80 ")]).toEqual([1, 65535, 3600, 80]);
     for (const bad of [0, 65536, 3.5, -1, "36a", "", null, undefined, {}]) expect(validPort(bad), String(bad)).toBeNull();
     expect(readSettings(null)).toEqual(defaultPrefs.settings);
-    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3600, host: "" });
+    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3600, host: "", saveLocation: "" });
   });
 
   it("storage that throws is not an error: the choice still applies this session", () => {

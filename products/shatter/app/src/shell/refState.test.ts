@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { installHook, refState, type ShellSnapshot } from "./refState";
 
+// T2 adds fields to the snapshot (sessions, the active session); these T1 checks give only the T1 ones.
 const snap = (extra: Partial<ShellSnapshot> = {}): ShellSnapshot => ({
   tabs: [],
   active: null,
@@ -11,11 +12,11 @@ const snap = (extra: Partial<ShellSnapshot> = {}): ShellSnapshot => ({
   mode: "host",
   port: 3600,
   ...extra,
-});
+}) as ShellSnapshot;
 
 describe("window.__shatter.state() (reference/HOOK.md, version 1)", () => {
   it("the T1 defaults", () => {
-    expect(refState(snap())).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3600 });
+    expect(refState(snap())).toMatchObject({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3600 });
   });
 
   it("view is the kind of the tab in front", () => {

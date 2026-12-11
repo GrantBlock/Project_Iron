@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication } from "@playwright/test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,17 @@ export interface LaunchOptions {
    * (XDG_CONFIG_HOME on Linux, APPDATA on Windows, HOME on macOS), to check the folder's name.
    */
   defaultUserData?: boolean;
+  /**
+   * T2: written as settings.json in the user-data folder before the app starts (not with defaultUserData), e.g.
+   * { saveLocation: "/tmp/x", port: 4xxxx }, or a function of this launch's temp home (to point inside it). The app
+   * reads it on start (src/native/settings.ts).
+   */
+  settings?: Record<string, unknown> | ((home: string) => Record<string, unknown>);
+  /**
+   * T2: point the user's home folder at `<home>/home` (HOME on Linux and macOS, USERPROFILE on Windows), so the
+   * default save location (<home>/Shatter/sessions (A)) is a temp folder.
+   */
+  isolateHome?: boolean;
 }
 
 export interface Launched {
@@ -35,6 +46,10 @@ export interface Launched {
   home: string;
   /** The config folder the default user-data folder sits in (only with defaultUserData). */
   configHome: string;
+  /** The user-data folder given with --user-data-dir (not with defaultUserData). */
+  userData: string;
+  /** The user's home folder of this launch (only with isolateHome). */
+  userHome: string;
   close(): Promise<void>;
 }
 
@@ -48,14 +63,25 @@ export async function launch(options: LaunchOptions = {}): Promise<Launched> {
 
   const home = realpathSync(mkdtempSync(join(tmpdir(), "shatter-e2e-")));
   const configHome = join(home, "config");
+  const userData = join(home, "user-data");
+  const userHome = join(home, "home");
   const args = [appDir];
+  if (options.isolateHome) {
+    mkdirSync(userHome, { recursive: true });
+    if (process.platform === "win32") env.USERPROFILE = userHome;
+    else env.HOME = userHome;
+  }
   if (options.defaultUserData) {
     mkdirSync(configHome, { recursive: true });
     if (process.platform === "win32") env.APPDATA = configHome;
     else if (process.platform === "darwin") env.HOME = configHome;
     else env.XDG_CONFIG_HOME = configHome;
   } else {
-    args.push(`--user-data-dir=${join(home, "user-data")}`);
+    args.push(`--user-data-dir=${userData}`);
+    if (options.settings) {
+      mkdirSync(userData, { recursive: true });
+      writeFileSync(join(userData, "settings.json"), `${JSON.stringify(typeof options.settings === "function" ? options.settings(home) : options.settings, null, 2)}\n`, "utf8");
+    }
   }
   if (rootOnLinux) args.push("--no-sandbox");
   const app = await electron.launch({ args, env });
@@ -64,6 +90,8 @@ export async function launch(options: LaunchOptions = {}): Promise<Launched> {
     app,
     home,
     configHome,
+    userData,
+    userHome,
     close: async () => {
       await app.close().catch(() => undefined);
       rmSync(home, { recursive: true, force: true });
