@@ -119,13 +119,23 @@ describe("T1 no Collide in the UI strings", () => {
       return /\.(ts|tsx)$/.test(n) && !/\.test\.(ts|tsx)$/.test(n) ? [p] : [];
     });
 
-  it("src/ has no 'Collide' outside comments and the Collide folders setting", () => {
+  // T4 (Planner decision 2026-12-11): "Collide" is allowed only in
+  //   (a) the clip origin label: exactly the entry `collide: "Collide"` of an origin → label map;
+  //   (b) the Collide folders setting: "Collide folder" / "Collide folders" in its label and help text;
+  //   (c) files under src/native/collide/ (the watcher of Collide's folders).
+  // Any other "Collide" in src/ still fails.
+  const ALLOWED_DIRS = ["src/native/collide/"];
+  const ALLOWED_STRINGS = ['collide: "Collide"'];
+
+  it("src/ has no 'Collide' outside comments, the origin label, the Collide folders setting and src/native/collide/", () => {
     const found: string[] = [];
     for (const f of files(at("src"))) {
+      if (ALLOWED_DIRS.some((d) => f.slice(appDir.length).replace(/\\/g, "/").startsWith(d))) continue;
       const code = readFileSync(f, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
         .split("\n")
-        .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1"));
+        .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1"))
+        .map((l) => ALLOWED_STRINGS.reduce((acc, a) => acc.split(a).join(""), l));
       code.forEach((line, i) => {
         if (/\bCollide\b(?! folders?\b)/.test(line)) found.push(`${f.slice(appDir.length)}:${i + 1}: ${line.trim()}`);
       });
