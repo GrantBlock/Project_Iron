@@ -6,6 +6,7 @@
 
 /* ---------- App tokens. Bare :root = Collide Light (Draft, not yet approved by Grant). ---------- */
 :root {
+  --bubble-bg: #F6F5F2; --bubble-ink: #5B3A29; --bubble-shadow: 0 4px 14px rgba(0,0,0,.22); /* the collapsed chat: Frag's umber (design/icons) on a light circle, every theme */
   --bg: #F3F2EF; --side: #ECEBE7; --panel: #FAFAF8; --raised: #FFFFFF; --hover: #E6E5E2; --sunk: #E6E5E2;
   --line: rgba(9,9,11,.08); --line-2: rgba(9,9,11,.15);
   --t1: #09090B; --t2: #26262E; --t3: #4B4B55; --t4: #6D6D77;
@@ -112,7 +113,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 /* ---------- Right panel: the Frag chat (header, history newest at the bottom, message box fixed at the bottom) ---------- */
 .chat { width: 340px; flex: none; background: var(--panel); border-left: var(--border-w) solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.chathead { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; color: var(--t1); flex: none; }
+.chathead { display: flex; align-items: center; gap: 10px; padding: 10px 10px 8px 14px; color: var(--t1); flex: none; }
 .chathead .word { font-weight: var(--title-weight); letter-spacing: var(--title-track); font-size: 15px; }
 .chatlist { flex: 1; min-height: 0; overflow: auto; padding: 8px 14px; display: flex; flex-direction: column; gap: 10px; }
 .chatlist .empty { color: var(--t3); font-size: 12.5px; margin: auto 0 0; }
@@ -124,6 +125,10 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .composer { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 14px; border-top: var(--border-w) solid var(--line-2); }
 .composer textarea { width: 100%; resize: vertical; min-height: 60px; max-height: 200px; padding: 8px 10px; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t1); font: inherit; }
 .composer .btn { align-self: flex-end; }
+.chatcollapse { margin: 0 0 0 auto; }
+/* The collapsed chat (Grant 2026-12-11): the mark in a light circle, bottom right of the viewing area. */
+.chatbubble { position: absolute; right: 20px; bottom: 20px; z-index: 30; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--bubble-bg); color: var(--bubble-ink); box-shadow: var(--bubble-shadow); transition: transform 120ms; }
+.chatbubble:hover { transform: scale(1.06); }
 
 /* ---------- Left panel ---------- */
 .sidehead { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; color: var(--t1); }

@@ -33,6 +33,18 @@ describe("the Frag shell", () => {
     expect(hook().state().view).toBe("settings");
   });
 
+  it("Collapse turns the chat into the Frag circle; the circle opens it again", () => {
+    render(<App />);
+    expect(screen.queryByTestId("chat-bubble")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse chat" }));
+    expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    expect(hook().state().sidebar.right).toBe(false);
+    expect(screen.getByRole("button", { name: "Show or hide chat" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByTestId("chat-bubble"));
+    expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
+    expect(screen.queryByTestId("chat-bubble")).toBeNull();
+  });
+
   it("the chat button hides and shows the chat, with aria-pressed and the hook following", () => {
     render(<App />);
     const right = screen.getByRole("button", { name: "Show or hide chat" });

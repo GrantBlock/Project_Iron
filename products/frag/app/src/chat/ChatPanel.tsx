@@ -1,14 +1,16 @@
 // The right panel: Frag's chat (Run 1 start). Top to bottom: the mark and Frag, the chat history (newest at the bottom,
 // next to the message box), the message box fixed at the bottom. Enter sends, Shift+Enter starts a new line.
 import { useEffect, useRef, useState } from "react";
-import { FragMark } from "../ds";
+import { FragMark, Icon } from "../ds";
 import { addMessage, cleanQuestion, placeholderEngine, settle, type Engine, type Message } from "./chat";
 
 export interface ChatPanelProps {
   engine?: Engine;
+  /** Collapse the chat to the Frag circle (the shell shows ChatBubble). */
+  onCollapse?: () => void;
 }
 
-export function ChatPanel({ engine = placeholderEngine }: ChatPanelProps) {
+export function ChatPanel({ engine = placeholderEngine, onCollapse }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,11 @@ export function ChatPanel({ engine = placeholderEngine }: ChatPanelProps) {
       <div className="chathead">
         <FragMark size={22} />
         <span className="word">Frag</span>
+        {onCollapse && (
+          <button type="button" className="paneltog chatcollapse" aria-label="Collapse chat" title="Collapse chat" onClick={onCollapse}>
+            <Icon name="chevron-right" />
+          </button>
+        )}
       </div>
       <div className="chatlist" ref={list} role="log" aria-live="polite" data-testid="chat-list">
         {messages.length === 0 ? (
@@ -87,5 +94,14 @@ export function ChatPanel({ engine = placeholderEngine }: ChatPanelProps) {
         </button>
       </form>
     </aside>
+  );
+}
+
+/** The collapsed chat: the Frag mark in a circle at the bottom right of the viewing area. Click to open the chat. */
+export function ChatBubble({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button type="button" className="chatbubble" aria-label="Open Frag chat" title="Open Frag chat" data-testid="chat-bubble" onClick={onOpen}>
+      <FragMark size={36} />
+    </button>
   );
 }

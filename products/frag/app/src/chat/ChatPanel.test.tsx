@@ -64,3 +64,20 @@ describe("ChatPanel", () => {
     expect(screen.getByTestId("msg-frag").className).toContain("err");
   });
 });
+
+describe("collapse", () => {
+  it("the header's Collapse button calls onCollapse; ChatBubble shows the mark and opens", async () => {
+    const { ChatBubble } = await import("./ChatPanel");
+    const onCollapse = vi.fn();
+    render(<ChatPanel onCollapse={onCollapse} />);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse chat" }));
+    expect(onCollapse).toHaveBeenCalledOnce();
+    cleanup();
+    const onOpen = vi.fn();
+    render(<ChatBubble onOpen={onOpen} />);
+    const b = screen.getByRole("button", { name: "Open Frag chat" });
+    expect(b.querySelector('[data-testid="frag-mark"]')).toBeTruthy();
+    fireEvent.click(b);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+});
