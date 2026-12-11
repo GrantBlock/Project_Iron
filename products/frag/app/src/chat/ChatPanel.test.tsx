@@ -1,0 +1,66 @@
+// The Frag chat in the right panel: send, answer, error, Enter / Shift+Enter, and the stand-in engine.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addMessage, cleanQuestion, NO_ENGINE, placeholderEngine, settle } from "./chat";
+import { ChatPanel } from "./ChatPanel";
+
+afterEach(cleanup);
+
+const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+const send = () => screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+
+describe("chat model", () => {
+  it("adds, settles and trims", () => {
+    const a = addMessage([], "grant", "hi");
+    const b = addMessage(a, "frag", "", { pending: true });
+    expect(b.map((m) => m.role)).toEqual(["grant", "frag"]);
+    expect(settle(b, b[1].id, { text: "ok", pending: false })[1]).toMatchObject({ text: "ok", pending: false });
+    expect([cleanQuestion("  x "), cleanQuestion("   ")]).toEqual(["x", null]);
+  });
+
+  it("the stand-in engine says no engine is connected", async () => {
+    await expect(placeholderEngine("q", [])).rejects.toThrow(NO_ENGINE);
+  });
+});
+
+describe("ChatPanel", () => {
+  it("is the right panel: the Frag header, an empty history, a message box and a disabled Send", () => {
+    render(<ChatPanel />);
+    expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
+    expect(screen.getByText("Frag")).toBeTruthy();
+    expect(screen.getByText(/Ask Frag about/)).toBeTruthy();
+    expect(send().disabled).toBe(true);
+  });
+
+  it("sends the question with the history and shows the answer below it", async () => {
+    const engine = vi.fn().mockResolvedValueOnce("first answer").mockResolvedValueOnce("second answer");
+    render(<ChatPanel engine={engine} />);
+    fireEvent.change(box(), { target: { value: "  What is open? " } });
+    fireEvent.click(send());
+    expect(box().value).toBe("");
+    await screen.findByText("first answer");
+    expect(engine).toHaveBeenCalledWith("What is open?", []);
+    fireEvent.change(box(), { target: { value: "And then?" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await screen.findByText("second answer");
+    expect(engine.mock.calls[1][1].map((m: { text: string }) => m.text)).toEqual(["What is open?", "first answer"]);
+    const order = [...screen.getByTestId("chat-list").querySelectorAll("p")].map((p) => p.textContent);
+    expect(order).toEqual(["What is open?", "first answer", "And then?", "second answer"]);
+  });
+
+  it("Shift+Enter does not send", () => {
+    const engine = vi.fn();
+    render(<ChatPanel engine={engine} />);
+    fireEvent.change(box(), { target: { value: "line" } });
+    fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
+    expect(engine).not.toHaveBeenCalled();
+  });
+
+  it("with no engine, the reply says so and is marked as an error", async () => {
+    render(<ChatPanel />);
+    fireEvent.change(box(), { target: { value: "hello" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(screen.getByText(NO_ENGINE)).toBeTruthy());
+    expect(screen.getByTestId("msg-frag").className).toContain("err");
+  });
+});

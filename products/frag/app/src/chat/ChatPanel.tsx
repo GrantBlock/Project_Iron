@@ -1,0 +1,91 @@
+// The right panel: Frag's chat (Run 1 start). Top to bottom: the mark and Frag, the chat history (newest at the bottom,
+// next to the message box), the message box fixed at the bottom. Enter sends, Shift+Enter starts a new line.
+import { useEffect, useRef, useState } from "react";
+import { FragMark } from "../ds";
+import { addMessage, cleanQuestion, placeholderEngine, settle, type Engine, type Message } from "./chat";
+
+export interface ChatPanelProps {
+  engine?: Engine;
+}
+
+export function ChatPanel({ engine = placeholderEngine }: ChatPanelProps) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  const send = async () => {
+    const q = cleanQuestion(draft);
+    if (!q || busy) return;
+    const history = messages.filter((m) => !m.pending && !m.error);
+    let withQ = addMessage(messages, "grant", q);
+    withQ = addMessage(withQ, "frag", "", { pending: true });
+    const pendingId = withQ[withQ.length - 1].id;
+    setMessages(withQ);
+    setDraft("");
+    setBusy(true);
+    try {
+      const answer = await engine(q, history);
+      setMessages((l) => settle(l, pendingId, { text: answer, pending: false }));
+    } catch (e) {
+      setMessages((l) => settle(l, pendingId, { text: e instanceof Error ? e.message : String(e), pending: false, error: true }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <aside className="chat" aria-label="Chat" data-testid="chat">
+      <div className="chathead">
+        <FragMark size={22} />
+        <span className="word">Frag</span>
+      </div>
+      <div className="chatlist" ref={list} role="log" aria-live="polite" data-testid="chat-list">
+        {messages.length === 0 ? (
+          <p className="empty">Ask Frag about what's open in the viewing area.</p>
+        ) : (
+          messages.map((m) => (
+            <div key={m.id} className={`msg ${m.role}${m.error ? " err" : ""}`} data-testid={`msg-${m.role}`}>
+              {m.role === "frag" && (
+                <span className="who">
+                  <FragMark size={14} />
+                  Frag
+                </span>
+              )}
+              <p>{m.pending ? "Thinking…" : m.text}</p>
+            </div>
+          ))
+        )}
+      </div>
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <textarea
+          aria-label="Message"
+          placeholder="Ask Frag…"
+          rows={3}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+        />
+        <button type="submit" className="btn primary" disabled={busy || !cleanQuestion(draft)}>
+          Send
+        </button>
+      </form>
+    </aside>
+  );
+}

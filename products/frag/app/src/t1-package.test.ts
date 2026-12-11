@@ -1,0 +1,135 @@
+// @vitest-environment node
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// T1 acceptance (Lydia, written before the app): package, icons and the mark component (`pnpm test`).
+//
+// What the app must provide:
+//   - package.json: name "frag", productName "Frag", version "0.1.0" (A), build.appId "com.blockconcepts.frag",
+//     build.productName "Frag", build.win.icon "electron/icons/icon.ico", no build.publish, installer
+//     "Frag-Setup-${version}.exe", shortcut and uninstall names "Frag", nothing named Collide;
+//   - electron/icons/icon.png, icon.ico, favicon.svg: byte-identical copies of ../design/icons/ ones;
+//   - src/ds/FragMark.tsx: the inline mark component, fill="currentColor", the path data of
+//     ../design/icons/frag-mark.svg verbatim, no <img>;
+//   - index.html: favicon link to favicon.svg, <title>Frag</title>;
+//   - no "Collide" in user-visible strings of src/ (outside comments and the "Collide folders" setting).
+
+const appDir = fileURLToPath(new URL("..", import.meta.url));
+const at = (...p: string[]) => join(appDir, ...p);
+const designIcons = fileURLToPath(new URL("../../design/icons/", import.meta.url));
+
+type Pkg = {
+  name?: string;
+  productName?: string;
+  version?: string;
+  build?: {
+    appId?: string;
+    productName?: string;
+    publish?: unknown;
+    win?: { icon?: string; publish?: unknown };
+    nsis?: Record<string, unknown>;
+    nsisWeb?: Record<string, unknown>;
+  };
+};
+const pkgText = () => readFileSync(at("package.json"), "utf8");
+const pkg = (): Pkg => JSON.parse(pkgText()) as Pkg;
+
+describe("T1 package.json", () => {
+  it("is named Frag", () => {
+    const p = pkg();
+    expect(p.name).toBe("frag");
+    expect(p.productName).toBe("Frag");
+    expect(p.version).toBe("0.1.0");
+    expect(p.build?.appId).toBe("com.blockconcepts.frag");
+    expect(p.build?.productName).toBe("Frag");
+  });
+
+  it("uses the Frag icon for Windows and has no update feed", () => {
+    const p = pkg();
+    expect(p.build?.win?.icon).toBe("electron/icons/icon.ico");
+    expect(p.build).toBeDefined();
+    expect(Object.prototype.hasOwnProperty.call(p.build, "publish")).toBe(false);
+    expect(p.build?.win && Object.prototype.hasOwnProperty.call(p.build.win, "publish")).toBe(false);
+    expect(pkgText()).not.toMatch(/r2\.dev|electron-updater/);
+  });
+
+  it("names the installer, shortcuts and uninstaller Frag, and nothing Collide", () => {
+    const p = pkg();
+    const installers = [p.build?.nsis, p.build?.nsisWeb].filter((x): x is Record<string, unknown> => x !== undefined);
+    expect(installers.length).toBeGreaterThanOrEqual(1);
+    expect(installers.map((i) => i.artifactName)).toContain("Frag-Setup-${version}.exe");
+    for (const i of installers) {
+      if ("shortcutName" in i) expect(i.shortcutName).toBe("Frag");
+      if ("uninstallDisplayName" in i) expect(i.uninstallDisplayName).toBe("Frag");
+      if ("installerIcon" in i) expect(i.installerIcon).toBe("electron/icons/icon.ico");
+    }
+    expect(pkgText()).not.toMatch(/collide/i);
+  });
+});
+
+describe("T1 icons", () => {
+  for (const name of ["icon.png", "icon.ico", "favicon.svg"]) {
+    it(`electron/icons/${name} is the design file, byte for byte`, () => {
+      const file = at("electron", "icons", name);
+      expect(existsSync(file)).toBe(true);
+      const ours = readFileSync(file);
+      expect(ours.length).toBeGreaterThan(0);
+      expect(Buffer.compare(ours, readFileSync(join(designIcons, name)))).toBe(0);
+    });
+  }
+
+  it("index.html links favicon.svg and is titled Frag", () => {
+    const html = readFileSync(at("index.html"), "utf8");
+    const links = [...html.matchAll(/<link\b[^>]*\brel="[^"]*\bicon\b[^"]*"[^>]*>/g)].map((m) => m[0]);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatch(/href="[^"]*favicon\.svg"/);
+    expect(html).toMatch(/<title>Frag<\/title>/);
+  });
+});
+
+describe("T1 FragMark", () => {
+  const source = () => readFileSync(at("src", "ds", "FragMark.tsx"), "utf8");
+  const designD = () => {
+    const d = /\sd="([^"]+)"/.exec(readFileSync(join(designIcons, "frag-mark.svg"), "utf8"));
+    if (!d) throw new Error("design/icons/frag-mark.svg has no path data");
+    return d[1];
+  };
+
+  it("is an inline svg painted with currentColor", () => {
+    const src = source();
+    expect(src).toMatch(/<svg\b/);
+    expect(src).toMatch(/fill=["{]+\s*["']?currentColor["']?/);
+    expect(src).toMatch(/viewBox=["{]+\s*["']?0 0 64 64["']?/);
+    expect(src).toContain('data-testid="frag-mark"');
+    expect(src).not.toMatch(/<img\b/);
+  });
+
+  it("has the path data of design/icons/frag-mark.svg, unchanged", () => {
+    expect(source()).toContain(designD());
+  });
+});
+
+describe("T1 no Collide in the UI strings", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((n) => {
+      const p = join(dir, n);
+      if (statSync(p).isDirectory()) return files(p);
+      return /\.(ts|tsx)$/.test(n) && !/\.test\.(ts|tsx)$/.test(n) ? [p] : [];
+    });
+
+  it("src/ has no 'Collide' outside comments and the Collide folders setting", () => {
+    const found: string[] = [];
+    for (const f of files(at("src"))) {
+      const code = readFileSync(f, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+        .split("\n")
+        .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1"));
+      code.forEach((line, i) => {
+        if (/\bCollide\b(?! folders?\b)/.test(line)) found.push(`${f.slice(appDir.length)}:${i + 1}: ${line.trim()}`);
+      });
+    }
+    expect(found).toEqual([]);
+  });
+});

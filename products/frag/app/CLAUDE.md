@@ -1,0 +1,33 @@
+# CLAUDE.md — Frag app
+
+Electron (Node main process) + React 18 + TypeScript (strict) + Vite. Package manager: pnpm. Run all commands from this folder. Scaffolded in T1 from the Collide shell (`../../collide/app`), the same way as Shatter's T1 (`../../shatter/tickets/T1-scaffold.md`); the brief is `../START.md`, the tasks `../tickets/`.
+
+## Commands
+- `pnpm install` — install deps (downloads Electron; no other system packages)
+- `pnpm dev` — Vite dev server on :1420 (browser)
+- `pnpm electron:dev` — Electron window on the Vite dev server (needs a display; as root on Linux add `--no-sandbox`)
+- `pnpm build` — typecheck + production build to `dist/`, then `pnpm build:electron`
+- `pnpm build:electron` — main-process bundle: `src/native/` → `dist-electron/native.cjs` (`electron/main.cjs` loads it)
+- `pnpm lint` — ESLint (flat config, typescript-eslint)
+- `pnpm test` — Vitest (jsdom), files `src/**/*.test.ts(x)`
+- `pnpm e2e` — Playwright, chromium only, starts the dev server; uses `/opt/pw-browsers/chromium` if present. Do not run `playwright install` in the cloud box.
+- `pnpm e2e:electron` — build + Electron e2e (`e2e-electron/`); on Linux run `xvfb-run -a pnpm e2e:electron`. `e2e-electron/launch.ts` starts the app with `FRAG_E2E=1` (the main-process test hook `globalThis.__fragMain`; ignored by a packaged app) and its own user-data folder.
+- `pnpm dist` — build + Windows installer `release/Frag-Setup-<version>.exe` (NSIS, per-user) and `release/Frag-<version>-portable.exe`. `pnpm dist:offline` — the self-contained installer `Frag-Setup-<version>-offline.exe` (T11). No update feed in Run 1 (no `build.publish`). From Linux electron-builder needs Wine for the exe's icon and version.
+
+## Layout
+- `index.html` — title Frag, favicon `favicon.svg` (Vite's `publicDir` is `electron/icons/`)
+- `src/main.tsx` — imports the design tokens read only from `../../../collide/design-system/styles.css` (SPEC.md), then `shell/aura.css` and `shell/shell.css`; applies the theme before the first paint
+- `src/ds/` — design-system components copied from Collide (Icon with bundled lucide-static glyphs, Button, …) and `FragMark.tsx`: the pixel-octopus mark `../design/icons/frag-mark.svg` inline, `fill="currentColor"`, `data-testid="frag-mark"` (header, left panel, empty area, chat, About). Never an `<img>` of the mark; never redraw or recolour it.
+- `src/shell/` — the Collide shell: `Shell.tsx` (header strip with the panel buttons, mark, tabs, mode pill; left panel; viewing area; the chat as the right panel; status bar; the hook), `Sidebar.tsx` (Threads: Local and Shared groups; Appearance, Settings), `parts.tsx` (tab bar, empty session area, Settings tab: This computer, Appearance, About; toasts), `tabs.ts`, `prefs.ts` (localStorage `frag.theme`, `frag.aura`, `frag.settings`; default Aura Lichen, Frag host, port 3700 (START.md D15)), `refState.ts` (`window.__frag.state()`), `shell.css` (app tokens per theme: Light, Dark, Aura), `aura.css` (the 14 Aura grounds)
+- `electron/` — `main.cjs` (thin: window, `frag://` protocol, tray, wiring), `preload.cjs` (`window.frag`; a sandboxed preload can only require `electron`), `icons/` (`icon.png`, `icon.ico`, `favicon.svg`: byte-identical copies of `../design/icons/`)
+- `src/native/` — main-process logic in TypeScript, unit-tested with fakes (Electron and Node modules are passed in, never imported): `shell.ts` (app name, dev URL, `frag://` file mapping), `settings.ts` (`settings.json` in the user-data folder `%APPDATA%/Frag/`: mode, port, host), `ipc.ts` (IPC table), `bridge.ts` (type of `window.frag` and its channels), `tray.ts` (tray icon, tooltip Frag)
+- `src/chat/` — the Frag chat in the right panel: `chat.ts` (messages, the engine seam; a stand-in engine until D1 is answered), `ChatPanel.tsx` (header, history newest at the bottom, message box fixed at the bottom; Enter sends, Shift+Enter new line)
+- `e2e/`, `e2e-electron/` — acceptance tests (written by Lydia; Coders never edit them). No reference harness yet: Frag has no design screens (A).
+
+## Rules
+- Use design-system tokens only (`var(--...)`); no hardcoded colours, fonts, spacing, radii or motion values. Never redraw the logo or the mark.
+- Never edit `../../collide/`, `../../shatter/` or `../design/`.
+- No dependency beyond Collide's list without Planner approval in `../PLAN.md`.
+- Every task ships with tests. Commit messages start with the task ID (`T2: ...`).
+- Never commit secrets, `node_modules`, `dist`, `dist-electron`, `release` or `reference-out`.
+- No "Collide" in user-visible strings of `src/` (outside comments and the Collide folders setting): `src/t1-package.test.ts` checks it.

@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { installHook, refState, type ShellSnapshot } from "./refState";
+
+const snap = (extra: Partial<ShellSnapshot> = {}): ShellSnapshot => ({
+  tabs: [],
+  active: null,
+  theme: "aura",
+  aura: "lichen",
+  left: true,
+  right: true,
+  mode: "host",
+  port: 3700,
+  ...extra,
+});
+
+describe("window.__frag.state() (reference/HOOK.md, version 1)", () => {
+  it("the T1 defaults", () => {
+    expect(refState(snap())).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3700 });
+  });
+
+  it("view is the kind of the tab in front", () => {
+    const tabs = [{ id: "settings", key: "settings", kind: "settings" as const, title: "Settings", dirty: false }];
+    expect(refState(snap({ tabs, active: "settings" }))).toMatchObject({ view: "settings", tabs: [{ id: "settings", kind: "settings", title: "Settings" }] });
+    expect(refState(snap({ tabs, active: null })).view).toBe("empty");
+  });
+
+  it("the hook gives a fresh plain copy each call, and removing it leaves window as it was", () => {
+    let s = snap();
+    const target = {} as unknown as Window;
+    const remove = installHook(() => s, target);
+    const hook = (target as unknown as { __frag: { state(): ReturnType<typeof refState> } }).__frag;
+    const a = hook.state();
+    const b = hook.state();
+    expect(a).not.toBe(b);
+    expect(a.sidebar).not.toBe(b.sidebar);
+    a.sidebar.left = false;
+    expect(hook.state().sidebar.left).toBe(true);
+    s = snap({ right: false });
+    expect(hook.state().sidebar).toEqual({ left: true, right: false });
+    expect(Object.isFrozen(hook)).toBe(true);
+    remove();
+    expect("__frag" in target).toBe(false);
+  });
+});

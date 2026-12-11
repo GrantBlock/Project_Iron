@@ -1,0 +1,218 @@
+// The pieces of the Frag shell (T1), copied and cut down from the Collide shell's parts.tsx: the tab bar, the empty
+// session area (the splash with the mark), the Settings tab (card frame of design/screens/Settings: This computer,
+// Appearance, About) and the toasts.
+import { useEffect, useRef, useState } from "react";
+import { Icon, FragMark } from "../ds";
+import { AURA_GROUNDS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type Settings, type Theme } from "./prefs";
+import type { Tab, TabKind } from "./tabs";
+
+const TAB_ICON: Record<TabKind, string> = { session: "folder", settings: "settings" };
+
+/** Tabs in the header: × or a middle click closes. */
+export function TabBar({ tabs, active, onActivate, onClose }: { tabs: readonly Tab[]; active: string | null; onActivate: (id: string) => void; onClose: (id: string) => void }) {
+  if (tabs.length === 0) return null;
+  return (
+    <div className="tabbar" role="tablist" aria-label="Open tabs">
+      {tabs.map((t) => (
+        <div
+          key={t.id}
+          className={`tab${t.id === active ? " on" : ""}`}
+          role="tab"
+          aria-selected={t.id === active}
+          tabIndex={t.id === active ? 0 : -1}
+          title={t.title}
+          onClick={() => onActivate(t.id)}
+          onKeyDown={(e) => {
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) onActivate(t.id);
+          }}
+          onMouseDown={(e) => {
+            if (e.button === 1) e.preventDefault();
+          }}
+          onAuxClick={(e) => {
+            if (e.button === 1) onClose(t.id);
+          }}
+        >
+          <Icon name={TAB_ICON[t.kind]} size={14} />
+          <span className="tn">{t.title}</span>
+          <button
+            type="button"
+            className="tx"
+            aria-label={`Close ${t.title}`}
+            title="Close"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose(t.id);
+            }}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The viewing area with no tab in front: the empty area, with the mark (the splash of T1). */
+export function EmptyArea() {
+  return (
+    <div className="blank" data-testid="empty-area">
+      <div className="in">
+        <span className="markwrap">
+          <FragMark size={56} />
+        </span>
+        <b>No file open</b>
+        <span>Files and web pages open here in tabs. Ask Frag about them in the chat on the right.</span>
+      </div>
+    </div>
+  );
+}
+
+const THEME_NAME: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark", aura: "Aura" };
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+export interface SettingsTabProps {
+  saved: Settings;
+  onSave: (s: Settings) => void;
+  theme: Theme;
+  aura: AuraGround;
+  onTheme: (t: Theme) => void;
+  onAura: (a: AuraGround) => void;
+  onClose: () => void;
+  /** A section to bring into view when the tab opens ("appearance"). */
+  focus?: string | null;
+}
+
+/** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
+export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string }): { settings: Settings } | { error: string } {
+  const port = validPort(d.port);
+  if (port === null) return { error: "The port must be a whole number from 1 to 65535." };
+  return { settings: { mode: d.mode, port, host: d.host.trim() } };
+}
+
+/** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus }: SettingsTabProps) {
+  const [mode, setMode] = useState(saved.mode);
+  const [port, setPort] = useState(String(saved.port));
+  const [host, setHost] = useState(saved.host);
+  // What was saved can change underneath (the desktop app reads settings.json after the tab opened).
+  useEffect(() => {
+    setMode(saved.mode);
+    setPort(String(saved.port));
+    setHost(saved.host);
+  }, [saved]);
+  const checked = checkDraft({ mode, port, host });
+  const error = "error" in checked ? checked.error : null;
+  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host;
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = focus ? body.current?.querySelector<HTMLElement>(`[data-section="${focus}"]`) : null;
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "start" });
+  }, [focus]);
+  return (
+    <div className="setwrap" data-testid="settings">
+      <div className="settingsbar">
+        <Icon name="settings" />
+        <span className="name">Settings</span>
+        <span className="grow" />
+        <button type="button" className="btn primary" disabled={!dirty || !!error} onClick={() => "settings" in checked && onSave(checked.settings)}>
+          Save
+        </button>
+        <button type="button" className="btn" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <div className="settings" ref={body}>
+        <section className="card" data-section="computer" aria-labelledby="set-computer">
+          <h3 id="set-computer">
+            <Icon name="server" size={14} />
+            This computer
+          </h3>
+          <label className="radio">
+            <input type="radio" name="frag-mode" checked={mode === "host"} onChange={() => setMode("host")} /> <b>Frag host</b>
+            <span className="hint">keeps the Shared threads and character packs; the other PCs connect to it</span>
+          </label>
+          <label className="radio">
+            <input type="radio" name="frag-mode" checked={mode === "connected"} onChange={() => setMode("connected")} /> <b>Connected PC</b>
+            <span className="hint">uses the Frag host's Shared items; Local items stay on this PC</span>
+          </label>
+          {mode === "connected" && (
+            <label className="field">
+              <span className="hint">Host address</span>
+              <input type="text" value={host} placeholder="[host-pc]" onChange={(e) => setHost(e.target.value)} />
+            </label>
+          )}
+          <label className="field">
+            <span className="hint">Host port (default {DEFAULT_PORT})</span>
+            <input type="text" inputMode="numeric" value={port} aria-invalid={!!error} aria-label="Host port" onChange={(e) => setPort(e.target.value.trim())} />
+          </label>
+          {error && (
+            <span className="hint" role="alert">
+              {error}
+            </span>
+          )}
+        </section>
+        <section className="card" data-section="appearance" aria-labelledby="set-appearance">
+          <h3 id="set-appearance">
+            <Icon name="palette" size={14} />
+            Appearance
+          </h3>
+          <div className="seg" role="group" aria-label="Theme">
+            {THEMES.map((t) => (
+              <button key={t} type="button" aria-pressed={theme === t} onClick={() => onTheme(t)}>
+                {THEME_NAME[t]}
+              </button>
+            ))}
+          </div>
+          <div className="swatches" role="group" aria-label="Aura ground">
+            {AURA_GROUNDS.map((g) => (
+              <button
+                key={g}
+                type="button"
+                className="sw"
+                data-aura-theme={g}
+                title={cap(g)}
+                aria-label={cap(g)}
+                aria-pressed={theme === "aura" && aura === g}
+                onClick={() => {
+                  onTheme("aura");
+                  onAura(g);
+                }}
+              />
+            ))}
+          </div>
+          <span className="hint">{theme === "aura" ? `Aura ${cap(aura)}` : THEME_NAME[theme]}</span>
+        </section>
+        <section className="card" data-section="about" aria-labelledby="set-about">
+          <h3 id="set-about">
+            <Icon name="info" size={14} />
+            About
+          </h3>
+          <div className="about">
+            <FragMark size={32} />
+            <span className="word">Frag</span>
+            <span className="hint" data-testid="version">
+              Version {__FRAG_VERSION__}
+            </span>
+          </div>
+          <span className="hint">Block Concepts LLC</span>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export interface Notice {
+  tone: "error" | "success";
+  text: string;
+}
+
+export function Toasts({ notice }: { notice: Notice | null }) {
+  if (!notice) return null;
+  return (
+    <div className="toasts">
+      <div className={`toast${notice.tone === "error" ? " error" : ""}`} role={notice.tone === "error" ? "alert" : "status"} data-testid="notice">
+        {notice.text}
+      </div>
+    </div>
+  );
+}
