@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | T1 | Scaffold from the Collide shell + icons + reference harness | Done (04:22Z): Vitest 65, e2e 8, Electron 4, ref screens 4/4 app 4/4, lint clean; review 1 round; ISSUES 3, 4 |
 | T2 | Sessions + Shatter files + save location + Sessions list | Done (09:18Z): Vitest 98, e2e 17, Electron 6, ref 8/8, lint clean; review 2 rounds; ISSUES 5 |
-| T3 | Mesh VPN control + status light + Nodes list | Not started |
+| T3 | Mesh VPN control + status light + Nodes list | Done (09:33Z): Vitest 148, e2e 25, Electron 8, ref 8/8, lint clean; review 1 round + 2 nits; ISSUES 6 |
 | T4 | Collide transfer (watch save folders) | Not started |
 | T5 | Clipboard: right sidebar, Clipboard + Copies | Not started |
 | T6 | Claude Code hand-off: inbox, `shatter` command, hook, summaries | Not started |
@@ -23,4 +23,4 @@
 
 ## Next step
 
-T3 (Lydia's tests on `shatter/T3-mesh-vpn`, fa9dbf1), then T4.
+T4 (Lydia's tests on `shatter/T4-collide-transfer`, 98ab6e6), then T5 (tests being written on `shatter/T5-clipboard`).

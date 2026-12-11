@@ -1,0 +1,25 @@
+{
+  "Version": "1.76.6-placeholder",
+  "TUN": true,
+  "BackendState": "NeedsLogin",
+  "HaveNodeKey": false,
+  "AuthURL": "",
+  "TailscaleIPs": null,
+  "Self": {
+    "ID": "",
+    "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000000",
+    "HostName": "pc-1",
+    "DNSName": "",
+    "OS": "windows",
+    "UserID": 0,
+    "TailscaleIPs": null,
+    "Online": false,
+    "ExitNode": false,
+    "Active": false
+  },
+  "Health": ["You are logged out."],
+  "MagicDNSSuffix": "",
+  "CurrentTailnet": null,
+  "Peer": null,
+  "User": null
+}

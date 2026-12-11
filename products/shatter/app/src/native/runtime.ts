@@ -150,14 +150,24 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       });
   };
 
-  const apply = async (): Promise<RuntimeStatus> => {
+  // One apply at a time (a settings save and a VPN bind change can come together): never two servers at once.
+  let queue: Promise<unknown> = Promise.resolve();
+  const apply = (): Promise<RuntimeStatus> => {
+    const p = queue.then(applyNow, applyNow);
+    queue = p.catch(() => undefined);
+    return p;
+  };
+
+  const applyNow = async (): Promise<RuntimeStatus> => {
     settings = deps.settings.get();
     if (settings.mode === "host") {
       stopClient();
       const root = saveLocationOf(settings, deps.home(), deps.path);
       const h = ensureHub(root);
       const hash = access.hash();
-      const key = `${root}|${settings.port}|${hash}`;
+      // T3: the bind address is part of the key, so a new address (the VPN came up or went down) restarts the server.
+      const bind = deps.bindAddress ?? readBindAddress({ fs: deps.fs, path: deps.path, userData: deps.userData });
+      const key = `${root}|${settings.port}|${hash}|${bind}`;
       if (!hash) {
         await stopServer();
         state = { mode: "host", saveLocation: root, server: "no-password", port: null, hasPassword: false, error: null };
@@ -167,7 +177,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await stopServer();
       const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash });
       try {
-        const port = await s.listen(settings.port, deps.bindAddress ?? readBindAddress({ fs: deps.fs, path: deps.path, userData: deps.userData }));
+        const port = await s.listen(settings.port, bind);
         server = s;
         serverKey = key;
         state = { mode: "host", saveLocation: root, server: "listening", port, hasPassword: true, error: null };

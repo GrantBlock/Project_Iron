@@ -36,3 +36,22 @@ export function readBindAddress(deps: HostConfigDeps): string {
     return DEFAULT_BIND_ADDRESS;
   }
 }
+
+export interface HostConfigWriteDeps extends HostConfigDeps {
+  fs: HostConfigDeps["fs"] & { writeFileSync(p: string, data: string, encoding: "utf8"): void; mkdirSync(p: string, o: { recursive: true }): unknown };
+}
+
+/** T3: write host.json's bindAddress (checked: an unsafe value is refused). */
+export function writeBindAddress(deps: HostConfigWriteDeps, address: string): void {
+  const a = validBindAddress(address);
+  if (!a) throw new Error(`Shatter will not listen on "${address}". Use one IP address of this PC.`);
+  deps.fs.mkdirSync(deps.userData(), { recursive: true });
+  deps.fs.writeFileSync(deps.path.join(deps.userData(), HOST_FILE), `${JSON.stringify({ bindAddress: a }, null, 2)}\n`, "utf8");
+}
+
+/** T3: the address the host server should listen on for a VPN state: this PC's own tailnet IPv4 (Tailscale Self,
+ *  first TailscaleIP (A)) while connected, else 127.0.0.1. Never a wildcard. */
+export function tailnetBindAddress(vpn: { state: string; self: { address: string } | null }): string {
+  const a = vpn.state === "connected" ? validBindAddress(vpn.self?.address) : null;
+  return a && IPV4.test(a) ? a : DEFAULT_BIND_ADDRESS;
+}

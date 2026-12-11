@@ -4,10 +4,12 @@
 import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
 import type { ShatterSettings } from "./settings";
+import type { VpnSnapshot } from "./vpnWatcher";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
 export type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
+export type { VpnNode, VpnSnapshot, VpnState } from "./vpnWatcher";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
 export const INVOKE_CHANNELS = {
@@ -21,12 +23,16 @@ export const INVOKE_CHANNELS = {
   "host.status": "shatter:host-status",
   "host.setPassword": "shatter:host-set-password",
   "dialog.chooseFolder": "shatter:dialog-choose-folder",
+  "vpn.status": "shatter:vpn-status",
+  "vpn.connect": "shatter:vpn-connect",
+  "vpn.disconnect": "shatter:vpn-disconnect",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
 /** Main → page pushes (`webContents.send`). */
 export const EVENT_CHANNELS = {
   sessions: "shatter:sessions-event",
+  vpn: "shatter:vpn-event",
 } as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
@@ -61,7 +67,17 @@ export interface ShatterBridge {
     /** The OS folder picker; the chosen folder or null. */
     chooseFolder(current?: string): Promise<string | null>;
   };
+  /** T3: the mesh VPN (Tailscale CLI in the main process, polled every 2 s). Never the Tailscale login. */
+  vpn: {
+    status(): Promise<VpnSnapshot>;
+    /** `tailscale up`; resolves with the snapshot after it (state "off" with a message when it failed). */
+    connect(): Promise<VpnSnapshot>;
+    /** `tailscale down`; resolves with the snapshot after it. */
+    disconnect(): Promise<VpnSnapshot>;
+    /** Every snapshot change; returns a function that stops listening. */
+    onChange(listener: (s: VpnSnapshot) => void): () => void;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["dialog", "host", "sessions", "settings"] as const;
+export const BRIDGE_KEYS = ["dialog", "host", "sessions", "settings", "vpn"] as const;
