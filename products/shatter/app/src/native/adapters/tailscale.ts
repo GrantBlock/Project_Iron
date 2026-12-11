@@ -75,8 +75,10 @@ export function parseStatus(json: string): ParsedStatus {
   return { backend: s.BackendState, self, nodes: self ? [self, ...peers] : peers };
 }
 
-/** The CLI: env SHATTER_TAILSCALE_BIN (A) when set and non-empty, else "tailscale" (on PATH). */
-export function tailscaleBin(env: Record<string, string | undefined>): string {
+/** The CLI: env SHATTER_TAILSCALE_BIN (A) when set and non-empty, else "tailscale" (on PATH). The override is for
+ *  tests and development only: a packaged app always runs "tailscale". */
+export function tailscaleBin(env: Record<string, string | undefined>, packaged = false): string {
+  if (packaged) return "tailscale";
   const v = env.SHATTER_TAILSCALE_BIN;
   return v && v.trim() ? v : "tailscale";
 }
@@ -97,8 +99,26 @@ function stateOf(backend: Backend): { state: AdapterState; message?: string } {
   }
 }
 
-export function createTailscale(deps: { exec: Exec; bin?: string }): TailscaleAdapter {
+/** (A) How long `status --json` may take before it counts as a failure (a hung daemon must not stall the watcher). */
+export const STATUS_TIMEOUT_MS = 5000;
+
+export function createTailscale(deps: { exec: Exec; bin?: string; statusTimeoutMs?: number }): TailscaleAdapter {
   const bin = deps.bin ?? "tailscale";
+  const limit = deps.statusTimeoutMs ?? STATUS_TIMEOUT_MS;
+  const timed = <T>(p: Promise<T>): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`Tailscale did not answer within ${Math.round(limit / 1000)} s. Check that Tailscale is running.`)), limit);
+      p.then(
+        (v) => {
+          clearTimeout(t);
+          resolve(v);
+        },
+        (e: unknown) => {
+          clearTimeout(t);
+          reject(e);
+        },
+      );
+    });
   const run = async (args: string[], what: string) => {
     const r = await deps.exec(bin, args).catch((e: unknown) => Promise.reject(isMissing(e) ? new Error(NOT_INSTALLED_MESSAGE) : e));
     if (r.code !== 0) {
@@ -110,7 +130,7 @@ export function createTailscale(deps: { exec: Exec; bin?: string }): TailscaleAd
     async status() {
       let r: ExecResult;
       try {
-        r = await deps.exec(bin, ["status", "--json"]);
+        r = await timed(deps.exec(bin, ["status", "--json"]));
       } catch (e) {
         if (isMissing(e)) return { state: "not-installed", backend: null, self: null, nodes: [], message: NOT_INSTALLED_MESSAGE };
         throw e;

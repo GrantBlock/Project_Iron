@@ -74,7 +74,22 @@ export function createVpnWatcher(deps: { adapter: VpnAdapter; onChange: (s: VpnS
     }
   };
 
-  const poll = async () => {
+  // One status call at a time: a tick while one is still running (a slow CLI) is skipped, never overlapped.
+  let running: Promise<void> | null = null;
+  const poll = (): Promise<void> => {
+    if (running) return running;
+    running = pollOnce().finally(() => {
+      running = null;
+    });
+    return running;
+  };
+  /** After Connect: wait out a poll that began before it (its answer is stale), then poll at once. */
+  const freshPoll = async () => {
+    if (running) await running;
+    await poll();
+  };
+
+  const pollOnce = async () => {
     const g = gen;
     try {
       const r = await deps.adapter.status();
@@ -112,7 +127,7 @@ export function createVpnWatcher(deps: { adapter: VpnAdapter; onChange: (s: VpnS
       }
       busy = false;
       gen++;
-      await poll();
+      await freshPoll();
     },
     async disconnect() {
       gen++;

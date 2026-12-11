@@ -69,7 +69,8 @@ let vpn = null;
 // T3: runs the Tailscale CLI without a shell. ENOENT (not installed) rejects; any exit code resolves with the output.
 const runCli = (cmd, args) =>
   new Promise((resolve, reject) => {
-    execFile(cmd, args, { windowsHide: true, timeout: 30_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    // status must answer within 5 s (the adapter also gives up then); up and down may wait on Tailscale longer.
+    execFile(cmd, args, { windowsHide: true, timeout: args[0] === "status" ? 5_000 : 60_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== "number") return reject(err);
       resolve({ stdout: String(stdout), stderr: String(stderr), code: err ? Number(err.code) : 0 });
     });
@@ -146,6 +147,7 @@ app.whenReady().then(() => {
   vpn = native.createVpnService({
     exec: runCli,
     env: process.env,
+    packaged: app.isPackaged,
     onChange: (s) => {
       if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.vpn, s);
     },

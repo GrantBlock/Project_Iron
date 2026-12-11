@@ -12,6 +12,8 @@ export interface VpnServiceDeps {
   exec?: Exec;
   /** process.env: SHATTER_TAILSCALE_BIN (A). */
   env?: Record<string, string | undefined>;
+  /** app.isPackaged: a packaged app ignores SHATTER_TAILSCALE_BIN. */
+  packaged?: boolean;
   /** For tests: the adapter itself. */
   adapter?: VpnAdapter;
   /** Every snapshot change (to the window). */
@@ -35,7 +37,7 @@ export interface VpnService {
 }
 
 export function createVpnService(deps: VpnServiceDeps): VpnService {
-  const adapter = deps.adapter ?? createTailscale({ exec: deps.exec ?? (() => Promise.reject(new Error("No exec"))), bin: tailscaleBin(deps.env ?? {}) });
+  const adapter = deps.adapter ?? createTailscale({ exec: deps.exec ?? (() => Promise.reject(new Error("No exec"))), bin: tailscaleBin(deps.env ?? {}, deps.packaged ?? true) });
   let chain: Promise<void> = Promise.resolve();
 
   /** host.json follows the VPN; the runtime is re-applied only when the address changed. */
