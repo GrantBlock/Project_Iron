@@ -53,7 +53,7 @@ Same roles and task loop as the Collide, Lite, Designer and Shatter runs (`../co
 | Session 1 | 10:00 PM, 2026-12-11 | Push check, then T1 onward |
 | Session 2 | 3:00 AM, 2026-12-12 | Continues from `HANDOFF.md` until the board is done or usage reaches 75%; stops by 7:00 AM |
 
-How it starts: as for Shatter, scheduled tasks cannot push (`docs/current-issues.md` row 8), so each step is a scheduled wake into this planning session (`session_01EJCU4FvVP7FETurPp7d9e8`), which starts the run session in the Project_Iron environment on Opus 5.5 with the repository attached. Needs this planning session to stay reachable.
+How it starts: as for Shatter, scheduled tasks cannot push (`docs/current-issues.md` row 8), so each step is a scheduled wake into this planning session (`session_01EJCU4FvVP7FETurPp7d9e8`), which starts the run session in the Project_Iron environment on Opus 5.5 with the repository attached. Wakes: prep `trig_01JtEgyxWu7HZSWBNxEbKdmv`, start `trig_015VHFt7K1PiJAuTtNRhoEWi`, session 2 `trig_01TwezqiXkPReSXz7hhWj1To`. Needs this planning session to stay reachable.
 
 ## Task board
 
