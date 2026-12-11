@@ -1,6 +1,6 @@
 # Shatter: Run 1 setup
 
-2026-12-10 · Planner (Irileth) with Grant. Brief: `START.md` (the Netting v6 brief, renamed). Lines marked (A) are assumptions the run uses until Grant answers.
+2026-12-10 · Planner (Irileth) with Grant. Brief: `START.md` (v9, Grant 2026-12-10; replaces the renamed v6). Lines marked (A) are assumptions the run uses until Grant answers.
 
 ## Decided by Grant (2026-12-10)
 
@@ -10,16 +10,18 @@
   - **Out of the app: the coloured icon**, white on olive `#6C7464` (`design/icons/shatter-icon-512.svg`, `favicon.svg`, and `icon.png` (512) / `icon.ico` (16–256) made from it). Used for the Windows app icon, installer, taskbar, desktop and Start menu shortcuts, and the browser favicon of the D15 page.
   - **Inside the app: the plain mark, always the same colour as the text around it.** `design/icons/shatter-mark.svg` uses `fill="currentColor"`; the app inlines it (no `<img>`), so it follows the font colour of each theme: black-ish on light themes, white on dark. Fixed copies for places that can't inherit a colour: `shatter-mark-black.svg/.png` and `shatter-mark-white.svg/.png` (transparent). Assumed (A): the tray icon uses the white or black copy to match the Windows taskbar theme.
   - `design/screens/` already uses the inline colour-matched mark in place of the coloured icon.
-- Everything already decided in `START.md` (D1–D8, D17–D26).
+- Everything already decided in `START.md` v9 (D1–D8, D17–D26, D30, D33).
+- **Right sidebar, Run 1 (D30, D33): Clipboard and Copies only.** Frag is a later run: no Frag rows, placeholders, Host API or `packages/frag` in Run 1; keep the row order and room for it (START.md "Right sidebar").
 
 ## Run uses the recommended defaults (A) for the open decisions
 
 | ID | Run uses (A) |
 | --- | --- |
-| D9 Layout | The design canvas, copied to `design/screens/` with the new name and icon: screens 1 (live view), 1b (take snip), 1c (panels collapsed), 1d (add port), 1e (new file), 2 (full-screen VNC), 3 (Settings), plus improvements 1, 2, 4, 5, 6 from screen 4. Improvement 3 (Live/Mark) waits for Run 2. |
+| D9 Layout | The right sidebar from D30 (Clipboard and Copies only in Run 1) and the design canvas, copied to `design/screens/` with the new name and icon: screens 1 (live view), 1b (take snip), 1c (panels collapsed), 1d (add port), 1e (new file), 2 (full-screen VNC), 3 (Settings), plus improvements 1, 2, 4, 5, 6 from screen 4. Improvement 3 (Live/Mark) waits for Run 2. |
 | D27 Claude Code summaries | b) session-end hook writes the summary `.md` into the inbox folder, plus the D22 copy field as backup. |
 | D28 Collide transfer | a) Shatter watches Collide's save folders (paths read from Collide's settings); no Collide change. |
 | D29 Claude/ChatGPT replies | a) capture what Grant copies from those apps, tagged by app; never read the apps' private data. |
+| D34 How Shatter includes Collide | a) Run 1 takes Collide's files only by watching its save folders (D28); Collide as a viewing-area tab type waits for Run 2. |
 
 Placeholders the run uses until Grant provides them: host PC `[host-pc]`, nodes `[pc-1]`, `[pc-2]`, `[pc-3]`; test sessions are made up and marked as samples; Collide save folders default to Collide's own default.
 

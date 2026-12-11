@@ -1,15 +1,23 @@
-# Shatter (formerly Netting) — Starting Handoff (Run 1 brief, v6)
+# Shatter — Starting Handoff (Run 1 brief, v9; formerly Netting)
 
-Dec 10, 2026 · Grant. **Status: D1–D8, D17–D26 decided by Grant (2026-12-10). D9 (layout) and D27–D29 are still open.**
+Dec 10, 2026 · Grant. **Status: D1–D8, D17–D26, D30 and D33 decided by Grant (2026-12-10). D9 (layout), D27–D29 and D34 are still open. D31–D32 wait for the Frag run.**
 
-**Renamed 2026-12-10 (Grant): Netting is now Shatter, with the new white-on-olive icon (`design/icons/`).** Every "Netting" in v6 reads "Shatter"; the command is `shatter`, the folders are `%USERPROFILE%\Shatter\` and `%APPDATA%/Shatter/`. Run setup: `RUN.md`.
+> **Initial build scope (Grant, 2026-12-10): Frag will be built later. In the right sidebar, the clipboard (Clipboard + Copies) is the only thing in scope for the initial build.** Everything about Frag in this brief describes the later run, so the sidebar is laid out with room for it now.
 
-Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Netting app design" canvas (claude.ai artifact `WtNsWuoCrj3ycDp4QSTjJb`, Dec 10), copied with the new name and icon to `design/screens/` (8 boards: 1, 1b–1e, 2, 3, 4).
+Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Netting app design" canvas (claude.ai artifact `WtNsWuoCrj3ycDp4QSTjJb`, Dec 10; drawn before the rename), copied with the Shatter name and icon to `design/screens/` (8 boards: 1, 1b–1e, 2, 3, 4). Frag reference: `products/frag/` brief (Frag-START v5) (not in this repository yet; not needed for Run 1).
+
+**Icons (Grant 2026-12-10):** the coloured white-on-olive icon outside the app; inside the app a plain mark that always matches the text colour (white on dark themes). Files and rules: `design/icons/` and `RUN.md`. Run setup and the (A) defaults for open decisions: `RUN.md`.
+
+**Changes in v9:** Frag moves out of the initial build (D33 decided). Run 1's right sidebar has Clipboard and Copies only; T5b, D31–D32 and the Frag success criteria move to the later Frag run.
+
+**Changes in v8:** **Netting is renamed Shatter.** Every "Netting" name becomes "Shatter": app, host, helper, files, the `shatter` command, the inbox folder and the repo path `products/shatter/`. This is the same Shatter the Frag brief describes: it includes Frag (right sidebar) and, per Frag D-A7, Collide (see D34). Frag's open question D9 ("what is Shatter") is answered by this brief.
+
+**Changes in v7:** Frag is now part of Shatter and sits in the **right sidebar**. From top to bottom the sidebar has the Frag header, Clipboard, Copies, the chat history (newest message at the bottom) and the message box fixed at the bottom (D30, new section "Right sidebar: Frag + clipboard"). Shatter is one of Frag's host apps, with Collide; Frag also runs as its own app.
 
 ## Use case (Grant, 2026-12-10) — this sets the scope
 
 - **3 PCs** on one tailnet, each running **Claude Code sessions** (3 in total).
-- **No GitHub hosting** for Shatter's data and **no Claude or OpenAI API calls**. Shatter has no AI of its own; everything moves PC to PC over the mesh VPN.
+- **No GitHub hosting** for Shatter's data and **no Claude or OpenAI API calls**. Shatter's transfer core has no AI; everything moves PC to PC over the mesh VPN. The only AI will be **Frag** in the right sidebar (later run, not the initial build), which will use the Claude Code CLI on the PC that asks, with no API key (Frag D1; see D31).
 - **Shatter's core job is transfer:**
   1. **Snips from Collide**: the image plus its callouts.
   2. **Markdown files from Collide sessions.**
@@ -24,6 +32,8 @@ Shatter is a desktop app that ties together every active piece of work Grant has
 1. **Clipboard**: everything copied in or out of that session, captured automatically, with important items pinned to a shared **communal clipboard**.
 2. **Session summary**: where the work stands, requested from the session on demand and saved to its Shatter file.
 3. **Source shortcuts**: one click opens the actual source (the app, the remote desktop, the Claude session, a local project folder), inside the right session, with that session's clipboard beside it.
+
+The session's clipboard and, in a later run, **Frag** share the **right sidebar**: the clipboard shows what moved, and Frag answers questions about what is on screen in the viewing area.
 
 Shatter uses the **same stack and shell as Collide**, with two differences. **Open** opens a **port**, not a file: it connects to a node's port and can start a **new VNC session** to any computer, or reopen one from the **saved chat list** directly on that chat. And the viewing area it shows the live source itself, either a **web page** or an **embedded VNC desktop**, reached over Grant's **mesh VPN (Tailscale)**.
 
@@ -46,6 +56,10 @@ Shatter uses the **same stack and shell as Collide**, with two differences. **Op
 | **Saved chat list** | Grant's saved chats and sessions. Each entry remembers its node, port and chat, so one click starts a VNC session that lands on that chat. |
 | **Shatter file** | A session's saved record: details, summaries, pinned clips and shortcuts, stored in the save location. |
 | **View only / Control** | Whether mouse and keyboard input reaches the remote source. View only is the default. |
+| **Right sidebar** | The docked panel on the right of every session tab: Frag header, Clipboard, Copies, Frag chat history, message box (D30). |
+| **Frag** | Grant's screen-reading assistant (octopus character, or Plain). In Shatter it captures the viewing area (web page or VNC desktop) and answers in the right sidebar. |
+| **Clipboard (sidebar)** | The session's communal clipboard: pinned clips, visible on every PC. |
+| **Copies (sidebar)** | This PC's local clip history for the session (automatic), plus Pull from the other PCs. |
 
 ## Success criteria (first pass)
 
@@ -60,6 +74,12 @@ Shatter uses the **same stack and shell as Collide**, with two differences. **Op
 - Opening an entry from the saved chat list starts a VNC session on that chat's computer with the chat in front.
 - A remote desktop opens **embedded in Shatter** and in **View only** mode; nothing reaches equipment until Grant switches to Control.
 - No passwords or keys are saved in Shatter files, summaries or synced clips.
+- The right sidebar shows Clipboard and Copies for the active session; switching session tabs switches both lists.
+
+*Later, with Frag (not the initial build):*
+- The right sidebar shows Frag, Clipboard, Copies, chat history and the message box in that order, and the message box stays at the bottom at every window height.
+- A question asked in the right sidebar is answered about the current viewing area (web page or VNC frame) within 10 seconds, and the capture never includes the sidebar, other windows or other monitors.
+- A Frag answer can be pinned to the Clipboard in one action.
 
 ## What carries over from Collide (do not rebuild)
 
@@ -127,6 +147,8 @@ Summary
 | D24 | What Open port lists | **Saved ports + scan for common VNC and web ports on request, plus a port input Claude can use** | Open port has a port input field. Claude Code uses the same input through the `shatter open-port` command (no API, no add-in). |
 | D25 | How a saved chat lands on that chat | **Shatter helper** | The helper (already on each remote PC for D18) brings the chat window or URL to the front when the VNC session opens. |
 | D26 | What goes in the saved chat list | **Claude sessions + Agent Chat chats in Run 1; any app window later** | SavedChat.chatRef is a Claude session URL or an Agent Chat chat id. |
+| D33 | When Frag lands in Shatter | **Later. Frag is built in a later run; the clipboard is the only thing in scope for the initial build** | Run 1's right sidebar has Clipboard and Copies only. No Frag rows, placeholders or Host API in Run 1. |
+| D30 | Right sidebar | **Frag goes in Shatter's right sidebar. Top to bottom: app icon + Frag · Clipboard · Copies · chat history (bottom to top) · message box fixed at the bottom** | Shatter includes `packages/frag` and is a Frag host app. The clipboard panel and Frag's Ask panel become one sidebar. See "Right sidebar: Frag + clipboard". |
 
 ### B. Still open (decide before Run 1)
 
@@ -135,7 +157,8 @@ Summary
 | D27 | How Claude Code hands summaries to Shatter (no API) | a) copy field only (D22) · b) a session-end **hook** in each Claude Code project writes the summary as a Markdown file into Shatter's **inbox folder** | **b**, plus the copy field as a backup |
 | D28 | How Collide hands snips and Markdown to Shatter | a) Shatter **watches Collide's save folders** on each PC · b) a **Send to Shatter** button in Collide | **a** in Run 1 (no Collide change); add b later |
 | D29 | How replies are taken from the Claude and ChatGPT apps | a) capture what Grant copies from those apps (copy button or Ctrl+C), tagged by app · b) read the apps' local data | **a** only; b is unreliable and reads private app data |
-| D9 | Concept layout approval | design screens 1–3 as is · with improvements 1–6 | Screens 1–3 + improvements 1, 2, 4, 5, 6 (Grant working on it) |
+| D9 | Concept layout approval | design screens 1–3 as is · with improvements 1–6 | Screens 1–3 + improvements 1, 2, 4, 5, 6 (Grant working on it), with the right sidebar from D30 |
+| D34 | How Shatter includes Collide (Frag D-A7) | a) Run 1 takes Collide's files only by watching its save folders (D28); Collide opens in the viewing area as a tab type in Run 2 · b) embed Collide's viewing area in Run 1 | **a**: keeps Run 1 on the transfer core; Frag reads both viewing areas once (b) lands, with the Collide version pinned (Frag D23) |
 
 ### C. Can decide during or after Run 1
 
@@ -146,7 +169,58 @@ Summary
 | D12 | Session states beyond wip/usable | blocked, waiting on customer, archived |
 | D13 | Summary template | Fixed headings (Status / Changed / Next / Blockers / Shortcuts) or free Markdown |
 | D15 | Phone / browser access | View-only page at `http://shatter-host:3600` |
-| D16 | Merge with Collide later? | Keep separate now; revisit after Run 2 |
+| D31 | Frag vs the "no AI / no API" rule | Decide before the Frag run. Options: a) allowed, since Frag uses the Claude Code CLI on the asking PC with no API key · b) Frag off until a local model exists. Recommended **a** |
+| D32 | What Frag may capture in Shatter | Decide before the Frag run. Options: web pages and VNC frames · web pages only · VNC only in View only. Recommended **web pages and VNC frames**, captures Local by default, Pause capture toggle, no capture while the VNC stream is stale |
+| D16 | Merge with Collide later? | Replaced by D34 (Frag D-A7 says Shatter includes Collide) |
+
+## Right sidebar: Frag + clipboard (D30)
+
+Docked on the right of every session tab, collapsible. One sidebar per window, showing the active session.
+
+**Initial build (Run 1): clipboard only.** The sidebar shows rows 2 and 3 (Clipboard and Copies). Rows 1, 4 and 5 (Frag) are not built and not shown; Copies fills the space down to the bottom. The layout below is the full sidebar once Frag is added in a later run, so Run 1 should keep the row order and leave room above Clipboard and below Copies.
+
+```
+┌──────────────────────────────┐
+│ [octopus] Frag      ▾ Plain  │  1. App icon + Frag: character picker, Local/Shared badge,
+│                     ⏸  ●     │     Pause capture, engine status light
+├──────────────────────────────┤
+│ CLIPBOARD (pinned)       ▾   │  2. Clipboard: session's communal clips, every PC
+│  ▸ snip  cell-3 HMI   PC2    │     Copy · Unpin · Open
+│  ▸ md    Run notes    PC1    │
+├──────────────────────────────┤
+│ COPIES (this PC)   Pull ▾    │  3. Copies: automatic local clip history (5–15),
+│  ▸ claude-app  reply  12:04  │     tagged by app; Pin · Copy; Pull shows other PCs
+│  ▸ chatgpt-app reply  11:58  │
+├──────────────────────────────┤
+│            ↑ older           │  4. Chat history, bottom to top: newest message sits
+│  Grant: what's faulted?      │     just above the message box; scroll up for older.
+│  Frag: [thumb] Seen: …       │     Each answer: capture thumbnail (labelled web or
+│        Assumed: …  📌 Pin    │     VNC + node), seen/assumed, Pin to Clipboard
+├──────────────────────────────┤
+│ [General ▾] [📷 new|reuse]   │  5. Message box, fixed at the bottom: subject picker,
+│ Ask Frag…           [Send]   │     new / reuse capture, Enter or Ctrl+Shift+F
+└──────────────────────────────┘
+```
+
+**Behavior**
+- **Order is fixed** top to bottom as above. Clipboard and Copies are collapsible and capped (default 5 rows each, then scroll) so the chat keeps the remaining height; the message box never scrolls away.
+- **Chat history** is Frag's thread for the **current Shatter session** (Frag's "per document" thread = Shatter session, Frag D7). Switching session tabs switches the thread and both clip lists together.
+- **What Frag captures**: only Shatter's viewing area: the Electron web view or the noVNC canvas, via the Host API `capture()`. Never the sidebar, the session bar, other windows or the remote PC beyond the frame on screen. Labelled with the node and port (e.g. `server-pc:5900`).
+- **Frag never sends input** to the remote source, in View only or Control (Frag "never": no clicking or typing in a host).
+- **Answers to clips**: **Pin** puts a Frag answer on the Clipboard as a Markdown clip with `origin: frag`; Copy lands in Copies like any other copy. This delivers Frag L3 (send an answer to the clipboard).
+- **Local / Shared**: Frag threads and captures default to Local; sharing a thread asks once about captures (Frag D16, D18). Frag uses Shatter's host connection (port 3600), so one PC setting covers both (Frag D15).
+- **Stale stream**: if the VNC stream is stale (improvement 8), the capture button is disabled and the message box says "Last frame at [time]: reuse capture or reconnect."
+- **Without Frag** (initial build): only Clipboard and Copies show; no placeholder rows.
+
+**Host API in Shatter** (later Frag run; not built in Run 1):
+```
+listViewingAreas()  -> [{ id: sessionTabId, label: "server-pc:5900 (VNC)" | "Web: <title>", ... }]
+activeViewingArea() -> the active session tab's viewing area
+capture(id, rect?)  -> webContents.capturePage() of the viewing area only
+getContext(id)      -> { app: "shatter", session, node, port, protocol, mode: view-only|control }
+mountPanel(el)      -> rows 1, 4, 5 of the right sidebar
+scope()             -> Shatter's host connection (3600)
+```
 
 ## Embedded VNC: compatible options
 
@@ -206,7 +280,7 @@ New, for the clipboard, summary and shortcut goal:
 8. **Stale banner**: if the mesh VPN drops, the viewing area greys out with "Last frame at [time]".
 9. **Clip safety filter**: skip anything a password manager marks as private (the Windows "exclude from clipboard history" flag), and mask clips that look like passwords, keys or tokens. Masked clips are never synced or pinned.
 10. **Pin with one key** (e.g. Ctrl+Shift+P) from any app; the pinned clip lands in the active session's communal clipboard.
-11. **Pull panel**: shows each connected PC's recent clips for this session (preview only) with a Pull button.
+11. **Pull panel**: shows each connected PC's recent clips for this session (preview only) with a Pull button. Lives in the **Copies** section of the right sidebar (D30).
 12. **End-session prompt**: on Disconnect, offer Request summary so the next return starts with context.
 13. **Copy session as Markdown** (summary + shortcuts) for email, monday.com or a handoff doc.
 14. **Shortcut health check**: mark broken or offline shortcuts before Grant clicks.
@@ -218,11 +292,11 @@ Anything not reached in Run 1 rolls to Run 2 in the same order.
 
 | ID | Task | Covers |
 | --- | --- | --- |
-| T1 | Scaffold `products/shatter/app` from the Collide shell | Rename, icon, Lichen default, port 3600 (D5) |
+| T1 | Scaffold `products/shatter/app` from the Collide shell | Rename to Shatter, Shatter icon (Collide colorways), Lichen default, port 3600 (D5) |
 | T2 | Sessions + Shatter files + save location setting + Sessions list | D1, D19 |
 | T3 | Mesh VPN control: connect/disconnect, status light, Nodes list from the tailnet | D4, D17, improvements 1, 2 |
 | T4 | **Collide transfer**: watch Collide's save folders, send snips (image + callouts) and Markdown to the host, available on all 3 PCs | D28 |
-| T5 | Clipboard: automatic capture tagged by app (Claude, ChatGPT, other), Markdown kept as Markdown, safety filter, clip count 5–15 and storage limit, Pin to communal, peer pulls | D6, D7, D20, D21, D29, improvements 9–11 |
+| T5 | Clipboard: automatic capture tagged by app (Claude, ChatGPT, other), Markdown kept as Markdown, safety filter, clip count 5–15 and storage limit, Pin to communal, peer pulls. Built as the **right sidebar** with **Clipboard and Copies only** (Frag is a later run) | D6, D7, D20, D21, D29, D30, improvements 9–11 |
 | T6 | **Claude Code hand-off**: inbox folder, `shatter` command, session-end hook, Summary request copy field, Save summary | D8, D22, D27, improvement 12 |
 | T7 | Source shortcuts + Resume; web sources in the viewing area with View only default and stale banner | D2, improvements 4, 7, 8, 13 |
 | T8 | Embedded VNC: noVNC + bridge on the Shatter host, **Shatter helper** that starts/stops the VNC server on request, View only/Control, session bar, full screen; test against TigerVNC in the cloud, Grant checks on Windows | D3, D18, improvement 5 |
@@ -232,13 +306,13 @@ Anything not reached in Run 1 rolls to Run 2 in the same order.
 
 **Core line:** T1–T6 deliver the use case. If the run is short, stop after T6 and T11.
 
-**Out of Run 1:** Live/Mark callouts, Guacamole/RDP, Send to Shatter button in Collide, phone access.
+**Out of Run 1:** **Frag in the right sidebar** (former T5b: Host API adapter, Frag header, chat history bottom to top, message box, Pin answer to Clipboard; needs `packages/frag`, D31–D32), Collide embedded in the viewing area (D34), Live/Mark callouts, Guacamole/RDP, Send to Shatter button in Collide, phone access.
 **Never (use case):** GitHub hosting of Shatter data, Claude or OpenAI API calls.
 
 ## What Grant still needs to provide
 
-- [ ] **Concept layout** approved (D9).
-- [ ] **Answers to D27–D29** (or "use the recommended defaults").
+- [ ] **Concept layout** approved (D9), including the right sidebar mock above.
+- [ ] **Answers to D27–D29 and D34** (or "use the recommended defaults").
 - [ ] **Which of the 3 PCs is the Shatter host**, and the tailnet name of each.
 - [ ] **Collide save folders** on each PC (where snips and Markdown are saved).
 - [ ] **The 3 Claude Code project folders**, so the session-end hook can be added to each.
@@ -268,7 +342,10 @@ Anything not reached in Run 1 rolls to Run 2 in the same order.
 | R10c | Copying from the Claude or ChatGPT app can give plain text instead of Markdown | Capture the richest format on the clipboard; keep plain text if that's all there is |
 | R10d | Collide changes its save folder layout | Shatter reads Collide's settings for the folder path; T4 tests against the current Collide build |
 | R10 | Cloud build of the Windows installer fails | Reuse the Collide Run 4b Wine fix |
+| R11 | (Frag run) Frag captures customer or equipment screens over VNC | Captures Local by default, ask before sharing, Pause capture in the Frag header, 7-day deletion (Frag R3) |
+| R12 | Right sidebar gets crowded and the chat has no room | Clipboard and Copies collapsible and capped at 5 rows; message box fixed at the bottom |
+| R14 | (later runs) Shatter, Collide and Frag version drift | Shatter pins its Collide and Frag versions (Frag D23) |
 
 ## Files the team should create
 
-`products/shatter/`: `SPEC.md` (from this file once D9 and D27–D29 close), `PLAN.md`, `PROGRESS.md`, `HANDOFF.md`, `ISSUES.md`, `TESTER-NOTES.md`, `tickets/T1.md`–`T11.md`, `app/`.
+`products/shatter/`: `SPEC.md` (from this file once D9, D27–D29 and D34 close), `PLAN.md`, `PROGRESS.md`, `HANDOFF.md`, `ISSUES.md`, `TESTER-NOTES.md`, `tickets/T1.md`–`T11.md`, `app/`.
