@@ -36,7 +36,7 @@ Same roles and task loop as the Collide, Lite and Designer runs (`../collide/SPE
 | 1 | 10:00 PM, 2026-12-10 | Push check, then T1 onward |
 | 2 | 3:00 AM, 2026-12-11 (5 hours later, when the limit resets) (A) | Continues from `HANDOFF.md` until the board is done or usage reaches 75%; stops by 7:00 AM (Grant's hours) |
 
-How it starts: scheduled tasks cannot push to this repository (`docs/current-issues.md` row 8), so the run starts as the Designer run did: a scheduled wake into the planning session (`session_01EJCU4GBPpheBtz1t9Pd1E6`) at 10:00 PM, which starts the run session in the Project_Iron environment on Opus 5.5 with the repository attached, then checks that it started. Session 2 is a second wake at 3:00 AM that starts a continuation session if session 1 has stopped.
+How it starts: scheduled tasks cannot push to this repository (`docs/current-issues.md` row 8), so the run starts as the Designer run did: a scheduled wake into the planning session (`session_01EJCU4GBPpheBtz1t9Pd1E6`) at 10:00 PM, which starts the run session in the Project_Iron environment on Opus 5.5 with the repository attached, then checks that it started (`trig_01HXzXY3EaJmAM3ma94E1dJx`). Session 2 is a second wake at 3:00 AM (`trig_0157aEwqbjgwzEX24MFTf2mC`) that starts a continuation session if session 1 has stopped. Both need this planning session to stay reachable.
 
 ## Task board
 
