@@ -4,9 +4,9 @@ Dec 10, 2026 · Grant. **Status: D1–D8, D17–D26, D30 and D33 decided by Gran
 
 > **Initial build scope (Grant, 2026-12-10): Frag will be built later. In the right sidebar, the clipboard (Clipboard + Copies) is the only thing in scope for the initial build.** Everything about Frag in this brief describes the later run, so the sidebar is laid out with room for it now.
 
-Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Shatter app design" canvas (claude.ai artifact `WtNsWuoCrj3ycDp4QSTjJb`, renamed from "Netting app design" on 2026-12-10), copied with the Shatter name and icon to `design/screens/` (8 boards: 1, 1b–1e, 2, 3, 4). Frag reference: `products/frag/` brief (Frag-START v5) (not in this repository yet: Grant designs the Frag prototype first; not needed for Run 1).
+Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Shatter app design" canvas (claude.ai artifact `WtNsWuoCrj3ycDp4QSTjJb`, renamed from "Netting app design" on 2026-12-10), copied to `design/screens/` (8 boards: 1, 1b–1e, 2, 3, 4). Frag reference: `products/frag/` brief (Frag-START v5) (not in this repository yet: Grant designs the Frag prototype first; not needed for Run 1).
 
-**Icons (Grant 2026-12-10):** the coloured white-on-olive icon outside the app; inside the app a plain mark that always matches the text colour (white on dark themes). Files and rules: `design/icons/` and `RUN.md`. Run setup and the (A) defaults for open decisions: `RUN.md`.
+**Icons (Grant 2026-12-10):** the coloured white-on-olive icon outside the app, including the tray; inside the app a plain mark that always matches the text colour (white on dark themes). Files and rules: `design/icons/` and `RUN.md`. Run setup: `RUN.md`. Placeholders for every "What Grant still needs to provide" item in Run 1 (Grant).
 
 **Changes in v9:** Frag moves out of the initial build (D33 decided). Run 1's right sidebar has Clipboard and Copies only; T5b, D31–D32 and the Frag success criteria move to the later Frag run.
 
@@ -57,7 +57,7 @@ Shatter uses the **same stack and shell as Collide**, with two differences. **Op
 | **Shatter file** | A session's saved record: details, summaries, pinned clips and shortcuts, stored in the save location. |
 | **View only / Control** | Whether mouse and keyboard input reaches the remote source. View only is the default. |
 | **Right sidebar** | The docked panel on the right of every session tab: Frag header, Clipboard, Copies, Frag chat history, message box (D30). |
-| **Frag** | Grant's screen-reading assistant (octopus character, or Plain). In Shatter it captures the viewing area (web page or VNC desktop) and answers in the right sidebar. |
+| **Frag** | Grant's screen-reading assistant (by default no personality; characters Thud the octopus, Batter and Quiver can be picked). In Shatter it captures the viewing area (web page or VNC desktop) and answers in the right sidebar. |
 | **Clipboard (sidebar)** | The session's communal clipboard: pinned clips, visible on every PC. |
 | **Copies (sidebar)** | This PC's local clip history for the session (automatic), plus Pull from the other PCs. |
 
@@ -181,7 +181,7 @@ Docked on the right of every session tab, collapsible. One sidebar per window, s
 
 ```
 ┌──────────────────────────────┐
-│ [octopus] Frag      ▾ Plain  │  1. App icon + Frag: character picker, Local/Shared badge,
+│ [Frag icon] Frag     ▾ Frag  │  1. App icon + Frag: character picker, Local/Shared badge,
 │                     ⏸  ●     │     Pause capture, engine status light
 ├──────────────────────────────┤
 │ CLIPBOARD (pinned)       ▾   │  2. Clipboard: session's communal clips, every PC
