@@ -24,3 +24,29 @@ describe("session", () => {
     expect(select(s, "nope")).toBe(s);
   });
 });
+
+describe("sessions (the header tabs)", () => {
+  it("opens with Session 1; + adds Session 2 in front; numbers are not reused", async () => {
+    const { firstSessions, newSession, closeSession, activeSession, sessionTitle } = await import("./session");
+    let s = firstSessions();
+    expect(s.tabs.map(sessionTitle)).toEqual(["Session 1"]);
+    s = newSession(s);
+    expect(sessionTitle(activeSession(s))).toBe("Session 2");
+    s = closeSession(s, "session-2");
+    s = newSession(s);
+    expect(s.tabs.map(sessionTitle)).toEqual(["Session 1", "Session 3"]);
+  });
+
+  it("each session keeps its own shots; closing the front one shows its neighbour; closing the last leaves a new empty one", async () => {
+    const { firstSessions, newSession, closeSession, activeSession, updateActive, activateSession, sessionTitle } = await import("./session");
+    let s = updateActive(firstSessions(), (x) => addShot(x, { dataUrl: "a", takenAt: "2026-12-11T16:00:00Z" }));
+    s = newSession(s);
+    expect(activeSession(s).session.items).toHaveLength(0);
+    s = activateSession(s, "session-1");
+    expect(activeSession(s).session.items).toHaveLength(1);
+    s = closeSession(s, "session-1");
+    expect(sessionTitle(activeSession(s))).toBe("Session 2");
+    s = closeSession(s, "session-2");
+    expect(s.tabs.map(sessionTitle)).toEqual(["Session 3"]);
+  });
+});

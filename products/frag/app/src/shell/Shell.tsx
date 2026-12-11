@@ -11,7 +11,7 @@ import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGr
 import { installHook, type ShellSnapshot } from "./refState";
 import { ChatBubble, ChatPanel } from "../chat/ChatPanel";
 import { SessionView } from "../session/SessionView";
-import { addPhoto, addShot, currentItem, emptySession, select, type Session } from "../session/session";
+import { activateSession, activeSession, addPhoto, addShot, closeSession, currentItem, firstSessions, newSession, select, sessionTitle, updateActive, type Sessions } from "../session/session";
 import type { Tab } from "./tabs";
 import { activateTab, activeTab, closeTab, noTabs, openTab, type TabsState } from "./tabs";
 
@@ -40,16 +40,14 @@ export function Shell() {
   const [tabs, setTabs] = useState<TabsState>(noTabs);
   const [focus, setFocus] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  // The session (Grant 2026-12-11): every shot and photo until New session; the chat restarts with it (chatKey).
-  const [session, setSession] = useState<Session>(emptySession);
-  const [chatKey, setChatKey] = useState(0);
-  const [chatted, setChatted] = useState(false);
+  // Sessions are the header tabs (Grant 2026-12-11): each keeps its shots, photos and chat until it is closed.
+  const [sessions, setSessions] = useState<Sessions>(firstSessions);
   const [shooting, setShooting] = useState(false);
 
   // Each shot (Take shot or the Frag circle) is added to the session and shown; the chat opens. Nothing is sent yet.
   useEffect(() => {
     const stop = bridge()?.snap?.onTaken((s) => {
-      setSession((x) => addShot(x, { dataUrl: s.dataUrl, path: s.path, takenAt: s.takenAt }));
+      setSessions((x) => updateActive(x, (y) => addShot(y, { dataUrl: s.dataUrl, path: s.path, takenAt: s.takenAt })));
       setTabs((t) => ({ ...t, active: null }));
       setPanels({ right: true });
     });
@@ -76,23 +74,17 @@ export function Shell() {
     }
     const r = new FileReader();
     r.onload = () => {
-      setSession((x) => addPhoto(x, { dataUrl: String(r.result), fileName: file.name, takenAt: new Date().toISOString() }));
+      setSessions((x) => updateActive(x, (y) => addPhoto(y, { dataUrl: String(r.result), fileName: file.name, takenAt: new Date().toISOString() })));
       setTabs((t) => ({ ...t, active: null }));
     };
     r.onerror = () => setNotice({ tone: "error", text: `Could not read ${file.name}.` });
     r.readAsDataURL(file);
   };
 
-  const newSession = () => {
-    setSession(emptySession);
-    setChatKey((k) => k + 1);
-    setChatted(false);
-    setNotice({ tone: "success", text: "New session started" });
-  };
-
-  const shown = currentItem(session);
-  // One tab for the viewing area: the shot (or photo) shown now. It has no close button.
-  const shotTab: Tab | null = shown ? { id: "shot", key: "shot", kind: "session", title: shown.name, dirty: false } : null;
+  const front = activeSession(sessions);
+  const shown = currentItem(front.session);
+  const sessionTabs: Tab[] = sessions.tabs.map((t) => ({ id: t.id, key: t.id, kind: "session", title: sessionTitle(t), dirty: false }));
+  const isSession = (id: string) => sessions.tabs.some((t) => t.id === id);
 
   // The theme on <html>, remembered; "system" follows the computer while it is on.
   useEffect(() => {
@@ -154,7 +146,7 @@ export function Shell() {
     }
   };
 
-  const front = activeTab(tabs);
+  const inFront = activeTab(tabs);
   return (
     <div className="app" data-testid="shell">
       <header className="topbar">
@@ -163,11 +155,18 @@ export function Shell() {
           <span className="word">Frag</span>
         </span>
         <TabBar
-          tabs={shotTab ? [shotTab, ...tabs.tabs] : tabs.tabs}
-          active={tabs.active ?? (shotTab ? shotTab.id : null)}
-          onActivate={(id) => setTabs((s) => (id === "shot" ? { ...s, active: null } : activateTab(s, id)))}
-          onClose={(id) => {
-            if (id !== "shot") setTabs((s) => closeTab(s, id));
+          tabs={[...sessionTabs, ...tabs.tabs]}
+          active={tabs.active ?? sessions.active}
+          onActivate={(id) => {
+            if (isSession(id)) {
+              setSessions((s) => activateSession(s, id));
+              setTabs((s) => ({ ...s, active: null }));
+            } else setTabs((s) => activateTab(s, id));
+          }}
+          onClose={(id) => (isSession(id) ? setSessions((s) => closeSession(s, id)) : setTabs((s) => closeTab(s, id)))}
+          onNew={() => {
+            setSessions(newSession);
+            setTabs((s) => ({ ...s, active: null }));
           }}
         />
         <span className="topend">
@@ -196,7 +195,7 @@ export function Shell() {
       </header>
       <div className="rowbody">
         <main className="view">
-          {front?.kind === "settings" ? (
+          {inFront?.kind === "settings" ? (
             <SettingsTab
               saved={settings}
               onSave={(s) => void save(s)}
@@ -209,34 +208,35 @@ export function Shell() {
             />
           ) : (
             <SessionView
-              session={session}
+              session={front.session}
               onTakeShot={bridge() ? () => void takeShot() : undefined}
               shooting={shooting}
               onAddPhoto={addPhotoFile}
-              onSelect={(id) => setSession((x) => select(x, id))}
-              onNewSession={newSession}
-              canReset={session.items.length > 0 || chatted}
+              onSelect={(id) => setSessions((x) => updateActive(x, (y) => select(y, id)))}
             />
           )}
         </main>
-        {panels.right ? (
-          <ChatPanel
-            key={chatKey}
-            onCollapse={() => setPanels({ right: false })}
-            viewing={shown ? { dataUrl: shown.dataUrl, name: shown.name, kind: shown.kind, path: shown.path } : null}
-            onSent={() => setChatted(true)}
-          />
-        ) : (
-          // In the desktop app the circle is its own always-on-top window (Overlay); in a browser it sits here.
-          !bridge() && <ChatBubble onOpen={() => setPanels({ right: true })} />
-        )}
+        {/* One chat per session, kept mounted so collapsing or switching tabs never loses a conversation. */}
+        {sessions.tabs.map((t) => {
+          const item = t.id === front.id ? shown : currentItem(t.session);
+          return (
+            <ChatPanel
+              key={t.id}
+              hidden={!panels.right || t.id !== front.id}
+              onCollapse={() => setPanels({ right: false })}
+              viewing={item ? { dataUrl: item.dataUrl, name: item.name, kind: item.kind, path: item.path } : null}
+            />
+          );
+        })}
+        {/* In the desktop app the circle is its own window, shown while Frag is minimized; in a browser it sits here. */}
+        {!panels.right && !bridge() && <ChatBubble onOpen={() => setPanels({ right: true })} />}
       </div>
       <footer className="statusbar">
         <span data-testid="status-mode">
           {MODE_NAME[settings.mode]} · port {settings.port}
         </span>
         <span className="grow" />
-        <span data-testid="status-view">{front?.kind === "settings" ? "Settings" : (shown?.name ?? "No shots")}</span>
+        <span data-testid="status-view">{inFront?.kind === "settings" ? "Settings" : `${sessionTitle(front)} · ${shown?.name ?? "No shots"}`}</span>
       </footer>
       <Toasts notice={notice} />
     </div>

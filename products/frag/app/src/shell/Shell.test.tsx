@@ -1,5 +1,5 @@
 // T1: the Frag shell in jsdom: panels, the hook, Settings (mode, port, Appearance, About) and the desktop bridge.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { checkDraft } from "./parts";
@@ -136,56 +136,64 @@ describe("the session: shots in the viewing area (Grant 2026-12-11)", () => {
     return { take, fire: (s: unknown) => act(() => fire!(s)) };
   };
 
-  it("starts empty: No shots yet, no tab, Take shot disabled outside the desktop app", () => {
+  it("opens with one tab, Session 1, empty: No shots yet; Take shot disabled outside the desktop app", () => {
     render(<App />);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 1"]);
     expect(screen.getByText("No shots yet")).toBeTruthy();
-    expect(screen.queryByRole("tab")).toBeNull();
     expect((screen.getByRole("button", { name: "Take shot" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("sees").textContent).toBe("Nothing in the viewing area");
   });
 
-  it("Take shot asks the desktop app; the shot is shown with one tab named for it, and the chat sees it", async () => {
+  it("Take shot asks the desktop app; the shot is shown in the session in front and the chat sees it", async () => {
     const { take } = desktop();
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Collapse chat" }));
     fireEvent.click(screen.getByRole("button", { name: "Take shot" }));
     await waitFor(() => expect(take).toHaveBeenCalledOnce());
-    const tab = await screen.findByRole("tab");
-    expect(tab.textContent).toMatch(/^Shot 1 · /);
-    expect(tab.querySelector("button")).toBeNull();
+    await screen.findByTestId("stage");
     expect(screen.getByTestId("stage").querySelector("img")!.getAttribute("src")).toBe("data:image/png;base64,S1");
     expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
     expect(screen.getByTestId("sees").textContent).toMatch(/^Frag sees: Shot 1 · /);
+    expect(screen.getByTestId("status-view").textContent).toMatch(/^Session 1 · Shot 1 · /);
     expect(screen.queryByTestId("msg-grant")).toBeNull();
   });
 
-  it("keeps every shot; the newest is shown and the strip shows any of them; Send carries the shown one", async () => {
+  it("keeps every shot of the session; the strip shows any of them; Send carries the shown one", async () => {
     const d = desktop();
     render(<App />);
     d.fire(shot(1));
     d.fire(shot(2));
-    expect(screen.getAllByRole("tab")).toHaveLength(1);
-    expect(screen.getByRole("tab").textContent).toMatch(/^Shot 2/);
     const thumbs = screen.getAllByRole("listitem");
     expect(thumbs.map((t) => t.textContent)).toEqual([expect.stringMatching(/^Shot 2/), expect.stringMatching(/^Shot 1/)]);
     fireEvent.click(thumbs[1]);
-    expect(screen.getByRole("tab").textContent).toMatch(/^Shot 1/);
+    expect(screen.getByTestId("sees").textContent).toMatch(/^Frag sees: Shot 1/);
     fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "What's on screen?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(screen.getByTestId("msg-grant").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,S1"));
+    await waitFor(() => expect(screen.getByRole("complementary", { name: "Chat" }).querySelector('[data-testid="msg-grant"] img')?.getAttribute("src")).toBe("data:image/png;base64,S1"));
   });
 
-  it("New session clears the shots and the chat", async () => {
+  it("each tab is a session with its own shots and chat; + starts one; closing a tab ends it", async () => {
     const d = desktop();
     render(<App />);
     d.fire(shot(1));
-    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "hi" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "first" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await screen.findByTestId("msg-grant");
+    const chat = () => within(screen.getByRole("complementary", { name: "Chat" }));
+    await chat().findByText("first");
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 1", "Session 2"]);
     expect(screen.getByText("No shots yet")).toBeTruthy();
-    expect(screen.queryByRole("tab")).toBeNull();
-    expect(screen.queryByTestId("msg-grant")).toBeNull();
-    expect((screen.getByRole("button", { name: "New session" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(chat().queryByText("first")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Session 1/ }));
+    expect(chat().getByText("first")).toBeTruthy();
+    expect(screen.getByTestId("stage")).toBeTruthy();
+    // collapsing and reopening the chat keeps the conversation
+    fireEvent.click(screen.getByRole("button", { name: "Collapse chat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show or hide chat" }));
+    expect(chat().getByText("first")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close Session 1" }));
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 2"]);
+    fireEvent.click(screen.getByRole("button", { name: "Close Session 2" }));
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 3"]);
   });
 });

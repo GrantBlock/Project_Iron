@@ -1,5 +1,6 @@
-// The viewing area (Grant 2026-12-11): a bar with Take shot (the main action), Add photo (a picture for context) and
-// New session; the shown shot or photo; and a strip of every item in the session, newest first, to show any of them.
+// The viewing area of one session (Grant 2026-12-11): a bar with Take shot (the main action) and Add photo (a picture
+// for context); the shown shot or photo; and a strip of every item in the session, newest first, to show any of them.
+// Sessions are the header tabs (+ starts one).
 import { useRef } from "react";
 import { FragMark, Icon } from "../ds";
 import { currentItem, type Session } from "./session";
@@ -11,12 +12,9 @@ export interface SessionViewProps {
   shooting?: boolean;
   onAddPhoto: (file: File) => void;
   onSelect: (id: string) => void;
-  onNewSession: () => void;
-  /** True when there is anything to clear (shots, photos or chat). */
-  canReset: boolean;
 }
 
-export function SessionView({ session, onTakeShot, shooting = false, onAddPhoto, onSelect, onNewSession, canReset }: SessionViewProps) {
+export function SessionView({ session, onTakeShot, shooting = false, onAddPhoto, onSelect }: SessionViewProps) {
   const file = useRef<HTMLInputElement>(null);
   const cur = currentItem(session);
   return (
@@ -48,11 +46,6 @@ export function SessionView({ session, onTakeShot, shooting = false, onAddPhoto,
             e.target.value = "";
           }}
         />
-        <span className="grow" />
-        <button type="button" className="btn ghost" onClick={onNewSession} disabled={!canReset} title="Clear the shots, photos and chat">
-          <Icon name="rotate-ccw" size={15} />
-          New session
-        </button>
       </div>
       {cur ? (
         <div className="stage" data-testid="stage">

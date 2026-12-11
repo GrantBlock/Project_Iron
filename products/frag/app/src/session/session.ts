@@ -49,3 +49,51 @@ export function select(s: Session, id: string): Session {
 }
 
 export const currentItem = (s: Session): SessionItem | null => s.items.find((i) => i.id === s.current) ?? null;
+
+/** The header tabs are sessions (Grant 2026-12-11): "Session 1", "Session 2", …; each keeps its shots and its chat. */
+export interface SessionTab {
+  id: string;
+  /** Its number in this run of Frag: "Session n". */
+  n: number;
+  session: Session;
+}
+
+export interface Sessions {
+  tabs: SessionTab[];
+  active: string;
+  /** The last number used. */
+  last: number;
+}
+
+const tabOf = (n: number): SessionTab => ({ id: `session-${n}`, n, session: emptySession });
+
+/** Frag opens with one empty session. */
+export const firstSessions = (): Sessions => ({ tabs: [tabOf(1)], active: "session-1", last: 1 });
+
+export const sessionTitle = (t: SessionTab) => `Session ${t.n}`;
+
+/** + in the tab bar: a new empty session, in front. */
+export function newSession(s: Sessions): Sessions {
+  const t = tabOf(s.last + 1);
+  return { tabs: [...s.tabs, t], active: t.id, last: t.n };
+}
+
+/** Close a session (its shots and chat go). The next one takes its place; closing the last leaves a new empty one. */
+export function closeSession(s: Sessions, id: string): Sessions {
+  const i = s.tabs.findIndex((t) => t.id === id);
+  if (i < 0) return s;
+  const tabs = s.tabs.filter((t) => t.id !== id);
+  if (!tabs.length) return newSession({ ...s, tabs: [] });
+  return { ...s, tabs, active: s.active === id ? tabs[Math.min(i, tabs.length - 1)].id : s.active };
+}
+
+export function activateSession(s: Sessions, id: string): Sessions {
+  return s.active === id || !s.tabs.some((t) => t.id === id) ? s : { ...s, active: id };
+}
+
+export const activeSession = (s: Sessions): SessionTab => s.tabs.find((t) => t.id === s.active) ?? s.tabs[0];
+
+/** Change the session in front (add a shot, select an item, …). */
+export function updateActive(s: Sessions, f: (x: Session) => Session): Sessions {
+  return { ...s, tabs: s.tabs.map((t) => (t.id === s.active ? { ...t, session: f(t.session) } : t)) };
+}

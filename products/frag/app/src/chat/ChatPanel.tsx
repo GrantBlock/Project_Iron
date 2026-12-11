@@ -10,11 +10,11 @@ export interface ChatPanelProps {
   onCollapse?: () => void;
   /** What the viewing area shows; Frag sees it with every question. */
   viewing?: Attachment | null;
-  /** Called once a question is sent (the shell enables New session). */
-  onSent?: () => void;
+  /** Hidden but kept (another session in front, or the chat collapsed): the conversation stays. */
+  hidden?: boolean;
 }
 
-export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = null, onSent }: ChatPanelProps) {
+export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = null, hidden = false }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,6 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = nu
     const pendingId = withQ[withQ.length - 1].id;
     setMessages(withQ);
     setDraft("");
-    onSent?.();
     setBusy(true);
     try {
       const answer = await engine(q, history, sent);
@@ -48,7 +47,7 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = nu
   };
 
   return (
-    <aside className="chat" aria-label="Chat" data-testid="chat">
+    <aside className="chat" aria-label="Chat" data-testid="chat" hidden={hidden}>
       <div className="chathead">
         <FragMark size={22} />
         <span className="word">Frag</span>

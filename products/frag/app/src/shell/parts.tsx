@@ -8,8 +8,8 @@ import type { Tab, TabKind } from "./tabs";
 const TAB_ICON: Record<TabKind, string> = { session: "image", settings: "settings" };
 
 /** Tabs in the header: × or a middle click closes. */
-export function TabBar({ tabs, active, onActivate, onClose }: { tabs: readonly Tab[]; active: string | null; onActivate: (id: string) => void; onClose: (id: string) => void }) {
-  if (tabs.length === 0) return null;
+export function TabBar({ tabs, active, onActivate, onClose, onNew }: { tabs: readonly Tab[]; active: string | null; onActivate: (id: string) => void; onClose: (id: string) => void; onNew?: () => void }) {
+  if (tabs.length === 0 && !onNew) return null;
   return (
     <div className="tabbar" role="tablist" aria-label="Open tabs">
       {tabs.map((t) => (
@@ -33,8 +33,6 @@ export function TabBar({ tabs, active, onActivate, onClose }: { tabs: readonly T
         >
           <Icon name={TAB_ICON[t.kind]} size={14} />
           <span className="tn">{t.title}</span>
-          {/* The shot tab (kind "session") always stays: it shows the session's current shot (Grant 2026-12-11). */}
-          {t.kind !== "session" && (
           <button
             type="button"
             className="tx"
@@ -47,9 +45,13 @@ export function TabBar({ tabs, active, onActivate, onClose }: { tabs: readonly T
           >
             <Icon name="x" size={14} />
           </button>
-          )}
         </div>
       ))}
+      {onNew && (
+        <button type="button" className="paneltog addtab" aria-label="New session" title="New session" onClick={onNew}>
+          <Icon name="plus" size={16} />
+        </button>
+      )}
     </div>
   );
 }

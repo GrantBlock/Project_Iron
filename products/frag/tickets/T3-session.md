@@ -14,3 +14,6 @@ Unit: `session.test.ts`, `snap.test.ts` (a hidden circle stays hidden), Shell se
 
 ## Windows check (TESTER-NOTES)
 A real minimize shows the circle; Take shot hides Frag for the shot; the circle never appears in a shot; multiple monitors take the right screen.
+
+## Change (Grant 2026-12-11): the header tabs are sessions
+Each tab is a session ("Session n"): its own shots, photos and chat. **+** in the tab bar starts one (New session left the viewing-area bar); closing a tab ends that session; closing the last leaves a new empty one. Switching tabs swaps the viewing area and the chat. Chats stay mounted per session, which also fixes collapsing the chat losing its messages.

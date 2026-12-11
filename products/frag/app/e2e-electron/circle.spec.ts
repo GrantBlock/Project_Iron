@@ -4,7 +4,7 @@ import { launch, type Launched } from "./launch";
 
 // Take shot (Grant 2026-12-11): the Take shot button in the viewing area, or the Frag circle, an always-on-top window
 // shown only while Frag is minimized. A shot minimizes Frag if it is open, captures the screen, brings Frag back and
-// shows the shot in the viewing area (one tab, named for the shot); the session keeps every shot.
+// shows the shot in the viewing area of the session in front (the header tabs are sessions); the session keeps every shot.
 // xvfb has no window manager, so BrowserWindow.minimize() does nothing here: the tests emit the window's own
 // "minimize" and "restore" events instead (TESTER-NOTES: check a real minimize on Windows).
 
@@ -43,17 +43,18 @@ test("the circle is a small always-on-top window, hidden while Frag is open and 
   }
 });
 
-test("Take shot in the viewing area: saved in Local/captures, shown in the one tab, Frag back, circle hidden", async () => {
+test("Take shot in the viewing area: shown in Session 1, Frag back, circle hidden; the session keeps every shot", async () => {
   const run = await launch();
   try {
     const { main } = await ready(run);
     await main.getByRole("button", { name: "Take shot" }).click();
-    await expect(main.getByRole("tab")).toHaveText(/^Shot 1 · /);
+    await expect(main.getByTestId("status-view")).toHaveText(/^Session 1 · Shot 1 · /);
     await expect(main.getByTestId("stage").locator("img")).toBeVisible();
+    await expect(main.getByRole("tab")).toHaveText(["Session 1"]);
     await expect(main.getByTestId("sees")).toHaveText(/^Frag sees: Shot 1 · /);
     expect(await state(run)).toMatchObject({ mainMin: false, circle: false });
     await main.getByRole("button", { name: "Take shot" }).click();
-    await expect(main.getByRole("tab")).toHaveText(/^Shot 2 · /);
+    await expect(main.getByTestId("status-view")).toHaveText(/^Session 1 · Shot 2 · /);
     await expect(main.getByRole("listitem")).toHaveCount(2);
   } finally {
     await run.close();
@@ -71,7 +72,7 @@ test("the circle while Frag is minimized: takes the shot and brings Frag back sh
     };
     expect(shot.path).toMatch(/Local[\\/]captures[\\/]snap-\d{8}-\d{6}\.png$/);
     expect(existsSync(shot.path)).toBe(true);
-    await expect(main.getByRole("tab")).toHaveText(/^Shot 1 · /);
+    await expect(main.getByTestId("status-view")).toHaveText(/^Session 1 · Shot 1 · /);
     await expect.poll(async () => await state(run)).toMatchObject({ mainMin: false, circle: false });
   } finally {
     await run.close();
