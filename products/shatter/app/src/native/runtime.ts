@@ -1,7 +1,7 @@
 // T2: what the desktop app's main process runs for sessions, by the settings (settings.json):
 //   - Shatter host: the sessions live in the save location (storage.ts, through one hub); the host server
-//     (server.ts, port from the settings) starts only once an access password is set (A), so a fresh install opens
-//     no port. The window uses the hub in process; Connected PCs use the server.
+//     (server.ts, port from the settings, address from host.json: default 127.0.0.1, never a wildcard) starts only
+//     once an access password is set (A), so a fresh install opens no port. The window uses the hub in process; Connected PCs use the server.
 //   - Connected PC: the sessions come from the host through the client (client/index.ts), with its /events stream
 //     forwarded to the window. The access password for the host is kept encrypted by the OS (Electron safeStorage)
 //     in the user-data folder (A); without OS encryption it is not stored.
@@ -11,6 +11,7 @@ import { createHub, type SessionHub } from "./host/hub";
 import { createHostServer, type HostServer, type HostServerDeps } from "./host/server";
 import { createStorage, type StorageFs } from "./host/storage";
 import { createClient, type ShatterClient } from "./client";
+import { readBindAddress } from "./hostConfig";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
@@ -25,20 +26,24 @@ export interface RuntimeDeps {
   fs: StorageFs & AccessFileDeps["fs"] & { readFileSync(p: string): Uint8Array; writeFileSync(p: string, data: Uint8Array): void };
   path: Parameters<typeof createStorage>[0]["path"] & { join(...parts: string[]): string };
   http: HostServerDeps["http"];
-  crypto: AccessFileDeps["crypto"];
+  crypto: AccessFileDeps["crypto"] & HostServerDeps["crypto"];
   fetch?: typeof fetch;
   /** The user's home folder (app.getPath("home")): the default save location is <home>/Shatter/sessions (A). */
   home: () => string;
   userData: () => string;
   settings: SettingsStore;
   secrets?: SecretBox;
-  /** Every session change, for the window. */
-  onEvent: (e: SessionEvent) => void;
-  /** The address the host server binds (A: every interface, so the tailnet reaches it; password-protected). */
+  /** Every session change, for the window ("resync": the connection to the host came back; list again). */
+  onEvent: (e: RuntimeEvent) => void;
+  /** The address the host server binds; default host.json's bindAddress, else 127.0.0.1 (hostConfig.ts). Never a wildcard. */
   bindAddress?: string;
   /** Wait before reconnecting a dropped /events stream (default 5 s). */
   retryMs?: number;
 }
+
+/** What the window hears: a session change, or "resync" after the Connected PC's event stream reconnected
+ *  (changes may have been missed while it was down). */
+export type RuntimeEvent = SessionEvent | { type: "resync" };
 
 export type ServerState = "off" | "no-password" | "listening" | "error";
 
@@ -125,21 +130,23 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return hub;
   };
 
-  const listenEvents = (c: ShatterClient) => {
+  const listenEvents = (c: ShatterClient, again = false) => {
     c.subscribe(deps.onEvent, () => {
       // The stream ended (the host restarted or the network dropped): try again later.
-      if (client === c && !closed) retry = setTimeout(() => listenEvents(c), deps.retryMs ?? 5000);
+      if (client === c && !closed) retry = setTimeout(() => listenEvents(c, true), deps.retryMs ?? 5000);
     })
       .then((stop) => {
         if (client === c) {
           stopEvents = stop;
           state = { ...state, error: null };
+          // Back after a drop: changes may have been missed, so the window lists again.
+          if (again) deps.onEvent({ type: "resync" });
         } else stop();
       })
       .catch((e: unknown) => {
         if (client !== c || closed) return;
         state = { ...state, error: e instanceof Error ? e.message : String(e) };
-        retry = setTimeout(() => listenEvents(c), deps.retryMs ?? 5000);
+        retry = setTimeout(() => listenEvents(c, true), deps.retryMs ?? 5000);
       });
   };
 
@@ -160,7 +167,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await stopServer();
       const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash });
       try {
-        const port = await s.listen(settings.port, deps.bindAddress ?? "0.0.0.0");
+        const port = await s.listen(settings.port, deps.bindAddress ?? readBindAddress({ fs: deps.fs, path: deps.path, userData: deps.userData }));
         server = s;
         serverKey = key;
         state = { mode: "host", saveLocation: root, server: "listening", port, hasPassword: true, error: null };

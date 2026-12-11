@@ -84,7 +84,10 @@ export function Shell() {
 
   // Load the list, then follow changes made elsewhere (another PC through the host, another browser tab).
   useEffect(() => {
-    const stop = backend.subscribe((e) => setSessionList((l) => applyEvent(l, e)));
+    const stop = backend.subscribe((e) => {
+      if (e.type === "resync") reload();
+      else setSessionList((l) => applyEvent(l, e));
+    });
     reload();
     refreshHost();
     return stop;

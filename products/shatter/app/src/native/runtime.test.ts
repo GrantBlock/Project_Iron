@@ -8,8 +8,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createRuntime, saveLocationOf, type Runtime } from "./runtime";
-import type { SessionEvent } from "./session";
+import { createRuntime, saveLocationOf, type Runtime, type RuntimeEvent } from "./runtime";
 import { createSettings, DEFAULT_SETTINGS } from "./settings";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -29,7 +28,7 @@ function pc(settings: Record<string, unknown>) {
   const userData = path.join(dir, "user-data");
   const store = createSettings({ fs, path, userData: () => userData });
   store.save({ ...DEFAULT_SETTINGS, ...settings });
-  const events: SessionEvent[] = [];
+  const events: RuntimeEvent[] = [];
   const rt: Runtime = createRuntime({ fs, path, http, crypto, home: () => path.join(dir, "home"), userData: () => userData, settings: store, secrets, onEvent: (e) => events.push(e), bindAddress: "127.0.0.1", retryMs: 50 });
   cleanups.push(() => rt.close());
   return { dir, userData, store, rt, events };
@@ -66,6 +65,11 @@ describe("runtime", () => {
     const made = await conn.rt.sessions.create({ name: "From PC 2" });
     await expect.poll(() => host.events.some((e) => e.type === "session-created" && e.session.id === made.id)).toBe(true);
     await expect.poll(() => conn.events.some((e) => e.type === "session-created" && e.session.id === made.id)).toBe(true);
+
+    // The host's server goes away and comes back: the Connected PC reconnects and asks its window to list again.
+    await host.rt.setPassword("");
+    await host.rt.setPassword("pw-123");
+    await expect.poll(() => conn.events.some((e) => e.type === "resync"), { timeout: 5000 }).toBe(true);
 
     // Moving the save location moves where new sessions go.
     host.store.save({ ...host.store.get(), saveLocation: path.join(host.dir, "elsewhere") });

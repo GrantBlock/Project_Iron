@@ -5,7 +5,7 @@
 //   - ?sample in the URL: sample sessions in memory only, tagged and marked "sample", never saved.
 import { strToU8, zipSync } from "fflate";
 import { buildSession, check, patchSession, SessionSchema, slugify, uniqueSlug, type NewSession, type Session, type SessionEvent, type SessionPatch } from "../native/session";
-import type { ShatterBridge } from "../native/bridge";
+import type { RuntimeEvent, ShatterBridge } from "../native/bridge";
 
 export interface SessionsBackend {
   readonly kind: "desktop" | "browser" | "sample";
@@ -17,8 +17,8 @@ export interface SessionsBackend {
   remove(id: string): Promise<void>;
   /** Save the session as a zip: the desktop app asks where; the browser downloads it. A message for the toast. */
   exportZip(id: string): Promise<string | null>;
-  /** Changes made elsewhere (another PC, another tab); returns a function that stops listening. */
-  subscribe(listener: (e: SessionEvent) => void): () => void;
+  /** Changes made elsewhere (another PC, another tab), or "resync" (list again); returns a function that stops listening. */
+  subscribe(listener: (e: RuntimeEvent) => void): () => void;
 }
 
 export const SESSIONS_KEY = "shatter.sessions";

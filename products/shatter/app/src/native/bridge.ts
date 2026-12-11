@@ -1,12 +1,12 @@
 // T1: the type of `window.shatter`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
 // and the IPC channel names behind it (the pattern of the snip tool's bridge, renamed). T2 adds sessions, the access
 // password and the folder picker.
-import type { RuntimeStatus } from "./runtime";
-import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
+import type { RuntimeEvent, RuntimeStatus } from "./runtime";
+import type { NewSession, Session, SessionPatch } from "./session";
 import type { ShatterSettings } from "./settings";
 
 export type { ShatterSettings } from "./settings";
-export type { RuntimeStatus } from "./runtime";
+export type { RuntimeEvent, RuntimeStatus } from "./runtime";
 export type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
@@ -48,8 +48,8 @@ export interface ShatterBridge {
     remove(id: string): Promise<void>;
     /** Asks where to save `<slug>.zip` and writes it; resolves with the file, or null when cancelled. */
     exportZip(id: string): Promise<string | null>;
-    /** Every change (this PC's or another's); returns a function that stops listening. */
-    onEvent(listener: (e: SessionEvent) => void): () => void;
+    /** Every change (this PC's or another's), or "resync" (list again); returns a function that stops listening. */
+    onEvent(listener: (e: RuntimeEvent) => void): () => void;
   };
   /** T2: the host server and the access password (never sent back to the page). */
   host: {

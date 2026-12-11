@@ -4,11 +4,11 @@
 //   GET/POST /sessions, GET/PUT/DELETE /sessions/:id, GET /sessions/:id/export.zip, GET /events
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { SessionEvent } from "../session";
-import { verifyPassword } from "./access";
+import { verifyPasswordAsync } from "./access";
 import { createHub, type SessionHub } from "./hub";
 import type { SessionStorage } from "./storage";
 
-type Crypto = Parameters<typeof verifyPassword>[2];
+type Crypto = Parameters<typeof verifyPasswordAsync>[2];
 
 export interface HostServerDeps {
   http: Pick<typeof import("node:http"), "createServer">;
@@ -80,15 +80,17 @@ const sseMessage = (e: SessionEvent) => `event: ${e.type}\ndata: ${JSON.stringif
 export function createHostServer(deps: HostServerDeps): HostServer {
   const hub = deps.hub ?? createHub(deps.storage);
   const streams = new Set<ServerResponse>();
-  // The one password that verified, kept in memory so each request is not a fresh scrypt (wrong ones always are).
-  let verified: string | null = null;
+  // The one password that verified, kept in memory so each request is not a fresh scrypt (wrong ones always are),
+  // compared in constant time.
+  let verified: Buffer | null = null;
 
-  const allowed = (req: IncomingMessage): boolean => {
+  const allowed = async (req: IncomingMessage): Promise<boolean> => {
     const key = req.headers[KEY_HEADER];
     if (typeof key !== "string" || !key) return false;
-    if (verified !== null && key.length === verified.length && key === verified) return true;
-    if (!verifyPassword(key, deps.accessHash, deps.crypto)) return false;
-    verified = key;
+    const given = Buffer.from(key, "utf8");
+    if (verified !== null && given.length === verified.length && deps.crypto.timingSafeEqual(given, verified)) return true;
+    if (!(await verifyPasswordAsync(key, deps.accessHash, deps.crypto))) return false;
+    verified = given;
     return true;
   };
 
@@ -108,7 +110,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
   };
 
   const route = async (req: IncomingMessage, res: ServerResponse) => {
-    if (!allowed(req)) return send(res, 401, { error: "The access password is missing or wrong." });
+    if (!(await allowed(req))) return send(res, 401, { error: "The access password is missing or wrong." });
     const url = new URL(req.url ?? "/", "http://host");
     const parts = url.pathname.split("/").filter(Boolean);
     let seg: string[];
