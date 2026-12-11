@@ -1,0 +1,50 @@
+// T1: the main-process side of `window.shatter` (the snip tool's IPC table, renamed). `registerBridge` wires every
+// channel of the preload bridge; Electron's modules are passed in, so the whole table is unit-tested with a fake `ipcMain`.
+
+import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
+import type { SettingsStore } from "./settings";
+
+export interface IpcEventLike {
+  senderFrame?: { url: string } | null;
+}
+
+export interface IpcMainLike {
+  handle(channel: string, listener: (event: IpcEventLike, ...args: unknown[]) => unknown): void;
+}
+
+export interface BridgeDeps {
+  ipcMain: IpcMainLike;
+  /** True when the frame at `url` is one of Shatter's own pages; any other sender is refused. */
+  isTrusted: (url: string) => boolean;
+  /** settings.json in the user-data folder (settings.ts). */
+  settings: SettingsStore;
+}
+
+export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
+
+/** The text the page gets for a failure: the error's own cause-and-fix message. */
+export function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** Register every bridge channel. Returns the channels registered (for the tests). */
+export function registerBridge(deps: BridgeDeps): string[] {
+  const trusted = (event: IpcEventLike) => deps.isTrusted(event?.senderFrame?.url ?? "");
+  const registered: string[] = [];
+  const handle = (method: InvokeMethod, run: (...args: unknown[]) => unknown) => {
+    registered.push(INVOKE_CHANNELS[method]);
+    deps.ipcMain.handle(INVOKE_CHANNELS[method], async (event, ...args): Promise<IpcReply> => {
+      if (!trusted(event)) return { ok: false, error: UNTRUSTED_SENDER };
+      try {
+        return { ok: true, value: await run(...args) };
+      } catch (e) {
+        return { ok: false, error: errorText(e) };
+      }
+    });
+  };
+
+  handle("settings.get", () => deps.settings.get());
+  // The value comes from the page: settings.ts checks every field.
+  handle("settings.save", (value) => deps.settings.save(value));
+  return registered;
+}
