@@ -8,6 +8,7 @@
 "use strict";
 
 const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, net, protocol, safeStorage } = require("electron");
+const { execFile } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -63,6 +64,17 @@ const webPreferences = {
 let main = null;
 let tray = null;
 let runtime = null;
+let vpn = null;
+
+// T3: runs the Tailscale CLI without a shell. ENOENT (not installed) rejects; any exit code resolves with the output.
+const runCli = (cmd, args) =>
+  new Promise((resolve, reject) => {
+    // status must answer within 5 s (the adapter also gives up then); up and down may wait on Tailscale longer.
+    execFile(cmd, args, { windowsHide: true, timeout: args[0] === "status" ? 5_000 : 60_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== "number") return reject(err);
+      resolve({ stdout: String(stdout), stderr: String(stderr), code: err ? Number(err.code) : 0 });
+    });
+  });
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
 function createMainWindow() {
@@ -131,12 +143,26 @@ app.whenReady().then(() => {
       if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.sessions, e);
     },
   });
+  // T3: the mesh VPN. While connected the host server listens on this PC's tailnet address (host.json), else 127.0.0.1.
+  vpn = native.createVpnService({
+    exec: runCli,
+    env: process.env,
+    packaged: app.isPackaged,
+    onChange: (s) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.vpn, s);
+    },
+    hostConfig: { fs, path, userData: () => app.getPath("userData") },
+    applyBind: () => runtime.apply(),
+    onError: (e) => process.emitWarning(`Shatter: the host bind address did not follow the mesh VPN (${e instanceof Error ? e.message : String(e)})`),
+  });
+  vpn.start();
   void runtime.apply();
   native.registerBridge({
     ipcMain,
     isTrusted: isAppUrl,
     settings,
     runtime,
+    vpn,
     chooseFolder: async (current) => {
       const options = { title: "Save location", properties: ["openDirectory", "createDirectory"], defaultPath: current || undefined };
       const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, options) : await dialog.showOpenDialog(options);
@@ -171,5 +197,6 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   if (tray && !tray.isDestroyed()) tray.destroy();
+  if (vpn) vpn.stop();
   if (runtime) void runtime.close();
 });

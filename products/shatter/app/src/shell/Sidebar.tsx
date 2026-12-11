@@ -1,9 +1,11 @@
 // The left panel (T1; Collide shell's Sidebar.tsx cut down; T2 Sessions): the mark, New session, Search, the Tags
 // filter and the Sessions list (Recents: pinned first, then newest lastActivity first), then the footer with
-// Appearance and Settings. Nodes come with T3, Open port and Saved chats with T9 and T10. A complementary landmark of
+// Appearance and Settings. T3: the mesh VPN's Connect / Disconnect button and the Nodes list above Sessions
+// (improvement 1: each node with an online or offline mark, in words). Open port and Saved chats with T9 and T10. A complementary landmark of
 // its own ("Sessions"); the shell removes it when the left panel is hidden.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
+import type { VpnSnapshot } from "../native/bridge";
 import { SESSION_STATES, type Session, type SessionPatch } from "../native/session";
 import { SAMPLE_TAG } from "./sessions";
 
@@ -20,6 +22,63 @@ export interface SidebarProps {
   onExportSession?: (id: string) => void;
   /** Why the list could not be read (a Connected PC without its host), or null. */
   problem?: string | null;
+  /** T3: the mesh VPN; Connect / Disconnect are absent where this build cannot control it. */
+  vpn?: VpnSnapshot;
+  onConnect?: () => void;
+  onDisconnect?: () => void;
+}
+
+/** T3: Connect while off or not installed; Disconnect while connecting, connected or dropped. */
+export const canDisconnect = (state: VpnSnapshot["state"]) => state === "connecting" || state === "connected" || state === "dropped";
+
+function Nodes({ vpn, onConnect, onDisconnect }: { vpn: VpnSnapshot; onConnect?: () => void; onDisconnect?: () => void }) {
+  const stop = canDisconnect(vpn.state);
+  return (
+    <div className="vpnsec">
+      <div className="sec">
+        <span className="label" id="nodes-head">
+          Nodes {vpn.nodes.length > 0 && <span className="count">{String(vpn.nodes.length).padStart(2, "0")}</span>}
+        </span>
+        {stop ? (
+          <button type="button" className="btn small" onClick={onDisconnect} disabled={!onDisconnect}>
+            Disconnect
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn small primary"
+            onClick={onConnect}
+            disabled={!onConnect || vpn.state === "not-installed"}
+            title={onConnect ? undefined : "The mesh VPN is controlled from the Shatter desktop app."}
+          >
+            Connect
+          </button>
+        )}
+      </div>
+      {vpn.message && (
+        <p className="sideempty vpnmsg" role={vpn.state === "not-installed" ? "alert" : undefined}>
+          {vpn.message}
+        </p>
+      )}
+      <ul className="nodes" role="list" aria-label="Nodes">
+        {vpn.nodes.map((n) => (
+          <li key={`${n.self ? "self" : "peer"}:${n.name}:${n.address}`} className={`node${n.online ? " on" : ""}`}>
+            <span className="ndot" aria-hidden="true" />
+            <span className="nname" title={n.name}>
+              {n.name}
+            </span>{" "}
+            {n.self && <span className="badge">this PC</span>}{" "}
+            <span className="nmeta">
+              {n.address && <span className="mono">{n.address}</span>}
+              {n.address && " · "}
+              <span>{n.online ? "online" : "offline"}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {vpn.nodes.length === 0 && !vpn.message && <p className="sideempty">{vpn.state === "off" ? "Connect to list the tailnet's PCs." : "No nodes yet."}</p>}
+    </div>
+  );
 }
 
 /** The list filtered by a search text (name, case-insensitive substring) and a tag. */
@@ -105,7 +164,9 @@ function RowMenu({ s, onClose, onRename, onUpdate, onExport }: { s: Session; onC
   );
 }
 
-export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem }: SidebarProps) {
+const NO_VPN: VpnSnapshot = { state: "off", self: null, nodes: [] };
+
+export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect }: SidebarProps) {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -139,6 +200,7 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
         )}
       </div>
       <div className="scroll">
+        <Nodes vpn={vpn} onConnect={onConnect} onDisconnect={onDisconnect} />
         <div className="sec">
           <span className="label" id="sessions-head">
             Recent sessions

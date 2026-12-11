@@ -27,6 +27,8 @@ export interface LaunchOptions {
    * (XDG_CONFIG_HOME on Linux, APPDATA on Windows, HOME on macOS), to check the folder's name.
    */
   defaultUserData?: boolean;
+  /** T3: extra environment for the app (e.g. SHATTER_TAILSCALE_BIN, SHATTER_FAKE_TAILSCALE_STATE). */
+  env?: Record<string, string>;
   /**
    * T2: written as settings.json in the user-data folder before the app starts (not with defaultUserData), e.g.
    * { saveLocation: "/tmp/x", port: 4xxxx }, or a function of this launch's temp home (to point inside it). The app
@@ -60,6 +62,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Launched> {
   }
   env.SHATTER_E2E = "1";
   if (options.devUrl) env.SHATTER_DEV_URL = options.devUrl;
+  Object.assign(env, options.env ?? {});
 
   const home = realpathSync(mkdtempSync(join(tmpdir(), "shatter-e2e-")));
   const configHome = join(home, "config");

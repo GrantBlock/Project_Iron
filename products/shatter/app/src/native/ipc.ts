@@ -4,6 +4,7 @@
 import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
 import type { Runtime } from "./runtime";
 import type { SettingsStore, ShatterSettings } from "./settings";
+import type { VpnSnapshot } from "./vpnWatcher";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -25,6 +26,8 @@ export interface BridgeDeps {
   chooseFolder?: (current: string) => Promise<string | null>;
   /** T2: asks where to save a file (dialog.showSaveDialog) and writes it; the path or null when cancelled. */
   saveFile?: (suggestedName: string, data: Uint8Array) => Promise<string | null>;
+  /** T3: the mesh VPN (vpn.ts). */
+  vpn?: { current(): VpnSnapshot; connect(): Promise<VpnSnapshot>; disconnect(): Promise<VpnSnapshot> };
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -86,5 +89,12 @@ export function registerBridge(deps: BridgeDeps): string[] {
     if (!deps.chooseFolder) throw new Error(NOT_READY);
     return deps.chooseFolder(typeof current === "string" ? current : "");
   });
+  const vpn = () => {
+    if (!deps.vpn) throw new Error(NOT_READY);
+    return deps.vpn;
+  };
+  handle("vpn.status", () => vpn().current());
+  handle("vpn.connect", () => vpn().connect());
+  handle("vpn.disconnect", () => vpn().disconnect());
   return registered;
 }
