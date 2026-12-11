@@ -9,7 +9,7 @@
 
 | ID | Task | Result |
 | --- | --- | --- |
-| T1 | Scaffold from the Collide shell + icons + reference harness | Done (04:40Z): Vitest 65, e2e 8, Electron 4, ref screens 4/4 app 4/4, lint clean; review 1 round; ISSUES 3, 4 |
+| T1 | Scaffold from the Collide shell + icons + reference harness | Done (04:22Z): Vitest 65, e2e 8, Electron 4, ref screens 4/4 app 4/4, lint clean; review 1 round; ISSUES 3, 4 |
 | T2 | Sessions + Shatter files + save location + Sessions list | Not started |
 | T3 | Mesh VPN control + status light + Nodes list | Not started |
 | T4 | Collide transfer (watch save folders) | Not started |
