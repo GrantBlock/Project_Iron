@@ -18,6 +18,7 @@ Updated 2026-11-19 · Grant Block. Open problems and decisions waiting on Grant.
 | 9 | Collide Windows checks | Run `TESTER-NOTES.md` "Run 2+3 (Electron)" items 1 to 12 on Collide 0.1.1, and "Run 4" after the run | `products/collide/TESTER-NOTES.md` |
 | 10 | Collide decisions still owed | The groups in section 2 of the improvement plan that Run 4 does not cover (ISSUES 3 without Undo, 4, 5, 8, 9, 11 to 13, 21, 24, 33 to 36, 39 to 43); and ISSUES 44 to 47 (Run 4 assumptions) | `docs/collide-improvement-plan.md` |
 | 11 | Lite branches | `claude/practical-newton-utto9s` (brief) is merged into the session branch; `lite/run` and `task/L*` are not. Merge them, and when does the Lite run start? | Plan, 2026-11-17 lines |
+| 13 | Designer run (1:00 AM 2026-12-10) | Starts through a wake into planning session `session_01EJCU4GMtboyVkH3GbC3kBU` (keep it reachable). For the real Meshy client (D06b): allow `api.meshy.ai` and `docs.meshy.ai` in the Project_Iron environment and add a Meshy key (Pro plan). Tester model and the app's Anthropic key still open | `products/designer/RUN.md` |
 
 ## Agent Chat (known problems)
 

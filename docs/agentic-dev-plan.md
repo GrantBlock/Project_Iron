@@ -119,14 +119,18 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-11-20: Test pull requests are merged by Grant in the evening (about 6:30pm to 7:40pm) so the testers can label issues `ready` before the coders start (Grant).
 - [stated] 2026-11-20: Grant asked to merge the unmerged remote branches. All of them are already contained in `claude/hopeful-rubin-82u2jg` (Collide runs 1 to 4, Lite run, Grant's sessions); the `task/*` branches were squash-integrated through `collide/run` and `lite/run`. `task/T48-fit-key-compact` (WIP, stopped by Grant) is left out (Grant).
 - [stated] 2026-12-10: Collide icon replaced with Grant's new navy/blue mark: `collide-icon-512.svg` and `favicon.svg` in the design system, Electron `icon.png` (512) and `icon.ico` (16–256) regenerated from it (Grant).
+- [stated] 2026-12-09: Designer run: build the P08 3D designer as a mesh viewer with a chat editor, in `products/designer/` (brief `products/designer/RUN.md`, prototype copy in `products/designer/prototype/`). Next.js + TypeScript only, no Java; Meshy for mesh generation behind an adapter; Opus 5.5 for the Planner session, Coder and Reviewer; run at 1:00 AM Central on 2026-12-10 (Grant). Assumed (A): Tester on Sonnet 5.5; fake mesh provider and recorded Claude replies tonight, no paid calls; session 2 at 6:00 AM.
+- [stated] 2026-12-09: Opus 5.5 is the standard model for every agent role (Planner, Coder, Reviewer, Tester) on both teams and in scheduled runs, including tonight's Designer run; it replaces the Fable 5.2 Coder and Sonnet 5.5 Tester in the 2026-11-15 line (Grant). Assumed (A): read-only file searches stay on Haiku 5.5; the Designer app's chat editor also uses Opus 5.5.
+- [stated] 2026-12-09: The Designer app uses placeholders for the Meshy and Anthropic API keys (`MESHY_API_KEY`, `ANTHROPIC_API_KEY`, `.env.example`); with a placeholder it runs on the fake mesh provider and recorded Claude replies (Grant). Assumed (A): the Meshy client is written from the public v2 Text to 3D API and marked unverified until a real key is added.
+- [stated] 2026-12-09: Designer is built standalone first, then integrated into the website as the Design page at `/design`. Tonight's run lays it out as a package (`products/designer/packages/designer/`, the feature) and a thin standalone shell (`products/designer/app/`); the shell passes in storage, sign-in and keys, so the website can pass in Vault, Clerk and the wallet later (Grant).
 
 ## Roles
 
 | Role | Who | Model (A) | Job | Hands off with |
 | --- | --- | --- | --- | --- |
 | Planner: Irileth | Grant, with planning chats | Claude Opus 5.5 | Turns each feature note into GitHub issues with acceptance criteria; answers questions; merges | Label `ready-for-tests` |
-| Tester: Lydia | Scheduled cloud session | Claude Sonnet 5.5 | Writes acceptance tests from the spec before any code (Playwright, replaying the prototype flow); later checks the preview and posts screenshots | Tests merged, label `ready` |
-| Coder: Hrongar | Scheduled cloud session | Claude Fable 5.2 (`claude-fable-5-2`), high effort | Builds the next `ready` issue on its own branch until the tests pass; one pull request into `development` | Label `needs-review` |
+| Tester: Lydia | Scheduled cloud session | Claude Opus 5.5 (standard since 2026-12-09) | Writes acceptance tests from the spec before any code (Playwright, replaying the prototype flow); later checks the preview and posts screenshots | Tests merged, label `ready` |
+| Coder: Hrongar | Scheduled cloud session | Claude Opus 5.5 (`claude-opus-5-5`), high effort (standard since 2026-12-09) | Builds the next `ready` issue on its own branch until the tests pass; one pull request into `development` | Label `needs-review` |
 | Reviewer: Farengar | Scheduled cloud session | Claude Opus 5.5 | Checks the pull request against the spec, `design/DESIGN-SYSTEM.md` and the plan's rules (pricing, levels, numbers, source-of-truth order) | Label `review-passed` or `changes-requested` |
 
 ### Two teams (decided 2026-11-20)
@@ -146,7 +150,7 @@ Draft (not yet approved by Grant): Team B on Grant's PC uses a CLI alias `claude
 
 Why tests first: the coder cannot weaken them. The acceptance-test folder needs Grant's approval for any change (CODEOWNERS plus branch protection).
 
-Why a different reviewer model: a second model catches different mistakes, and Opus 5.5 costs half of Fable 5.2 ($4 / $20 against $8 / $40 per million input / output tokens).
+Models: Opus 5.5 is the standard for every role since 2026-12-09 ($4 / $20 per million input / output tokens, half of Fable 5.2). Earlier the Coder ran on Fable 5.2 and the Reviewer on a different model to catch different mistakes.
 
 ## Agent identities
 
@@ -170,7 +174,7 @@ Draft (not yet approved by Grant), 2026-11-13. Each identity becomes the top of 
 - **Goal:** Every issue has acceptance tests that prove it works the way the prototype shows, written before any code; every pull request is checked on its preview.
 - **Reason:** Tests written first, by a different agent, are the definition of done the coder cannot bend. Preview checks catch what passing tests miss, such as layout on a phone.
 - **Action:**
-  1. Runs at 6pm (writing) and 5am (checking), Sonnet 5.5.
+  1. Runs at 6pm (writing) and 5am (checking), Opus 5.5.
   2. 6pm: for each `ready-for-tests` issue, read the issue, the spec and the prototype page, and write Playwright acceptance tests that replay the prototype flow on desktop and phone. Open a pull request with only the tests; when Grant merges it, label the issue `ready`.
   3. 5am: for each open pull request, run the tests against its preview URL, take desktop and phone screenshots, and post the results and screenshots on the pull request.
   4. Then write the morning report: ready to merge, blocked, changes requested, and the night's usage. Post it as a comment on issue #2 "Nightly report" in the format in `docs/morning-report.md` ([stated] 2026-11-13).
@@ -179,9 +183,9 @@ Draft (not yet approved by Grant), 2026-11-13. Each identity becomes the top of 
 ### Hrongar, Coder (`coder`)
 
 - **Goal:** Turn one `ready` issue at a time into working code that passes its acceptance tests and CI, in one pull request into `development`.
-- **Reason:** Fable 5.2 is the most capable model for long build tasks. One issue per branch keeps every change small enough for Grant to try on a preview and merge with confidence.
+- **Reason:** Opus 5.5 is the standard model (2026-12-09). One issue per branch keeps every change small enough for Grant to try on a preview and merge with confidence.
 - **Action:**
-  1. Runs at 8pm (build) and 3am (fixes), Fable 5.2 at high effort.
+  1. Runs at 8pm (build) and 3am (fixes), Opus 5.5 at high effort.
   2. 8pm: take the highest-ordered `ready` issue, label it `in-progress`, branch `coder/<issue number>-<short name>` from `development`.
   3. Build it to the spec and the design system, with unit tests, until the acceptance tests and CI pass.
   4. Open a pull request into `development` that links the issue and says what changed and how to try it; label `needs-review`. Take the next issue, until the night's usage reaches 75% (see Usage limit).
@@ -275,9 +279,9 @@ Each session is the Planner and runs the SPEC.md task loop (Coder → Reviewer �
 | Role | Model | Why |
 | --- | --- | --- |
 | Planner (Irileth), the session itself | Opus 5.5 | Planning and unblocking; long session at half Fable's price |
-| Coder (Hrongar) | Fable 5.2, high effort | The hardest work (port, markup engine, PDF); fewer retries |
+| Coder (Hrongar) | Opus 5.5, high effort (was Fable 5.2 until 2026-12-09) | The hardest work (port, markup engine, PDF); fewer retries |
 | Reviewer (Farengar) | Opus 5.5 | Careful diff review without Fable's price |
-| Tester (Lydia) | Sonnet 5.5 | Writing and running Playwright specs |
+| Tester (Lydia) | Opus 5.5 (was Sonnet 5.5 until 2026-12-09) | Writing and running Playwright specs |
 | File searches | Haiku 5.5 | Read-only searches |
 
 If the board is still not done after session 2, Grant decides the next session.
