@@ -43,6 +43,15 @@ Same roles and task loop as the Collide, Lite and Designer runs (`../collide/SPE
 
 How it starts: scheduled tasks cannot push to this repository (`docs/current-issues.md` row 8), so the run starts as the Designer run did: a scheduled wake into the planning session (`session_01EJCU4GBPpheBtz1t9Pd1E6`) at 10:00 PM, which starts the run session in the Project_Iron environment on Opus 5.5 with the repository attached, then checks that it started (`trig_01HXzXY3EaJmAM3ma94E1dJx`). Session 2 is a second wake at 3:00 AM (`trig_0157aEwqbjgwzEX24MFTf2mC`) that starts a continuation session if session 1 has stopped. Both need this planning session to stay reachable.
 
+## Night 2: finish Run 1 on 2026-12-11 (Grant 2026-12-11)
+
+Night 1 did T1–T3; the 5-hour limit stopped it twice (10:38 PM and 3:46 AM). Grant: **stretch usage for the rest of Run 1**, and **Frag moves to the night of 2026-12-12**.
+
+- **Models (replaces "all on Opus 5.5" for the rest of Run 1):** Planner and Coder (Hrongar) Opus 5.5; Tester (Lydia) and Reviewer (Farengar) **Sonnet 5.5**; read-only searches Haiku 5.5. Coder effort medium (A), high only for T8 (VNC).
+- **Leaner loop (A):** one review round, then the Planner fixes nits itself; the Tester runs the task's own specs plus `pnpm test` and lint, and the full e2e and reference suites once every two tasks and at the end; subagents report in under 150 words; the Planner reads reports, not files.
+- **Restart at each limit reset:** 10:00 PM start, then a wake every hour from 11:05 PM to 6:05 AM. A wake that finds the run stopped at the usage limit resumes it; otherwise it does nothing. Stop by 7:00 AM Central.
+- **Order:** finish T4 (on `shatter/T4-collide-transfer`), T5 (tests on `shatter/T5-clipboard`), T6, then T11 (test build), then T7–T10 if usage remains.
+
 ## Task board
 
 `START.md` "Run 1 scope" is the board, with these changes: every "Netting" is "Shatter"; T1 places the coloured icon (`design/icons/icon.png`, `icon.ico`, `favicon.svg`) in `products/shatter/app/electron/icons/` for out-of-app use, and the `currentColor` mark (`shatter-mark.svg`) in the app's design system as an inline icon component for every in-app use (header, sidebar, splash, About), with a test that the mark's colour equals the computed text colour in a light and a dark theme; T1 adds a reference harness against `design/screens/` (specs pass on the screens first, as in the Collide and Designer runs, with a read-only `window.__shatter.state()` hook).

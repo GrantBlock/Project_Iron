@@ -127,6 +127,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-10: Shatter brief v9 replaces v6 (`products/shatter/START.md`). D30: the right sidebar holds, top to bottom, Frag header, Clipboard, Copies, Frag chat history and a fixed message box. D33: Frag is built in a later run; Run 1's right sidebar has Clipboard and Copies only (Grant). Assumed (A): D34 option a (Collide only through its save folders in Run 1).
 - [stated] 2026-12-10: Shatter's tray icon is the coloured white-on-olive logo. The Frag brief and run wait until Grant has designed the Frag prototype (Grant).
 - [stated] 2026-12-10: Shatter open decisions take the recommended defaults: D9 screens 1–3 (with 1b–1e) plus improvements 1, 2, 4, 5, 6 and the D30 right sidebar; D27 session-end hook into the inbox folder plus the copy field; D28 watch Collide's save folders; D29 capture what Grant copies, tagged by app; D34 Collide only through its save folders in Run 1 (Grant).
+- [stated] 2026-12-11: Shatter Run 1 continues tonight (2026-12-11, 10:00 PM Central) with usage stretched: Tester and Reviewer on Sonnet 5.5, Planner and Coder on Opus 5.5, hourly wakes that resume the run after a usage-limit stop; Frag Run 1 moves to the night of 2026-12-12 (Grant). Assumed (A): leaner loop and task order in `products/shatter/RUN.md` "Night 2".
 
 ## Roles
 
