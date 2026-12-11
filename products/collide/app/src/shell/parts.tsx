@@ -4,8 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Icon } from "../ds";
 import { ICON_URLS } from "../ds/icons";
-// The logo is the design system's file, never redrawn or recoloured.
-import logoUrl from "../../../design-system/assets/logo/favicon.svg?url";
+// The logo is the design system's file, never redrawn or recoloured. Inside the app it is the black mark;
+// the blue icon (collide-icon-512.svg, favicon.svg) is for use outside the app (Grant, 2026-12-11).
+import logoUrl from "../../../design-system/assets/logo/collide-mark-app.svg?url";
 import type { Settings } from "./prefs";
 import type { StorageInfo } from "../native/bridge";
 import { UpdatesCard } from "./UpdatesCard";
