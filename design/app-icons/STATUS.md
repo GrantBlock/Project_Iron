@@ -1,0 +1,13 @@
+# App icons: status
+
+Grant's icon pack, Rev 2 (2026-12-11), all five apps in speckle pixel art. Original notes: `README.txt`; overview: `preview.png`.
+
+| App | Status (Grant 2026-12-11) | Coloured (outside the app) | Black-on-transparent |
+| --- | --- | --- | --- |
+| Collide | **Complete** (same as `products/collide/design-system/assets/logo/`) | white-on-blue `#4C87C4` | yes |
+| Shatter | Draft (not yet complete) | white-on-olive `#6C7464` | yes |
+| Frag | Draft (not yet complete) | white-on-umber `#5B3A29` | yes |
+| Jolt | Draft (not yet complete) | white-on-flame `#E25822` | yes |
+| Netting | Draft (name retired: Netting became Shatter) | white-on-black `#0B0B0A` | yes |
+
+Rules (Grant 2026-12-10): the coloured icon is used outside the app (app icon, installer, taskbar, tray, shortcuts, browser favicon); inside the app the mark matches the text colour (draw the black-on-transparent pixels in `currentColor`). Apps use a draft icon only until Grant marks it complete; Shatter Run 1 keeps the icon in `products/shatter/design/icons/` until then.
