@@ -1,7 +1,7 @@
 // T1: the main-process side of `window.frag` (the snip tool's IPC table, renamed). `registerBridge` wires every
 // channel of the preload bridge; Electron's modules are passed in, so the whole table is unit-tested with a fake `ipcMain`.
 
-import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
+import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply, type SettingsPaths } from "./bridge";
 import type { Engine } from "./engine";
 import type { SettingsStore } from "./settings";
 import type { Snapshot } from "./snap";
@@ -22,6 +22,8 @@ export interface BridgeDeps {
   isTrusted: (url: string) => boolean;
   /** settings.json in the user-data folder (settings.ts). */
   settings: SettingsStore;
+  /** T11: the user data folder and the captures folder (main.cjs: app.getPath("userData") and <userData>/Local/captures). */
+  paths?: () => SettingsPaths;
   /** The Frag circle's snapshot (main.cjs: takeSnapshot, then bring Frag back and tell its page). */
   snap: () => Promise<Snapshot>;
   /** T4: the Engine adapter (engine.ts). */
@@ -35,6 +37,7 @@ export interface BridgeDeps {
 }
 
 export const NO_VIEW = "Frag's viewing area capture is not available. Restart Frag.";
+export const NO_PATHS = "Frag could not tell where it keeps its files. Restart Frag.";
 export const NO_SYNC = "Frag's Shared sync is not available. Restart Frag.";
 
 export const UNTRUSTED_SENDER = "This page may not use Frag's desktop features. Restart Frag.";
@@ -67,6 +70,10 @@ export function registerBridge(deps: BridgeDeps): string[] {
     // T7: the mode, port or host may have changed: the host server or the client starts again.
     void deps.sync?.apply().catch(() => undefined);
     return saved;
+  });
+  handle("settings.paths", () => {
+    if (!deps.paths) throw new Error(NO_PATHS);
+    return deps.paths();
   });
   handle("snap.take", () => deps.snap());
   // The request comes from the page: engine.ts checks the prompt and that the image is inside the captures folder.

@@ -1,4 +1,4 @@
-// The pieces of the Frag shell (T1), copied and cut down from the Collide shell's parts.tsx: the tab bar, the Settings tab (card frame of design/screens/Settings: This computer,
+// The pieces of the Frag shell (T1), copied and cut down from the Collide shell's parts.tsx: the tab bar, the Settings tab (card frame of design/screens/Settings; T11 cards: Engine, Shortcut, Shots, Save location, Host,
 // Appearance, About) and the toasts.
 import { useEffect, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
@@ -77,9 +77,20 @@ export interface SettingsTabProps {
   /** T7, desktop only: set the access password of the saved mode (the host keeps its hash; a Connected PC keeps it encrypted
    *  by the OS). Resolves true when it was stored. Never kept in settings.json or the browser. */
   onSetPassword?: (password: string) => Promise<boolean>;
+  /** T11: the Engine card's status line (the status bar's text) and its detail. */
+  engineStatus?: { text: string; detail: string };
+  /** T11: Check again (desktop: engine.status() once more; the browser build has nothing to check). */
+  onCheckEngine?: () => void;
+  /** T11: the user data folder and the captures folder from window.frag.settings.paths(); null = not known (browser build). */
+  paths?: { saveLocation: string; capturesDir: string } | null;
 }
 
-/** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
+/** T11: the text a folder shows where the browser build cannot know it. */
+export const DESKTOP_ONLY_PATH = "Shown in the desktop app";
+/** T11: the message box shortcut (ChatPanel isFocusKey), read-only in Run 1 (A). */
+export const FOCUS_SHORTCUT = "Ctrl+Shift+F";
+
+/** The fields of the Engine, Shots and Host cards (saved together), checked: the settings to save, or the reason they cannot be saved. */
 // T9: `retentionDays` ("Keep shots (days)") is checked when given; a draft without it leaves it out.
 export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string; nettingHost: string; claudePath: string; retentionDays?: string }): { settings: SettingsInput } | { error: string } {
   const port = validPort(d.port);
@@ -89,8 +100,9 @@ export function checkDraft(d: { mode: Settings["mode"]; port: string; host: stri
   return { settings: { mode: d.mode, port, host: d.host.trim(), nettingHost: d.nettingHost.trim(), claudePath: d.claudePath.trim(), ...(days === undefined ? {} : { retentionDays: days }) } };
 }
 
-/** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, onSetPassword }: SettingsTabProps) {
+/** Settings (design/screens/Settings), T11 cards: Engine, Shortcut, Shots, Save location, Host, Appearance and About.
+ *  Save (the bar's one button) saves every card's changed fields together. */
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, onSetPassword, engineStatus, onCheckEngine, paths = null }: SettingsTabProps) {
   const [password, setPassword] = useState("");
   const [settingPassword, setSettingPassword] = useState(false);
   const [mode, setMode] = useState(saved.mode);
@@ -111,6 +123,9 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
   // Keep shots goes with the save only when it changed, so a save of the other fields never resets it (A).
   const checked = checkDraft({ mode, port, host, nettingHost, claudePath, ...(retentionDays !== String(saved.retentionDays) ? { retentionDays } : {}) });
   const error = "error" in checked ? checked.error : null;
+  // T11: each card shows its own field's message.
+  const portError = validPort(port) === null ? "The port must be a whole number from 1 to 65535." : null;
+  const daysError = retentionDays !== String(saved.retentionDays) && validRetentionDays(retentionDays) === null ? "Keep shots must be a whole number of days from 1 to 365." : null;
   const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host || nettingHost.trim() !== saved.nettingHost || claudePath.trim() !== saved.claudePath || retentionDays !== String(saved.retentionDays);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -131,10 +146,80 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
         </button>
       </div>
       <div className="settings" ref={body}>
-        <section className="card" data-section="computer" aria-labelledby="set-computer">
-          <h3 id="set-computer">
+        <section className="card" data-section="engine" aria-labelledby="set-engine">
+          <h3 id="set-engine">
+            <Icon name="cloud" size={14} />
+            Engine
+          </h3>
+          <p className="setstatus" data-testid="settings-engine-status">
+            {engineStatus?.text ?? "AI off"}
+          </p>
+          <span className="hint" data-testid="settings-engine-detail">
+            {engineStatus?.detail ?? ""}
+          </span>
+          {/* T4: the Engine (SPEC "Engine"): Netting core first, then Claude Code on this PC. */}
+          <label className="field">
+            <span className="hint">Netting host</span>
+            <input type="text" value={nettingHost} placeholder="[netting-host]" aria-label="Netting host" onChange={(e) => setNettingHost(e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="hint">Claude Code path (optional; empty = claude on PATH)</span>
+            <input type="text" value={claudePath} aria-label="Claude Code path" onChange={(e) => setClaudePath(e.target.value)} />
+          </label>
+          <div className="btnrow">
+            <button type="button" className="btn" onClick={() => onCheckEngine?.()}>
+              Check again
+            </button>
+          </div>
+        </section>
+        <section className="card" data-section="shortcut" aria-labelledby="set-shortcut">
+          <h3 id="set-shortcut">
+            <Icon name="key" size={14} />
+            Shortcut
+          </h3>
+          <p className="setrow">
+            <kbd className="kbd">{FOCUS_SHORTCUT}</kbd>
+            <span className="hint">focuses the message box of the chat in front (opens the chat when it is collapsed); fixed in this version</span>
+          </p>
+        </section>
+        <section className="card" data-section="shots" aria-labelledby="set-shots">
+          <h3 id="set-shots">
+            <Icon name="camera" size={14} />
+            Shots
+          </h3>
+          {/* T9 (D6): Local shots older than this are deleted on start and daily, unless pinned. */}
+          <label className="field">
+            <span className="hint">Keep shots (days; older Local shots are deleted unless pinned, default 7)</span>
+            <input type="number" min={1} max={365} step={1} value={retentionDays} aria-invalid={validRetentionDays(retentionDays) === null} aria-label="Keep shots (days)" onChange={(e) => setRetentionDays(e.target.value.trim())} />
+          </label>
+          {daysError && (
+            <span className="hint" role="alert">
+              {daysError}
+            </span>
+          )}
+          <div className="field">
+            <span className="hint">Captures folder</span>
+            <span className="setpath" data-testid="settings-captures-path">
+              {paths?.capturesDir || DESKTOP_ONLY_PATH}
+            </span>
+          </div>
+        </section>
+        <section className="card" data-section="location" aria-labelledby="set-location">
+          <h3 id="set-location">
+            <Icon name="folder" size={14} />
+            Save location
+          </h3>
+          <div className="field">
+            <span className="hint">Frag keeps its settings, threads, shots and Shared items in this folder on this PC (fixed in this version)</span>
+            <span className="setpath" data-testid="settings-save-location">
+              {paths?.saveLocation || DESKTOP_ONLY_PATH}
+            </span>
+          </div>
+        </section>
+        <section className="card" data-section="host" aria-labelledby="set-host">
+          <h3 id="set-host">
             <Icon name="server" size={14} />
-            This computer
+            Host
           </h3>
           <label className="radio">
             <input type="radio" name="frag-mode" checked={mode === "host"} onChange={() => setMode("host")} /> <b>Frag host</b>
@@ -154,14 +239,9 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
             <span className="hint">Host port (default {DEFAULT_PORT})</span>
             <input type="text" inputMode="numeric" value={port} aria-invalid={validPort(port) === null} aria-label="Host port" onChange={(e) => setPort(e.target.value.trim())} />
           </label>
-          {/* T9 (D6): Local shots older than this are deleted on start and daily, unless pinned. */}
-          <label className="field">
-            <span className="hint">Keep shots (days; older Local shots are deleted unless pinned, default 7)</span>
-            <input type="number" min={1} max={365} step={1} value={retentionDays} aria-invalid={validRetentionDays(retentionDays) === null} aria-label="Keep shots (days)" onChange={(e) => setRetentionDays(e.target.value.trim())} />
-          </label>
-          {error && (
+          {portError && (
             <span className="hint" role="alert">
-              {error}
+              {portError}
             </span>
           )}
           {onSetPassword && (
@@ -191,15 +271,6 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
               </div>
             </div>
           )}
-          {/* T4: the Engine (SPEC "Engine"): Netting core first, then Claude Code on this PC. */}
-          <label className="field">
-            <span className="hint">Netting host</span>
-            <input type="text" value={nettingHost} placeholder="[netting-host]" aria-label="Netting host" onChange={(e) => setNettingHost(e.target.value)} />
-          </label>
-          <label className="field">
-            <span className="hint">Claude Code path (optional; empty = claude on PATH)</span>
-            <input type="text" value={claudePath} aria-label="Claude Code path" onChange={(e) => setClaudePath(e.target.value)} />
-          </label>
         </section>
         <section className="card" data-section="appearance" aria-labelledby="set-appearance">
           <h3 id="set-appearance">

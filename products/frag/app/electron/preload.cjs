@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld("frag", {
   settings: {
     get: () => call("frag:settings-get"),
     save: (settings) => call("frag:settings-save", settings),
+    paths: () => call("frag:settings-paths"),
   },
   snap: {
     take: () => call("frag:snap-take"),
