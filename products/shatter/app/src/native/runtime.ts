@@ -16,6 +16,8 @@ import { PC_NAME, type Clip, type ClipPreview, type NewClip, type PeerReply, typ
 import { fromBase64 } from "./host/clips";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { NewSummary, Summary } from "./summary";
+import { ShortcutsSchema, type Shortcut } from "./shortcut";
+import { check } from "./session";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
 /** The OS's encryption for the Connected PC's password (Electron safeStorage). */
@@ -103,6 +105,12 @@ export interface SummariesApi {
   body(sessionId: string, summaryId: string): Promise<string>;
 }
 
+/** T7: shortcuts.json on the host (in process on the host, over HTTP on a Connected PC). */
+export interface ShortcutsApi {
+  list(sessionId: string): Promise<Shortcut[]>;
+  save(sessionId: string, list: unknown): Promise<Shortcut[]>;
+}
+
 export const UNSORTED = "Unsorted";
 
 export interface Runtime {
@@ -110,6 +118,8 @@ export interface Runtime {
   clips: ClipsApi;
   /** T6 */
   summaries: SummariesApi;
+  /** T7 */
+  shortcuts: ShortcutsApi;
   status(): RuntimeStatus;
   /** Re-read the settings and restart what they change (server, save location, connection). */
   apply(): Promise<RuntimeStatus>;
@@ -378,10 +388,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
+  const shortcuts: ShortcutsApi = {
+    async list(sessionId) {
+      if (settings.mode !== "host") return needClient().getShortcuts(sessionId);
+      const l = needHub().getShortcuts(sessionId);
+      if (!l) throw noSession();
+      return l;
+    },
+    async save(sessionId, list) {
+      if (settings.mode !== "host") return needClient().saveShortcuts(sessionId, check(ShortcutsSchema, list, "The shortcuts"));
+      const l = needHub().saveShortcuts(sessionId, list);
+      if (!l) throw noSession();
+      return l;
+    },
+  };
+
   return {
     sessions,
     clips,
     summaries,
+    shortcuts,
     status: () => ({ ...state, hasPassword: settings.mode === "host" ? access.hash() !== null : connectKey() !== null }),
     apply,
     async setPassword(password) {

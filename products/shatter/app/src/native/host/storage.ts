@@ -10,6 +10,7 @@ import { zipSync, type Zippable } from "fflate";
 import { createClipStore, type ClipStore, type ClipsFs } from "./clips";
 import { createSummaryStore, type SummariesFs, type SummaryStore } from "./summaries";
 import { buildSession, byActivity, check, isSafeSlug, patchSession, SessionSchema, slugify, uniqueSlug, type NewSession, type Session, type SessionPatch } from "../session";
+import { ShortcutsSchema, type Shortcut } from "../shortcut";
 
 export { isSafeSlug, slugify } from "../session";
 export type { NewSession, Session, SessionPatch, SessionState } from "../session";
@@ -86,6 +87,10 @@ export interface SessionStorage {
   readonly clips: ClipStore;
   /** T6: the summaries in each session's summaries/ folder. */
   readonly summaries: SummaryStore;
+  /** T7: <slug>/shortcuts.json in saved order; null for an unknown id; throws (naming shortcuts.json) when it is bad. */
+  getShortcuts(id: string): Shortcut[] | null;
+  /** T7: checks and writes shortcuts.json (throws, writing nothing, when bad); moves lastActivity; null for an unknown id. */
+  saveShortcuts(id: string, list: unknown): Shortcut[] | null;
 }
 
 export function createStorage(deps: StorageDeps): SessionStorage {
@@ -191,6 +196,34 @@ export function createStorage(deps: StorageDeps): SessionStorage {
     dirOf(id) {
       const s = get(id);
       return s ? folder(s.slug) : null;
+    },
+    getShortcuts(id) {
+      const s = get(id);
+      if (!s) return null;
+      const file = path.join(folder(s.slug), SHORTCUTS_FILE);
+      if (!fs.existsSync(file)) return [];
+      let value: unknown;
+      let bad: string | null = null;
+      try {
+        value = JSON.parse(fs.readFileSync(file, "utf8"));
+      } catch (e) {
+        bad = e instanceof Error ? e.message : String(e);
+      }
+      if (bad !== null) throw new Error(`${file} is not valid JSON (${bad}). Fix or remove the file.`);
+      return check(ShortcutsSchema, value, file);
+    },
+    saveShortcuts(id, value) {
+      const s = get(id);
+      if (!s) return null;
+      const list = check(ShortcutsSchema, value, SHORTCUTS_FILE);
+      const ids = new Set<string>();
+      for (const x of list) {
+        if (ids.has(x.id)) throw new Error(`${SHORTCUTS_FILE} is not valid: two shortcuts have the id ${JSON.stringify(x.id)}.`);
+        ids.add(x.id);
+      }
+      writeJson(path.join(folder(s.slug), SHORTCUTS_FILE), list);
+      save({ ...s, lastActivity: new Date(Math.max(now(), Date.parse(s.lastActivity) + 1)).toISOString() });
+      return list;
     },
     exportZip(id) {
       const s = get(id);

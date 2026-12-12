@@ -10,6 +10,8 @@ import type { ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
 import type { NewSummary, Summary } from "./summary";
 import type { UnsortedRow } from "./handoff/service";
+import type { Shortcut } from "./shortcut";
+import type { OpenResult } from "./shortcuts/opener";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -19,6 +21,8 @@ export type { Clip, ClipPreview } from "./clip";
 export type { LocalClip } from "./clipboard/types";
 export type { NewSummary, Summary } from "./summary";
 export type { UnsortedRow } from "./handoff/service";
+export type { Shortcut, ShortcutType } from "./shortcut";
+export type { OpenResult } from "./shortcuts/opener";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -64,6 +68,10 @@ export const INVOKE_CHANNELS = {
   "summaries.body": "shatter:summaries-body",
   "summaries.add": "shatter:summaries-add",
   "inbox.unsorted": "shatter:inbox-unsorted",
+  "shortcuts.list": "shatter:shortcuts-list",
+  "shortcuts.save": "shatter:shortcuts-save",
+  "shortcuts.open": "shatter:shortcuts-open",
+  "shortcuts.openWindow": "shatter:shortcuts-open-window",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -168,7 +176,18 @@ export interface ShatterBridge {
     unsorted(): Promise<UnsortedRow[]>;
     onUnsorted(listener: (rows: UnsortedRow[]) => void): () => void;
   };
+  /** T7: the session's source shortcuts (shortcuts.json on the host) and their openers. */
+  shortcuts: {
+    list(sessionId: string): Promise<Shortcut[]>;
+    /** Replace the whole list (checked on the host); resolves with what was saved. */
+    save(sessionId: string, list: Shortcut[]): Promise<Shortcut[]>;
+    /** Open a saved shortcut by id: main reads its target, runs the path checks and opens folder / app /
+     *  claude-code with shell.openPath; web and vnc come back for the window to show. Rejects with the reason. */
+    open(sessionId: string, shortcutId: string): Promise<Exclude<OpenResult, { ok: false }>>;
+    /** A web shortcut the viewing area could not embed, in a window of its own (no Shatter features in it). */
+    openWindow(sessionId: string, shortcutId: string): Promise<void>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "summaries", "vpn"] as const;
+export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "shortcuts", "summaries", "vpn"] as const;

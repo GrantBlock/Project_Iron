@@ -11,3 +11,5 @@ export { createCollideService } from "./collide/service";
 export { createClipboardService } from "./clipboard/service";
 export { createClipboardReader, createForegroundWatcher, createPrivacyCheck } from "./adapters/clipboard";
 export { createHandoffService } from "./handoff/service";
+export { openShortcut } from "./shortcuts/opener";
+export { isWebUrl } from "./shortcuts/paths";

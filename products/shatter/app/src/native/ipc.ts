@@ -8,6 +8,9 @@ import type { VpnSnapshot } from "./vpnWatcher";
 import type { CollideService } from "./collide/service";
 import type { ClipboardService } from "./clipboard/service";
 import type { HandoffService } from "./handoff/service";
+import type { Shortcut } from "./shortcut";
+import type { OpenResult } from "./shortcuts/opener";
+import { isWebUrl } from "./shortcuts/paths";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -37,6 +40,10 @@ export interface BridgeDeps {
   clipboard?: Omit<ClipboardService, "start" | "stop" | "history" | "answer" | "pinLatest">;
   /** T6: the inbox (handoff/service.ts). */
   handoff?: Pick<HandoffService, "unsorted" | "setActive">;
+  /** T7: the openers (shortcuts/opener.ts with fs.stat and shell.openPath). */
+  openShortcut?: (shortcut: Shortcut) => Promise<OpenResult>;
+  /** T7: a checked http(s) URL in a window of its own. */
+  openWebWindow?: (url: string) => void | Promise<void>;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -138,5 +145,25 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("summaries.body", (sid, id) => runtime().summaries.body(text(sid, "session"), text(id, "summary")));
   handle("summaries.add", (sid, value) => runtime().summaries.add(text(sid, "session"), value as never));
   handle("inbox.unsorted", () => deps.handoff?.unsorted() ?? []);
+  // T7: the page sends ids only for opening: main reads the target from shortcuts.json and checks it again.
+  const savedShortcut = async (sid: unknown, id: unknown): Promise<Shortcut> => {
+    const sc = (await runtime().shortcuts.list(text(sid, "session"))).find((x) => x.id === text(id, "shortcut"));
+    if (!sc) throw new Error("That shortcut is not in the session any more.");
+    return sc;
+  };
+  handle("shortcuts.list", (sid) => runtime().shortcuts.list(text(sid, "session")));
+  handle("shortcuts.save", (sid, list) => runtime().shortcuts.save(text(sid, "session"), list));
+  handle("shortcuts.open", async (sid, id) => {
+    if (!deps.openShortcut) throw new Error(NOT_READY);
+    const r = await deps.openShortcut(await savedShortcut(sid, id));
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  });
+  handle("shortcuts.openWindow", async (sid, id) => {
+    const sc = await savedShortcut(sid, id);
+    if (sc.type !== "web" || !isWebUrl(sc.target)) throw new Error("Only http:// and https:// shortcuts open in a window of their own.");
+    if (!deps.openWebWindow) throw new Error(NOT_READY);
+    await deps.openWebWindow(sc.target.trim());
+  });
   return registered;
 }

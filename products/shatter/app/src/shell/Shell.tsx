@@ -22,6 +22,13 @@ import { RightSidebar } from "./ClipList";
 import type { Clip } from "../native/clip";
 import type { LocalClip } from "../native/clipboard/types";
 import { activateTab, activeTab, closeTab, noTabs, openTab, patchTab, type Tab, type TabsState } from "./tabs";
+import { primaryShortcut, shortcutHealth, type Shortcut } from "../native/shortcut";
+import { isWebUrl } from "../native/shortcuts/paths";
+import { sessionMarkdown } from "../native/shortcuts/markdown";
+import { loadOpener, type ShortcutOpener } from "./shortcuts";
+import { ShortcutsPanel } from "./ShortcutsPanel";
+import { ViewingArea } from "./ViewingArea";
+import { VIEWER_NONE, type RefViewer } from "./refState";
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
 export const PHONE_QUERY = "(max-width: 820px)";
@@ -97,6 +104,33 @@ export function Shell() {
   const [allSummaries, setAllSummaries] = useState<Summary[]>([]);
   const [unsorted, setUnsorted] = useState<UnsortedRow[]>([]);
   const [handoff, setHandoff] = useState<HandoffPrefs>(loadHandoffPrefs);
+  // T7: each session's shortcuts (saved order), the web view open per session, Control (never remembered), stale.
+  const [opener, setOpener] = useState<ShortcutOpener | null>(null);
+  const [shortcutsBy, setShortcutsBy] = useState<Record<string, Shortcut[]>>({});
+  const loadedShortcuts = useRef(new Map<string, string>());
+  const [views, setViews] = useState<Record<string, { shortcutId: string; url: string }>>({});
+  const [control, setControl] = useState(false);
+  const [stalled, setStalled] = useState(false);
+  const [staleSince, setStaleSince] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    let stop = () => undefined as void;
+    let loaded: ShortcutOpener | null = null;
+    loadOpener(window.location.search, bridge())
+      .then((o) => {
+        loaded = o;
+        if (!live) return o.close();
+        setOpener(o);
+        stop = o.onStalled(setStalled);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stop();
+      loaded?.close();
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -230,6 +264,22 @@ export function Shell() {
     setTabs((t) => syncSessionTabs(t, sessionList));
   }, [sessionList]);
 
+  // T7: each session's shortcuts, read again when the session changed (saving shortcuts moves its lastActivity).
+  useEffect(() => {
+    const seen = loadedShortcuts.current;
+    const ids = new Set(sessionList.map((x) => x.id));
+    for (const id of [...seen.keys()]) if (!ids.has(id)) seen.delete(id);
+    setShortcutsBy((m) => (Object.keys(m).every((id) => ids.has(id)) ? m : Object.fromEntries(Object.entries(m).filter(([id]) => ids.has(id)))));
+    for (const x of sessionList) {
+      if (seen.get(x.id) === x.lastActivity) continue;
+      seen.set(x.id, x.lastActivity);
+      backend
+        .shortcuts(x.id)
+        .then((list) => setShortcutsBy((m) => ({ ...m, [x.id]: list })))
+        .catch(() => undefined);
+    }
+  }, [backend, sessionList]);
+
   // The theme on <html>, remembered; "system" follows the computer while it is on.
   useEffect(() => {
     applyTheme(theme, aura, document.documentElement, prefersDark());
@@ -302,6 +352,25 @@ export function Shell() {
     };
   }, [summariesBackend, frontId]);
   const frontSummaries = useMemo(() => sessionSummaries(allSummaries, frontId), [allSummaries, frontId]);
+
+  // T7: the web view of the session in front; Control is never remembered (another tab, or a new open, is View only).
+  const frontShortcuts = useMemo(() => (frontId ? (shortcutsBy[frontId] ?? []) : []), [shortcutsBy, frontId]);
+  const frontViewRaw = frontId ? views[frontId] : undefined;
+  const frontViewShortcut = frontViewRaw ? (frontShortcuts.find((x) => x.id === frontViewRaw.shortcutId) ?? null) : null;
+  const frontView = frontViewRaw && frontViewShortcut ? { ...frontViewRaw, shortcut: frontViewShortcut } : null;
+  const stale = !!frontView && (stalled || vpn.state === "dropped");
+  useEffect(() => {
+    setControl(false);
+    setStalled(false);
+  }, [frontId, frontView?.url]);
+  useEffect(() => {
+    if (stale) {
+      setControl(false);
+      setStaleSince(new Date().toISOString());
+    } else setStaleSince(null);
+  }, [stale]);
+  const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.shortcutId, stale, staleSince: stale ? staleSince : null } : VIEWER_NONE;
+  const resumable = useMemo(() => new Set(Object.entries(shortcutsBy).filter(([, l]) => l.length > 0).map(([id]) => id)), [shortcutsBy]);
 
   // T5: this PC's Copies of the session in front, listed again whenever they change.
   useEffect(() => {
@@ -460,6 +529,8 @@ export function Shell() {
     rightSidebar: { clipboardCollapsed: collapsed.clipboard, copiesCollapsed: collapsed.copies },
     summaries: frontSummaries.map((x) => ({ id: x.id, source: x.source, savedTo: x.savedTo })),
     inbox: { unsorted },
+    shortcuts: frontShortcuts,
+    viewer,
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -473,6 +544,70 @@ export function Shell() {
     // On a phone the left panel lies over the viewing area: get it out of the way (A).
     if (isPhone()) setPanels((p) => ({ ...p, left: false }));
   }, []);
+
+  // T7: open a shortcut: its session's tab (and with it the Clipboard sidebar, D2), then its opener.
+  const openShortcut = (sessionId: string, sc: Shortcut) => {
+    const s = sessionList.find((x) => x.id === sessionId);
+    if (s) openSession(s);
+    if (sc.type === "web") {
+      if (!isWebUrl(sc.target)) return fail(new Error("Only http:// and https:// shortcuts open in the viewing area."));
+      setViews((v) => ({ ...v, [sessionId]: { shortcutId: sc.id, url: sc.target.trim() } }));
+      setControl(false);
+      setStalled(false);
+      return;
+    }
+    if (sc.type === "vnc") {
+      setNotice({ tone: "success", text: `The VNC viewer is not built yet: connect to ${sc.target} with your VNC app.` });
+      return;
+    }
+    if (!opener) return fail(new Error("Shatter's shortcuts are not ready yet. Try again in a moment."));
+    opener.openExternal(sessionId, sc).then(
+      (text) => text && setNotice({ tone: "success", text }),
+      (e: unknown) => fail(e),
+    );
+  };
+
+  /** Improvement 7: Resume opens the session's primary shortcut and its clipboard; nothing is pasted. */
+  const resume = (sessionId: string) => {
+    const first = primaryShortcut(shortcutsBy[sessionId] ?? []);
+    if (!first) return;
+    openShortcut(sessionId, first);
+    if (!isPhone()) setPanels((p) => ({ ...p, right: true }));
+  };
+
+  const saveShortcuts = async (sessionId: string, list: Shortcut[]): Promise<boolean> => {
+    try {
+      const r = await backend.saveShortcuts(sessionId, list);
+      setShortcutsBy((m) => ({ ...m, [sessionId]: r.list }));
+      const changed = r.session;
+      if (changed) {
+        loadedShortcuts.current.set(sessionId, changed.lastActivity);
+        setSessionList((l) => applyEvent(l, { type: "session-changed", session: changed }));
+      }
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+
+  /** Improvement 13: the session as Markdown on the clipboard (names and labels only, never clip text). */
+  const copyMarkdown = async (sessionId: string) => {
+    try {
+      const s = sessionList.find((x) => x.id === sessionId);
+      if (!s) throw new Error("That session is not there any more.");
+      const shortcuts = shortcutsBy[sessionId] ?? (await backend.shortcuts(sessionId));
+      const listed = clipsBackend ? await clipsBackend.list(sessionId).catch(() => []) : [];
+      const sums = summariesBackend ? sessionSummaries(mergeSummaries(allSummaries, await summariesBackend.list(sessionId).catch(() => [])), sessionId) : [];
+      const summaries = await Promise.all(sums.map(async (x) => ({ name: x.name, body: (await summariesBackend?.body(sessionId, x.id).catch(() => "")) ?? "" })));
+      await navigator.clipboard.writeText(sessionMarkdown(s, { shortcuts, clips: sessionClips(mergeClips(clips, listed), sessionId), summaries }));
+      setNotice({ tone: "success", text: "Copied as Markdown" });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const closeView = (sessionId: string) => setViews((v) => Object.fromEntries(Object.entries(v).filter(([id]) => id !== sessionId)));
 
   const newSession = async () => {
     try {
@@ -592,9 +727,12 @@ export function Shell() {
             vpn={vpn}
             onConnect={vpnBackend && vpnBackend.kind !== "none" ? () => void vpnAction((b) => b.connect(), "connecting") : undefined}
             onDisconnect={vpnBackend && vpnBackend.kind !== "none" ? () => void vpnAction((b) => b.disconnect()) : undefined}
+            resumable={resumable}
+            onResume={resume}
+            onCopyMarkdown={(id) => void copyMarkdown(id)}
           />
         )}
-        <main className="view">
+        <main className={`view${front?.kind !== "settings" && frontSession && frontView ? " hasweb" : ""}`}>
           {front?.kind === "settings" ? (
             <SettingsTab
               saved={settings}
@@ -617,18 +755,49 @@ export function Shell() {
               onSaveHandoff={saveHandoff}
             />
           ) : frontSession ? (
-            <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)}>
-              <SummaryPanel
-                key={frontSession.id}
-                request={handoff.summaryRequest || DRAFT_SUMMARY_REQUEST}
-                draft={!handoff.summaryRequest}
-                captured={captured}
-                summaries={frontSummaries}
-                onCopy={copyText}
-                onSave={saveSummary}
-                onView={viewSummary}
-              />
-            </SessionArea>
+            <>
+              {frontView && (
+                <ViewingArea
+                  shortcut={frontView.shortcut}
+                  url={frontView.url}
+                  mode={control ? "control" : "view-only"}
+                  embed={opener?.embed ?? "none"}
+                  stale={stale}
+                  staleSince={staleSince}
+                  onMode={(m) => setControl(m === "control" && !stale)}
+                  onClose={() => closeView(frontSession.id)}
+                  onStalled={setStalled}
+                  onBlocked={() => {
+                    const sc = frontView.shortcut;
+                    closeView(frontSession.id);
+                    opener?.openWindow(frontSession.id, sc).then(
+                      () => setNotice({ tone: "success", text: `${sc.label} does not allow embedding: opened in its own window` }),
+                      (e: unknown) => fail(e),
+                    );
+                  }}
+                />
+              )}
+              <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)}>
+                <ShortcutsPanel
+                  key={`sc-${frontSession.id}`}
+                  shortcuts={frontShortcuts}
+                  health={(x) => (vpn.state === "connected" ? shortcutHealth(x, vpn.nodes) : "unknown")}
+                  showing={frontView?.shortcutId ?? null}
+                  onOpen={(x) => openShortcut(frontSession.id, x)}
+                  onSave={(list) => saveShortcuts(frontSession.id, list)}
+                />
+                <SummaryPanel
+                  key={frontSession.id}
+                  request={handoff.summaryRequest || DRAFT_SUMMARY_REQUEST}
+                  draft={!handoff.summaryRequest}
+                  captured={captured}
+                  summaries={frontSummaries}
+                  onCopy={copyText}
+                  onSave={saveSummary}
+                  onView={viewSummary}
+                />
+              </SessionArea>
+            </>
           ) : (
             <EmptyArea />
           )}

@@ -7,7 +7,7 @@
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, net, protocol, safeStorage, shell } = require("electron");
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, net, protocol, safeStorage, session, shell } = require("electron");
 const { execFile, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -66,7 +66,18 @@ const webPreferences = {
   contextIsolation: true,
   sandbox: true,
   nodeIntegration: false,
+  // T7: web sources show in an Electron <webview> in the viewing area. Every guest is locked down in
+  // will-attach-webview below (no preload, no Node, sandboxed, http/https only, its own partition).
+  webviewTag: true,
 };
+
+// T7: web sources (the <webview> guests and their own windows) live in a separate in-memory partition, so a page never
+// shares storage or cookies with Shatter's own page; they get no permissions (camera, notifications, ...).
+const WEB_PARTITION = "shatter-web";
+// webContents ids of the windows opened for a web source that could not be embedded (they may navigate on http/https).
+const webWindows = new Set();
+// SHATTER_E2E=1 only: each path the app would pass to shell.openPath (nothing is really opened then).
+const openedPaths = [];
 
 let main = null;
 let tray = null;
@@ -116,22 +127,89 @@ function showMain() {
   main.focus();
 }
 
-// Every page, present and future, stays on the app: no pop-ups, no webviews, no navigation or redirect elsewhere.
+// Every page, present and future, stays on the app: no pop-ups, no navigation or redirect elsewhere. T7: only
+// Shatter's own page may attach a <webview>, only of an http(s) page, and the guest gets safe preferences whatever the
+// page asked for; a guest (or a web source's own window) may navigate on http/https only.
 app.on("web-contents-created", (_event, contents) => {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  contents.on("will-attach-webview", (event) => event.preventDefault());
+  const web = () => contents.getType() === "webview" || webWindows.has(contents.id);
+  contents.on("will-attach-webview", (event, prefs, params) => {
+    if (web() || !isAppUrl(contents.getURL()) || !native.isWebUrl(params.src)) {
+      event.preventDefault();
+      return;
+    }
+    delete prefs.preload;
+    delete prefs.preloadURL;
+    Object.assign(prefs, {
+      nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInWorker: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      plugins: false,
+      experimentalFeatures: false,
+      partition: WEB_PARTITION,
+    });
+    delete params.allowpopups;
+    params.partition = WEB_PARTITION;
+  });
+  const allowed = (url) => (web() ? native.isWebUrl(url) : isAppUrl(url));
   contents.on("will-navigate", (event, url) => {
-    if (!isAppUrl(url)) event.preventDefault();
+    if (!allowed(url)) event.preventDefault();
   });
   contents.on("will-redirect", (event, url) => {
-    if (!isAppUrl(url)) event.preventDefault();
+    if (!allowed(url)) event.preventDefault();
   });
 });
+
+/** T7: a web source the viewing area could not embed, in a window of its own: no preload, no Node, its partition. */
+function openWebWindow(url) {
+  if (!native.isWebUrl(url)) throw new Error("Only http:// and https:// shortcuts open in a window of their own.");
+  const win = new BrowserWindow({
+    title: native.APP_NAME,
+    width: 1200,
+    height: 800,
+    autoHideMenuBar: true,
+    icon: windowIcon,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, partition: WEB_PARTITION },
+  });
+  const id = win.webContents.id;
+  webWindows.add(id);
+  win.on("closed", () => webWindows.delete(id));
+  void win.loadURL(url);
+}
+
+/** T7: folder, app and claude-code shortcuts: path checks, an existence check, then shell.openPath. */
+function openShortcut(shortcut) {
+  return native.openShortcut(shortcut, {
+    platform: process.platform,
+    stat: async (p) => {
+      try {
+        const st = await fs.promises.stat(p);
+        return { isDirectory: st.isDirectory(), isFile: st.isFile() };
+      } catch (e) {
+        if (e && (e.code === "ENOENT" || e.code === "ENOTDIR")) return null;
+        throw e;
+      }
+    },
+    openPath: async (p) => {
+      if (testHook) {
+        openedPaths.push(p);
+        return "";
+      }
+      return shell.openPath(p);
+    },
+  });
+}
 
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
+  session.fromPartition(WEB_PARTITION).setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   // settings.json sits in the user-data folder (%APPDATA%/Shatter/, from productName).
   const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
   // T2: sessions in the save location (Shatter host) or from the host (Connected PC); the host server starts only
@@ -263,6 +341,8 @@ app.whenReady().then(() => {
     collide,
     clipboard: clipboardService,
     handoff,
+    openShortcut,
+    openWebWindow,
     chooseFolder: async (current) => {
       const options = { title: "Save location", properties: ["openDirectory", "createDirectory"], defaultPath: current || undefined };
       const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, options) : await dialog.showOpenDialog(options);
@@ -290,7 +370,7 @@ app.whenReady().then(() => {
   });
   tray = created.tray;
   if (testHook) {
-    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon });
+    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, openedPaths });
   }
 });
 
