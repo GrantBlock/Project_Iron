@@ -38,7 +38,7 @@ describe("electron/preload.cjs", () => {
     const { exposed, frag, required } = loadPreload();
     expect(Object.keys(exposed)).toEqual(["frag"]);
     expect(Object.keys(frag).sort()).toEqual([...BRIDGE_KEYS]);
-    expect([...BRIDGE_KEYS]).toEqual(["engine", "settings", "snap", "threads"]); // T4, T6 (UPDATED: threads added)
+    expect([...BRIDGE_KEYS]).toEqual(["engine", "settings", "snap", "sync", "threads", "view"]); // T4, T6 (UPDATED: threads added), T7 (UPDATED by Hrongar, mechanical: sync and view, ISSUES)
     expect(Object.keys(frag.threads).sort()).toEqual(["list", "save"]); // T6
     expect(Object.keys(frag.settings).sort()).toEqual(["get", "save"]);
     expect(Object.keys(frag.engine).sort()).toEqual(["ask", "status"]); // T4

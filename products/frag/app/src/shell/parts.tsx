@@ -74,6 +74,9 @@ export interface SettingsTabProps {
   onClose: () => void;
   /** A section to bring into view when the tab opens ("appearance"). */
   focus?: string | null;
+  /** T7, desktop only: set the access password of the saved mode (the host keeps its hash; a Connected PC keeps it encrypted
+   *  by the OS). Resolves true when it was stored. Never kept in settings.json or the browser. */
+  onSetPassword?: (password: string) => Promise<boolean>;
 }
 
 /** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
@@ -84,7 +87,9 @@ export function checkDraft(d: { mode: Settings["mode"]; port: string; host: stri
 }
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus }: SettingsTabProps) {
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, onSetPassword }: SettingsTabProps) {
+  const [password, setPassword] = useState("");
+  const [settingPassword, setSettingPassword] = useState(false);
   const [mode, setMode] = useState(saved.mode);
   const [port, setPort] = useState(String(saved.port));
   const [host, setHost] = useState(saved.host);
@@ -147,6 +152,33 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
             <span className="hint" role="alert">
               {error}
             </span>
+          )}
+          {onSetPassword && (
+            <div className="field">
+              <label className="field">
+                <span className="hint">
+                  Access password ({saved.mode === "host" ? "Connected PCs type it to reach this Frag host" : "the one set on the Frag host"}; set apart from Save)
+                </span>
+                <input type="password" autoComplete="new-password" aria-label="Access password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </label>
+              <div className="btnrow">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!password || settingPassword}
+                  onClick={() => {
+                    setSettingPassword(true);
+                    void onSetPassword(password)
+                      .then((ok) => {
+                        if (ok) setPassword("");
+                      })
+                      .finally(() => setSettingPassword(false));
+                  }}
+                >
+                  Set password
+                </button>
+              </div>
+            </div>
           )}
           {/* T4: the Engine (SPEC "Engine"): Netting core first, then Claude Code on this PC. */}
           <label className="field">

@@ -16,6 +16,8 @@ export interface ThreadPayload {
   /** Shared text only: this PC's shots (not for the host). */
   localShots?: ThreadPayload["shots"];
   closed?: true;
+  /** T7 review round 1: the unique id of the thread's Shared copy on the host (given at the first Share). */
+  sharedId?: string;
 }
 
 export type SavedMessage = Pick<Message, "id" | "role" | "text" | "at" | "imageName" | "imagePath" | "seen" | "assumed" | "characterId" | "subjectId" | "note"> & {
@@ -37,7 +39,7 @@ function savedMessage(m: Message): SavedMessage {
 export function localThread(t: SessionTab): ThreadPayload {
   const shots = t.session.items.filter((i) => i.kind === "shot" && i.path).map((i) => ({ id: i.id, name: i.name, path: i.path!, takenAt: i.takenAt }));
   const current = shots.some((s) => s.id === t.session.current) ? t.session.current : null;
-  return { id: t.id, title: sessionTitle(t), scope: "local", current, shots, messages: t.messages.filter((m) => !m.pending).map(savedMessage) };
+  return { id: t.id, title: sessionTitle(t), scope: "local", current, shots, messages: t.messages.filter((m) => !m.pending).map(savedMessage), ...(t.sharedId ? { sharedId: t.sharedId } : {}) };
 }
 
 /** True when the session has something to save (a message or a shot) and no answer is pending. */

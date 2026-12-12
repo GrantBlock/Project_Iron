@@ -8,8 +8,10 @@
 "use strict";
 /* global fetch, setTimeout, clearTimeout */
 
-const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, net, protocol, screen } = require("electron");
+const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, nativeImage, net, protocol, safeStorage, screen, session } = require("electron");
 const { spawn } = require("node:child_process");
+const crypto = require("node:crypto");
+const http = require("node:http");
 const fs = require("node:fs");
 const os = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
@@ -67,6 +69,8 @@ let overlay = null;
 // True while a shot is being taken: minimizing Frag for the shot must not bring up the circle.
 let shooting = false;
 let tray = null;
+/** T7: the Shared threads' host server or client (src/native/hostSync.ts). */
+let hostSync = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
 function createMainWindow() {
@@ -228,6 +232,11 @@ function killTree(pid) {
   }
 }
 
+// T7: the hidden pages that load a web address for its capture (Open web page). They may follow the address's own
+// redirects (http(s) only); nothing else about the rule below changes for them.
+const capturePages = new WeakSet();
+const isWebUrl = (url) => /^https?:\/\//i.test(String(url));
+
 // Every page, present and future, stays on the app: no pop-ups, no webviews, no navigation or redirect elsewhere.
 app.on("web-contents-created", (_event, contents) => {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -236,14 +245,68 @@ app.on("web-contents-created", (_event, contents) => {
     if (!isAppUrl(url)) event.preventDefault();
   });
   contents.on("will-redirect", (event, url) => {
+    if (capturePages.has(contents) && isWebUrl(url)) return;
     if (!isAppUrl(url)) event.preventDefault();
   });
 });
+
+/** T7 review round 1 (item 8): a session that grants nothing and downloads nothing. */
+function lockDown(ses, allow = () => false) {
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) => callback(allow(details && details.requestingUrl, permission)));
+  ses.setPermissionCheckHandler((_contents, permission, origin) => allow(origin, permission));
+  ses.on("will-download", (event) => event.preventDefault());
+}
+
+/** At most this many hidden capture pages at once (A). */
+const MAX_CAPTURE_PAGES = 2;
+let capturePagesOpen = 0;
+let captureSeq = 0;
+
+/** T7: an http(s) address loaded in a hidden, sandboxed page of the stage's size, captured with capturePage, then closed.
+ *  Each capture has a fresh in-memory session (no cookies or storage kept, cleared after) that grants no permission and
+ *  downloads nothing; at most MAX_CAPTURE_PAGES at once. Never a screen or another app's window. 15 s to load (A). */
+async function capturePageUrl(url, size) {
+  if (capturePagesOpen >= MAX_CAPTURE_PAGES) throw new Error("Frag is already capturing two web pages. Wait a moment, then open the page again.");
+  capturePagesOpen++;
+  const ses = session.fromPartition(`frag-view-${++captureSeq}`);
+  lockDown(ses);
+  let win = null;
+  try {
+    win = new BrowserWindow({
+      show: false,
+      width: size.width,
+      height: size.height,
+      useContentSize: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, session: ses, backgroundThrottling: false },
+    });
+    capturePages.add(win.webContents);
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("The page took too long to load.")), 15_000);
+    });
+    try {
+      await Promise.race([win.loadURL(url), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+    await wait(500);
+    const image = await win.webContents.capturePage({ x: 0, y: 0, width: size.width, height: size.height }, { stayHidden: true });
+    return image.isEmpty() ? null : image.toPNG();
+  } finally {
+    capturePagesOpen--;
+    if (win && !win.isDestroyed()) win.destroy();
+    void ses.clearStorageData().catch(() => undefined);
+    void ses.clearCache().catch(() => undefined);
+  }
+}
 
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
+  // T7 review round 1 (item 8): Frag's own session downloads nothing, and a web page in the viewing area's frame gets no
+  // permission (only Frag's own pages may be asked; Frag asks for none today).
+  lockDown(session.defaultSession, (origin) => !!origin && isAppUrl(String(origin)));
   // settings.json sits in the user-data folder (%APPDATA%/Frag/, from productName).
   const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
   const engine = native.createEngine({
@@ -265,7 +328,43 @@ app.whenReady().then(() => {
   });
   // T6: thread.json per session in <user data>/Local/threads (src/native/threads.ts).
   const threads = native.createThreads({ fs, path, userData: () => app.getPath("userData"), ownerPc: () => os.hostname(), now: () => new Date(), readDataUrl });
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, snap, engine, threads });
+  // T7: Frag sees what its own viewing area shows (src/native/view.ts): an image file as it is, capturePage of the stage's
+  // rect in Frag's window (PDF, Markdown), or a hidden page for a web address. Never desktopCapturer.
+  const view = native.createViewCapture({
+    imageToPng: (dataUrl) => {
+      const image = nativeImage.createFromDataURL(dataUrl);
+      return image.isEmpty() ? null : image.toPNG();
+    },
+    captureWindow: async (rect) => {
+      if (!main || main.isDestroyed()) return null;
+      const image = await main.webContents.capturePage(rect);
+      return image.isEmpty() ? null : image.toPNG();
+    },
+    capturePage: capturePageUrl,
+    fs,
+    path,
+    userData: () => app.getPath("userData"),
+    now: () => new Date(),
+  });
+  // T7: the Shared threads (src/native/hostSync.ts): the host server on the Settings port in Frag host mode (bound to
+  // 127.0.0.1 in Run 1: no tailnet address is known yet, A), the sync client on a Connected PC.
+  hostSync = native.createHostSync({
+    settings: () => settings.get(),
+    http,
+    crypto,
+    fs,
+    path,
+    userData: () => app.getPath("userData"),
+    pcName: () => os.hostname(),
+    secrets: safeStorage,
+    fetch: (url, init) => fetch(url, init),
+    tailnetAddress: () => null,
+  });
+  hostSync.onChange(() => {
+    if (main && !main.isDestroyed() && !main.webContents.isLoading()) main.webContents.send("frag:sync-changed");
+  });
+  void hostSync.apply().catch(() => undefined);
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, snap, engine, threads, view, sync: hostSync });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
@@ -291,4 +390,5 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   if (tray && !tray.isDestroyed()) tray.destroy();
+  if (hostSync) void hostSync.stop().catch(() => undefined);
 });

@@ -5,7 +5,11 @@ import type { FragSettings } from "./settings";
 import type { Snapshot } from "./snap";
 import type { Answer, AskRequest, EngineStatus } from "./engine";
 import type { Thread } from "./threads";
+import type { ViewCapture, ViewCaptureRequest } from "./view";
+import type { SyncStatus } from "../../../../../packages/scope/sync";
 export type { Answer, AskRequest, EngineStatus } from "./engine";
+export type { ViewCapture, ViewCaptureRequest } from "./view";
+export type { SyncStatus } from "../../../../../packages/scope/sync";
 export type { FragSettings } from "./settings";
 export type { Snapshot } from "./snap";
 export type { Thread, ThreadMessage, ThreadShot } from "./threads";
@@ -19,11 +23,16 @@ export const INVOKE_CHANNELS = {
   "engine.ask": "frag:engine-ask",
   "threads.save": "frag:threads-save",
   "threads.list": "frag:threads-list",
+  "view.capture": "frag:view-capture",
+  "sync.status": "frag:sync-status",
+  "sync.list": "frag:sync-list",
+  "sync.setPassword": "frag:sync-set-password",
 } as const;
 
 /** Main-to-page events (`ipcRenderer.on`). */
 export const EVENT_CHANNELS = {
   "snap.taken": "frag:snap-taken",
+  "sync.changed": "frag:sync-changed",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -57,7 +66,24 @@ export interface FragBridge {
     /** Every thread that is not closed, oldest first, with the pictures put back (dataUrl, image). */
     list(): Promise<Thread[]>;
   };
+  /** T7: the viewing area's capture into <user data>/Local/captures (view.ts): an opened image file's own picture, or
+   *  webContents.capturePage of the stage's rect (a PDF, a Markdown file) or of a hidden page (a web address). Never a
+   *  screen, display or window source. Optional in the shell (older test fakes have none). */
+  view?: {
+    capture(req: ViewCaptureRequest): Promise<ViewCapture>;
+  };
+  /** T7: the Shared threads' sync with the Frag host (packages/scope/sync.ts behind hostSync.ts). Optional in the shell. */
+  sync?: {
+    status(): Promise<SyncStatus>;
+    /** The Shared threads: the read cache, the host's, and this PC's queued edits. */
+    list(): Promise<Thread[]>;
+    /** Fires on any change of the status or of the synced threads; returns a function that stops listening. */
+    onStatus(listener: () => void): () => void;
+    /** The access password of the saved mode: the host keeps its hash (access.json), a Connected PC keeps it encrypted by
+     *  the OS (Electron safeStorage) and refuses to store it when the OS cannot encrypt. */
+    setPassword?(password: string): Promise<{ set: boolean }>;
+  };
 }
 
 /** The top-level keys of `window.frag`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["engine", "settings", "snap", "threads"] as const;
+export const BRIDGE_KEYS = ["engine", "settings", "snap", "sync", "threads", "view"] as const;

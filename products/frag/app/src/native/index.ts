@@ -7,3 +7,5 @@ export { createTray, WINDOW_ICON_FILE } from "./tray";
 export { overlayOptions, takeSnapshot } from "./snap";
 export { AI_OFF_MESSAGE, createEngine, windowsSpawnPlan } from "./engine";
 export { createThreads } from "./threads";
+export { createViewCapture } from "./view";
+export { createHostSync } from "./hostSync";

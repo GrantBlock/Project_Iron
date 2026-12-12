@@ -33,10 +33,11 @@ export interface Message {
 export interface Attachment {
   /** The image as a data: URL. */
   dataUrl: string;
-  /** "Shot 2 · 10:23:03 AM" or "Photo · name.png". */
+  /** "Shot 2 · 10:23:03 AM", "Photo · name.png", "File · name.pdf" or "Page · example.com". */
   name: string;
-  kind: "shot" | "photo";
-  /** Where a shot was saved on this PC (Local). */
+  /** T7: "file" (Open file) and "page" (Open web page) too. */
+  kind: "shot" | "photo" | "file" | "page";
+  /** Where a shot, or the capture of a file or page (T7), was saved on this PC (Local/captures). */
   path?: string;
 }
 
@@ -71,7 +72,10 @@ export const placeholderEngine: Engine = async () => {
 };
 
 let seq = 0;
-const newId = () => `m${Date.now().toString(36)}${(seq++).toString(36)}`;
+/** A message id: time, a counter and a random part, so messages from two PCs in one Shared thread never share an id
+ *  (review round 1, item 1). */
+const rand = () => Math.random().toString(36).slice(2, 8).padEnd(6, "0");
+const newId = () => `m${Date.now().toString(36)}${(seq++).toString(36)}${rand()}`;
 
 export function addMessage(list: readonly Message[], role: Role, text: string, extra: Partial<Message> = {}): Message[] {
   return [...list, { id: newId(), role, text, at: Date.now(), ...extra }];
