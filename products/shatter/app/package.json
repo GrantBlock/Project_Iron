@@ -21,7 +21,7 @@
     "lint": "eslint .",
     "electron:dev": "node scripts/electron-dev.mjs",
     "dist": "pnpm build && electron-builder --win nsis portable --x64",
-    "dist:offline": "pnpm build && electron-builder --win nsis --x64 --publish never -c.nsis.artifactName=Shatter-Setup-\\${version}-offline.exe"
+    "dist:offline": "pnpm build && electron-builder --win nsis --x64 -c.nsis.artifactName=Shatter-Setup-\\${version}-offline.exe"
   },
   "dependencies": {
     "fflate": "^0.8.2",
@@ -104,6 +104,7 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "Shatter-Setup-${version}.exe"
     },
-    "afterPack": "scripts/after-pack.cjs"
+    "afterPack": "scripts/after-pack.cjs",
+    "publish": []
   }
 }
