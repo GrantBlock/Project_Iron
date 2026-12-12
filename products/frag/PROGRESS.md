@@ -11,6 +11,6 @@
 | T7 Standalone viewing area + Shared host sync | Done 2026-12-12 | Squash of `frag/T7-standalone-host`: Vitest 433, e2e 15, Electron 16, lint/build clean; review 1 round; ISSUES 11–14 |
 | T8 Host API, Collide and Shatter adapters | Done 2026-12-12 (T8a Collide, T8b Shatter) | T8a squash of `frag/T8-host-adapters`: Frag 465/15/16, Collide 701 unit, 119/2 browser e2e (pre-existing headerT50), 36 Electron; review 1 round; ISSUES 15–16. T8b squash of `frag/T8b-shatter`: Shatter 634 unit, 106 browser e2e, 24 Electron (pixel test); Frag 476/15/16; Collide 701; review 1 round; ISSUES 17–18 |
 | T9 Threads per document, retention | Done 2026-12-12 | Squash of `frag/T9-threads-retention`: Vitest 526, e2e 15, Electron 17, lint/build clean; review 1 round; ISSUES 19–21 |
-| T10 Character picker | Todo | |
+| T10 Character picker | Done 2026-12-12 | Squash of `frag/T10-character-picker`: Vitest 558, e2e 19, Electron 17, lint/build clean; review 1 round; ISSUES 22 |
 | T11 Settings | Todo | |
 | T12 Test builds | Todo | |
