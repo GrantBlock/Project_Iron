@@ -5,13 +5,17 @@
 // window.__shatter.state() is refState.ts (reference/HOOK.md).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
-import type { RuntimeStatus, ShatterBridge } from "../native/bridge";
+import type { CollideFoldersState, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
 import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
 import { applyEvent, pickBackend } from "./sessions";
 import { Sidebar } from "./Sidebar";
+import { loadVpnBackend, VPN_OFF, type VpnBackend } from "./vpn";
+import { loadClipsBackend, mergeClips, sessionClips, transfersOf, type ClipsBackend } from "./clips";
+import { ClipList } from "./ClipList";
+import type { Clip } from "../native/clip";
 import { activateTab, activeTab, closeTab, noTabs, openTab, patchTab, type Tab, type TabsState } from "./tabs";
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
@@ -26,6 +30,8 @@ const isPhone = () => {
 
 const SETTINGS_TAB = { id: "settings", key: "settings", kind: "settings", title: "Settings", dirty: false } as const;
 const MODE_NAME = { host: "Shatter host", connected: "Connected PC" } as const;
+/** T3: the header status light's words (text, not colour alone). */
+export const VPN_LABEL: Record<VpnState, string> = { off: "Off", connecting: "Connecting", connected: "Connected", dropped: "Dropped", "not-installed": "Not installed" };
 
 /** window.shatter in the desktop app; undefined in a browser. */
 const bridge = (): ShatterBridge | undefined => (window as unknown as { shatter?: ShatterBridge }).shatter;
@@ -63,7 +69,32 @@ export function Shell() {
   const [problem, setProblem] = useState<string | null>(null);
   const [host, setHost] = useState<RuntimeStatus | null>(null);
   const sessions = useMemo(() => sortForList(sessionList), [sessionList]);
+  // T3: the mesh VPN (desktop: the main process's watcher; dev browser with ?fakeVpn=1: the test fake).
+  const [vpnBackend, setVpnBackend] = useState<VpnBackend | null>(null);
+  const [vpn, setVpn] = useState<VpnSnapshot>(VPN_OFF);
   const fail = useCallback((e: unknown) => setNotice({ tone: "error", text: message(e) }), []);
+  // T4: communal clips (desktop: the host's, through main; dev browser with ?fake: the test door).
+  const [clipsBackend, setClipsBackend] = useState<ClipsBackend | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [folders, setFolders] = useState<CollideFoldersState | null>(null);
+
+  useEffect(() => {
+    bridge()
+      ?.collide?.folders()
+      .then(setFolders)
+      .catch(() => undefined);
+  }, []);
+
+  const saveFolders = async (list: string[]) => {
+    const b = bridge();
+    if (!b?.collide) return;
+    try {
+      setFolders(await b.collide.saveFolders(list));
+      setNotice({ tone: "success", text: "Folders saved" });
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   const refreshHost = useCallback(() => {
     bridge()
@@ -92,6 +123,58 @@ export function Shell() {
     refreshHost();
     return stop;
   }, [backend, reload, refreshHost]);
+
+  useEffect(() => {
+    let live = true;
+    let stop = () => undefined as void;
+    let loaded: VpnBackend | null = null;
+    loadVpnBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b.close();
+        setVpnBackend(b);
+        stop = b.subscribe(setVpn);
+        return b.status().then((s) => {
+          if (live) setVpn(s);
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stop();
+      loaded?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    let stop = () => undefined as void;
+    let loaded: ClipsBackend | null = null;
+    loadClipsBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b.close();
+        setClipsBackend(b);
+        stop = b.subscribe((c) => setClips((l) => mergeClips(l, [c])));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stop();
+      loaded?.close();
+    };
+  }, []);
+
+  const vpnAction = async (run: (b: VpnBackend) => Promise<VpnSnapshot>, optimistic?: VpnSnapshot["state"]) => {
+    if (!vpnBackend) return;
+    if (optimistic) setVpn((v) => ({ ...v, state: optimistic, message: undefined }));
+    try {
+      setVpn(await run(vpnBackend));
+    } catch (e) {
+      fail(e);
+      vpnBackend.status().then(setVpn, () => undefined);
+    }
+  };
 
   // Session tabs follow their sessions.
   useEffect(() => {
@@ -132,9 +215,32 @@ export function Shell() {
     return () => clearTimeout(t);
   }, [notice]);
 
+  const front = activeTab(tabs);
+  const frontSession = front?.kind === "session" ? (sessionList.find((x) => x.id === front.sessionId) ?? null) : null;
+  const frontId = frontSession?.id ?? null;
+  const transfers = useMemo(() => transfersOf(clips), [clips]);
+  const frontClips = useMemo(() => sessionClips(clips, frontId), [clips, frontId]);
+
+  // T4: main hears which session is in front (new items from the watched folders go to it); its clips are listed.
+  useEffect(() => {
+    if (!clipsBackend) return;
+    clipsBackend.setActive(frontId);
+    if (!frontId) return;
+    let live = true;
+    clipsBackend
+      .list(frontId)
+      .then((l) => {
+        if (live) setClips((all) => mergeClips(all, l));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [clipsBackend, frontId]);
+
   // The read-only test hook: always the latest state.
   const snapshot = useRef<ShellSnapshot | null>(null);
-  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: panels.left, right: panels.right, mode: settings.mode, port: settings.port, sessions };
+  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: panels.left, right: panels.right, mode: settings.mode, port: settings.port, sessions, vpn, transfers };
   useEffect(() => installHook(() => snapshot.current!), []);
 
   const openSettings = useCallback((section: string | null) => {
@@ -208,8 +314,6 @@ export function Shell() {
     }
   };
 
-  const front = activeTab(tabs);
-  const frontSession = front?.kind === "session" ? (sessionList.find((x) => x.id === front.sessionId) ?? null) : null;
   return (
     <div className="app" data-testid="shell">
       <header className="topbar">
@@ -229,6 +333,10 @@ export function Shell() {
         </span>
         <TabBar tabs={tabs.tabs} active={tabs.active} onActivate={(id) => setTabs((s) => activateTab(s, id))} onClose={(id) => setTabs((s) => closeTab(s, id))} />
         <span className="topend">
+          <span role="status" aria-label="Mesh VPN" className="vpnlight label" data-state={vpn.state} title={vpn.message ?? `Mesh VPN: ${VPN_LABEL[vpn.state]}`}>
+            <span className="dot" aria-hidden="true" />
+            {VPN_LABEL[vpn.state]}
+          </span>
           <button type="button" className="mode label" data-testid="mode-pill" title={`This PC is the ${MODE_NAME[settings.mode]} (port ${settings.port}). Open Settings`} onClick={() => openSettings("computer")}>
             <span className="dot" />
             {MODE_NAME[settings.mode]}
@@ -261,6 +369,9 @@ export function Shell() {
             }}
             onUpdateSession={(id, patch) => void updateSession(id, patch)}
             onExportSession={(id) => void exportSession(id)}
+            vpn={vpn}
+            onConnect={vpnBackend && vpnBackend.kind !== "none" ? () => void vpnAction((b) => b.connect(), "connecting") : undefined}
+            onDisconnect={vpnBackend && vpnBackend.kind !== "none" ? () => void vpnAction((b) => b.disconnect()) : undefined}
           />
         )}
         <main className="view">
@@ -278,6 +389,8 @@ export function Shell() {
               host={host}
               onChooseFolder={(current) => bridge()?.dialog?.chooseFolder(current) ?? Promise.resolve(null)}
               onPassword={(pw) => void setPassword(pw)}
+              folders={folders}
+              onSaveFolders={(list) => void saveFolders(list)}
             />
           ) : frontSession ? (
             <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)} />
@@ -289,9 +402,15 @@ export function Shell() {
           <aside className="clip" aria-label="Clipboard" data-testid="clipboard">
             <div className="head">
               <span className="label">Clipboard</span>
-              <Icon name="clipboard" size={14} />
+              {frontSession ? (
+                <span className="label" data-testid="clip-count">
+                  {frontClips.length}
+                </span>
+              ) : (
+                <Icon name="clipboard" size={14} />
+              )}
             </div>
-            <p className="empty">Nothing pinned yet. Pinned clips from every PC in the session show here.</p>
+            {frontSession ? <ClipList clips={frontClips} /> : <p className="empty">Open a session to see its clipboard. Pinned clips from every PC in the session show here.</p>}
           </aside>
         )}
       </div>

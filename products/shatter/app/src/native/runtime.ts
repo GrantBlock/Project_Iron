@@ -12,6 +12,7 @@ import { createHostServer, type HostServer, type HostServerDeps } from "./host/s
 import { createStorage, type StorageFs } from "./host/storage";
 import { createClient, type ShatterClient } from "./client";
 import { readBindAddress } from "./hostConfig";
+import type { Clip, NewClip } from "./clip";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
@@ -35,6 +36,8 @@ export interface RuntimeDeps {
   secrets?: SecretBox;
   /** Every session change, for the window ("resync": the connection to the host came back; list again). */
   onEvent: (e: RuntimeEvent) => void;
+  /** T4: every communal clip stored on the host (this PC's or another's), for the window. */
+  onClip?: (clip: Clip) => void;
   /** The address the host server binds; default host.json's bindAddress, else 127.0.0.1 (hostConfig.ts). Never a wildcard. */
   bindAddress?: string;
   /** Wait before reconnecting a dropped /events stream (default 5 s). */
@@ -67,8 +70,19 @@ export interface SessionsApi {
   exportZip(id: string): Promise<Uint8Array>;
 }
 
+/** T4: communal clips on the host (in process on the host, over HTTP on a Connected PC). */
+export interface ClipsApi {
+  add(sessionId: string, clip: NewClip): Promise<Clip>;
+  list(sessionId: string): Promise<Clip[]>;
+  /** The id of the session named "Unsorted", made when missing (A: where clips go with no session open). */
+  unsorted(): Promise<string>;
+}
+
+export const UNSORTED = "Unsorted";
+
 export interface Runtime {
   sessions: SessionsApi;
+  clips: ClipsApi;
   status(): RuntimeStatus;
   /** Re-read the settings and restart what they change (server, save location, connection). */
   apply(): Promise<RuntimeStatus>;
@@ -126,12 +140,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     stopHub?.();
     hub = createHub(createStorage({ fs: deps.fs, path: deps.path, root }));
     hubRoot = root;
-    stopHub = hub.subscribe((e) => deps.onEvent(e));
+    stopHub = hub.subscribe((e) => (e.type === "clip-added" ? deps.onClip?.(e.clip) : deps.onEvent(e)));
     return hub;
   };
 
   const listenEvents = (c: ShatterClient, again = false) => {
-    c.subscribe(deps.onEvent, () => {
+    c.subscribe((e) => (e.type === "clip-added" ? deps.onClip?.(e.clip) : deps.onEvent(e)), () => {
       // The stream ended (the host restarted or the network dropped): try again later.
       if (client === c && !closed) retry = setTimeout(() => listenEvents(c, true), deps.retryMs ?? 5000);
     })
@@ -150,14 +164,24 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       });
   };
 
-  const apply = async (): Promise<RuntimeStatus> => {
+  // One apply at a time (a settings save and a VPN bind change can come together): never two servers at once.
+  let queue: Promise<unknown> = Promise.resolve();
+  const apply = (): Promise<RuntimeStatus> => {
+    const p = queue.then(applyNow, applyNow);
+    queue = p.catch(() => undefined);
+    return p;
+  };
+
+  const applyNow = async (): Promise<RuntimeStatus> => {
     settings = deps.settings.get();
     if (settings.mode === "host") {
       stopClient();
       const root = saveLocationOf(settings, deps.home(), deps.path);
       const h = ensureHub(root);
       const hash = access.hash();
-      const key = `${root}|${settings.port}|${hash}`;
+      // T3: the bind address is part of the key, so a new address (the VPN came up or went down) restarts the server.
+      const bind = deps.bindAddress ?? readBindAddress({ fs: deps.fs, path: deps.path, userData: deps.userData });
+      const key = `${root}|${settings.port}|${hash}|${bind}`;
       if (!hash) {
         await stopServer();
         state = { mode: "host", saveLocation: root, server: "no-password", port: null, hasPassword: false, error: null };
@@ -167,7 +191,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await stopServer();
       const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash });
       try {
-        const port = await s.listen(settings.port, deps.bindAddress ?? readBindAddress({ fs: deps.fs, path: deps.path, userData: deps.userData }));
+        const port = await s.listen(settings.port, bind);
         server = s;
         serverKey = key;
         state = { mode: "host", saveLocation: root, server: "listening", port, hasPassword: true, error: null };
@@ -227,8 +251,30 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
+  const clips: ClipsApi = {
+    async add(sessionId, clip) {
+      if (settings.mode !== "host") return needClient().addClip(sessionId, clip);
+      // A refused clip throws ClipError: its message is the cause and fix.
+      const c: Clip | null = needHub().addClip(sessionId, clip);
+      if (!c) throw noSession();
+      return c;
+    },
+    async list(sessionId) {
+      if (settings.mode !== "host") return needClient().listClips(sessionId);
+      const l = needHub().listClips(sessionId);
+      if (!l) throw noSession();
+      return l;
+    },
+    async unsorted() {
+      const all = await sessions.list();
+      const found = all.find((s) => s.name === UNSORTED);
+      return found ? found.id : (await sessions.create({ name: UNSORTED })).id;
+    },
+  };
+
   return {
     sessions,
+    clips,
     status: () => ({ ...state, hasPassword: settings.mode === "host" ? access.hash() !== null : connectKey() !== null }),
     apply,
     async setPassword(password) {

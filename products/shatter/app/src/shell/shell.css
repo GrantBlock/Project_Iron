@@ -107,6 +107,13 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .mode { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; border: 0; background: var(--raised); color: var(--t2); }
 .mode:hover { background: var(--hover); color: var(--t1); }
 .mode .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+/* T3: the mesh VPN status light (improvement 2): words first, the dot only repeats them. */
+.vpnlight { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--raised); color: var(--t1); white-space: nowrap; }
+.vpnlight .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: transparent; box-shadow: inset 0 0 0 1.5px var(--t4); }
+.vpnlight[data-state="connected"] .dot { background: var(--ok); box-shadow: none; }
+.vpnlight[data-state="connecting"] .dot { background: var(--warn); box-shadow: none; }
+.vpnlight[data-state="dropped"] { background: var(--accent-soft); }
+.vpnlight[data-state="dropped"] .dot { background: var(--danger); box-shadow: none; }
 .rowbody { flex: 1; display: flex; min-height: 0; min-width: 0; position: relative; }
 .side { width: var(--side-w); flex: none; background: var(--side); border-right: var(--border-w) solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
@@ -119,6 +126,18 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .sidehead .word { font-weight: var(--title-weight); letter-spacing: var(--title-track); font-size: 15px; }
 .scroll { flex: 1; overflow: auto; padding: 0 8px 8px; min-height: 0; }
 .sec { padding: 12px 6px 6px; display: flex; align-items: center; justify-content: space-between; }
+/* T3: Connect and the Nodes list (improvement 1), above Sessions. */
+.vpnsec { padding-bottom: 4px; border-bottom: var(--border-w) solid var(--line); }
+.sec .count { font-family: var(--font-mono); color: var(--t4); margin-left: 4px; }
+.btn.small { height: 26px; padding: 0 10px; font-size: 12px; }
+.nodes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.node { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 8px; border-radius: var(--r-ctl); color: var(--t3); min-width: 0; }
+.node.on { color: var(--t1); }
+.node .ndot { width: 7px; height: 7px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--t4); }
+.node.on .ndot { background: var(--ok); box-shadow: none; }
+.node .nname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.node .nmeta { display: inline-flex; flex: none; white-space: pre; color: var(--t4); font-size: 11.5px; }
+.vpnmsg { color: var(--t2); }
 .sideempty { margin: 0; padding: 6px 8px; color: var(--t3); font-size: 12.5px; }
 /* T2: Sessions (screen 1 left panel: New, Search, Recents) */
 .sidetools { display: grid; gap: 8px; padding: 4px 12px 6px; }
@@ -190,6 +209,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .card code { font: 12px var(--font-mono); background: var(--sunk); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
 .field { display: grid; gap: 5px; }
 .field input { height: 32px; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 0 10px; color: var(--t1); min-width: 0; }
+.field textarea { border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 6px 10px; color: var(--t1); min-width: 0; resize: vertical; font-family: var(--font-label); font-size: 12px; }
 .field input[aria-invalid="true"] { border-color: var(--accent); }
 .radio { display: flex; gap: 8px; align-items: center; }
 .radio input { accent-color: var(--accent); }
@@ -217,3 +237,10 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
   .mode, .topbar .tabbar { display: none; }
   .brand { padding-right: 4px; }
 }
+
+/* ---------- T4: Clipboard list (right panel) ---------- */
+.cliplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.clipitem { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; row-gap: 2px; padding: 8px 10px; border-radius: var(--r-card); background: var(--raised); color: var(--t1); min-width: 0; }
+.clipitem .cn { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.clipitem .cm { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; color: var(--t3); font-size: 11.5px; min-width: 0; }
+.clipitem .origin { color: var(--t2); }

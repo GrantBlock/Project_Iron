@@ -40,4 +40,29 @@ contextBridge.exposeInMainWorld("shatter", {
   dialog: {
     chooseFolder: (current) => call("shatter:dialog-choose-folder", current),
   },
+  // T3: the mesh VPN (Tailscale in the main process). Never the Tailscale login.
+  vpn: {
+    status: () => call("shatter:vpn-status"),
+    connect: () => call("shatter:vpn-connect"),
+    disconnect: () => call("shatter:vpn-disconnect"),
+    onChange: (listener) => {
+      const wrapped = (_event, s) => listener(s);
+      ipcRenderer.on("shatter:vpn-event", wrapped);
+      return () => ipcRenderer.removeListener("shatter:vpn-event", wrapped);
+    },
+  },
+  // T4: communal clips on the Shatter host, and the watched folders of Settings.
+  clips: {
+    list: (sessionId) => call("shatter:clips-list", sessionId),
+    setActive: (sessionId) => call("shatter:clips-set-active", sessionId),
+    onAdded: (listener) => {
+      const wrapped = (_event, clip) => listener(clip);
+      ipcRenderer.on("shatter:clip-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-added", wrapped);
+    },
+  },
+  collide: {
+    folders: () => call("shatter:collide-folders"),
+    saveFolders: (folders) => call("shatter:collide-save-folders", folders),
+  },
 });

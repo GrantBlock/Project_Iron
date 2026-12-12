@@ -1,8 +1,15 @@
 // T2: the Shatter host's sessions with change events. Every change made through the hub (the host server's REST
 // routes, or the host PC's own window over IPC) reaches every subscriber: the /events streams of Connected PCs and the
 // host's window. Wraps a SessionStorage; nothing here touches Node.
+// T4: communal clips (clips.ts) with a "clip-added" event for every stored clip.
+import type { Clip, ClipEvent } from "../clip";
 import type { SessionEvent } from "../session";
 import type { NewSession, Session, SessionPatch, SessionStorage } from "./storage";
+
+/** Everything the hub tells its listeners. */
+export type HubEvent = SessionEvent | ClipEvent;
+/** A listener of hub events (bivariant, so a listener of SessionEvent only is accepted too). */
+export type HubListener = { bivarianceHack(e: HubEvent): void }["bivarianceHack"];
 
 export interface SessionHub {
   readonly storage: SessionStorage;
@@ -12,13 +19,18 @@ export interface SessionHub {
   update(id: string, patch: SessionPatch): Session | null;
   remove(id: string): boolean;
   exportZip(id: string): Uint8Array | null;
+  /** T4: store a communal clip and push it; null when there is no such session (throws ClipError when refused). */
+  addClip(sessionId: string, input: unknown): Clip | null;
+  listClips(sessionId: string): Clip[] | null;
+  clipFile(sessionId: string, clipId: string, name: string): Uint8Array | null;
   /** Listen for changes; returns a function that stops listening. */
-  subscribe(listener: (e: SessionEvent) => void): () => void;
+  subscribe(listener: HubListener): () => void;
 }
 
 export function createHub(storage: SessionStorage): SessionHub {
-  const listeners = new Set<(e: SessionEvent) => void>();
-  const emit = (e: SessionEvent) => {
+  const listeners = new Set<HubListener>();
+  const needClips = () => storage.clips;
+  const emit = (e: HubEvent) => {
     for (const l of [...listeners]) {
       try {
         l(e);
@@ -47,6 +59,13 @@ export function createHub(storage: SessionStorage): SessionHub {
       if (ok) emit({ type: "session-removed", id });
       return ok;
     },
+    addClip(sessionId, input) {
+      const c = needClips().add(sessionId, input);
+      if (c) emit({ type: "clip-added", clip: c });
+      return c;
+    },
+    listClips: (sessionId) => needClips().list(sessionId),
+    clipFile: (sessionId, clipId, name) => needClips().file(sessionId, clipId, name),
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

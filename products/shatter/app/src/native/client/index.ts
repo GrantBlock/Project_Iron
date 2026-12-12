@@ -1,9 +1,15 @@
 // T2: the Connected PC's client of the Shatter host server (src/native/host/server.ts): REST + Server-Sent Events
 // over `fetch` (Node's in the main process; passed in for the tests). Every answer is zod-checked.
 import { z } from "zod";
+import { ClipSchema, type Clip, type ClipEvent, type NewClip } from "../clip";
 import { check, SessionSchema, type NewSession, type Session, type SessionEvent, type SessionPatch } from "../session";
 
 export type { SessionEvent } from "../session";
+export type { ClipEvent } from "../clip";
+/** Everything /events delivers (T4 adds clip-added). */
+export type HostEvent = SessionEvent | ClipEvent;
+/** A listener of host events (bivariant, so a listener of SessionEvent only is accepted too). */
+export type HostListener = { bivarianceHack(e: HostEvent): void }["bivarianceHack"];
 
 export const KEY_HEADER = "x-shatter-key";
 
@@ -27,7 +33,13 @@ export interface ShatterClient {
   exportZip(id: string): Promise<Uint8Array>;
   /** Resolves once /events answered 200, with a function that closes the stream. `onEnd` runs when the stream
    *  ends on its own (the host closed or the network dropped), not after the returned function closes it. */
-  subscribe(onEvent: (e: SessionEvent) => void, onEnd?: () => void): Promise<() => void>;
+  subscribe(onEvent: HostListener, onEnd?: () => void): Promise<() => void>;
+  /** T4: store a communal clip on the host (it is pushed to every PC as clip-added). */
+  addClip(sessionId: string, clip: NewClip): Promise<Clip>;
+  /** T4: the session's communal clips, oldest first. */
+  listClips(sessionId: string): Promise<Clip[]>;
+  /** T4: one file of a stored clip. */
+  clipFile(sessionId: string, clipId: string, name: string): Promise<Uint8Array>;
 }
 
 export interface ClientOptions {
@@ -39,6 +51,7 @@ export interface ClientOptions {
 const STATUS_TEXT: Record<number, string> = {
   401: "The Shatter host refused the access password. Check it in Settings → This computer.",
   404: "The Shatter host has no such session.",
+  413: "The clip is too large for the Shatter host.",
 };
 
 async function failure(res: Response): Promise<ShatterHttpError> {
@@ -53,7 +66,7 @@ async function failure(res: Response): Promise<ShatterHttpError> {
 }
 
 /** Parse SSE text blocks ("event: x\ndata: y\n\n") into SessionEvents; returns what is left over. */
-export function parseSse(buffer: string, onEvent: (e: SessionEvent) => void): string {
+export function parseSse(buffer: string, onEvent: HostListener): string {
   const blocks = buffer.split("\n\n");
   const rest = blocks.pop() ?? "";
   for (const block of blocks) {
@@ -68,6 +81,7 @@ export function parseSse(buffer: string, onEvent: (e: SessionEvent) => void): st
     try {
       const value: unknown = JSON.parse(data.join("\n"));
       if (type === "session-created" || type === "session-changed") onEvent({ type, session: check(SessionSchema, value, `The host's ${type} event`) });
+      else if (type === "clip-added") onEvent({ type, clip: check(ClipSchema, value, "The host's clip-added event") });
       else if (type === "session-removed") onEvent({ type, id: check(z.object({ id: z.string() }), value, "The host's session-removed event").id });
     } catch {
       /* an unreadable event is dropped; the next list() puts things right */
@@ -116,6 +130,17 @@ export function createClient(opts: ClientOptions): ShatterClient {
     },
     async exportZip(id) {
       const res = await call(`${sessionUrl(id)}/export.zip`);
+      if (!res.ok) throw await failure(res);
+      return new Uint8Array(await res.arrayBuffer());
+    },
+    async addClip(sessionId, clip) {
+      return check(ClipSchema, await jsonOk(await call(`${sessionUrl(sessionId)}/clips`, { method: "POST", body: JSON.stringify(clip) })), "The host's new clip");
+    },
+    async listClips(sessionId) {
+      return check(z.array(ClipSchema), await jsonOk(await call(`${sessionUrl(sessionId)}/clips`)), "The host's clip list");
+    },
+    async clipFile(sessionId, clipId, name) {
+      const res = await call(`${sessionUrl(sessionId)}/clips/${encodeURIComponent(clipId)}/files/${encodeURIComponent(name)}`);
       if (!res.ok) throw await failure(res);
       return new Uint8Array(await res.arrayBuffer());
     },

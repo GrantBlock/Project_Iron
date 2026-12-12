@@ -7,6 +7,7 @@
 // location; a slug is [a-z0-9-] only. The folder never moves on rename (A).
 import nodePath from "node:path";
 import { zipSync, type Zippable } from "fflate";
+import { createClipStore, type ClipStore, type ClipsFs } from "./clips";
 import { buildSession, byActivity, check, isSafeSlug, patchSession, SessionSchema, slugify, uniqueSlug, type NewSession, type Session, type SessionPatch } from "../session";
 
 export { isSafeSlug, slugify } from "../session";
@@ -53,6 +54,8 @@ export interface StorageFs {
   readFileSync(p: string, encoding: "utf8"): string;
   readFileSync(p: string): Uint8Array;
   writeFileSync(p: string, data: string, encoding: "utf8"): void;
+  /** T4: clip files (bytes). */
+  writeFileSync(p: string, data: Uint8Array): void;
   renameSync(from: string, to: string): void;
   mkdirSync(p: string, options: { recursive: true }): unknown;
   readdirSync(p: string, options: { withFileTypes: true }): { name: string; isDirectory(): boolean; isFile(): boolean }[];
@@ -78,6 +81,8 @@ export interface SessionStorage {
   remove(id: string): boolean;
   dirOf(id: string): string | null;
   exportZip(id: string): Uint8Array | null;
+  /** T4: the communal clips in each session's clips/ folder. */
+  readonly clips: ClipStore;
 }
 
 export function createStorage(deps: StorageDeps): SessionStorage {
@@ -145,8 +150,11 @@ export function createStorage(deps: StorageDeps): SessionStorage {
     }
   };
 
-  return {
+  const storage: SessionStorage = {
     root,
+    get clips() {
+      return clips;
+    },
     list,
     get,
     getBySlug: (slug) => readSlug(slug),
@@ -191,4 +199,6 @@ export function createStorage(deps: StorageDeps): SessionStorage {
       return zipSync(zip);
     },
   };
+  const clips: ClipStore = createClipStore({ fs: fs as unknown as ClipsFs, path, storage });
+  return storage;
 }

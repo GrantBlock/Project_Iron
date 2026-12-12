@@ -8,9 +8,11 @@
 "use strict";
 
 const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, net, protocol, safeStorage } = require("electron");
+const { execFile } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
+const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -63,6 +65,18 @@ const webPreferences = {
 let main = null;
 let tray = null;
 let runtime = null;
+let vpn = null;
+let collide = null;
+
+// T3: runs the Tailscale CLI without a shell. ENOENT (not installed) rejects; any exit code resolves with the output.
+const runCli = (cmd, args) =>
+  new Promise((resolve, reject) => {
+    // status must answer within 5 s (the adapter also gives up then); up and down may wait on Tailscale longer.
+    execFile(cmd, args, { windowsHide: true, timeout: args[0] === "status" ? 5_000 : 60_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== "number") return reject(err);
+      resolve({ stdout: String(stdout), stderr: String(stderr), code: err ? Number(err.code) : 0 });
+    });
+  });
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
 function createMainWindow() {
@@ -130,13 +144,45 @@ app.whenReady().then(() => {
     onEvent: (e) => {
       if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.sessions, e);
     },
+    // T4: every communal clip the host stored, to the window's Clipboard.
+    onClip: (clip) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.clips, clip);
+    },
   });
+  // T3: the mesh VPN. While connected the host server listens on this PC's tailnet address (host.json), else 127.0.0.1.
+  vpn = native.createVpnService({
+    exec: runCli,
+    env: process.env,
+    packaged: app.isPackaged,
+    onChange: (s) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.vpn, s);
+    },
+    hostConfig: { fs, path, userData: () => app.getPath("userData") },
+    applyBind: () => runtime.apply(),
+    onError: (e) => process.emitWarning(`Shatter: the host bind address did not follow the mesh VPN (${e instanceof Error ? e.message : String(e)})`),
+  });
+  vpn.start();
   void runtime.apply();
+  // T4: the watched Collide folders (read only); new markups and .md files go to the host as communal clips of the
+  // session in front, stamped with this PC's node name (Tailscale Self, else the computer's name).
+  collide = native.createCollideService({
+    fs,
+    path,
+    userData: () => app.getPath("userData"),
+    documents: () => app.getPath("documents"),
+    appData: () => app.getPath("appData"),
+    clips: runtime.clips,
+    sourcePC: () => (vpn && vpn.current().self && vpn.current().self.name) || os.hostname(),
+    onFlagged: (item) => process.emitWarning(`Shatter: ${item.name} holds a password, key or token (${item.reasons.join(", ")}), so it was not shared.`),
+  });
+  collide.start();
   native.registerBridge({
     ipcMain,
     isTrusted: isAppUrl,
     settings,
     runtime,
+    vpn,
+    collide,
     chooseFolder: async (current) => {
       const options = { title: "Save location", properties: ["openDirectory", "createDirectory"], defaultPath: current || undefined };
       const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, options) : await dialog.showOpenDialog(options);
@@ -171,5 +217,7 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   if (tray && !tray.isDestroyed()) tray.destroy();
+  if (vpn) vpn.stop();
+  if (collide) collide.stop();
   if (runtime) void runtime.close();
 });

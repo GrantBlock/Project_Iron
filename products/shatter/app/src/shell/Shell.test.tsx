@@ -17,7 +17,7 @@ afterEach(() => {
 describe("the Shatter shell", () => {
   it("opens with both panels, Aura Lichen, Shatter host on port 3600, and the hook", () => {
     render(<App />);
-    expect(hook().state()).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3600, sessions: [], activeSession: null });
+    expect(hook().state()).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3600, sessions: [], activeSession: null, vpn: { state: "off", self: null, nodes: [] }, transfers: [] });
     expect(screen.getByRole("complementary", { name: "Clipboard" })).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "Sessions" })).toBeTruthy();
     expect(document.documentElement.dataset).toMatchObject({ appTheme: "aura", auraTheme: "lichen" });

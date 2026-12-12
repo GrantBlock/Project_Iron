@@ -2,6 +2,8 @@
 // A fresh plain object on every call: changing it never changes the app.
 import type { AuraGround, Mode, Theme } from "./prefs";
 import type { Tab } from "./tabs";
+import type { VpnSnapshot, VpnState } from "../native/bridge";
+import { hookVpn } from "./vpn";
 
 /** T2: a session as the hook gives it. */
 export interface RefSession {
@@ -23,6 +25,26 @@ export interface ShellSnapshot {
   port: number;
   /** T2: the sessions in the Sessions list's order (pinned first, then newest lastActivity first). */
   sessions: readonly RefSession[];
+  /** T3: the mesh VPN watcher's snapshot (off when absent). */
+  vpn?: VpnSnapshot;
+  /** T4: the last 20 clips from Collide (clips.ts transfersOf), newest first. */
+  transfers?: readonly RefTransfer[];
+}
+
+/** T4: a clip that came from Collide, as the hook gives it. */
+export interface RefTransfer {
+  id: string;
+  kind: "snip" | "markdown";
+  name: string;
+  from: string;
+  at: string;
+}
+
+/** T3: a node as the hook gives it (no OS, no login). */
+export interface RefNode {
+  name: string;
+  address: string;
+  online: boolean;
 }
 
 export interface RefStateV1 {
@@ -39,6 +61,10 @@ export interface RefStateV1 {
   sessions: RefSession[];
   /** T2: the id of the session whose tab is in front, or null. */
   activeSession: string | null;
+  /** T3 */
+  vpn: { state: VpnState; self: RefNode | null; nodes: RefNode[] };
+  /** T4 */
+  transfers: RefTransfer[];
 }
 
 export function refState(s: ShellSnapshot): RefStateV1 {
@@ -54,6 +80,8 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     port: s.port,
     sessions: (s.sessions ?? []).map((x) => ({ id: x.id, name: x.name, state: x.state, pinned: x.pinned, tags: [...x.tags] })),
     activeSession: front?.kind === "session" ? (front.sessionId ?? null) : null,
+    vpn: hookVpn(s.vpn),
+    transfers: (s.transfers ?? []).map((t) => ({ id: t.id, kind: t.kind, name: t.name, from: t.from, at: t.at })),
   };
 }
 
