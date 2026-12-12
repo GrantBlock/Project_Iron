@@ -50,7 +50,10 @@ describe("T1 package.json", () => {
     const p = pkg();
     expect(p.build?.win?.icon).toBe("electron/icons/icon.ico");
     expect(p.build).toBeDefined();
-    expect(Object.prototype.hasOwnProperty.call(p.build, "publish")).toBe(false);
+    // T11 (Planner, ISSUES 11): `publish: []` is allowed — it says "no feed" outright; without it electron-builder
+    // guesses a GitHub feed from the git remote and the build crashes. Any real publish target still fails.
+    const publish = (p.build as Record<string, unknown> | undefined)?.publish;
+    expect(publish === undefined || (Array.isArray(publish) && publish.length === 0)).toBe(true);
     expect(p.build?.win && Object.prototype.hasOwnProperty.call(p.build.win, "publish")).toBe(false);
     expect(pkgText()).not.toMatch(/r2\.dev|electron-updater/);
   });

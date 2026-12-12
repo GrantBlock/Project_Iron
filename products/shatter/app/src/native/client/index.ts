@@ -2,6 +2,7 @@
 // over `fetch` (Node's in the main process; passed in for the tests). Every answer is zod-checked.
 import { z } from "zod";
 import { ClipPreviewSchema, ClipSchema, PeerRequestSchema, type Clip, type ClipEvent, type ClipPreview, type NewClip, type PeerReply, type PeerRequest } from "../clip";
+import { ShortcutsSchema, type Shortcut } from "../shortcut";
 import { SummarySchema, type NewSummary, type Summary, type SummaryEvent } from "../summary";
 import { check, SessionSchema, type NewSession, type Session, type SessionEvent, type SessionPatch } from "../session";
 
@@ -72,6 +73,10 @@ export interface ShatterClient {
   listSummaries(sessionId: string): Promise<Summary[]>;
   /** T6: one summary's Markdown body. */
   summaryBody(sessionId: string, summaryId: string): Promise<string>;
+  /** T7: the session's shortcuts (shortcuts.json on the host), in saved order. */
+  getShortcuts(sessionId: string): Promise<Shortcut[]>;
+  /** T7: replace the session's shortcuts; resolves with what the host saved. */
+  saveShortcuts(sessionId: string, list: Shortcut[]): Promise<Shortcut[]>;
 }
 
 export interface ClientOptions {
@@ -217,6 +222,12 @@ export function createClient(opts: ClientOptions): ShatterClient {
       const res = await call(`${sessionUrl(sessionId)}/summaries/${encodeURIComponent(summaryId)}`);
       if (!res.ok) throw await failure(res);
       return await res.text();
+    },
+    async getShortcuts(sessionId) {
+      return check(ShortcutsSchema, await jsonOk(await call(`${sessionUrl(sessionId)}/shortcuts`)), "The host's shortcut list");
+    },
+    async saveShortcuts(sessionId, list) {
+      return check(ShortcutsSchema, await jsonOk(await call(`${sessionUrl(sessionId)}/shortcuts`, { method: "PUT", body: JSON.stringify(list) })), "The host's saved shortcuts");
     },
     async subscribe(onEvent, onEnd) {
       const abort = new AbortController();

@@ -69,7 +69,9 @@ test("web shortcut in a real <webview>: View only blocks the click, Control (red
     const view = page.getByTestId("web-view");
     await expect(view).toHaveAttribute("src", base);
     expect(await view.evaluate((el) => el.tagName.toLowerCase())).toBe("webview");
-    await expect(page.locator("iframe")).toHaveCount(0);
+    // Electron keeps an internal iframe inside every <webview>, so look for iframes outside one.
+    await expect(page.locator("iframe:not(webview iframe)")).toHaveCount(0);
+    await expect(page.locator("webview")).toHaveCount(1);
     await expect(page.getByTestId("view-only-overlay")).toBeVisible();
     await expect.poll(() => view.evaluate((el) => (el as unknown as { isLoading(): boolean }).isLoading()), { timeout: 10_000 }).toBe(false);
 

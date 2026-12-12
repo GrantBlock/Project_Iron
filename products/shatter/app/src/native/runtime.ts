@@ -16,6 +16,8 @@ import { PC_NAME, type Clip, type ClipPreview, type NewClip, type PeerReply, typ
 import { fromBase64 } from "./host/clips";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { NewSummary, Summary } from "./summary";
+import { ShortcutsSchema, type Shortcut } from "./shortcut";
+import { check } from "./session";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
 /** The OS's encryption for the Connected PC's password (Electron safeStorage). */
@@ -52,6 +54,10 @@ export interface RuntimeDeps {
   bindAddress?: string;
   /** Wait before reconnecting a dropped /events stream (default 5 s). */
   retryMs?: number;
+  /** T8: the host server's VNC bridge rule (vnc/service.ts bridgeAllow); without it the server has no /vnc. */
+  vncAllow?: (host: string, port: number) => Promise<boolean>;
+  /** T8: the address the bridge dials for an allowed host (a mesh node's address for its name). */
+  vncResolve?: (host: string) => string;
 }
 
 /** What the window hears: a session change, or "resync" after the Connected PC's event stream reconnected
@@ -103,6 +109,12 @@ export interface SummariesApi {
   body(sessionId: string, summaryId: string): Promise<string>;
 }
 
+/** T7: shortcuts.json on the host (in process on the host, over HTTP on a Connected PC). */
+export interface ShortcutsApi {
+  list(sessionId: string): Promise<Shortcut[]>;
+  save(sessionId: string, list: unknown): Promise<Shortcut[]>;
+}
+
 export const UNSORTED = "Unsorted";
 
 export interface Runtime {
@@ -110,11 +122,15 @@ export interface Runtime {
   clips: ClipsApi;
   /** T6 */
   summaries: SummariesApi;
+  /** T7 */
+  shortcuts: ShortcutsApi;
   status(): RuntimeStatus;
   /** Re-read the settings and restart what they change (server, save location, connection). */
   apply(): Promise<RuntimeStatus>;
   /** Set (or with "" clear) the access password for this PC's mode, then apply. */
   setPassword(password: string): Promise<RuntimeStatus>;
+  /** T8, Connected PC: where the host's VNC bridge is and the key for it (main process only; never to the window). */
+  bridgeAccess(): { host: string; port: number; key: string } | null;
   close(): Promise<void>;
 }
 
@@ -237,7 +253,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await stopServer();
       const answerPeer = deps.answerPeer;
       const localPeer = answerPeer && deps.pcName ? { name: () => pcName() ?? "", answer: answerPeer } : undefined;
-      const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash, localPeer });
+      const vnc = deps.vncAllow ? { allow: deps.vncAllow, resolve: deps.vncResolve } : undefined;
+      const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash, localPeer, vnc });
       try {
         const port = await s.listen(settings.port, bind);
         server = s;
@@ -378,10 +395,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
+  const shortcuts: ShortcutsApi = {
+    async list(sessionId) {
+      if (settings.mode !== "host") return needClient().getShortcuts(sessionId);
+      const l = needHub().getShortcuts(sessionId);
+      if (!l) throw noSession();
+      return l;
+    },
+    async save(sessionId, list) {
+      if (settings.mode !== "host") return needClient().saveShortcuts(sessionId, check(ShortcutsSchema, list, "The shortcuts"));
+      const l = needHub().saveShortcuts(sessionId, list);
+      if (!l) throw noSession();
+      return l;
+    },
+  };
+
   return {
     sessions,
     clips,
     summaries,
+    shortcuts,
     status: () => ({ ...state, hasPassword: settings.mode === "host" ? access.hash() !== null : connectKey() !== null }),
     apply,
     async setPassword(password) {
@@ -395,6 +428,13 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         deps.fs.writeFileSync(keyFile(), deps.secrets.encrypt(password));
       }
       return apply();
+    },
+    bridgeAccess() {
+      if (settings.mode !== "connected" || !settings.host) return null;
+      const key = connectKey();
+      if (!key) return null;
+      const host = settings.host.startsWith("[") && settings.host.endsWith("]") ? settings.host.slice(1, -1) : settings.host;
+      return { host, port: settings.port, key };
     },
     async close() {
       closed = true;

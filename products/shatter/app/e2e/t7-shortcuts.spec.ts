@@ -125,6 +125,14 @@ function pageFrame(page: Page): Frame {
   return f;
 }
 const clicks = (page: Page) => pageFrame(page).evaluate(() => (window as unknown as { clicks?: number }).clicks ?? 0);
+// For expect.poll: a throw ends a poll at once, so give null until the page frame has loaded.
+const clicksWhenLoaded = async (page: Page): Promise<number | null> => {
+  try {
+    return await clicks(page);
+  } catch {
+    return null;
+  }
+};
 async function clickPressButton(page: Page) {
   const box = await pageFrame(page).locator("#b").boundingBox();
   if (!box) throw new Error("Press button not found");
@@ -225,7 +233,7 @@ test.describe("T7 shortcuts and web view (desktop 1440 × 900)", () => {
     expect((await state(page)).viewer).toEqual({ mode: "view-only", shortcut: sc.id, stale: false, staleSince: null });
     expect((await state(page)).activeSession).toBe(s.id);
 
-    await expect.poll(() => clicks(page)).toBe(0); // also waits for the page frame to load
+    await expect.poll(() => clicksWhenLoaded(page)).toBe(0); // also waits for the page frame to load
     await clickPressButton(page);
     await page.waitForTimeout(300);
     expect(await clicks(page)).toBe(0);
@@ -242,7 +250,7 @@ test.describe("T7 shortcuts and web view (desktop 1440 × 900)", () => {
     await newSession(page);
     await addShortcut(page, "Test page", "web", URL1);
     await shortcutRow(page, "Test page").getByRole("button", { name: "Test page", exact: true }).click();
-    await expect.poll(() => clicks(page)).toBe(0);
+    await expect.poll(() => clicksWhenLoaded(page)).toBe(0);
 
     await bar(page).getByRole("button", { name: "Control", exact: true }).click();
     await expect(bar(page).getByRole("button", { name: "Control", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -255,7 +263,7 @@ test.describe("T7 shortcuts and web view (desktop 1440 × 900)", () => {
     expect(colours.some(isRed), JSON.stringify(colours)).toBe(true);
     expect((await state(page)).viewer.mode).toBe("control");
     await clickPressButton(page);
-    await expect.poll(() => clicks(page)).toBe(1);
+    await expect.poll(() => clicksWhenLoaded(page)).toBe(1);
 
     await bar(page).getByRole("button", { name: "View only", exact: true }).click();
     await expect(frameBox(page)).toHaveCount(0);

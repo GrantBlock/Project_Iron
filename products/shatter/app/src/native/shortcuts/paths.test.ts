@@ -57,7 +57,13 @@ describe("folder and claude-code targets", () => {
     expect(ok("claude-code", "/Users/grant/proj", "darwin").ok).toBe(true);
     expect(ok("folder", "C:\\Users\\Grant\\Project", "win32").ok).toBe(true);
     expect(ok("claude-code", "D:/work/proj", "win32").ok).toBe(true);
-    expect(ok("folder", "\\\\server\\share\\docs", "win32").ok).toBe(true);
+  });
+  it("refuses UNC, \\\\?\\ and \\\\.\\ paths for every shortcut type (NTLM leak)", () => {
+    for (const type of ["folder", "claude-code", "app"] as const) {
+      for (const bad of ["\\\\server\\share\\docs", "\\\\?\\C:\\Users\\Grant", "\\\\.\\C:\\Users\\Grant", "\\\\?\\UNC\\server\\share", "\\\\server\\share\\Hmi.exe"]) {
+        expect(ok(type, bad, "win32").ok, `${type}: ${bad}`).toBe(false);
+      }
+    }
   });
   it("refuses relative paths, parent segments, ~, environment references, NUL and the wrong platform's form", () => {
     const bad: [string, "win32" | "linux"][] = [

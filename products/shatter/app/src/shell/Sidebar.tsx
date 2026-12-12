@@ -1,7 +1,7 @@
 // The left panel (T1; Collide shell's Sidebar.tsx cut down; T2 Sessions): the mark, New session, Search, the Tags
 // filter and the Sessions list (Recents: pinned first, then newest lastActivity first), then the footer with
 // Appearance and Settings. T3: the mesh VPN's Connect / Disconnect button and the Nodes list above Sessions
-// (improvement 1: each node with an online or offline mark, in words). Open port and Saved chats with T9 and T10. A complementary landmark of
+// (improvement 1: each node with an online or offline mark, in words). T9: Open port and New VNC session under New session; Saved chats with T10. A complementary landmark of
 // its own ("Sessions"); the shell removes it when the left panel is hidden.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
@@ -26,6 +26,13 @@ export interface SidebarProps {
   vpn?: VpnSnapshot;
   onConnect?: () => void;
   onDisconnect?: () => void;
+  /** T7: the sessions that have a shortcut (they get a Resume button), Resume and Copy as Markdown. */
+  resumable?: ReadonlySet<string>;
+  onResume?: (id: string) => void;
+  onCopyMarkdown?: (id: string) => void;
+  /** T9: Open port and New VNC session (absent = disabled: no session in front). */
+  onOpenPort?: () => void;
+  onNewVnc?: () => void;
 }
 
 /** T3: Connect while off or not installed; Disconnect while connecting, connected or dropped. */
@@ -116,7 +123,7 @@ function RenameBox({ name, onDone }: { name: string; onDone: (name: string | nul
   );
 }
 
-function RowMenu({ s, onClose, onRename, onUpdate, onExport }: { s: Session; onClose: () => void; onRename: () => void; onUpdate: (patch: SessionPatch) => void; onExport?: () => void }) {
+function RowMenu({ s, onClose, onRename, onUpdate, onExport, onCopyMarkdown }: { s: Session; onClose: () => void; onRename: () => void; onUpdate: (patch: SessionPatch) => void; onExport?: () => void; onCopyMarkdown?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
@@ -160,13 +167,14 @@ function RowMenu({ s, onClose, onRename, onUpdate, onExport }: { s: Session; onC
       {item(s.pinned ? "Unpin" : "Pin", () => onUpdate({ pinned: !s.pinned }))}
       {SESSION_STATES.map((st) => item(`Mark ${st}`, () => onUpdate({ state: st }), s.state === st))}
       {onExport && item("Export zip", onExport)}
+      {onCopyMarkdown && item("Copy as Markdown", onCopyMarkdown)}
     </div>
   );
 }
 
 const NO_VPN: VpnSnapshot = { state: "off", self: null, nodes: [] };
 
-export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect }: SidebarProps) {
+export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect, resumable, onResume, onCopyMarkdown, onOpenPort, onNewVnc }: SidebarProps) {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -185,6 +193,16 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
           <Icon name="plus" />
           New session
         </button>
+        <div className="porttools">
+          <button type="button" className="btn" onClick={onOpenPort} disabled={!onOpenPort} title={onOpenPort ? undefined : "Open a session first: a port opens in the session in front."}>
+            <Icon name="globe" />
+            Open port
+          </button>
+          <button type="button" className="btn" onClick={onNewVnc} disabled={!onNewVnc} title={onNewVnc ? undefined : "Open a session first: a VNC view opens in the session in front."}>
+            <Icon name="monitor" />
+            New VNC session
+          </button>
+        </div>
         <label className="search">
           <Icon name="search" size={14} />
           <input type="search" aria-label="Search" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -229,6 +247,11 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
                     {s.name}
                   </button>
                 )}
+                {onResume && resumable?.has(s.id) && (
+                  <button type="button" className="btn small sresume" aria-label={`Resume ${s.name}`} title="Resume: open the session's first shortcut" onClick={() => onResume(s.id)}>
+                    Resume
+                  </button>
+                )}
                 <span className="smeta">
                   {s.pinned && <Icon name="pin" size={12} title="Pinned" />}
                   {sample && <span className="badge">sample</span>}
@@ -252,6 +275,7 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
                     onRename={() => setRenaming(s.id)}
                     onUpdate={(patch) => onUpdateSession?.(s.id, patch)}
                     onExport={onExportSession ? () => onExportSession(s.id) : undefined}
+                    onCopyMarkdown={onCopyMarkdown ? () => onCopyMarkdown(s.id) : undefined}
                   />
                 )}
               </li>

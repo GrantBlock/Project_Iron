@@ -3,7 +3,8 @@
 // never drive the app (A). The Host header must name this port on 127.0.0.1 or localhost, so a page that rebinds a
 // DNS name to 127.0.0.1 (a same-origin request carries no Origin) is refused too (review round 1). `http` is passed in.
 //   GET  /sessions   → 200 [{ id, name, slug, state }]
-//   POST /open-port  { node, port } → 202 { ok: true } | 400 | 501 (Open port not wired yet, T9) | 500
+//   POST /open-port  { node, port } → 202 { ok: true } | 400 | 404 / 409 (T9: openPort threw a LocalRequestError: an
+//                    unknown node, no session in front) | 501 (openPort not wired) | 500
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { SessionState } from "../session";
 
@@ -21,6 +22,16 @@ export interface LocalServerDeps {
 export interface LocalServer {
   listen(port: number): Promise<number>;
   close(): Promise<void>;
+}
+
+/** T9: a refusal with its HTTP status (openPort: 404 not a node of the mesh, 409 no session in front). */
+export class LocalRequestError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "LocalRequestError";
+    this.status = status;
+  }
 }
 
 const NODE = /^[A-Za-z0-9.-]{1,253}$/;
@@ -86,6 +97,7 @@ export function createLocalServer(deps: LocalServerDeps): LocalServer {
       try {
         await deps.openPort({ node, port });
       } catch (e) {
+        if (e instanceof LocalRequestError && e.status >= 400 && e.status < 500) return send(res, e.status, { error: e.message });
         return send(res, 500, { error: e instanceof Error ? e.message : String(e) });
       }
       return send(res, 202, { ok: true });

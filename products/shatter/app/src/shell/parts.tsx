@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus } from "../native/bridge";
 import type { Session } from "../native/session";
-import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_HANDOFF_PREFS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type ClipPrefs, type HandoffPrefs, type Settings, type Theme } from "./prefs";
+import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_HANDOFF_PREFS, DEFAULT_PORT, DEFAULT_REMOTE_PREFS, THEMES, validPort, type AuraGround, type ClipPrefs, type HandoffPrefs, type RemotePrefs, type Settings, type Theme } from "./prefs";
+import { DEFAULT_VNC_PORT, parsePorts } from "../native/vnc/target";
+import { formatSavedPorts, parseSavedPorts } from "../native/ports/parse";
 import type { Tab, TabKind } from "./tabs";
 
 const TAB_ICON: Record<TabKind, string> = { session: "folder", settings: "settings" };
@@ -87,7 +89,7 @@ export function SessionArea({ session, onExport, children }: { session: Session;
         <span className="hint">
           Shatter file <code>{session.shatterFile}</code>
         </span>
-        <span className="hint">No nodes or shortcuts yet.</span>
+        <span className="hint">No nodes yet.</span>
         <button type="button" className="btn" onClick={onExport}>
           <Icon name="file-down" />
           Export zip
@@ -127,6 +129,12 @@ export interface SettingsTabProps {
   /** T6: Grant's inputs for the Claude Code hand-off (same card and Save as the clip fields). */
   handoff?: HandoffPrefs;
   onSaveHandoff?: (p: HandoffPrefs) => void;
+  /** T8: Settings → Remote viewing (VNC ports, Control rule), saved with the same Save. */
+  remote?: RemotePrefs;
+  onSaveRemote?: (p: RemotePrefs) => void;
+  /** T9: Settings → Open port → Saved ports (node:port tokens), saved with the same Save. */
+  savedPorts?: Record<string, number[]>;
+  onSaveSavedPorts?: (p: Record<string, number[]>) => void;
 }
 
 /** T5: the Clipboard card's fields, checked: whole numbers, the count 5–15 and the limit at least 1 MB. */
@@ -209,8 +217,26 @@ export function serverText(h: RuntimeStatus): string {
   return h.error ?? "The Shatter host server is not running.";
 }
 
+const NO_SAVED_PORTS: Record<string, number[]> = {};
+
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff }: SettingsTabProps) {
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff, remote = DEFAULT_REMOTE_PREFS, onSaveRemote, savedPorts = NO_SAVED_PORTS, onSaveSavedPorts }: SettingsTabProps) {
+  const savedStart = formatSavedPorts(savedPorts);
+  const [savedText, setSavedText] = useState(savedStart);
+  useEffect(() => setSavedText(savedStart), [savedStart]);
+  const parsedSaved = parseSavedPorts(savedText);
+  const savedDirty = !!onSaveSavedPorts && (parsedSaved === null || formatSavedPorts(parsedSaved) !== savedStart);
+  const portsStart = remote.vncPorts.join(", ");
+  const [vncPorts, setVncPorts] = useState(portsStart);
+  const [controlRule, setControlRule] = useState(remote.controlRule);
+  const [uvncFile, setUvncFile] = useState(remote.ultravncSettings);
+  useEffect(() => {
+    setVncPorts(portsStart);
+    setControlRule(remote.controlRule);
+    setUvncFile(remote.ultravncSettings);
+  }, [remote, portsStart]);
+  const parsedPorts = parsePorts(vncPorts);
+  const remoteDirty = !!onSaveRemote && ((parsedPorts ?? []).join(", ") !== portsStart || parsedPorts === null || controlRule.trim() !== remote.controlRule || uvncFile.trim() !== remote.ultravncSettings);
   const folderStart = handoff.claudeCodeFolders.join("\n");
   const [ccFolders, setCcFolders] = useState(folderStart);
   const [wording, setWording] = useState(handoff.summaryRequest);
@@ -257,11 +283,15 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
         <button
           type="button"
           className="btn primary"
-          disabled={(!dirty && !clipDirty && !handoffDirty) || !!error || !clipCheck.value}
+          disabled={(!dirty && !clipDirty && !handoffDirty && !remoteDirty && !savedDirty) || !!error || !clipCheck.value}
           onClick={() => {
             if (dirty && "settings" in checked) onSave(checked.settings);
             if (clipDirty && clipCheck.value) onSaveClipPrefs?.(clipCheck.value);
             if (handoffDirty) onSaveHandoff?.(handoffDraft);
+            // A bad VNC ports field is not saved (its alert says why); the rest of the card waits for it.
+            if (remoteDirty && parsedPorts) onSaveRemote?.({ vncPorts: parsedPorts, controlRule: controlRule.trim(), ultravncSettings: uvncFile.trim() });
+            // T9: the same for Saved ports.
+            if (savedDirty && parsedSaved) onSaveSavedPorts?.(parsedSaved);
           }}
         >
           Save
@@ -392,6 +422,48 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
                   <input type="text" aria-label="Summary request wording" value={wording} placeholder="[Summary request wording]" onChange={(e) => setWording(e.target.value)} />
                 </label>
               </>
+            )}
+          </section>
+        )}
+        {onSaveRemote && (
+          <section className="card" data-section="remote" aria-labelledby="set-remote">
+            <h3 id="set-remote">
+              <Icon name="monitor" size={14} />
+              Remote viewing
+            </h3>
+            <label className="field">
+              <span className="hint">VNC ports: numbers separated by commas or spaces; the first is used for a VNC shortcut without a port (empty = {DEFAULT_VNC_PORT})</span>
+              <input type="text" inputMode="numeric" aria-label="VNC ports" aria-invalid={parsedPorts === null} value={vncPorts} placeholder="[VNC ports]" onChange={(e) => setVncPorts(e.target.value)} />
+            </label>
+            {parsedPorts === null && (
+              <span className="hint" role="alert">
+                VNC ports must be whole numbers from 1 to 65535, separated by commas or spaces.
+              </span>
+            )}
+            <label className="field">
+              <span className="hint">Control rule: when Control may be used on a remote PC (shown on the Control button)</span>
+              <input type="text" aria-label="Control rule" value={controlRule} placeholder="[Control rule]" onChange={(e) => setControlRule(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="hint">UltraVNC settings file (Windows): the ultravnc.ini that sets UltraVNC's port, password and allowed hosts. Empty = Shatter does not start UltraVNC</span>
+              <input type="text" aria-label="UltraVNC settings file" value={uvncFile} placeholder="[UltraVNC settings file]" onChange={(e) => setUvncFile(e.target.value)} />
+            </label>
+          </section>
+        )}
+        {onSaveSavedPorts && (
+          <section className="card" data-section="ports" aria-labelledby="set-ports">
+            <h3 id="set-ports">
+              <Icon name="globe" size={14} />
+              Open port
+            </h3>
+            <label className="field">
+              <span className="hint">Saved ports: node:port, separated by commas or spaces (listed under their node in Open port)</span>
+              <input type="text" aria-label="Saved ports" aria-invalid={parsedSaved === null} value={savedText} placeholder="[Saved ports]" onChange={(e) => setSavedText(e.target.value)} />
+            </label>
+            {parsedSaved === null && (
+              <span className="hint" role="alert">
+                Saved ports must be node:port, like pc-2:8080: a node of letters, digits, &apos;.&apos; and &apos;-&apos;, and a port from 1 to 65535.
+              </span>
             )}
           </section>
         )}
