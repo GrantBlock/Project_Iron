@@ -157,18 +157,18 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 
 /* ---------- T6: the Ask panel (answer lists, the shot, Subject, Share) and the tab badge ---------- */
 .chat { position: relative; }
-.chatactions { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.chatactions { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
 .chatactions .chatcollapse { margin: 0; }
-.btn.small { height: 26px; padding: 0 8px; font-size: 12px; }
-.sharedlg { position: absolute; z-index: 40; top: 44px; left: 10px; right: 10px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-card); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t1); box-shadow: var(--shadow); }
-.subjectrow { display: flex; align-items: center; gap: 8px; }
-.subjectrow select { flex: 1; min-width: 0; height: 28px; padding: 0 6px; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t1); font: inherit; font-size: 12.5px; }
-.answerlist { margin-top: 6px; font-size: 12.5px; color: var(--t2); }
-.answerlist h4 { margin: 0 0 2px; font-size: 11.5px; font-weight: 600; color: var(--t3); }
-.answerlist ul { margin: 0; padding-left: 18px; }
-.msgshot { margin: 6px 0 0; display: inline-flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--t4); }
+.btn.small { height: 26px; padding: 0 var(--space-2); font-size: var(--fs-xs); }
+.sharedlg { position: absolute; z-index: 40; top: var(--space-10); left: var(--space-2); right: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--r-card); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t1); box-shadow: var(--shadow); }
+.subjectrow { display: flex; align-items: center; gap: var(--space-2); }
+.subjectrow select { flex: 1; min-width: 0; height: 28px; padding: 0 var(--space-1-5); border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t1); font: inherit; font-size: var(--fs-xs); }
+.answerlist { margin-top: var(--space-1-5); font-size: var(--fs-xs); color: var(--t2); }
+.answerlist h4 { margin: 0 0 var(--space-0-5); font-size: var(--fs-xs); font-weight: 600; color: var(--t3); }
+.answerlist ul { margin: 0; padding-left: var(--space-4); }
+.msgshot { margin: var(--space-1-5) 0 0; display: inline-flex; flex-direction: column; gap: var(--space-0-5); font-size: var(--fs-xs); color: var(--t4); }
 .msgshot img { display: block; width: 120px; border-radius: var(--r-ctl); }
-.tab .tbadge { flex: none; padding: 0 6px; height: 18px; display: inline-grid; place-items: center; border-radius: 999px; border: var(--border-w) solid var(--line-2); font-size: 10.5px; color: var(--t3); }
+.tab .tbadge { flex: none; padding: 0 var(--space-1-5); height: 18px; display: inline-grid; place-items: center; border-radius: var(--radius-pill); border: var(--border-w) solid var(--line-2); font-size: var(--fs-xs); color: var(--t3); }
 .tab .tbadge.shared { border-color: var(--accent); color: var(--t1); background: var(--accent-soft); }
 
 /* ---------- Left panel ---------- */

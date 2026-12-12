@@ -2,7 +2,10 @@
 // `<user data>/Local/threads/<id>/thread.json` (all scopes in Run 1: Shared on the host is T7). Shots are referenced by
 // their capture path and never copied into the file: list() puts the pictures back for the page (readDataUrl).
 // A closed session tab ends its session (Grant 2026-12-11): its thread is kept on disk with `closed: true` and list()
-// leaves it out (A, ISSUES); a new session that reuses its id keeps the closed one beside it as thread-closed-<time>.json. Nothing here imports Node or Electron: fs, path and the rest are passed in.
+// leaves it out (A, ISSUES); a new session that reuses its id keeps the closed one beside it as thread-closed-<time>.json.
+// A Shared "Text only" thread keeps its own shot references for this PC in `localShots` and messages' `localImagePath`
+// (never queued for the host), so Make local after a restart brings the shots back. save() refuses oversized values
+// (LIMITS). Nothing here imports Node or Electron: fs, path and the rest are passed in.
 
 export type ThreadScope = "local" | "shared";
 
@@ -29,7 +32,9 @@ export interface ThreadMessage {
   assumed?: string[];
   characterId?: string;
   subjectId?: string;
-  /** Only in list(): the picture of imagePath for the page. Never written. */
+  /** A Shared text-only thread: the shot this PC keeps (not for the host). */
+  localImagePath?: string;
+  /** Only in list(): the picture of imagePath (or localImagePath) for the page. Never written. */
   image?: string;
 }
 
@@ -42,6 +47,8 @@ export interface Thread {
   current: string | null;
   shots: ThreadShot[];
   messages: ThreadMessage[];
+  /** A Shared text-only thread: its shots, kept for this PC only (not for the host). */
+  localShots?: ThreadShot[];
   /** The session tab was closed: kept on disk, not listed (A). */
   closed?: true;
 }
@@ -72,10 +79,43 @@ export interface ThreadStore {
 }
 
 export const THREAD_FILE = "thread.json";
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
-
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === "string";
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Windows device names cannot be folder names (any case). */
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const validId = (id: unknown): id is string => typeof id === "string" && ID.test(id) && !RESERVED.test(id);
+
+/** What one thread may hold (review round 1). */
+export const LIMITS = { json: 5_000_000, messages: 5000, shots: 500, text: 200_000, title: 200, listItems: 200, path: 1024, ownerPc: 255 } as const;
+
+/** Why a value from the page is too big to save, in plain words; null when it fits. */
+export function overLimit(v: unknown): string | null {
+  let size: number;
+  try {
+    size = JSON.stringify(v)?.length ?? 0;
+  } catch {
+    return "it could not be read";
+  }
+  if (size > LIMITS.json) return `it is larger than ${LIMITS.json / 1_000_000} MB`;
+  if (!isObj(v)) return null;
+  const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+  if (str(v.title) && v.title.length > LIMITS.title) return `its title is longer than ${LIMITS.title} characters`;
+  if (arr(v.messages).length > LIMITS.messages) return `it has more than ${LIMITS.messages} messages`;
+  for (const k of ["shots", "localShots"]) {
+    const list = arr(v[k]);
+    if (list.length > LIMITS.shots) return `it has more than ${LIMITS.shots} shots`;
+    if (list.some((x) => isObj(x) && str(x.path) && x.path.length > LIMITS.path)) return `a shot's file path is longer than ${LIMITS.path} characters`;
+  }
+  for (const m of arr(v.messages)) {
+    if (!isObj(m)) continue;
+    if (str(m.text) && m.text.length > LIMITS.text) return `a message is longer than ${LIMITS.text} characters`;
+    if (arr(m.seen).length > LIMITS.listItems || arr(m.assumed).length > LIMITS.listItems) return `an answer lists more than ${LIMITS.listItems} items`;
+    if ((str(m.imagePath) && m.imagePath.length > LIMITS.path) || (str(m.localImagePath) && m.localImagePath.length > LIMITS.path)) return `a shot's file path is longer than ${LIMITS.path} characters`;
+  }
+  return null;
+}
+
 const strList = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter(str) : undefined);
 
 function readShot(v: unknown): ThreadShot | null {
@@ -90,6 +130,7 @@ function readMessage(v: unknown): ThreadMessage | null {
   if (str(v.note)) m.note = v.note;
   if (str(v.imageName)) m.imageName = v.imageName;
   if (str(v.imagePath)) m.imagePath = v.imagePath;
+  if (str(v.localImagePath)) m.localImagePath = v.localImagePath;
   const seen = strList(v.seen);
   if (seen) m.seen = seen;
   const assumed = strList(v.assumed);
@@ -101,7 +142,7 @@ function readMessage(v: unknown): ThreadMessage | null {
 
 /** A thread from anything, without pictures and unknown fields; null when it is not one (no object, no valid id). */
 export function readThread(v: unknown): Omit<Thread, "ownerPc" | "updatedAt"> & { ownerPc?: string; updatedAt?: string } | null {
-  if (!isObj(v) || !str(v.id) || !ID.test(v.id)) return null;
+  if (!isObj(v) || !validId(v.id)) return null;
   // The shell never hands over a pending message; a `pending` field is dropped like any unknown field.
   const messages = (Array.isArray(v.messages) ? v.messages : []).map(readMessage).filter((m): m is ThreadMessage => m !== null);
   const shots = (Array.isArray(v.shots) ? v.shots : []).map(readShot).filter((s): s is ThreadShot => s !== null);
@@ -114,7 +155,9 @@ export function readThread(v: unknown): Omit<Thread, "ownerPc" | "updatedAt"> & 
     shots,
     messages,
   };
-  if (str(v.ownerPc) && v.ownerPc) t.ownerPc = v.ownerPc;
+  if (t.scope === "shared" && Array.isArray(v.localShots)) t.localShots = v.localShots.map(readShot).filter((s): s is ThreadShot => s !== null);
+  // A plain one-line PC name only (threads.test.ts keeps a name the thread already has; ISSUES 10).
+  if (str(v.ownerPc) && v.ownerPc && v.ownerPc.length <= LIMITS.ownerPc && ![...v.ownerPc].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) t.ownerPc = v.ownerPc;
   if (str(v.updatedAt)) t.updatedAt = v.updatedAt;
   if (v.closed === true) t.closed = true;
   return t;
@@ -137,8 +180,10 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
   };
   return {
     save(value) {
+      const big = overLimit(value);
+      if (big) throw new Error(`Frag could not save the thread: ${big}. Start a new session and ask again.`);
       const r = readThread(value);
-      if (!r) throw new Error("Frag could not save the thread: it was not readable (a thread needs an id of letters, digits, - or _). Ask again to save it.");
+      if (!r) throw new Error("Frag could not save the thread: it was not readable (a thread needs an id of letters, digits, - or _, not a Windows device name such as CON). Ask again to save it.");
       const t: Thread = {
         id: r.id,
         title: r.title,
@@ -148,6 +193,7 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
         current: r.current,
         shots: r.shots,
         messages: r.messages,
+        ...(r.localShots ? { localShots: r.localShots } : {}),
         ...(r.closed ? { closed: true as const } : {}),
       };
       let failure: unknown = null;
@@ -174,7 +220,7 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
       }
       const out: Thread[] = [];
       for (const id of ids) {
-        if (!ID.test(id)) continue;
+        if (!validId(id)) continue;
         let raw: unknown;
         try {
           if (!deps.fs.existsSync(file(id))) continue;
@@ -182,6 +228,7 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
         } catch {
           continue;
         }
+        if (overLimit(raw)) continue;
         const r = readThread(raw);
         if (!r || r.id !== id || r.closed) continue;
         const pictures = new Map<string, string | null>();
@@ -201,8 +248,13 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
           const d = picture(s.path);
           return d ? [{ ...s, dataUrl: d }] : [];
         });
+        const localShots = r.localShots?.flatMap((s) => {
+          const d = picture(s.path);
+          return d ? [{ ...s, dataUrl: d }] : [];
+        });
         const messages = r.messages.map((m) => {
-          const d = m.imagePath ? picture(m.imagePath) : null;
+          const p = m.imagePath ?? m.localImagePath;
+          const d = p ? picture(p) : null;
           return d ? { ...m, image: d } : m;
         });
         out.push({
@@ -214,6 +266,7 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
           current: r.current && shots.some((s) => s.id === r.current) ? r.current : null,
           shots,
           messages,
+          ...(localShots ? { localShots } : {}),
         });
       }
       return out.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));

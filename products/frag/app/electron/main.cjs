@@ -202,12 +202,16 @@ function spawnChild(command, args, options) {
   };
 }
 
-/** T6: a shot of a saved thread as a data: URL for the page; only a .png inside Local/captures (after realpath), else null. */
+/** T6: a shot of a saved thread as a data: URL for the page: only a regular .png of at most 20 MB inside Local/captures
+ *  (both paths through realpath), else null. Read on list(), all at once (lazy loading: ISSUES 10). */
+const MAX_SHOT_BYTES = 20 * 1024 * 1024;
 function readDataUrl(file) {
   try {
-    const captures = fs.realpathSync(path.join(app.getPath("userData"), "Local", "captures"));
-    const real = fs.realpathSync(String(file));
-    if (!real.startsWith(captures + path.sep) || path.extname(real).toLowerCase() !== ".png" || !fs.statSync(real).isFile()) return null;
+    const captures = fs.realpathSync.native(path.join(app.getPath("userData"), "Local", "captures"));
+    const real = fs.realpathSync.native(String(file));
+    if (!real.startsWith(captures + path.sep) || path.extname(real).toLowerCase() !== ".png") return null;
+    const st = fs.statSync(real);
+    if (!st.isFile() || st.size > MAX_SHOT_BYTES) return null;
     return `data:image/png;base64,${fs.readFileSync(real).toString("base64")}`;
   } catch {
     return null;

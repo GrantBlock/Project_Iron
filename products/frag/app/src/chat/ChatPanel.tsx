@@ -36,10 +36,12 @@ export interface ChatPanelProps {
   scope?: "local" | "shared";
   onShare?: (options: { includeShots: boolean }) => void;
   onMakeLocal?: () => void;
+  /** T6: the shell bumps it to focus the message box (Ctrl+Shift+F while the chat was collapsed). */
+  focusSignal?: number;
 }
 
 /** Ctrl+Shift+F (or Cmd+Shift+F): focus the message box (T6, A). */
-const isFocusKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === "KeyF" || e.key === "F" || e.key === "f");
+export const isFocusKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === "KeyF" || e.key === "F" || e.key === "f");
 
 export function ChatPanel({
   engine = placeholderEngine,
@@ -54,6 +56,7 @@ export function ChatPanel({
   scope = "local",
   onShare,
   onMakeLocal,
+  focusSignal = 0,
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>(() => initialMessages ?? []);
   const [draft, setDraft] = useState("");
@@ -63,6 +66,10 @@ export function ChatPanel({
   const list = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const textOnly = useRef<HTMLButtonElement>(null);
+  const withShots = useRef<HTMLButtonElement>(null);
+  // Share or Make local: focus comes back here when the question closes.
+  const headButton = useRef<HTMLButtonElement>(null);
+  const focusBack = useRef(false);
   const subjectLabel = useId();
 
   useEffect(() => {
@@ -87,15 +94,43 @@ export function ChatPanel({
     const onKey = (e: KeyboardEvent) => {
       if (!isFocusKey(e)) return;
       e.preventDefault();
-      box.current?.focus();
+      if (!e.repeat) box.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [hidden]);
 
+  // Only a new signal focuses (not a tab switch); the hidden chats ignore it.
+  const hiddenNow = useRef(hidden);
+  hiddenNow.current = hidden;
   useEffect(() => {
-    if (asking) textOnly.current?.focus();
+    if (focusSignal && !hiddenNow.current) box.current?.focus();
+  }, [focusSignal]);
+
+  // The question "Include shots?" is modal: Text only first, Tab stays on its two buttons, Escape (anywhere) cancels; then
+  // the focus goes back to the header button (Share after a cancel, Make local after an answer).
+  useEffect(() => {
+    if (!asking) {
+      if (focusBack.current) {
+        focusBack.current = false;
+        headButton.current?.focus();
+      }
+      return;
+    }
+    textOnly.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      closeQuestion();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [asking]);
+
+  const closeQuestion = () => {
+    focusBack.current = true;
+    setAsking(false);
+  };
 
   const send = async () => {
     const q = cleanQuestion(draft);
@@ -122,7 +157,7 @@ export function ChatPanel({
   };
 
   const answerShare = (includeShots: boolean) => {
-    setAsking(false);
+    closeQuestion();
     onShare?.({ includeShots });
   };
 
@@ -133,11 +168,11 @@ export function ChatPanel({
         <span className="word">Frag</span>
         <span className="chatactions">
           {scope === "shared" ? (
-            <button type="button" className="btn ghost small" title="Keep this thread on this PC only" onClick={() => onMakeLocal?.()}>
+            <button ref={headButton} type="button" className="btn ghost small" title="Keep this thread on this PC only" onClick={() => onMakeLocal?.()}>
               Make local
             </button>
           ) : (
-            <button type="button" className="btn ghost small" title="Share this thread with the Frag host" aria-haspopup="dialog" aria-expanded={asking} onClick={() => setAsking(true)}>
+            <button ref={headButton} type="button" className="btn ghost small" title="Share this thread with the Frag host" aria-haspopup="dialog" aria-expanded={asking} onClick={() => setAsking(true)}>
               Share
             </button>
           )}
@@ -152,12 +187,13 @@ export function ChatPanel({
         <div
           className="sharedlg"
           role="dialog"
+          aria-modal="true"
           aria-label="Include shots?"
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setAsking(false);
-            }
+            if (e.key !== "Tab") return;
+            e.preventDefault();
+            const next = document.activeElement === textOnly.current ? withShots.current : textOnly.current;
+            next?.focus();
           }}
         >
           <b>Include shots?</b>
@@ -166,7 +202,7 @@ export function ChatPanel({
             <button ref={textOnly} type="button" className="btn primary" onClick={() => answerShare(false)}>
               Text only
             </button>
-            <button type="button" className="btn" onClick={() => answerShare(true)}>
+            <button ref={withShots} type="button" className="btn" onClick={() => answerShare(true)}>
               Include shots
             </button>
           </div>

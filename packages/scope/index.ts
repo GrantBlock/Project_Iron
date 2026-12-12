@@ -55,3 +55,8 @@ export function drainPending(): Scoped<{ id: string }>[] {
   queue.clear();
   return all;
 }
+
+/** Take an item out of the queue without changing it (the app ended it, e.g. a closed session). */
+export function discard(id: string): void {
+  queue.delete(id);
+}

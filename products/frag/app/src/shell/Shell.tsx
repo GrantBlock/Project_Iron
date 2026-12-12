@@ -11,13 +11,13 @@ import type { Attachment, Engine as ChatEngine } from "../chat/chat";
 import { bundledPacks } from "../frag/bundledPacks";
 import { buildPrompt, type HistoryLine } from "../frag/prompt";
 import { getSubject } from "../frag/subjects";
-import { makeLocal } from "../../../../../packages/scope";
+import { discard, makeLocal } from "../../../../../packages/scope";
 import { SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
-import { ChatBubble, ChatPanel } from "../chat/ChatPanel";
+import { ChatBubble, ChatPanel, isFocusKey } from "../chat/ChatPanel";
 import { SessionView } from "../session/SessionView";
-import { activateSession, activeSession, addPhoto, addShot, closeSession, currentItem, firstSessions, isEmptySession, newSession, restoreSessions, select, sessionTitle, updateActive, updateTab, type Sessions } from "../session/session";
+import { activateSession, activeSession, addPhoto, addShot, closeSession, currentItem, firstSessions, mergeRestored, newSession, restoreSessions, select, sessionTitle, updateActive, updateTab, type Sessions } from "../session/session";
 import { canSave, threadOf } from "../session/thread";
 import type { Tab } from "./tabs";
 import { activateTab, activeTab, closeTab, noTabs, openTab, type TabsState } from "./tabs";
@@ -96,9 +96,15 @@ export function Shell() {
   // Sessions are the header tabs (Grant 2026-12-11): each keeps its shots, photos and chat until it is closed.
   const [sessions, setSessions] = useState<Sessions>(firstSessions);
   const [shooting, setShooting] = useState(false);
-  // T6: threads. `restored` once the saved threads were listed (saving waits for it); `saved` the last payload per session.
+  // T6: threads. `restored` once list() has answered (no session is saved before that). `saved` holds, per session, the last
+  // payload the main process confirmed; `inFlight` the one being written (one save per session at a time); `saveTick`
+  // re-runs the save pass when a write succeeded, so a change made meanwhile is saved too. A failed save is not marked
+  // saved, so the next change tries again.
   const [restored, setRestored] = useState(false);
   const saved = useRef(new Map<string, string>());
+  const inFlight = useRef(new Map<string, string>());
+  const ended = useRef(new Set<string>());
+  const [saveTick, setSaveTick] = useState(0);
   useEffect(() => {
     const th = bridge()?.threads;
     if (!th) return;
@@ -114,12 +120,9 @@ export function Shell() {
         if (!live) return;
         const r = restoreSessions(Array.isArray(list) ? list : []);
         if (!r) return;
+        // What is on disk counts as saved (no write on start).
         for (const t of r.tabs) if (canSave(t)) saved.current.set(t.id, JSON.stringify(threadOf(t)));
-        setSessions((cur) => {
-          if (cur.tabs.every(isEmptySession)) return r;
-          const extra = r.tabs.filter((t) => !cur.tabs.some((c) => c.id === t.id));
-          return { ...cur, tabs: [...extra, ...cur.tabs], last: Math.max(cur.last, r.last) };
-        });
+        setSessions((cur) => mergeRestored(cur, r));
       },
       () => undefined, // no folder or no answer: start as new
     ).finally(() => {
@@ -129,27 +132,63 @@ export function Shell() {
       live = false;
     };
   }, []);
+  // Ctrl+Shift+F while the chat is collapsed: open it, then focus its message box (the open chat handles the key itself).
+  const [focusSignal, setFocusSignal] = useState(0);
+  useEffect(() => {
+    if (panels.right) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isFocusKey(e)) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      setPanels({ right: true });
+      setFocusSignal((n) => n + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panels.right]);
+  const saveFailed = useCallback((e: unknown) => setNotice({ tone: "error", text: e instanceof Error ? e.message : String(e) }), []);
   // Save every session that changed and has something in it, once nothing is pending (threads.ts adds ownerPc, updatedAt).
   useEffect(() => {
     const th = bridge()?.threads;
     if (!th || !restored) return;
     for (const t of sessions.tabs) {
-      if (!canSave(t)) continue;
+      if (!canSave(t) || inFlight.current.has(t.id)) continue;
       const payload = threadOf(t);
       const json = JSON.stringify(payload);
       if (saved.current.get(t.id) === json) continue;
-      saved.current.set(t.id, json);
-      th.save(payload).catch((e: unknown) => setNotice({ tone: "error", text: e instanceof Error ? e.message : String(e) }));
+      inFlight.current.set(t.id, json);
+      const id = t.id;
+      let p: Promise<unknown>;
+      try {
+        p = th.save(payload);
+      } catch (e) {
+        p = Promise.reject(e);
+      }
+      p.then(
+        () => {
+          inFlight.current.delete(id);
+          if (ended.current.has(id)) return;
+          saved.current.set(id, json);
+          setSaveTick((n) => n + 1); // a change made while this was written is saved now
+        },
+        (e: unknown) => {
+          inFlight.current.delete(id); // not marked saved: the next change tries again
+          saveFailed(e);
+        },
+      );
     }
-  }, [sessions, restored]);
-  /** Closing a session tab ends it (Grant 2026-12-11): a saved thread is kept on disk, marked closed, and not restored (A). */
+  }, [sessions, restored, saveTick, saveFailed]);
+  /** Closing a session tab ends it (Grant 2026-12-11): a saved thread is kept on disk, marked closed, and not restored (A);
+   *  it leaves the host queue (packages/scope discard). */
   const endSession = (id: string) => {
     const t = sessions.tabs.find((x) => x.id === id);
     const th = bridge()?.threads;
-    if (t && th && saved.current.has(id)) {
+    if (t && th && (saved.current.has(id) || inFlight.current.has(id))) {
+      ended.current.add(id);
       saved.current.delete(id);
-      th.save({ ...threadOf(t), closed: true }).catch((e: unknown) => setNotice({ tone: "error", text: e instanceof Error ? e.message : String(e) }));
+      th.save({ ...threadOf(t), closed: true }).catch(saveFailed);
     }
+    discard(id);
     setSessions((s) => closeSession(s, id));
   };
   // T4: the engine's route; "checking" until the first answer (the chat keeps Send then). No bridge = the browser build.
@@ -381,7 +420,7 @@ export function Shell() {
           const item = t.id === front.id ? shown : currentItem(t.session);
           return (
             <ChatPanel
-              key={t.initial ? `${t.id}:restored` : t.id}
+              key={t.key}
               hidden={!panels.right || t.id !== front.id}
               onCollapse={() => setPanels({ right: false })}
               viewing={item ? { dataUrl: item.dataUrl, name: item.name, kind: item.kind, path: item.path } : null}
@@ -389,9 +428,14 @@ export function Shell() {
               aiOff={engine !== "checking" && engine.route === "off"}
               attachmentNote={chatEngine ? photoNote : undefined}
               initialMessages={t.initial}
+              focusSignal={focusSignal}
               onMessages={(ms) => setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, messages: [...ms] })))}
               scope={t.scope}
-              onShare={({ includeShots }) => setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, scope: "shared", includeShots })))}
+              onShare={({ includeShots }) => {
+                // Queued for the host now (packages/scope share inside threadOf), also without a desktop bridge.
+                threadOf({ ...t, scope: "shared", includeShots });
+                setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, scope: "shared", includeShots })));
+              }}
               onMakeLocal={() => {
                 makeLocal({ id: t.id });
                 setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, scope: "local", includeShots: false })));
