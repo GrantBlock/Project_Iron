@@ -8,7 +8,7 @@
 
 Both answered 200 with the right size from the public address. Bucket `windows/` listed before and after: the 9 live files (`latest.yml`, `Collide-Setup.exe`, `Collide-portable.exe`, 0.1.0 and 0.1.1 files) unchanged (same ETags); only the two test files were added. `pnpm release` not run.
 
-**Tests at build:** Vitest 639/639 (+2: `src/native/afterPack.test.ts`) · `pnpm lint` 11 errors, the same pre-existing ones (`electron/main.cjs`, `reference/compare-shots.mjs`); new files clean. e2e and Electron e2e not re-run (no app code changed).
+**Tests at build:** Vitest 637/637 (635 + 2 in `src/native/afterPack.test.ts`) · `pnpm lint` 11 errors, the same pre-existing ones (`electron/main.cjs`, `reference/compare-shots.mjs`); new files clean. e2e and Electron e2e not re-run (no app code changed).
 
 **Grant to check on Windows:** unsigned, so "Windows protected your PC" → More info → Run anyway. Installer and portable show Collide's icon, name and version 0.1.2 (exe Properties → Details); then `TESTER-NOTES.md` Run 4 items 7, 13, 14, the Markdown live editor, Paper and Match system. The offline copy still knows the 0.1.1 feed (sees nothing newer, so it does not update itself).
 
