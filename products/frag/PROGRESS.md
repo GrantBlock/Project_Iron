@@ -13,4 +13,4 @@
 | T9 Threads per document, retention | Done 2026-12-12 | Squash of `frag/T9-threads-retention`: Vitest 526, e2e 15, Electron 17, lint/build clean; review 1 round; ISSUES 19–21 |
 | T10 Character picker | Done 2026-12-12 | Squash of `frag/T10-character-picker`: Vitest 558, e2e 19, Electron 17, lint/build clean; review 1 round; ISSUES 22 |
 | T11 Settings | Done 2026-12-12 | Squash of `frag/T11-settings`: Vitest 577, e2e 24, Electron 17, lint/build clean; review passed (nits only); ISSUES 23 |
-| T12 Test builds | Todo | |
+| T12 Test builds | Done 2026-12-12 | Full suites in Frag, Collide, Shatter; Linux unpacked builds of all three; results in TESTER-NOTES "Run 1 final suites (T12)" |
