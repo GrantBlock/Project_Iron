@@ -33,10 +33,11 @@ export interface Message {
 export interface Attachment {
   /** The image as a data: URL. */
   dataUrl: string;
-  /** "Shot 2 · 10:23:03 AM" or "Photo · name.png". */
+  /** "Shot 2 · 10:23:03 AM", "Photo · name.png", "File · name.pdf" or "Page · example.com". */
   name: string;
-  kind: "shot" | "photo";
-  /** Where a shot was saved on this PC (Local). */
+  /** T7: "file" (Open file) and "page" (Open web page) too. */
+  kind: "shot" | "photo" | "file" | "page";
+  /** Where a shot, or the capture of a file or page (T7), was saved on this PC (Local/captures). */
   path?: string;
 }
 

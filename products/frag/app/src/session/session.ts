@@ -5,19 +5,30 @@
 import type { Message } from "../chat/chat";
 import type { Thread } from "../native/threads";
 
-export type ItemKind = "shot" | "photo";
+/** T7: "file" (Open file: an image, a PDF or a Markdown file) and "page" (Open web page) join shots and photos. */
+export type ItemKind = "shot" | "photo" | "file" | "page";
+
+/** T7: what an opened file is. */
+export type DocType = "image" | "pdf" | "markdown";
 
 export interface SessionItem {
   id: string;
   kind: ItemKind;
   /** "Shot 2 · 10:23:03 AM" or "Photo · name.png": the tab title and the strip label. */
   name: string;
-  /** The image as a data: URL. */
+  /** The image as a data: URL ("" for a PDF, a Markdown file or a page until its capture arrives). */
   dataUrl: string;
-  /** Where a shot was saved on this PC (Local); photos have none. */
+  /** Where a shot, or the capture of an opened file or page (T7), was saved on this PC (Local/captures); photos have none. */
   path?: string;
   /** ISO time. */
   takenAt: string;
+  /** T7, kind "file": the file's own name and type; a PDF's address in the page (blob: or data:), a Markdown file's text. */
+  fileName?: string;
+  doc?: DocType;
+  src?: string;
+  text?: string;
+  /** T7, kind "page": the http(s) address. */
+  url?: string;
 }
 
 export interface Session {
@@ -29,7 +40,7 @@ export interface Session {
 export const emptySession: Session = { items: [], current: null };
 
 let seq = 0;
-const newId = () => `s${Date.now().toString(36)}${(seq++).toString(36)}`;
+export const newId = () => `s${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 
@@ -44,6 +55,62 @@ export function addShot(s: Session, shot: { dataUrl: string; path?: string; take
 export function addPhoto(s: Session, photo: { dataUrl: string; fileName: string; takenAt: string }): Session {
   const item: SessionItem = { id: newId(), kind: "photo", name: `Photo · ${photo.fileName}`, dataUrl: photo.dataUrl, takenAt: photo.takenAt };
   return { items: [...s.items, item], current: item.id };
+}
+
+/** T7: an opened file goes to the end and is shown: "File · name". */
+export function addFile(s: Session, file: { id?: string; fileName: string; doc: DocType; dataUrl?: string; src?: string; text?: string; takenAt: string }): Session {
+  const item: SessionItem = {
+    id: file.id ?? newId(),
+    kind: "file",
+    name: `File · ${file.fileName}`,
+    fileName: file.fileName,
+    doc: file.doc,
+    dataUrl: file.dataUrl ?? "",
+    takenAt: file.takenAt,
+    ...(file.src !== undefined ? { src: file.src } : {}),
+    ...(file.text !== undefined ? { text: file.text } : {}),
+  };
+  return { items: [...s.items, item], current: item.id };
+}
+
+/** T7: an opened web page (http or https only, see pageAddress) goes to the end and is shown: "Page · host". */
+export function addPage(s: Session, page: { id?: string; url: string; takenAt: string }): Session {
+  const host = new URL(page.url).hostname;
+  const item: SessionItem = { id: page.id ?? newId(), kind: "page", name: `Page · ${host}`, dataUrl: "", url: page.url, takenAt: page.takenAt };
+  return { items: [...s.items, item], current: item.id };
+}
+
+/** T7: the address typed in Open web page, when it is an http: or https: URL; anything else is null. */
+export function pageAddress(text: string): string | null {
+  const t = text.trim();
+  if (!t) return null;
+  try {
+    const u = new URL(t);
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** T7: what Open file takes, by type or name: an image, a PDF or a Markdown file; anything else is null. */
+export function docTypeOf(file: { name: string; type: string }): DocType | null {
+  const name = file.name.toLowerCase();
+  if (file.type.startsWith("image/")) return "image";
+  if (file.type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  if (file.type === "text/markdown" || name.endsWith(".md") || name.endsWith(".markdown")) return "markdown";
+  return null;
+}
+
+/** T7: an item's capture (path in Local/captures, and its picture when the item had none), in whichever session holds it. */
+export function setCapture(s: Sessions, itemId: string, capture: { path: string; dataUrl?: string }): Sessions {
+  return {
+    ...s,
+    tabs: s.tabs.map((t) =>
+      t.session.items.some((i) => i.id === itemId)
+        ? { ...t, session: { ...t.session, items: t.session.items.map((i) => (i.id === itemId ? { ...i, path: capture.path, ...(!i.dataUrl && capture.dataUrl ? { dataUrl: capture.dataUrl } : {}) } : i)) } }
+        : t,
+    ),
+  };
 }
 
 /** Show another item of the session. */
@@ -70,6 +137,9 @@ export interface SessionTab {
   initial?: Message[];
   /** T6: a restored thread's title, when it is not "Session n". */
   title?: string;
+  /** T7: a Shared thread's owner PC and last change (from its thread.json or the host), for the badge (improvement 9). */
+  ownerPc?: string;
+  updatedAt?: string;
 }
 
 export interface Sessions {
@@ -114,6 +184,8 @@ export function restoreSessions(threads: readonly Thread[]): Sessions | null {
       messages,
       initial: messages,
       ...(m && t.title === `Session ${n}` ? {} : { title: t.title || t.id }),
+      ...(shared && t.ownerPc ? { ownerPc: t.ownerPc } : {}),
+      ...(shared && t.updatedAt ? { updatedAt: t.updatedAt } : {}),
     });
   }
   if (!tabs.length) return null;
@@ -139,6 +211,24 @@ export function mergeRestored(cur: Sessions, restored: Sessions): Sessions {
     });
   if (!live.some((t) => t.id === active)) active = live[live.length - 1]?.id ?? restored.active;
   return { tabs: [...restored.tabs, ...live], active, last };
+}
+
+/** T7: the Shared threads from the host (sync.list()): one with a new id becomes a Shared tab at the end (not in front);
+ *  one with a known id is that tab, whose owner PC and last change follow the host's. Returns the same object when nothing changed. */
+export function mergeSynced(cur: Sessions, threads: readonly Thread[]): Sessions {
+  const r = restoreSessions(threads.filter((t) => t && t.scope === "shared"));
+  if (!r) return cur;
+  let changed = false;
+  const byId = new Map(r.tabs.map((t) => [t.id, t]));
+  const tabs = cur.tabs.map((t) => {
+    const s = byId.get(t.id);
+    if (!s || t.scope !== "shared" || (s.ownerPc === t.ownerPc && s.updatedAt === t.updatedAt)) return t;
+    changed = true;
+    return { ...t, ownerPc: s.ownerPc ?? t.ownerPc, updatedAt: s.updatedAt ?? t.updatedAt };
+  });
+  const fresh = r.tabs.filter((t) => !cur.tabs.some((x) => x.id === t.id));
+  if (!fresh.length && !changed) return cur;
+  return { ...cur, tabs: [...tabs, ...fresh.map((t) => ({ ...t, key: `${t.id}:synced` }))], last: Math.max(cur.last, r.last) };
 }
 
 /** Change one session by id. */

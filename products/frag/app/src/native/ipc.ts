@@ -5,7 +5,8 @@ import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
 import type { Engine } from "./engine";
 import type { SettingsStore } from "./settings";
 import type { Snapshot } from "./snap";
-import type { ThreadStore } from "./threads";
+import type { Thread, ThreadStore } from "./threads";
+import type { HostSync } from "./hostSync";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -27,7 +28,14 @@ export interface BridgeDeps {
   engine: Engine;
   /** T6: thread.json files (threads.ts). */
   threads: ThreadStore;
+  /** T7: the viewing area's capture (view.ts createViewCapture). Without it the channel answers that it is missing. */
+  view?: { capture(req: unknown): Promise<unknown> };
+  /** T7: the Shared threads' sync (hostSync.ts). Without it the channels answer that it is missing. */
+  sync?: Pick<HostSync, "status" | "list" | "saved" | "setPassword" | "apply">;
 }
+
+export const NO_VIEW = "Frag's viewing area capture is not available. Restart Frag.";
+export const NO_SYNC = "Frag's Shared sync is not available. Restart Frag.";
 
 export const UNTRUSTED_SENDER = "This page may not use Frag's desktop features. Restart Frag.";
 
@@ -54,13 +62,44 @@ export function registerBridge(deps: BridgeDeps): string[] {
 
   handle("settings.get", () => deps.settings.get());
   // The value comes from the page: settings.ts checks every field.
-  handle("settings.save", (value) => deps.settings.save(value));
+  handle("settings.save", (value) => {
+    const saved = deps.settings.save(value);
+    // T7: the mode, port or host may have changed: the host server or the client starts again.
+    void deps.sync?.apply().catch(() => undefined);
+    return saved;
+  });
   handle("snap.take", () => deps.snap());
   // The request comes from the page: engine.ts checks the prompt and that the image is inside the captures folder.
   handle("engine.status", () => deps.engine.status());
   handle("engine.ask", (req) => deps.engine.ask(req as Parameters<Engine["ask"]>[0]));
   // The thread comes from the page: threads.ts checks the id and every field.
-  handle("threads.save", (value) => deps.threads.save(value));
+  handle("threads.save", (value) => {
+    const written = deps.threads.save(value);
+    // T7: a Shared thread is queued for the host; a Local or closed one leaves the queue.
+    try {
+      deps.sync?.saved(written as Thread);
+    } catch {
+      /* the thread is saved on this PC either way */
+    }
+    return written;
+  });
   handle("threads.list", () => deps.threads.list());
+  // The request comes from the page: view.ts checks every key (no screen, display or window source exists).
+  handle("view.capture", (req) => {
+    if (!deps.view) throw new Error(NO_VIEW);
+    return deps.view.capture(req);
+  });
+  handle("sync.status", () => {
+    if (!deps.sync) throw new Error(NO_SYNC);
+    return deps.sync.status();
+  });
+  handle("sync.list", () => {
+    if (!deps.sync) throw new Error(NO_SYNC);
+    return deps.sync.list();
+  });
+  handle("sync.setPassword", (password) => {
+    if (!deps.sync) throw new Error(NO_SYNC);
+    return deps.sync.setPassword(password);
+  });
   return registered;
 }

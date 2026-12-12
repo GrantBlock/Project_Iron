@@ -30,8 +30,21 @@ contextBridge.exposeInMainWorld("frag", {
       return () => ipcRenderer.removeListener("frag:snap-taken", wrapped);
     },
   },
+  sync: {
+    status: () => call("frag:sync-status"),
+    list: () => call("frag:sync-list"),
+    setPassword: (password) => call("frag:sync-set-password", password),
+    onStatus: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on("frag:sync-changed", wrapped);
+      return () => ipcRenderer.removeListener("frag:sync-changed", wrapped);
+    },
+  },
   threads: {
     save: (thread) => call("frag:threads-save", thread),
     list: () => call("frag:threads-list"),
+  },
+  view: {
+    capture: (req) => call("frag:view-capture", req),
   },
 });
