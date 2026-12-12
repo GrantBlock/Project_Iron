@@ -1,6 +1,6 @@
 # Jolt — Feature Spec (Run 1)
 
-2026-12-11 · Planner (Irileth) from Grant's planning chat 2026-12-11. **Draft (not yet approved by Grant).** Decided items are marked **Decided**. Lines marked (A) are engineering assumptions the run uses until Grant answers. **OPEN Jn** items need Grant's answer before tickets are cut (list at the end). Placeholders: Netting host `[netting-host]`, PCs `[pc-1]`, `[pc-2]`, `[pc-3]`, ports `[core-port]`, `[agent-port]`.
+2026-12-11 · Planner (Irileth) from Grant's planning chat 2026-12-11. Updated 2026-12-12: J1–J12 answered by Grant (table at the end); 2026-12-12 decisions folded in. Decided items are marked **Decided**. Lines marked (A) are engineering assumptions. Everything else is **Draft (not yet approved by Grant)**. Placeholders: Netting host `[netting-host]`, PCs `[pc-1]`, `[pc-2]`, `[pc-3]`, ports `[core-port]`, `[agent-port]`.
 
 ## Goal
 
@@ -11,7 +11,7 @@ Jolt is the file explorer for the Netting ecosystem, similar to OneDrive. It kee
 - Jolt is a standalone app, and any ecosystem app can open it.
 - Local and Shared are kept separate. Shared means Netting storage.
 - Jolt owns all clipboard history and sync. The **Netting Agent** on each PC captures clips locally and applies the password/key filter. **Netting core** stores pinned clips.
-- Jolt does nothing without Netting. It has no offline mode.
+- ~~Jolt does nothing without Netting. It has no offline mode.~~ Replaced by J2 (Grant 2026-12-12): with Netting unreachable, This PC and this PC's clip history stay usable; Shared, pins and other devices are greyed and show their last-known lists, marked offline.
 - Stack is the same as Collide (Electron + React + Vite, not Next.js).
 - Licence: AGPLv3 with dual licensing (the commercial licence comes only from Grant). Netting's Agent, SDK and API are Apache-2.0, so the client kit that apps use to call Jolt is Apache-2.0 too (A, follows from the Netting licensing decision). That lets proprietary Shatter call Jolt without linking AGPL code.
 - Icon: flame `#E25822`, speckle pixel art radiating from the bottom edge. Like the other apps, it comes as a white-on-colour set plus a black-on-transparent set.
@@ -22,11 +22,11 @@ Jolt is the file explorer for the Netting ecosystem, similar to OneDrive. It kee
 | --- | --- |
 | Netting core | The always-on Linux server on `[netting-host]`, reached over the Headscale tailnet. Holds Shared files and pinned clips. |
 | Netting Agent | The background service on each PC. It captures clips, runs the filter, keeps this PC's clip history and indexes Local roots. It brokers every local call between apps and Jolt. |
-| Local | Files on this PC under the Local roots (OPEN J1). Other PCs never see them unless they are copied to Shared. |
+| Local | **This PC: the whole PC** (J1, Grant 2026-12-12), minus the protected folders (Security). Other PCs see a device's folders under Other devices only through its Agent; nothing is copied to Shared unless the user does it. |
 | Shared | Files in Netting storage. Every PC sees them. |
 | Clip | One clipboard capture on one PC. It stays in that PC's Agent history. |
 | Pinned clip | A clip saved to Netting core. Every PC sees it, and it survives the history limit. |
-| Peer pull | Fetching an unpinned clip from another PC's Agent, relayed through Netting core (OPEN J4). |
+| Peer pull | Fetching an unpinned clip from another PC's Agent, relayed through Netting core. **Decided (J4, Grant 2026-12-12):** other PCs list this PC's unpinned clips and fetch them on demand with **Pull**. |
 | Host app | An app that opens Jolt: Collide, Shatter, Frag, and Hoard later. |
 | Picker | Jolt's modal window that a host app opens to get a file or clip back. |
 
@@ -39,15 +39,17 @@ Times and limits are carried over from Shatter START where it already set them. 
 3. A copy on any PC shows in that PC's Clipboard panel within 1 s (Draft). It shows on another PC's panel within 2 s, either through peer pull or pinning (Shatter criterion 6).
 4. A clip that Windows marks private, or that the filter flags as a password, key or token, is never stored in plain text, synced, pinned or returned to a host app.
 5. A host app opens the picker, the user picks a file or clip, and the host has it in 2 clicks or fewer after the picker opens.
-6. Collide's Recent, Shatter's clipboard sidebar and Frag's Add photo all read the same Jolt data through one documented contract and the Apache-2.0 client kit. In Run 1 this is proven with a reference test host (OPEN J10).
-7. If Netting is unreachable, Jolt shows one clear blocked state (OPEN J2) and never shows stale Shared data as current.
+6. Collide's Recent, Shatter's clipboard sidebar and Frag's Add photo all read the same Jolt data through one documented contract and the Apache-2.0 client kit. In Run 1 this is proven with a reference test host; the real hookups go in each app's next run (J10, Grant 2026-12-12).
+7. If Netting is unreachable, This PC and this PC's clips keep working, Shared and other devices are greyed with an "offline" location suffix (J2), and stale Shared data is never shown as current.
 8. Every item and clip shows its source device and source app.
 
 ## Screens and layout
 
-Jolt uses the Collide shell, with a header, a left sidebar, a viewing area and a right sidebar. Tokens are imported read-only from `../collide/design-system/` (A, same pattern as Shatter). Default theme: OPEN J12.
+Jolt uses the Collide shell, with a header, a left sidebar, a viewing area and a right sidebar. Tokens are imported read-only from `../collide/design-system/` (A, same pattern as Shatter). Default theme: **Aura Lichen**, same as Shatter (J12, Grant 2026-12-12), with the flame accent `#E25822`.
 
-### 1. Main explorer
+> **Layout source (Grant 2026-12-11 to 2026-12-12):** the build follows the prototype `design/prototype/index.html` and the "Prototype layout" rules in `README.md` (path tabs, Shatter-style address bar, columns Open | folder sidebar | files | Clipboard, sidebar Frequent / History / Shared / This PC / Other devices). Screens 1 and 2 below are the first-pass sketches and are **superseded** where they differ; screen 3's content rules and screen 4 (Picker, not redlined yet) still apply.
+
+### 1. Main explorer (superseded by the prototype)
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
@@ -77,7 +79,7 @@ Jolt uses the Collide shell, with a header, a left sidebar, a viewing area and a
 - **Viewing area:** breadcrumb, list and grid toggle, toolbar. Every row carries a **Local** or **Shared** badge.
 - **Right sidebar:** details and preview (image, Markdown, text, PDF first page). It collapses.
 
-### 2. Local / Shared split
+### 2. Local / Shared split (superseded: the prototype uses one file area with This PC and Shared in the sidebar; copy across is drag between sidebar folders and the file area)
 
 ```
 ┌──────────────── LOCAL · This PC ─────────────┬──────────────── SHARED · Netting ─────────────┐
@@ -109,8 +111,8 @@ Jolt uses the Collide shell, with a header, a left sidebar, a viewing area and a
 
 - Newest first. A filter row narrows by device, app and type.
 - **Pin** sends the clip to Netting core. **Save** turns a clip into a Shared file.
-- A blocked clip shows only a stub with its reason, never its content. Whether the stub is kept at all is OPEN J7.
-- Whether other PCs' unpinned history appears inline or behind **Pull** is OPEN J4.
+- A blocked clip shows only a stub with its reason, never its content. **Decided (J7):** the stub row is kept ("Blocked: looks like a key", time, PC, app); it can only be deleted.
+- **Decided (J4):** other PCs' unpinned clips are listed with their source PC and fetched with **Pull**; the content is not copied until Pull.
 
 ### 4. Picker (opened by host apps)
 
@@ -141,7 +143,9 @@ Electron 33, React 18, Vite, TypeScript strict, Vitest, Playwright, electron-bui
 | Clip filter | `products/jolt/clip-filter/` (`@netting/clip-filter`) | Apache-2.0 | Pure TypeScript secret detector, used by the Agent and tested here |
 | Fakes | `products/jolt/app/test/fakes/` | AGPLv3 | Fake Netting core and fake Agent for every cloud test |
 
-Where the Netting core and Agent code live, and who builds them, is OPEN J9. Run 1 builds against the fakes and the contracts below.
+**Decided (J9, Grant 2026-12-12):** Netting core goes in `products/netting/core/` and the Agent in `products/netting/agent/`. They are built **after** Jolt (Netting OS is last in the roadmap). Jolt Run 1 builds against the fakes and the contracts below.
+
+Shared packages also used by other apps: `@netting/jolt-format` (Apache-2.0, .jolt reader/writer, manifest schema, export renderers; defined in `products/netting/README.md`). Where it lives is Netting OPEN 5; Run 1 assumes `products/jolt/format/` next to the client kit (A).
 
 ## Data model
 
@@ -187,13 +191,16 @@ PickResult  { requestId, status: "ok" | "cancelled" | "error",
 ```
 
 - **Recent** is not stored separately. It is a query over Items and PinnedClips sorted by `modifiedAt` and filtered by `sourceApp` and `sessionRef` (A).
-- Clip history limits (count, storage, age) are OPEN J5.
+- **Decided (J5, Grant 2026-12-12):** clip history keeps Shatter D21: 5–15 clips per PC (default 10), 250 MB per PC. No age limit. Pinned clips never expire.
+- **Added (Grant 2026-12-12):** `Item` gains `format: "jolt" | "plain"` and `ownerApp?: "collide" | "frag"`; MIME for .jolt is `application/vnd.netting.jolt+zip` (see ".jolt files" below).
 
 ## Integration contract (Collide, Shatter, Frag)
 
 Every call from a host app goes to the **Agent on the same PC** at `127.0.0.1:[agent-port]`. Host apps never call Netting core directly, and they never talk to the Jolt window directly (A). The Agent starts Jolt in picker mode if it is not running, then returns the result. Host apps use `@netting/jolt-client`, which handles the port, the app token and retries.
 
-How a host app opens Jolt (the mechanism) is OPEN J3. The contract below holds under any mechanism.
+**Decided (J3, Grant 2026-12-12):** host apps open Jolt through the Netting Agent's local API on the same PC, as drafted. No `jolt://` protocol and no embedded picker in Run 1.
+
+**Links, not copies (Grant 2026-12-12):** when another app inserts a Jolt file, it stores a link to the Jolt path, not a copy. `localPath` is a read cache only.
 
 | Call | Who uses it | What it does |
 | --- | --- | --- |
@@ -205,10 +212,10 @@ How a host app opens Jolt (the mechanism) is OPEN J3. The contract below holds u
 | `pin(clipId, {label?, sessionRef?})` / `unpin(pinnedId)` | Shatter Pin; Frag pin an answer | Pins a clip to, or removes it from, Netting core. |
 | `open({itemId})` | All | Brings the main Jolt window to the front with the item selected. |
 
-**Per-app wiring (built in each app's next run, OPEN J10)**
+**Per-app wiring (built in each app's next run: J10, Grant 2026-12-12)**
 
 - **Collide Recent:** `list({sourceApp:"collide", limit: 20})` plus `subscribe`. Clicking a row calls `pick` only when the item is Shared and must download, otherwise it opens `localPath`.
-- **Shatter clipboard:** the sidebar Clipboard section is `list({type:"pinned", sessionRef})`, and Copies is `list({type:"clip", deviceId: this})` plus Pull. Shatter stops capturing clips itself and drops its port-3600 clip store (OPEN J11).
+- **Shatter clipboard:** the sidebar Clipboard section is `list({type:"pinned", sessionRef})`, and Copies is `list({type:"clip", deviceId: this})` plus Pull. Shatter stops capturing clips itself and drops its port-3600 clip store **in Shatter's next run** (J11, Grant 2026-12-12: Shatter Run 1 finished T5 with its own clipboard; it stays as built until then).
 - **Frag Add photo:** `pick({accept:["image/*"], sources:["recent","clipboard","local","shared"], sessionRef})`. The photo is added to the Frag session from `localPath`.
 
 **App identity:** each host app registers with the Agent once, from its installer or on first run, and gets an app token stored per user (A: Windows Credential Manager). The Agent rejects calls without a token. Every call is logged with app, action and item id, never content.
@@ -245,7 +252,7 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 | `POST /v1/fs/mkdir` · `POST /v1/fs/move` · `POST /v1/fs/copy` · `POST /v1/fs/trash` · `POST /v1/fs/restore` · `DELETE /v1/fs/trash/:id` | Change Shared |
 | `GET /v1/fs/search?q` | Name search (content search comes later) |
 | `GET /v1/pins` · `POST /v1/pins` · `DELETE /v1/pins/:id` · `GET /v1/pins/:id/blob` | Pinned clips |
-| `POST /v1/peer/pull` | Relay a request for another PC's unpinned clip (only if OPEN J4 = yes) |
+| `POST /v1/peer/pull` | Relay a request for another PC's unpinned clip (J4 = yes) |
 | `GET /v1/events` (SSE) | `fs.changed`, `pin.added`, `pin.removed`, `device.online`, `device.offline` |
 | `GET /v1/quota` | Used and limit for Shared |
 
@@ -259,7 +266,7 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 2. Clips copied while the foreground app is on the denylist. The default denylist is password managers, Windows Credential UI and the Netting/Headscale admin UI (A). Grant can add apps in Settings.
 3. Netting's own secrets: device keys, app tokens, Headscale pre-auth keys. These are never in history, logs, Shared or the repository.
 
-**Masked (`filter.status = "masked"` or `"blocked"`)**: the content is dropped before storage. Only the stub (type, time, device, app, rule id) is kept, and only if OPEN J7 keeps stubs. A masked clip can never be pinned, peer-pulled, returned by `pick` or `list`, or saved to Shared.
+**Masked (`filter.status = "masked"` or `"blocked"`)**: the content is dropped before storage. Only the stub (type, time, device, app, rule id) is kept (J7). A masked clip can never be pinned, peer-pulled, returned by `pick` or `list`, or saved to Shared.
 
 **`@netting/clip-filter` rules, Run 1 (Draft)**
 
@@ -274,20 +281,35 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 **Files**
 
 - Local roots never include the protected folders `~/.ssh`, `%APPDATA%\Microsoft\Credentials` and the Netting Agent's own data folder (A).
-- Whether Jolt should also refuse to copy `.env`, `*.pem`, `*.key` and `id_*` files to Shared is OPEN J8.
+- **Decided (J8, Grant 2026-12-12):** copying `.env`, `*.pem`, `*.key` or `id_*` files to Shared shows a warning ("This looks like a key or secrets file") with **Copy anyway** and **Cancel**. Nothing is refused. The warning is logged by file name pattern, never content.
 
 **Transport and storage**
 
 - PC to Netting core runs over the tailnet (WireGuard) only. App to Agent is loopback only, with an app token.
 - Logs hold ids, never content.
-- Encryption at rest for Shared and pins on Netting core is OPEN J6.
+- **Decided (J6, Grant 2026-12-12):** Run 1 relies on disk encryption of the Netting host. Per-file encryption at rest for Shared and pins goes on the Later list.
+
+## Conflicts, .jolt files and AI (Grant 2026-12-12)
+
+**Conflict window.** Jolt owns the conflict window every app uses. It shows both versions with **Save as a copy**, **Merge** and **Overwrite** (the overwritten version goes to Trash). Contract, Draft: `jolt.resolveConflict({ path, mine, theirs, baseRev })` → `copy | merge | overwrite`, through the Agent. It replaces the plain `ifVersion` 409 prompt in T3.
+
+**.jolt files.** `.jolt` is Netting's zip format: one common folder packed as a zip that can hold anything (`products/netting/README.md`, ".jolt file format").
+- Only multi-part work saves as .jolt (markups, sessions, notes with assets). Single `.md` and `.png` files stay plain.
+- Layout: `manifest.json`, `content/`, `assets/`, `preview/thumb.png`. Kinds: **generic** (no `ownerApp`; plain `.zip` counts) and **app session** (`ownerApp` `collide` or `frag`, with their own display instructions).
+- **Jolt opens .jolt and .zip files like folders.** Collide does not open zips; .jolt replaces Collide's source files. There are no existing Collide source files to convert.
+- In Jolt you can open a session folder and add photos and snips directly, without opening Frag.
+- On a .jolt conflict Jolt asks whether to **Update** (newest wins, replaced version kept in history) or **Merge** (file lists combined; a file changed on both PCs is kept twice as `name (pc-2).ext`). How this fits with the conflict window's three buttons is Netting OPEN 3 (A for Run 1: .jolt items show Update / Merge, plain files show Save as a copy / Merge / Overwrite).
+- **Exports:** every app's Copy and Save to Downloads call one Jolt function, `export(itemId, target, purpose)`. Default format per content type is deferred (J-F3); renderers are stubs in Run 1.
+
+**AI.** Jolt's AI actions go through Netting core. With no Netting host reachable they show only if this PC is connected to Claude directly; otherwise they are hidden.
 
 ## Run 1 vs later
 
 **Run 1 (this spec)**
 
-- Jolt app on Windows: the main explorer, the Local/Shared split, the clipboard panel and the picker, against the fake Netting core and fake Agent.
-- Shared file operations (screen 1 toolbar), Local browsing in the Local roots, and copy across.
+- Jolt app, **Windows only** (J12): the prototype explorer, the clipboard panel, the picker and the conflict window, against the fake Netting core and fake Agent.
+- Opening .jolt and .zip files as folders, with `@netting/jolt-format` (export renderers stubbed).
+- Shared file operations (prototype toolbar), This PC browsing (whole PC minus protected folders), Other devices browsing, and copy across.
 - Clipboard history from the Agent, filter display, pin and unpin, and Save a clip as a file.
 - `@netting/jolt-client` (Apache-2.0) with `pick`, `save`, `put`, `list`, `subscribe`, `pin`, `open`, plus a **reference test host** (a small page that acts as Collide, Shatter and Frag in tests).
 - `@netting/clip-filter` with its fixture tests.
@@ -295,10 +317,11 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 
 **Later**
 
-- The Collide, Shatter and Frag hookups (OPEN J10), and Shatter's T5 rework (OPEN J11)
-- Real Netting core and Agent wiring, once they exist (OPEN J9)
+- The Collide, Shatter and Frag hookups, in each app's next run (J10), including Shatter dropping its own clipboard (J11)
+- Real Netting core (`products/netting/core/`) and Agent (`products/netting/agent/`) wiring, after their run (J9)
+- Per-file encryption at rest on the Netting host (J6)
 - Hoard (mobile) using the same contract
-- File version history and restore, a Trash retention policy, and a conflict view
+- Version history for plain files (Netting OPEN 4), a Trash retention policy
 - Content search, thumbnails cache, previews for more file types
 - Share links outside the tailnet (if ever), multiple users, quotas per user
 - macOS and Linux builds of Jolt and the Agent
@@ -306,19 +329,20 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 
 ## Run brief
 
-### Task board (Draft; tickets are cut only after OPEN J1–J12 are answered)
+### Task board (Draft; J1–J12 answered 2026-12-12, tickets in `tickets/`)
 
 | ID | Task | Acceptance check | Depends on |
 | --- | --- | --- | --- |
 | T1 | Scaffold from the Collide shell, icons (flame set), reference harness, `__jolt` test hook | App opens; Vitest, Playwright and Electron smoke pass; icons in window, taskbar and installer | — |
 | T2 | Fakes and clients: fake Netting core and fake Agent implementing the `/v1` tables; zod schemas; Netting status pill and the unreachable state | Contract tests pass against the fakes; stopping the fake core shows the unreachable state within 5 s | T1 |
-| T3 | Shared explorer: list, grid, breadcrumb, upload, download, rename, move, mkdir, trash, restore; `ifVersion` conflict prompt; live updates from SSE | Two Jolt instances on one machine: a change on one shows on the other within 5 s; the 409 path is tested | T2 |
-| T4 | Local explorer and split view: Local roots, copy across both ways, Shift+drag move with confirm, name clash prompt | e2e drags both ways; protected folders never listed | T2, OPEN J1 |
+| T3 | Shared explorer in the prototype layout: path tabs, address bar, folder sidebar, list/grid, upload, download, rename, move, mkdir, trash, restore; conflict window (Save as a copy / Merge / Overwrite) on 409; live updates from SSE | Two Jolt instances on one machine: a change on one shows on the other within 5 s; all three conflict buttons are tested | T2 |
+| T4 | This PC and Other devices: whole-PC tree minus protected folders, other devices' last-known lists, copy across both ways, Shift+drag move with confirm, name clash prompt, key-file warning (J8); offline state (J2) | e2e drags both ways; protected folders never listed; key-file copy warns; offline greys Shared but This PC still works | T2 |
 | T5 | `@netting/clip-filter`: every rule, with synthetic fixtures | 100% of positive fixtures flagged, 0 of the negative set flagged; no real secrets in the repo | — |
 | T6 | Clipboard panel: history from the Agent, filters, blocked stubs, Copy, Save as file, Delete, Clear | A fake Agent capture shows within 1 s; masked clips never show content | T2, T5 |
-| T7 | Pin and unpin, Pinned section, peer pull (if OPEN J4 = yes) | Pin on instance A shows on B within 2 s; pinning a masked clip is refused | T6 |
+| T7 | Pin and unpin, Pinned section, peer pull with **Pull** (J4) | Pin on instance A shows on B within 2 s; pinning a masked clip is refused | T6 |
 | T8 | Picker and Save picker windows; `@netting/jolt-client`; reference test host; app registration | Reference host gets a file and a clip back in 2 clicks; Cancel returns `cancelled`; an unregistered app is rejected | T3, T6 |
-| T9 | Settings: Netting address, device enrolment code, filter denylist, Local roots, clip limits | Values persist; secrets never written to `settings.json` | T2 |
+| T9 | Settings: Netting address, device enrolment code, filter denylist, clip limits (D21: 5–15, default 10, 250 MB) | Values persist; limits clamp to 5–15; secrets never written to `settings.json` | T2 |
+| T9b | .jolt and .zip open as folders (`@netting/jolt-format` reader, manifest zod schema), add photos/snips to a session folder, Update / Merge on .jolt conflict | A fixture .jolt opens, lists `content/` and `assets/`, and a photo added in Jolt is in the zip after save | T3 |
 | T10 | Test build (offline installer) | Installs and runs on Windows against the fakes (Grant checks) | All |
 | T11 | Handoff | `HANDOFF.md` matches the board | All attempted |
 
@@ -327,49 +351,32 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 - Tests first (Lydia) on `jolt/T<n>-<slug>`, cut from `jolt/run`. Commit messages start with the task id.
 - Coder (Hrongar) never edits Lydia's tests. Reviewer (Farengar) gets at most 2 rounds. 2 failed Coder cycles means Blocked plus an `ISSUES.md` row.
 - The Planner squash-merges into `jolt/run`. One draft pull request into `development` goes up at the end. Grant merges. Nothing goes to `main`.
-- The run never edits `products/collide/`, `products/shatter/` or `products/frag/`.
+- The run never edits `products/collide/`, `products/shatter/`, `products/frag/` or `products/netting/`.
+- SPDX header on every source file: `AGPL-3.0-only` for the app, `Apache-2.0` for `client/`, `clip-filter/` and `format/` (J12).
 - Design tokens only. Never redraw the mark.
 - The repository is public. No secrets, real tailnet names, device names or personal data. Fixtures are synthetic.
 - Never: GitHub hosting of user data, Claude or OpenAI API calls, any cloud storage outside Netting.
 - From 4 h 15 min after the start, or at the first usage warning, start no new task. Park the current one, update `HANDOFF.md` and push.
 
-## OPEN decisions (Grant to answer before tickets are cut)
+## Decisions J1–J12 (Grant 2026-12-12)
 
-| ID | Question |
-| --- | --- |
-| J1 | What is **Local**: the whole PC, a fixed set of roots (Documents, Desktop, Downloads, plus added folders), or one Jolt Local folder? |
-| J2 | When Netting is unreachable mid-use, does Jolt block completely, or keep Local browsing and this PC's clip history readable while Shared is greyed out? |
-| J3 | How does a host app open Jolt: through the Agent's local API (as drafted), a `jolt://` URL protocol with a callback, or a picker component embedded inside each host app? |
-| J4 | Do other PCs see this PC's **unpinned** clips (Shatter's peer pull, D7), or are clips private to their PC until pinned? |
-| J5 | Clip history limits: keep Shatter D21 (5–15 clips, default 10, 250 MB per PC), or new values? Is there an age limit? Do pinned clips ever expire? |
-| J6 | Should Shared files and pinned clips be encrypted at rest on the Netting host, beyond disk encryption? |
-| J7 | For a masked or blocked clip, keep a stub row ("Blocked: looks like a key") or drop it with no trace? |
-| J8 | Should Jolt refuse, or warn on, copying key-like files (`.env`, `*.pem`, `*.key`, `id_*`) to Shared? |
-| J9 | Netting core and the Agent do not exist in the repo yet. Where do they live (`products/netting/core`, `products/netting/agent`?), and are they a run before Jolt, alongside it, or after (Jolt on fakes until then)? |
-| J10 | Are the Collide Recent, Shatter clipboard and Frag Add photo hookups in Jolt Run 1, or in each app's next run? |
-| J11 | Shatter Run 1 is building its own clipboard now (T5 on `shatter/T5-clipboard`: capture, host server on 3600, filter). Pause T5, finish it as-is and migrate later, or rescope it to the Jolt contract? |
-| J12 | Small items: default theme (Shatter uses Aura Lichen); AGPL-3.0-only or -or-later in the SPDX headers; is Jolt Windows-only in Run 1? |
+| ID | Question | Answer |
+| --- | --- | --- |
+| J1 | What is Local? | The whole PC (This PC tree), minus protected folders |
+| J2 | Netting unreachable mid-use | Keep This PC and this PC's clips usable; grey Shared, pins and other devices, marked offline |
+| J3 | How host apps open Jolt | Through the Netting Agent's local API on the same PC |
+| J4 | Unpinned clips on other PCs | Yes: listed with source PC, fetched with Pull |
+| J5 | Clip history limits | Keep Shatter D21 (5–15, default 10, 250 MB per PC); no age limit; pins never expire |
+| J6 | Encryption at rest | Disk encryption only in Run 1; per-file encryption later |
+| J7 | Blocked clips | Keep a stub row, never the content |
+| J8 | Key-like files to Shared | Warn and confirm; never refuse |
+| J9 | Netting core and Agent | `products/netting/core/` and `products/netting/agent/`, built after Jolt; Jolt Run 1 on fakes |
+| J10 | App hookups | In each app's next run; Jolt Run 1 uses a reference test host |
+| J11 | Shatter T5 | Keep as built; Shatter migrates to Jolt in its next run |
+| J12 | Small items | Theme Aura Lichen; SPDX `AGPL-3.0-only`; Windows only in Run 1 |
 
-## Answers (Grant 2026-12-12: "use the recommended defaults")
+## Still OPEN (do not block Run 1)
 
-Grant took the recommended default for every OPEN item. Where the spec had no explicit recommendation, the default is the spec's own (A) line or an earlier decision, as named. These replace the OPEN rows above for the run.
-
-| ID | Answer |
-| --- | --- |
-| J1 | Fixed Local roots: Documents, Desktop, Downloads, plus folders the user adds in Settings; protected folders never listed (spec "Files"). |
-| J2 | Keep Local browsing and this PC's clip history readable; Shared is greyed out with the unreachable state, never shown as current (success criterion 7). |
-| J3 | Through the Netting Agent's local API, as drafted (`127.0.0.1:[agent-port]`, `@netting/jolt-client`). |
-| J4 | Yes, on demand behind **Pull**, as Shatter D7 (local history → peer pull → pinned). |
-| J5 | Shatter D21: 5–15 clips (default 10) and 250 MB per PC; no age limit; pinned clips never expire. |
-| J6 | No extra encryption in Run 1 beyond disk encryption on the Netting host; revisit later. |
-| J7 | Keep the stub row (type, time, device, app, rule id; never content), as in screen 3. |
-| J8 | Warn and ask before copying key-like files (`.env`, `*.pem`, `*.key`, `id_*`) to Shared; do not refuse. |
-| J9 | `products/netting/core/` and `products/netting/agent/`; Jolt Run 1 builds against the fakes; the real ones come in Netting core's run (queue item 6). |
-| J10 | In each app's next run (spec "Per-app wiring"); Jolt Run 1 proves the contract with the reference test host. |
-| J11 | Overtaken: Shatter Run 1 finished T5 with its own clipboard; it migrates to the Jolt contract in Shatter's next run. Jolt Run 1 does not touch `products/shatter/`. |
-| J12 | Default theme Aura Lichen (as Shatter); SPDX `AGPL-3.0-only` (as Distill); Windows-only builds in Run 1. |
-
-**Also for the run:**
-- **Layout follows the prototype** (`design/prototype/index.html`, artifact version 1797098099) and `README.md` "Prototype layout" (Grant 2026-12-12), where screens 1–2 above differ. T4 becomes: This PC and Other devices trees, copy across with drag and **Share to Netting**, name clash prompt.
-- **2026-12-12 decisions apply** (`README.md`): Jolt's conflict window (Save as a copy, Merge, Overwrite), links not copies, the AI rule, `.jolt` items (`format`, `ownerApp`) in the data model.
-- **Icon:** the draft set in `design/app-icons/Jolt/` (white-on-flame, black-on-transparent); never redraw it.
+- **J-F3:** default export format per content type (renderers stubbed).
+- **Picker layout:** not redlined yet; Run 1 builds the first-pass layout (screen 4).
+- **Netting OPEN 3 and 5:** how the .jolt Update / Merge choice fits the three-button conflict window, and where `@netting/jolt-format` lives. Run 1 uses the (A) lines above.
