@@ -1,5 +1,6 @@
-// T8a: Frag's bridge in Collide's pages: window.fragHost (src/frag/host.ts uses it). A second preload, registered for
-// Collide's session in electron/main.cjs, so Collide's own preload.cjs and window.collide stay as they are.
+// T8a: Frag's bridge in Collide's editor page: window.fragHost (src/frag/host.ts uses it). A second preload, registered for
+// Collide's session in electron/frag-main.cjs, so Collide's own preload.cjs and window.collide stay as they are. The capture
+// overlay (overlay.html) gets nothing (frag-main.cjs refuses its IPC as well).
 // Sandboxed: it can only require "electron", so the channel names are repeated here (src/frag/main.ts FRAG_CHANNELS;
 // src/frag/preload.test.ts keeps them equal).
 "use strict";
@@ -15,8 +16,11 @@ async function call(channel, ...args) {
   throw new Error(NO_ANSWER);
 }
 
-contextBridge.exposeInMainWorld("fragHost", {
-  capture: (rect) => call("frag:capture", rect),
-  ask: (req) => call("frag:ask", req),
-  status: () => call("frag:status"),
-});
+const page = globalThis.location && typeof globalThis.location.pathname === "string" ? globalThis.location.pathname : "";
+if (!/\/overlay\.html$/i.test(page)) {
+  contextBridge.exposeInMainWorld("fragHost", {
+    capture: (rect) => call("frag:capture", rect),
+    ask: (req) => call("frag:ask", req),
+    status: () => call("frag:status"),
+  });
+}

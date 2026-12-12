@@ -1295,14 +1295,14 @@ export function Shell() {
         pop={pop}
         onPop={setPop}
         blockRef={blockRef}
-        fragButton={frag ? <FragButton open={frag.open} onToggle={frag.toggle} /> : undefined}
+        fragButton={frag ? <FragButton open={frag.open} onToggle={frag.toggle} buttonRef={frag.buttonRef} /> : undefined}
       />
       {/* T48: hidden (not unmounted) while compact, so every tab keeps its state. */}
       <section ref={wsRef} className="ws" aria-label="Workspace" data-testid="viewing-area" hidden={prefs.collapsed}>
         <TabBar tabs={tabs.tabs} active={tabs.active} onActivate={(id) => setTabs((s) => activateTab(s, id))} onClose={requestClose} />
         {body}
       </section>
-      {frag && <FragDock open={frag.open && !prefs.collapsed} host={frag.host} ask={frag.ask} aiOff={frag.aiOff} onClose={frag.close} />}
+      {frag && <FragDock open={frag.open && !prefs.collapsed} host={frag.host} ask={frag.ask} aiOff={frag.aiOff} onClose={frag.close} returnFocus={frag.focusButton} />}
       <Toasts hint={hint} notice={notice} onDismiss={() => notify(null)} />
       {closing && (
         <Splash

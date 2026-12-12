@@ -85,7 +85,8 @@ export function FragPanel({ host, ask, aiOff = false, onCollapse }: FragPanelPro
   };
 
   return (
-    <aside className="fragp" data-testid="frag-panel" aria-label="Frag">
+    // A group, not a landmark: the host decides the landmark around it (Collide's dock is an <aside>).
+    <div className="fragp" role="group" data-testid="frag-panel" aria-label="Frag">
       <div className="fragp-head">
         <FragMark size={22} />
         <span className="fragp-word">Frag</span>
@@ -127,7 +128,8 @@ export function FragPanel({ host, ask, aiOff = false, onCollapse }: FragPanelPro
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // Not while an input method is composing (Enter then confirms the composition).
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void send();
             }
@@ -146,7 +148,7 @@ export function FragPanel({ host, ask, aiOff = false, onCollapse }: FragPanelPro
           </div>
         )}
       </form>
-    </aside>
+    </div>
   );
 }
 
