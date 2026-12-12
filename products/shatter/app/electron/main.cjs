@@ -267,6 +267,8 @@ app.whenReady().then(() => {
   // T2: sessions in the save location (Shatter host) or from the host (Connected PC); the host server starts only
   // once an access password is set. Every change goes to the window.
   runtime = native.createRuntime({
+    // T10 review: a saved chat to this PC's computer name is refused here (use its mesh name or address).
+    localNames: () => [os.hostname()],
     fs,
     path,
     http,
@@ -423,6 +425,8 @@ app.whenReady().then(() => {
   });
   vncService = native.createVncService({
     // T9: a session's vnc PortConnections are found by id like its saved shortcuts (and checked the same way).
+    // T9: a session's vnc PortConnections are found by id like its saved shortcuts (and checked the same way).
+    // T10: a saved chat opens as one of them (a mesh node only).
     shortcuts: async (sessionId) => [...(await runtime.shortcuts.list(sessionId)), ...portsService.shortcuts(sessionId)],
     allShortcuts: async () => {
       const all = await runtime.sessions.list();
@@ -442,8 +446,26 @@ app.whenReady().then(() => {
       return native.connectWs({ request: http.request, host: a.host, port: a.port, path: `/vnc?target=${encodeURIComponent(target)}`, headers: { "x-shatter-key": a.key } });
     },
   });
+  // T10: the Shatter helper that brings a saved chat to the front (D25). Tests only (SHATTER_E2E=1):
+  // SHATTER_FAKE_CHAT_HELPER = a log file (one JSON line per request, nothing opened) or "off" (no helper, R9).
+  // Windows: this PC's helper opens only a checked claude.ai link in the default browser; another node has no helper
+  // transport yet (A), so its VNC session shows the desktop.
+  const fakeChatHelper = testHook ? process.env.SHATTER_FAKE_CHAT_HELPER || "" : "";
+  const chatLog = fakeChatHelper && fakeChatHelper !== "off" ? native.logChatAdapter((file, line) => fs.appendFileSync(file, line, "utf8"), fakeChatHelper) : null;
+  const localChat = native.localChatAdapter({ openExternal: (url) => shell.openExternal(url) });
+  const isThisPc = (node) => {
+    const n = String(node).toLowerCase();
+    const v = vpn.current();
+    // This PC by its mesh name or address only (a saved chat's node is never loopback or the computer name).
+    return !!v.self && (v.self.name.toLowerCase() === n || v.self.address.toLowerCase() === n);
+  };
+  const chatHelper = (node) => {
+    if (fakeChatHelper) return chatLog;
+    return process.platform === "win32" && isThisPc(node) ? localChat : null;
+  };
   native.registerBridge({
     ipcMain,
+    chatHelper,
     vnc: vncService,
     ports: portsService,
     isTrusted: isAppUrl,

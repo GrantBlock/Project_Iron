@@ -17,6 +17,7 @@ import { fromBase64 } from "./host/clips";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { NewSummary, Summary } from "./summary";
 import { ShortcutsSchema, type Shortcut } from "./shortcut";
+import { chatNodeProblem, SavedChatsSchema, type SavedChat } from "./savedChat";
 import { check } from "./session";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
@@ -46,6 +47,9 @@ export interface RuntimeDeps {
   onClipRemoved?: (e: { id: string; sessionId: string }) => void;
   /** T6: every summary stored on the host (this PC's or another's), for the window. */
   onSummary?: (summary: Summary) => void;
+  /** T10 review: this PC's own names besides the mesh's (os.hostname()): a saved chat to one of them is refused on
+   *  read, on save and on open, like loopback (savedChat.ts). */
+  localNames?: () => string[];
   /** T5: this PC's node name (peer pull); without it this PC is not offered to the others. */
   pcName?: () => string;
   /** T5: this PC's answer to a peer request (its local clip history). */
@@ -115,6 +119,12 @@ export interface ShortcutsApi {
   save(sessionId: string, list: unknown): Promise<Shortcut[]>;
 }
 
+/** T10: saved-chats.json on the host (in process on the host, over HTTP on a Connected PC). */
+export interface SavedChatsApi {
+  list(sessionId: string): Promise<SavedChat[]>;
+  save(sessionId: string, list: unknown): Promise<SavedChat[]>;
+}
+
 export const UNSORTED = "Unsorted";
 
 export interface Runtime {
@@ -124,6 +134,8 @@ export interface Runtime {
   summaries: SummariesApi;
   /** T7 */
   shortcuts: ShortcutsApi;
+  /** T10 */
+  savedChats: SavedChatsApi;
   status(): RuntimeStatus;
   /** Re-read the settings and restart what they change (server, save location, connection). */
   apply(): Promise<RuntimeStatus>;
@@ -410,11 +422,37 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
+  /** The model refuses loopback; this PC's computer name is refused here (it differs per PC). */
+  const localChecked = (list: SavedChat[], where: string): SavedChat[] => {
+    const names = deps.localNames?.() ?? [];
+    for (const c of list) {
+      const why = chatNodeProblem(c.node, names);
+      if (why) throw new Error(`${where} is not valid: ${c.label}: ${why}`);
+    }
+    return list;
+  };
+  const savedChats: SavedChatsApi = {
+    async list(sessionId) {
+      if (settings.mode !== "host") return localChecked(await needClient().getSavedChats(sessionId), "saved-chats.json");
+      const l = needHub().getSavedChats(sessionId);
+      if (!l) throw noSession();
+      return localChecked(l, "saved-chats.json");
+    },
+    async save(sessionId, list) {
+      const checked = localChecked(check(SavedChatsSchema, list, "saved-chats.json"), "saved-chats.json");
+      if (settings.mode !== "host") return needClient().saveSavedChats(sessionId, checked);
+      const l = needHub().saveSavedChats(sessionId, checked);
+      if (!l) throw noSession();
+      return l;
+    },
+  };
+
   return {
     sessions,
     clips,
     summaries,
     shortcuts,
+    savedChats,
     status: () => ({ ...state, hasPassword: settings.mode === "host" ? access.hash() !== null : connectKey() !== null }),
     apply,
     async setPassword(password) {

@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { ClipPreviewSchema, ClipSchema, PeerRequestSchema, type Clip, type ClipEvent, type ClipPreview, type NewClip, type PeerReply, type PeerRequest } from "../clip";
 import { ShortcutsSchema, type Shortcut } from "../shortcut";
+import { SavedChatsSchema, type SavedChat } from "../savedChat";
 import { SummarySchema, type NewSummary, type Summary, type SummaryEvent } from "../summary";
 import { check, SessionSchema, type NewSession, type Session, type SessionEvent, type SessionPatch } from "../session";
 
@@ -77,6 +78,9 @@ export interface ShatterClient {
   getShortcuts(sessionId: string): Promise<Shortcut[]>;
   /** T7: replace the session's shortcuts; resolves with what the host saved. */
   saveShortcuts(sessionId: string, list: Shortcut[]): Promise<Shortcut[]>;
+  /** T10: the session's saved chats (saved-chats.json on the host); checked again here (chatRef included). */
+  getSavedChats(sessionId: string): Promise<SavedChat[]>;
+  saveSavedChats(sessionId: string, list: SavedChat[]): Promise<SavedChat[]>;
 }
 
 export interface ClientOptions {
@@ -228,6 +232,12 @@ export function createClient(opts: ClientOptions): ShatterClient {
     },
     async saveShortcuts(sessionId, list) {
       return check(ShortcutsSchema, await jsonOk(await call(`${sessionUrl(sessionId)}/shortcuts`, { method: "PUT", body: JSON.stringify(list) })), "The host's saved shortcuts");
+    },
+    async getSavedChats(sessionId) {
+      return check(SavedChatsSchema, await jsonOk(await call(`${sessionUrl(sessionId)}/saved-chats`)), "The host's saved-chats.json");
+    },
+    async saveSavedChats(sessionId, list) {
+      return check(SavedChatsSchema, await jsonOk(await call(`${sessionUrl(sessionId)}/saved-chats`, { method: "PUT", body: JSON.stringify(list) })), "The host's saved-chats.json");
     },
     async subscribe(onEvent, onEnd) {
       const abort = new AbortController();

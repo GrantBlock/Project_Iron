@@ -24,7 +24,7 @@
 | T7 | Source shortcuts + Resume + web view | Done (night 2, 05:14Z): Vitest 415, e2e 64 (T7 16), Electron 11, lint/build clean; review 1 round (3 fixes + nits: shortcuts from other PCs ask before opening (A), UNC refused, View only blocks keys); ISSUES 12, 13, 14 |
 | T8 | Embedded VNC | Done (night 2, 05:53Z): Vitest 472, e2e 78, Electron 14, ref 8/8, lint/build clean; x11vnc through the bridge draws a frame; review 1 round (6 fixes + nits: mesh-only targets dialled by address, timeouts, backpressure, password straight to noVNC); `@novnc/novnc` 1.7.0 (D3); UltraVNC on Windows waits on Grant (ISSUES 16) |
 | T9 | Open port + New VNC session | Done (night 2, 06:19Z): Vitest 506, T9 e2e 17/17, Electron 2/2, lint/build clean; review 1 round (1 fix + nits; host bridge kept strict, Grant question in ISSUES 18) |
-| T10 | Saved chat list | Not started |
+| T10 | Saved chat list | Done (night 2, 06:55Z): Vitest 537, e2e 106, Electron 20 (1 flake: t8-vnc.spec.ts:126, passed alone), ref 8/8, lint/build clean; review 1 round (loopback route dropped: saved-chat nodes must be mesh nodes); T10 Electron tests alias 100.64.0.2 on lo (needs root); ISSUES 19, 20 |
 | T11 | Test build (offline installer) | Done (night 2, 04:50Z, Planner-built, no review round): no Wine (resedit + JS uninstaller); `Shatter-Setup-0.1.0-offline.exe` 82,159,047 B, SHA-256 `b0d8a1bdf64a8f32ff3dfd0015996e3e9591a33a876d96434ba7bfdd379e9d01`; `Shatter-0.1.0-portable.exe` 81,852,955 B, SHA-256 `263613ac5cb49152923ef6c98ece13a16b794cf05ee6eb8c3bf3c5e634ee31e3`; Shatter.exe icon (7 sizes), name, version 0.1.0 checked. Not uploaded (no target); files not kept (cloud container): rebuild with `pnpm dist:offline`. Vitest 372; ISSUES 11 |
 
 ## Stop note (2026-12-11 16:30Z, Planner)

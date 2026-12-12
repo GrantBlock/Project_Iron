@@ -45,6 +45,19 @@ export interface ShellSnapshot {
   savedPorts?: Record<string, number[]>;
   portConnections?: readonly RefPortConnection[];
   openPort?: RefOpenPort;
+  /** T10: the active session's saved chats in list order (pinned first, then newest first). */
+  savedChats?: readonly RefSavedChat[];
+}
+
+/** T10 (reference/HOOK.md, "Fields added in T10"). */
+export interface RefSavedChat {
+  id: string;
+  label: string;
+  kind: "claude-code" | "agent-chat";
+  node: string;
+  port: number;
+  chatRef: string;
+  pinned: boolean;
 }
 
 /** T9 (reference/HOOK.md, "Fields added in T9"). */
@@ -163,6 +176,8 @@ export interface RefStateV1 {
   savedPorts: Record<string, number[]>;
   portConnections: RefPortConnection[];
   openPort: RefOpenPort;
+  /** T10 */
+  savedChats: RefSavedChat[];
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -193,6 +208,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     savedPorts: Object.fromEntries(Object.entries(s.savedPorts ?? {}).map(([k, v]) => [k, [...v]])),
     portConnections: (s.portConnections ?? []).map((c) => ({ node: c.node, port: c.port, kind: c.kind, target: c.target })),
     openPort: { open: s.openPort?.open ?? false, scanning: s.openPort?.scanning ?? null, scanned: (s.openPort?.scanned ?? OPEN_PORT_NONE.scanned).map((x) => ({ node: x.node, ports: [...x.ports] })) },
+    savedChats: (s.savedChats ?? []).map((c) => ({ id: c.id, label: c.label, kind: c.kind, node: c.node, port: c.port, chatRef: c.chatRef, pinned: c.pinned })),
   };
 }
 
