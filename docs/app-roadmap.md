@@ -30,13 +30,13 @@ Night = 10:00 PM to 7:00 AM Central (9 hours, about 2 usage windows). Stretched 
 
 | Plan | Price | Usage per 5-hour window vs Pro | Tasks per night (A) | What limits it | ~40 tasks take (A) |
 | --- | --- | --- | --- | --- | --- |
-| Pro (now) | $20/month | 1x | 4–6 (stretched, hourly resume) | Usage: windows run out in under an hour | 8–10 nights; the weekly cap may add days |
+| Pro (until 2026-12-11) | $20/month | 1x | 4–6 (stretched, hourly resume) | Usage: windows run out in under an hour | 8–10 nights; the weekly cap may add days |
 | Max 5x | $100/month | 5x | 12–16 | Wall clock (one task at a time) | **3–4 nights** |
 | Max 20x | $200/month | 20x | 25–30 with two runs in parallel (e.g. Shatter and Frag, Team A and Team B) | Wall clock and Grant's review time | **2 nights** |
 
 Caveats: Max plans also have a weekly limit that Anthropic does not publish as a number; heavy nightly runs may hit it before the end of a week on Max 5x (A). Usage is shared with Grant's own Claude chats, so the 75% stop rule stays.
 
-**Recommendation (A):** Max 5x. It removes usage as the bottleneck for one run a night, which is how the process is built. Max 20x pays off only if two products run side by side each night; the real limit then becomes Grant's decisions, design and Windows checks.
+**Grant upgraded to Max on 2026-12-11.** Recommendation was Max 5x. It removes usage as the bottleneck for one run a night, which is how the process is built. Max 20x pays off only if two products run side by side each night; the real limit then becomes Grant's decisions, design and Windows checks.
 
 ## Plan (with Max 5x) (A)
 
