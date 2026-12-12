@@ -142,6 +142,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-11: Designer: yes to PR #11 / issue #2 questions 1–6; Meshy (domains, key, Pro plan) is held until it is really needed (Grant).
 - [stated] 2026-12-11: Collide 0.1.2 is marked "build 0.1.2 on Windows" (Grant). Collide Run 4 decisions (ISSUES 50, 52–54), the other owed Collide decisions and the 3D viewer Ollama question are delayed (Grant).
 - [stated] 2026-12-11: Team A's Farengar 12:47 AM and Lydia 4:44 AM scheduled tasks are paused for the Shatter night of 2026-12-11; Team A's schedule is to be corrected (Grant).
+- [stated] 2026-12-11: New app **Hoard**: the mobile app for working with Shatter (formerly Netting) from phones and tablets. Logo: speckled Celtic stater (beaded rim, triskele), white on antique gold `#9A7420`, in `design/app-icons/Hoard/` (Grant). Brief stub `products/hoard/README.md`; scope not yet set.
 
 ## Roles
 
