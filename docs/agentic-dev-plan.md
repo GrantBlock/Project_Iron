@@ -171,6 +171,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: Grant's Netting OS desktop doc pack goes in the repo: `products/netting/desktop/` (runs every prototype as an app), with stubs `products/distill/README.md` and `products/burst/README.md` pointing at their designs there. The Jolt feature spec and draft board (`products/jolt/SPEC.md`, `HANDOFF.md`, 2026-12-11) are added; tickets wait on OPEN J1–J12 (Grant).
 - [stated] 2026-12-12: The current Jolt prototype is Grant's artifact "Jolt concept prototype", version 1797098099 (already in `products/jolt/design/prototype/`) (Grant).
 - [stated] 2026-12-12: The run queue continues past the Monday 2026-12-14 reset, in off hours only (9:00 PM – 9:00 AM Central), to Monday 2026-12-21 9:00 AM (Grant).
+- [stated] 2026-12-12: Grant's specs added: `products/distill/SPEC.md` (draft v5, O1–O19 answered, board T1–T16) and `products/burst/SPEC.md` + `HANDOFF.md` (planning draft, board B01–B12, O1–O14 open) (Grant).
 
 ## Roles
 

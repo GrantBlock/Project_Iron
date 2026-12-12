@@ -1,9 +1,8 @@
 # Burst
 
-2026-12-12 · Planner (Irileth). **Stub: no brief (`START.md`) yet.** New app, added at the end of the roadmap (Grant 2026-12-12: new apps are added on the end). Planner for the agents' nightly runs: a week of grouped hours, an action list, and day, month and year views.
+2026-12-12 · Planner (Irileth). **Spec in: `SPEC.md` and `HANDOFF.md` (planning draft, 2026-12-12; board B01–B12).** Tickets wait on O1–O14 in `HANDOFF.md`, the Burst icon and the mauve-gray hex (O13). New app, added at the end of the roadmap (Grant 2026-12-12: new apps are added on the end). Planner for the agents' nightly runs: a week of grouped hours, an action list, and day, month and year views.
 
 - **Design:** "Burst prototype" (design canvas, 6 boards), copied 2026-12-12 from Grant's Netting OS desktop pack into `products/netting/desktop/apps/burst/`. Open it in the desktop (`#burst`).
   1 Week planner (grouped hours + Action list) · 2 Day (agent day 7 AM → 7 AM, 10-day strip) · 3 Month · 4 Year (12-month grid) · 5 Last night: results + failed action · 6 Settings + Appearance (Collide shell).
 - **Icon:** stand-in only (speckle rules, Aura graphite `#646C6C`); no real icon yet.
-- The boards map to a Burst `SPEC.md` that is not in this repo yet.
 - Overlaps with `docs/run-queue.md` and the run-queue scheduled task, which Burst would replace or drive (A).
