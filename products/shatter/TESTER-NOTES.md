@@ -38,3 +38,9 @@ Run (from `products/shatter/app`): `pnpm install && pnpm test && pnpm lint && pn
 - Windows, end to end: in a Claude Code project folder add the hook of `app/docs/claude-code-hook.md` to `.claude/settings.json` (session name in place of `[Session name]`); end a session that wrote `SHATTER-SUMMARY.md` → within 5 s the session's Summaries list on every PC shows a **Hook** row and `%USERPROFILE%\Shatter\sessions\<slug>\summaries\<date>-1.md` holds it; the inbox file moved to `%USERPROFILE%\Shatter\inbox\done\`. A wrong session name lands in `inbox\unsorted\`. Check whether Claude Code runs the hook in cmd or Git Bash (the sample uses a relative file name so both work).
 - Session tab → Summary: **Copy request** → paste into the Claude app → copy Claude's reply → **Save summary** (2 Shatter actions); **View** shows it. **Disconnect** asks "End session" with Request summary / Not now (it ends nothing yet: the session bar comes in T7/T8).
 - Settings → Clipboard card: **Claude Code project folders** is empty with a `[bracketed]` placeholder until Grant types them (no auto-fill); **Summary request wording** is empty until Grant sets it (the session shows the draft, marked).
+
+## T8 Embedded VNC (Windows, by hand)
+- With UltraVNC installed on a PC and the mesh VPN connected: open a `vnc` shortcut for that PC's own node. Shatter starts UltraVNC bound to the mesh address only (check with `netstat -ano`: no `0.0.0.0:5900`), the screen appears in View only, **Disconnect** stops UltraVNC (the process is gone).
+- Control switch: red frame; typing and clicking reach the PC; **Send keys** opens the secure screen on the remote PC.
+- Windows Credential Manager (Control Panel, Credential Manager, Windows Credentials) holds one `Shatter VNC` entry; the password is in no file under `%APPDATA%/Shatter/` or the save location.
+- Settings, Remote viewing: **VNC ports** and **Control rule** are empty with their placeholders until Grant fills them in.
