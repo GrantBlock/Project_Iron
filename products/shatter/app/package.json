@@ -98,7 +98,18 @@
       "installerIcon": "electron/icons/icon.ico",
       "uninstallerIcon": "electron/icons/icon.ico",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Shatter-Setup-${version}.exe"
-    }
+      "artifactName": "Shatter-Setup-${version}.exe",
+      "include": "build/installer.nsh"
+    },
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "shatter.mjs",
+          "shatter.cmd"
+        ]
+      }
+    ]
   }
 }

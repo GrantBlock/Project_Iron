@@ -8,6 +8,8 @@ import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
 import type { ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
+import type { NewSummary, Summary } from "./summary";
+import type { UnsortedRow } from "./handoff/service";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -15,6 +17,8 @@ export type { NewSession, Session, SessionEvent, SessionPatch } from "./session"
 export type { VpnNode, VpnSnapshot, VpnState } from "./vpnWatcher";
 export type { Clip, ClipPreview } from "./clip";
 export type { LocalClip } from "./clipboard/types";
+export type { NewSummary, Summary } from "./summary";
+export type { UnsortedRow } from "./handoff/service";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -56,6 +60,11 @@ export const INVOKE_CHANNELS = {
   "clipboard.setLimits": "shatter:clipboard-set-limits",
   "collide.folders": "shatter:collide-folders",
   "collide.saveFolders": "shatter:collide-save-folders",
+  "summaries.list": "shatter:summaries-list",
+  "summaries.body": "shatter:summaries-body",
+  "summaries.add": "shatter:summaries-add",
+  "inbox.unsorted": "shatter:inbox-unsorted",
+  "claudeCode.folders": "shatter:claude-code-folders",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -66,6 +75,8 @@ export const EVENT_CHANNELS = {
   clips: "shatter:clip-added",
   clipRemoved: "shatter:clip-removed",
   copies: "shatter:copies-changed",
+  summaries: "shatter:summary-added",
+  unsorted: "shatter:inbox-unsorted-changed",
 } as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
@@ -141,7 +152,29 @@ export interface ShatterBridge {
     folders(): Promise<CollideFoldersState>;
     saveFolders(folders: string[]): Promise<CollideFoldersState>;
   };
+  /** T6: session summaries on the Shatter host. */
+  summaries: {
+    /** The session's summaries, oldest first. */
+    list(sessionId: string): Promise<Summary[]>;
+    /** One summary's Markdown. */
+    body(sessionId: string, summaryId: string): Promise<string>;
+    /** Save a summary (refused when the safety filter flags it). */
+    add(sessionId: string, summary: NewSummary): Promise<Summary>;
+    /** Every summary stored on the host (summary-added); returns a function that stops listening. */
+    onAdded(listener: (summary: Summary) => void): () => void;
+  };
+  /** T6: this PC's inbox (`<home>/Shatter/inbox`). */
+  inbox: {
+    /** The files in unsorted/ (matched no session). */
+    unsorted(): Promise<UnsortedRow[]>;
+    onUnsorted(listener: (rows: UnsortedRow[]) => void): () => void;
+  };
+  /** T6: Settings → Claude Code project folders, auto-fill. */
+  claudeCode: {
+    /** The Claude Code project folders found on this PC ([] when none). */
+    folders(): Promise<string[]>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "sessions", "settings", "vpn"] as const;
+export const BRIDGE_KEYS = ["claudeCode", "clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "summaries", "vpn"] as const;

@@ -3,6 +3,7 @@
 // anything else). `http` and `crypto` are passed in; the tests bind 127.0.0.1 on an ephemeral port.
 //   GET/POST /sessions, GET/PUT/DELETE /sessions/:id, GET /sessions/:id/export.zip, GET /events
 // T4: POST/GET /sessions/:id/clips, GET /sessions/:id/clips/:clipId/files/:name, SSE "clip-added".
+// T6: POST/GET /sessions/:id/summaries, GET /sessions/:id/summaries/:summaryId (text/markdown), SSE "summary-added".
 // T5: DELETE /sessions/:id/clips/:clipId (Unpin, SSE "clip-removed"); peer pull relayed through the host:
 //   GET /events?pc=<name> (that PC is connected while its stream is open; it gets "peer-request" events),
 //   GET /peers, GET /sessions/:id/peers/:pc/clips[/:clipId], POST /peer-replies/:requestId.
@@ -11,6 +12,7 @@ import { PC_NAME, PEER_PULL_TIMEOUT_MS, PEER_TIMEOUT_MS, PIN_LIMIT_BYTES, PeerRe
 import { newId } from "../session";
 import { verifyPasswordAsync } from "./access";
 import { ClipError } from "./clips";
+import { SummaryError } from "./summaries";
 import { createHub, type HubEvent, type SessionHub } from "./hub";
 import type { SessionStorage } from "./storage";
 
@@ -103,6 +105,8 @@ function eventData(e: HubEvent): unknown {
       return e.clip;
     case "clip-removed":
       return { id: e.id, sessionId: e.sessionId };
+    case "summary-added":
+      return e.summary;
     default:
       return e.session;
   }
@@ -259,6 +263,38 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     return send(res, 404, { error: "Not found." });
   };
 
+  const summariesRoute = async (req: IncomingMessage, res: ServerResponse, seg: string[], m: string) => {
+    const id = seg[1];
+    if (seg.length === 3) {
+      if (m === "GET") {
+        const list = hub.listSummaries(id);
+        return list ? send(res, 200, list) : send(res, 404, { error: "No such session." });
+      }
+      if (m === "POST") {
+        if (!hub.get(id)) {
+          req.resume();
+          return send(res, 404, { error: "No such session." });
+        }
+        const body = await readBody(req, MAX_BODY + 64 * 1024);
+        try {
+          const s = hub.addSummary(id, body);
+          return s ? send(res, 201, s) : send(res, 404, { error: "No such session." });
+        } catch (e) {
+          if (e instanceof SummaryError) throw new HttpError(e.status, e.message);
+          throw e;
+        }
+      }
+      return send(res, 405, { error: "Method not allowed." });
+    }
+    if (seg.length === 4 && m === "GET") {
+      const text = hub.summaryBody(id, seg[3]);
+      if (text === null) return send(res, 404, { error: "No such summary." });
+      res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store" }).end(text);
+      return;
+    }
+    return send(res, 404, { error: "Not found." });
+  };
+
   const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (!(await allowed(req))) return send(res, 401, { error: "The access password is missing or wrong." });
     const url = new URL(req.url ?? "/", "http://host");
@@ -279,6 +315,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     if (seg.length === 2 && seg[0] === "peer-replies" && m === "POST") return peerReply(req, res, seg[1], url.searchParams.get("pc"));
     if (seg[0] === "sessions" && seg.length >= 5 && seg[2] === "peers") return peerRoute(res, seg, m);
     if (seg[0] === "sessions" && seg.length >= 3 && seg[2] === "clips") return clipsRoute(req, res, seg, m);
+    if (seg[0] === "sessions" && (seg.length === 3 || seg.length === 4) && seg[2] === "summaries") return summariesRoute(req, res, seg, m);
     if (seg[0] !== "sessions" || seg.length > 3) return send(res, 404, { error: "Not found." });
     if (seg.length === 1) {
       if (m === "GET") return send(res, 200, hub.list());

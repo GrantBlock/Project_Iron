@@ -33,6 +33,22 @@ export interface ShellSnapshot {
   clipboard?: readonly RefClipRow[];
   copies?: readonly RefClipRow[];
   rightSidebar?: { clipboardCollapsed: boolean; copiesCollapsed: boolean };
+  /** T6: the active session's summaries (oldest first) and the inbox's Unsorted files. */
+  summaries?: readonly RefSummary[];
+  inbox?: { unsorted: readonly RefUnsorted[] };
+}
+
+/** T6: a summary as the hook gives it. */
+export interface RefSummary {
+  id: string;
+  source: "hook" | "pasted" | "grant";
+  savedTo: string;
+}
+/** T6: an inbox file that matched no session. */
+export interface RefUnsorted {
+  name: string;
+  kind: "summary" | "clip";
+  session: string | null;
 }
 
 /** T5: a row of the Clipboard or Copies list as the hook gives it. */
@@ -83,6 +99,9 @@ export interface RefStateV1 {
   clipboard: RefClipRow[];
   copies: RefClipRow[];
   rightSidebar: { open: boolean; clipboardCollapsed: boolean; copiesCollapsed: boolean };
+  /** T6 */
+  summaries: RefSummary[];
+  inbox: { unsorted: RefUnsorted[] };
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -105,6 +124,8 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     clipboard: (s.clipboard ?? []).map(row),
     copies: (s.copies ?? []).map(row),
     rightSidebar: { open: s.right, clipboardCollapsed: s.rightSidebar?.clipboardCollapsed ?? false, copiesCollapsed: s.rightSidebar?.copiesCollapsed ?? false },
+    summaries: (s.summaries ?? []).map((x) => ({ id: x.id, source: x.source, savedTo: x.savedTo })),
+    inbox: { unsorted: (s.inbox?.unsorted ?? []).map((u) => ({ name: u.name, kind: u.kind, session: u.session })) },
   };
 }
 
