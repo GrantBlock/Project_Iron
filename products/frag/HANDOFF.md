@@ -1,0 +1,24 @@
+# Frag — Run 1 Handoff (`frag/run`)
+
+- **Start:** 2026-12-12 18:48Z (12:48 PM Central) · Planner (Irileth), daytime run on Grant's go-ahead (his 5-hour usage window resets at 1:40 PM Central).
+- **Stop starting new tasks:** 8:30 AM Central 2026-12-13 (14:30Z); finish by 9:00 AM (15:00Z). At a usage limit: park, push, resume.
+- **Merged into `frag/run` at start:** `origin/claude/adoring-wright-79r8pk` (Grant's 2026-12-12 decisions; includes `claude/happy-edison-u0x6j8` and `claude/wizardly-mccarthy-8aivw6`) and `origin/shatter/run`. Conflicts in `START.md` and `docs/agentic-dev-plan.md` kept both sides. Push check passed (afdf189).
+- **Kept:** T1–T3 built with Grant on 2026-12-11 (scaffold, Frag circle, sessions). Baseline: Vitest 95/95.
+- **Loop:** `SPEC.md` "Task loop": Lydia (Tester, Sonnet) tests first → Hrongar (Coder, Opus 5.5) builds → Farengar (Reviewer, Sonnet) reviews → Lydia retests. One task branch each (`frag/T<n>-<slug>`), squash-merged into `frag/run` by the Planner. No real Claude Code CLI calls, no Windows builds.
+
+## Board
+
+| ID | Task | Result |
+| --- | --- | --- |
+| T1 | Scaffold, chat in the right panel | Done 2026-12-11 (Grant's session) |
+| T2 | The Frag circle | Done 2026-12-11 (Grant's session) |
+| T3 | Sessions: shots in the viewing area | Done 2026-12-11 (Grant's session) |
+| T4 | Engine adapter: Netting core stub + direct Claude (CLI); AI hidden when neither | |
+| T5 | Prompt builder, packs (Frag standard, Thud; Batter, Quiver off) | |
+| T6 | Ask panel: subjects, structured answer (seen/assumed), reuse shot, Local/Shared threads | |
+| T7 | Standalone viewing area (files, web pages) + Shared host sync on 3700 | |
+| T8 | Host API + Collide adapter (Shatter adapter if `shatter/run` allows) | |
+| T9 | Threads per document, pin capture, 7-day retention | |
+| T10 | Character picker | |
+| T11 | Settings: engine, hotkey, retention, save location | |
+| T12 | Linux test builds, full suites | |
