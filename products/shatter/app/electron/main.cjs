@@ -298,6 +298,7 @@ app.whenReady().then(() => {
     answerPeer: (r) => (clipboardService ? clipboardService.answer(r) : Promise.resolve({ ok: false, status: 404 })),
     // T8: the host server's /vnc bridge for Connected PCs: only configured vnc shortcuts on the mesh.
     vncAllow: (host, port) => (vncService ? vncService.bridgeAllow(host, port) : Promise.resolve(false)),
+    vncResolve: (host) => (vncService ? vncService.bridgeResolve(host) : host),
   });
   // T3: the mesh VPN. While connected the host server listens on this PC's tailnet address (host.json), else 127.0.0.1.
   vpn = native.createVpnService({
@@ -385,15 +386,16 @@ app.whenReady().then(() => {
     onError: (e) => process.emitWarning(`Shatter: inbox: ${e instanceof Error ? e.message : String(e)}`),
   });
   void handoff.start();
-  // T8: embedded VNC. The Shatter helper starts this PC's VNC server on request (UltraVNC on Windows; tests:
-  // SHATTER_VNC_BIN), bound to the mesh address only; its password lives only in Windows Credential Manager (tests:
+  // T8: embedded VNC. The Shatter helper starts this PC's VNC server on request (tests: SHATTER_VNC_BIN, bound to the
+  // mesh address; Windows: UltraVNC with Grant's ultravnc.ini only, which decides its binding); its password lives only in Windows Credential Manager (tests:
   // the SHATTER_FAKE_CREDENTIALS file, honoured only with SHATTER_E2E=1).
   const credentials = native.createCredentialStore({ platform: process.platform, exec: runWithInput, fakeFile: testHook ? process.env.SHATTER_FAKE_CREDENTIALS || undefined : undefined });
   const overrideBin = testHook ? process.env.SHATTER_VNC_BIN || "" : "";
   const vncAdapter = overrideBin
     ? native.createVncServerAdapter({ bin: overrideBin, spawn, env: process.env })
     : process.platform === "win32"
-      ? native.createVncServerAdapter({ bin: native.ULTRAVNC_BIN, spawn, env: process.env, args: native.ultravncArgs })
+      ? // UltraVNC ignores --bind/--port and the password variable: it starts only with Grant's ultravnc.ini (Settings).
+        native.createVncServerAdapter({ bin: native.ULTRAVNC_BIN, spawn, env: process.env, args: native.ultravncArgs, needsSettingsFile: true })
       : { start: () => Promise.reject(new Error("this PC has no VNC server Shatter can start (UltraVNC on Windows). Start one yourself, then open the shortcut again.")), stop: () => Promise.resolve() };
   const vncHelper = native.createVncHelper({
     adapter: vncAdapter,

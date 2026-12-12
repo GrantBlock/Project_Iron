@@ -48,6 +48,7 @@ Run (from `products/shatter/app`): `pnpm install && pnpm test && pnpm lint && pn
 - Portable `Shatter-0.1.0-portable.exe` starts without installing.
 
 ## T8 Embedded VNC (Windows, by hand)
+- UltraVNC (waits on Grant's ultravnc.ini, ISSUES 16): with Settings, Remote viewing, **UltraVNC settings file** empty, opening a `vnc` shortcut for this PC says Shatter does not start UltraVNC. With the path of Grant's `ultravnc.ini` (port, password, AuthHosts limited to the mesh): Shatter runs `winvnc.exe -settings <file> -run`; check that UltraVNC really reads that file, listens where the file says (`netstat -ano`) and that Disconnect stops it.
 - With UltraVNC installed on a PC and the mesh VPN connected: open a `vnc` shortcut for that PC's own node. Shatter starts UltraVNC bound to the mesh address only (check with `netstat -ano`: no `0.0.0.0:5900`), the screen appears in View only, **Disconnect** stops UltraVNC (the process is gone).
 - Control switch: red frame; typing and clicking reach the PC; **Send keys** opens the secure screen on the remote PC.
 - Windows Credential Manager (Control Panel, Credential Manager, Windows Credentials) holds one `Shatter VNC` entry; the password is in no file under `%APPDATA%/Shatter/` or the save location.

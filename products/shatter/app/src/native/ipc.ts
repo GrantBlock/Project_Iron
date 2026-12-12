@@ -199,14 +199,21 @@ export function registerBridge(deps: BridgeDeps): string[] {
     if (!deps.vnc) throw new Error(NOT_READY);
     return deps.vnc;
   };
-  handleFrom("vnc.open", (event, sid, id, port) => {
+  handleFrom("vnc.open", (event, sid, id, port, options) => {
     const sender = event.sender;
     if (!sender) throw new Error(NOT_READY);
     const live = () => !sender.isDestroyed?.();
-    return vnc().open(text(sid, "session"), text(id, "shortcut"), typeof port === "number" ? port : Number.NaN, {
-      data: (lid, data) => void (live() && sender.send(EVENT_CHANNELS.vncData, lid, data)),
-      closed: (lid, reason) => void (live() && sender.send(EVENT_CHANNELS.vncClosed, lid, reason)),
-    });
+    const file = options && typeof options === "object" ? (options as { ultravncSettings?: unknown }).ultravncSettings : undefined;
+    return vnc().open(
+      text(sid, "session"),
+      text(id, "shortcut"),
+      typeof port === "number" ? port : Number.NaN,
+      {
+        data: (lid, data) => void (live() && sender.send(EVENT_CHANNELS.vncData, lid, data)),
+        closed: (lid, reason) => void (live() && sender.send(EVENT_CHANNELS.vncClosed, lid, reason)),
+      },
+      { ultravncSettings: typeof file === "string" && file ? file : undefined },
+    );
   });
   handle("vnc.send", (id, data) => {
     if (!ArrayBuffer.isView(data)) throw new Error("Shatter could not read the VNC data. Disconnect and open the view again.");

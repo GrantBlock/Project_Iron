@@ -130,14 +130,16 @@ export function saveHandoffPrefs(value: HandoffPrefs, store: Store | null = stor
 export interface RemotePrefs {
   vncPorts: number[];
   controlRule: string;
+  /** T8 review: Grant's ultravnc.ini on this PC (Windows); "" = not set, and the helper does not start UltraVNC (A). */
+  ultravncSettings: string;
 }
-export const DEFAULT_REMOTE_PREFS: RemotePrefs = { vncPorts: [], controlRule: "" };
-const REMOTE_KEYS = ["vncPorts", "controlRule"] as const;
+export const DEFAULT_REMOTE_PREFS: RemotePrefs = { vncPorts: [], controlRule: "", ultravncSettings: "" };
+const REMOTE_KEYS = ["vncPorts", "controlRule", "ultravncSettings"] as const;
 
 export function readRemotePrefs(raw: unknown): RemotePrefs {
   const r = raw && typeof raw === "object" ? (raw as Partial<Record<keyof RemotePrefs, unknown>>) : {};
   const ports = Array.isArray(r.vncPorts) ? r.vncPorts.filter((p): p is number => Number.isInteger(p) && (p as number) >= 1 && (p as number) <= 65535) : [];
-  return { vncPorts: [...new Set(ports)], controlRule: typeof r.controlRule === "string" ? r.controlRule.trim() : "" };
+  return { vncPorts: [...new Set(ports)], controlRule: typeof r.controlRule === "string" ? r.controlRule.trim() : "", ultravncSettings: typeof r.ultravncSettings === "string" ? r.ultravncSettings.trim() : "" };
 }
 
 export const loadRemotePrefs = (store: Store | null = storage()): RemotePrefs => readRemotePrefs(readStored(store));

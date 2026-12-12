@@ -80,7 +80,8 @@ export interface VncLink {
   channel: RfbChannel;
   /** host:port as connected. */
   target: string;
-  /** The helper's password when the server asks for one (only for a server the helper started); else null. */
+  /** The helper's password when the server asks for one (only for a server the helper started, once); else null.
+   *  Fetched over IPC at that moment and handed straight to noVNC: never kept in React state, the hook or a log. */
   password(): Promise<string | null>;
   close(): void;
 }
@@ -88,7 +89,7 @@ export interface VncLink {
 export interface VncBackend {
   readonly kind: "desktop" | "fake" | "none";
   /** `target` already has its port (the shortcut's own, else Settings → VNC ports, else 5900). */
-  connect(sessionId: string, shortcut: Shortcut, target: string, port: number): Promise<VncLink>;
+  connect(sessionId: string, shortcut: Shortcut, target: string, port: number, options?: { ultravncSettings?: string }): Promise<VncLink>;
 }
 
 type VncApi = ShatterBridge["vnc"];
@@ -211,9 +212,9 @@ export function desktopVnc(api: VncApi): VncBackend {
   let feed: VncFeed | null = null;
   return {
     kind: "desktop",
-    async connect(sessionId, shortcut, _target, port) {
+    async connect(sessionId, shortcut, _target, port, options) {
       feed ??= new VncFeed(api);
-      const opened = await api.open(sessionId, shortcut.id, port);
+      const opened = await api.open(sessionId, shortcut.id, port, options?.ultravncSettings ? { ultravncSettings: options.ultravncSettings } : undefined);
       const channel = new IpcChannel(api, opened.id, feed);
       return { channel, target: opened.target, password: () => api.password(opened.id), close: () => channel.close() };
     },

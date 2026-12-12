@@ -117,7 +117,7 @@ contextBridge.exposeInMainWorld("shatter", {
   },
   // T8: embedded VNC. Ids only for opening (main reads and checks the shortcut); the bytes of a view go both ways.
   vnc: {
-    open: (sessionId, shortcutId, port) => call("shatter:vnc-open", sessionId, shortcutId, port),
+    open: (sessionId, shortcutId, port, options) => call("shatter:vnc-open", sessionId, shortcutId, port, options),
     send: (id, data) => call("shatter:vnc-send", id, data),
     close: (id) => call("shatter:vnc-close", id),
     password: (id) => call("shatter:vnc-password", id),

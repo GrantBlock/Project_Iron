@@ -12,7 +12,7 @@ import type { NewSummary, Summary } from "./summary";
 import type { UnsortedRow } from "./handoff/service";
 import type { Shortcut } from "./shortcut";
 import type { OpenResult } from "./shortcuts/opener";
-import type { VncOpened } from "./vnc/service";
+import type { VncOpened, VncOpenOptions } from "./vnc/service";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -24,7 +24,7 @@ export type { NewSummary, Summary } from "./summary";
 export type { UnsortedRow } from "./handoff/service";
 export type { Shortcut, ShortcutType } from "./shortcut";
 export type { OpenResult } from "./shortcuts/opener";
-export type { VncOpened } from "./vnc/service";
+export type { VncOpened, VncOpenOptions } from "./vnc/service";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -202,8 +202,9 @@ export interface ShatterBridge {
   /** T8: embedded VNC. Main reads the shortcut by id, checks the target (this PC or a mesh node), starts the Shatter
    *  helper when the target is this PC and nothing answers yet, and pipes the bytes (noVNC's channel) over IPC. */
   vnc: {
-    /** `port`: used only when the shortcut's target has none (Settings → VNC ports, else 5900). */
-    open(sessionId: string, shortcutId: string, port: number): Promise<VncOpened>;
+    /** `port`: used only when the shortcut's target has none (Settings → VNC ports, else 5900); `options` the window's
+     *  Settings → UltraVNC settings file. */
+    open(sessionId: string, shortcutId: string, port: number, options?: VncOpenOptions): Promise<VncOpened>;
     send(id: string, data: Uint8Array): Promise<void>;
     /** Closes the view's connection; stops this PC's VNC server only when the helper started it. */
     close(id: string): Promise<void>;

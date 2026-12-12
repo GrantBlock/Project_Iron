@@ -77,4 +77,16 @@ describe("WebSocket layer", () => {
     expect(out.map((b) => [...b])).toEqual([[1, 2, 3]]);
     expect(written[0][0]).toBe(0x8a); // pong
   });
+
+  it("a large frame that arrives in many small chunks is joined once and comes out whole", () => {
+    const sock = new PassThrough();
+    const out: Buffer[] = [];
+    const ws = wsConnection(sock, "server");
+    ws.onMessage((d) => out.push(d));
+    const payload = new Uint8Array(300_000).map((_, i) => i % 199);
+    const frame = encodeFrame(2, payload, true);
+    for (let at = 0; at < frame.length; at += 1000) sock.emit("data", frame.subarray(at, at + 1000));
+    expect(out.length).toBe(1);
+    expect(Buffer.compare(out[0], Buffer.from(payload))).toBe(0);
+  });
 });

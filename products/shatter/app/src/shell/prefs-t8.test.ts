@@ -11,16 +11,16 @@ const fake = (init: Record<string, string> = {}) => {
 describe("remote viewing prefs", () => {
   it("empty until set; saved beside the settings and kept when the settings are saved again", () => {
     const s = fake();
-    expect(loadRemotePrefs(s)).toEqual({ vncPorts: [], controlRule: "" });
-    saveRemotePrefs({ vncPorts: [5901, 5902], controlRule: "  Ask first " }, s);
-    expect(loadRemotePrefs(s)).toEqual({ vncPorts: [5901, 5902], controlRule: "Ask first" });
+    expect(loadRemotePrefs(s)).toEqual({ vncPorts: [], controlRule: "", ultravncSettings: "" });
+    saveRemotePrefs({ vncPorts: [5901, 5902], controlRule: "  Ask first ", ultravncSettings: " C:\\vnc\\ultravnc.ini " }, s);
+    expect(loadRemotePrefs(s)).toEqual({ vncPorts: [5901, 5902], controlRule: "Ask first", ultravncSettings: "C:\\vnc\\ultravnc.ini" });
     savePref("settings", { mode: "host", port: 3600, host: "", saveLocation: "" }, s);
     expect(JSON.parse(s.m.get("shatter.settings")!)).toMatchObject({ port: 3600, vncPorts: [5901, 5902], controlRule: "Ask first" });
   });
 
   it("a stored value that is not a port list is read as not set", () => {
-    expect(readRemotePrefs({ vncPorts: ["5900", 0, 70000, 5901.5, 5903, 5903], controlRule: 7 })).toEqual({ vncPorts: [5903], controlRule: "" });
-    expect(readRemotePrefs(null)).toEqual({ vncPorts: [], controlRule: "" });
+    expect(readRemotePrefs({ vncPorts: ["5900", 0, 70000, 5901.5, 5903, 5903], controlRule: 7 })).toEqual({ vncPorts: [5903], controlRule: "", ultravncSettings: "" });
+    expect(readRemotePrefs(null)).toEqual({ vncPorts: [], controlRule: "", ultravncSettings: "" });
   });
 
   it("the default port, target text and the portless rule", () => {

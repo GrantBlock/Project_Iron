@@ -6,9 +6,12 @@
 //     Connected PC through the host's bridge (`/vnc` on the host's port, with the access password, D18);
 //   - anything else (not this PC, not a node of the mesh VPN) is refused: no open proxy.
 // The same rule answers the host server's bridge for Connected PCs (bridgeAllow): only a configured vnc shortcut of a
-// session, on a node of the mesh (never this host's loopback). At most MAX_LINKS views at once.
-// The bytes are never looked at, stored or logged; the helper's password reaches only the server and, when that server
-// asks for it, the window's noVNC (password()).
+// session, on a node of the mesh or this host's own mesh name/address (never loopback or the computer name), on a VNC
+// port 5900–5999 (A). A node is matched by its mesh name or address and always dialled by its mesh address
+// (bridgeResolve), so no name is resolved by DNS. At most MAX_LINKS views at once; a TCP connection that does not
+// connect within 10 s, or carries nothing for 30 min, is closed (A).
+// The bytes are never looked at, stored or logged; the helper's password reaches only the server and, once per view
+// when that server asks for it, the window's noVNC (password()).
 import type { Shortcut } from "../shortcut";
 import type { VpnSnapshot } from "../vpnWatcher";
 import type { CredentialStore } from "../adapters/credentials";
@@ -18,6 +21,7 @@ import type { WsConnection } from "./ws";
 
 /** A byte pipe to a VNC server: a TCP socket, or a WebSocket to the host's bridge. */
 export interface Upstream {
+  /** Writes; a peer that stops reading while MAX_PENDING bytes wait is cut off (A: the window cannot be paused). */
   write(data: Uint8Array): void;
   destroy(): void;
   onData(cb: (data: Uint8Array) => void): void;
@@ -26,11 +30,14 @@ export interface Upstream {
 }
 
 export interface SocketLike {
-  write(data: Uint8Array): unknown;
+  write(data: Uint8Array): boolean;
   destroy(): unknown;
   setNoDelay?(on: boolean): unknown;
+  /** Node's idle timer: "timeout" after this long without a byte either way. */
+  setTimeout?(ms: number): unknown;
+  readonly writableLength?: number;
   on(event: "data", cb: (d: Uint8Array) => void): unknown;
-  on(event: "connect" | "close" | "end", cb: () => void): unknown;
+  on(event: "connect" | "close" | "end" | "timeout", cb: () => void): unknown;
   on(event: "error", cb: (e: Error) => void): unknown;
 }
 
@@ -52,6 +59,14 @@ export interface VncServiceDeps {
   /** Connected PC: a WebSocket to the host's bridge for this target (with the access password). */
   viaHost?(target: string): Promise<WsConnection>;
   maxLinks?: number;
+  connectTimeoutMs?: number;
+  idleTimeoutMs?: number;
+}
+
+/** What the window adds to an open (its own Settings, kept in the window). */
+export interface VncOpenOptions {
+  /** Settings → UltraVNC settings file (Windows; Grant's ultravnc.ini): without it the helper does not start UltraVNC. */
+  ultravncSettings?: string;
 }
 
 export interface VncSink {
@@ -67,21 +82,28 @@ export interface VncOpened {
 }
 
 export interface VncService {
-  open(sessionId: string, shortcutId: string, port: number, sink: VncSink): Promise<VncOpened>;
+  open(sessionId: string, shortcutId: string, port: number, sink: VncSink, options?: VncOpenOptions): Promise<VncOpened>;
   send(id: string, data: Uint8Array): void;
   close(id: string): Promise<void>;
-  /** The helper's password, only for a view of a server the helper started; else null. */
+  /** The helper's password, only for a view of a server the helper started, and only once per view; else null. */
   password(id: string): Promise<string | null>;
   closeAll(): Promise<void>;
   bridgeAllow(host: string, port: number): Promise<boolean>;
+  /** The address the host's bridge dials for an allowed host: the mesh address of that node (or of this host). */
+  bridgeResolve(host: string): string;
   /** Open views now. */
   count(): number;
 }
 
 export const MAX_LINKS = 4;
+export const CONNECT_TIMEOUT_MS = 10_000;
+export const IDLE_TIMEOUT_MS = 30 * 60_000;
+/** Bytes waiting for a VNC server that stopped reading before the view is cut off (A: 8 MB). */
+export const MAX_PENDING = 8 * 1024 * 1024;
+const vncPort = (p: number) => p >= 5900 && p <= 5999;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 
-export function socketUpstream(s: SocketLike): Upstream {
+export function socketUpstream(s: SocketLike, o: { connectTimeoutMs?: number; idleTimeoutMs?: number } = {}): Upstream {
   let done = false;
   let connected = false;
   let error: string | null = null;
@@ -89,19 +111,30 @@ export function socketUpstream(s: SocketLike): Upstream {
   const finish = () => {
     if (done) return;
     done = true;
-    for (const cb of closeCbs.splice(0)) cb(connected ? null : (error ?? "closed"));
+    clearTimeout(connectTimer);
+    for (const cb of closeCbs.splice(0)) cb(error ?? (connected ? null : "closed"));
   };
-  s.setNoDelay?.(true);
-  s.on("connect", () => (connected = true));
-  s.on("error", (e) => {
-    error = e.message;
+  const cut = (why: string) => {
+    error = why;
     s.destroy();
     finish();
+  };
+  const connectTimer = setTimeout(() => cut("The VNC server did not answer within 10 seconds."), o.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
+  s.setNoDelay?.(true);
+  s.on("connect", () => {
+    connected = true;
+    clearTimeout(connectTimer);
+    s.setTimeout?.(o.idleTimeoutMs ?? IDLE_TIMEOUT_MS);
   });
+  s.on("timeout", () => cut("Nothing came from the VNC server for 30 minutes."));
+  s.on("error", (e) => cut(e.message));
   s.on("end", finish);
   s.on("close", finish);
   return {
-    write: (d) => void (done ? undefined : s.write(d)),
+    write: (d) => {
+      if (done) return;
+      if (!s.write(d) && (s.writableLength ?? 0) > MAX_PENDING) cut("The VNC server stopped reading.");
+    },
     destroy: () => {
       s.destroy();
       finish();
@@ -124,26 +157,26 @@ const lower = (s: string) => s.trim().toLowerCase();
 
 export function createVncService(deps: VncServiceDeps): VncService {
   const max = deps.maxLinks ?? MAX_LINKS;
-  const links = new Map<string, { up: Upstream; helper: boolean; sink: VncSink }>();
+  const links = new Map<string, { up: Upstream; helper: boolean; sink: VncSink; passwordGiven: boolean }>();
   let opening = 0;
   let helperUsers = 0;
   let n = 0;
 
-  const self = () => {
-    const v = deps.vpn();
-    const names = new Set<string>([...LOOPBACK, ...deps.localNames().map(lower)]);
-    if (v.self) {
-      if (v.self.name) names.add(lower(v.self.name));
-      if (v.self.address) names.add(lower(v.self.address));
-    }
-    return names;
-  };
-  const isSelf = (host: string) => self().has(lower(host));
-  /** A node of the mesh: its name, its address, or its MagicDNS name (<name>.<tailnet>.ts.net). */
-  const isNode = (host: string) => {
+  /** This PC on the mesh: its mesh name and address only. */
+  const meshSelf = (host: string) => {
+    const me = deps.vpn().self;
     const h = lower(host);
-    return deps.vpn().nodes.some((nd) => lower(nd.address) === h || lower(nd.name) === h || (h.endsWith(".ts.net") && h.split(".")[0] === lower(nd.name)));
+    return !!me && ((!!me.name && lower(me.name) === h) || (!!me.address && lower(me.address) === h));
   };
+  /** This PC for its own window: loopback, the computer name, or its mesh name/address. */
+  const isSelf = (host: string) => LOOPBACK.has(lower(host)) || deps.localNames().some((n) => lower(n) === lower(host)) || meshSelf(host);
+  /** Another node of the mesh, by its exact mesh name or address (A: MagicDNS names are not matched: the VPN snapshot
+   *  carries no DNS names, and a first-label match would let any <name>.*.ts.net through). */
+  const nodeOf = (host: string) => {
+    const h = lower(host);
+    return deps.vpn().nodes.find((nd) => !nd.self && !!nd.address && (lower(nd.address) === h || lower(nd.name) === h)) ?? null;
+  };
+  const isNode = (host: string) => nodeOf(host) !== null;
 
   /** The shortcut's target with its port (its own, else the window's default); null when it is not a vnc target. */
   const targetOf = (sc: Shortcut, port: number): VncTarget | null => (sc.type === "vnc" ? parseVncTarget(sc.target.trim(), port) : null);
@@ -153,11 +186,7 @@ export function createVncService(deps: VncServiceDeps): VncService {
     if (helperUsers === 0) await deps.helper.stop();
   };
 
-  const connectTo = (host: string, port: number): Promise<Upstream> =>
-    new Promise((resolve) => {
-      const up = socketUpstream(deps.dial(port, host));
-      resolve(up);
-    });
+  const connectTo = async (host: string, port: number): Promise<Upstream> => socketUpstream(deps.dial(port, host), { connectTimeoutMs: deps.connectTimeoutMs, idleTimeoutMs: deps.idleTimeoutMs });
 
   /** TCP to a server on this PC: the target as given, then the helper's mesh address when that refuses. */
   const connectLocal = async (t: VncTarget, helperAddress: string | null): Promise<Upstream> => {
@@ -167,8 +196,8 @@ export function createVncService(deps: VncServiceDeps): VncService {
     return connectTo(t.host, t.port);
   };
 
-  return {
-    async open(sessionId, shortcutId, port, sink) {
+  const service: VncService = {
+    async open(sessionId, shortcutId, port, sink, options = {}) {
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("The VNC port must be a whole number from 1 to 65535.");
       const sc = (await deps.shortcuts(sessionId)).find((x) => x.id === shortcutId);
       if (!sc) throw new Error("That shortcut is not in the session any more.");
@@ -187,7 +216,7 @@ export function createVncService(deps: VncServiceDeps): VncService {
           // The helper starts a server only when nothing answers on this PC's port yet (a running server is used as is).
           const answers = (await deps.probe(t.host, t.port)) || (deps.helper.status().running && deps.helper.status().port === t.port);
           if (!answers) {
-            const r = await deps.helper.start({ port: t.port });
+            const r = await deps.helper.start({ port: t.port, settingsFile: options.ultravncSettings });
             if (!r.ok) throw new Error(r.error);
             usedHelper = true;
             helperUsers += 1;
@@ -201,9 +230,9 @@ export function createVncService(deps: VncServiceDeps): VncService {
         } else if (deps.mode() === "connected") {
           if (!deps.viaHost) throw new Error("This PC is not connected to a Shatter host. Check Settings → This computer.");
           up = wsUpstream(await deps.viaHost(target));
-        } else up = await connectTo(t.host, t.port);
+        } else up = await connectTo(nodeOf(t.host)!.address, t.port); // the node's mesh address, never a DNS lookup
         const id = `vnc-${++n}-${Date.now().toString(36)}`;
-        links.set(id, { up, helper: usedHelper, sink });
+        links.set(id, { up, helper: usedHelper, sink, passwordGiven: false });
         up.onData((d) => sink.data(id, d));
         up.onClose((error) => {
           const l = links.get(id);
@@ -233,17 +262,18 @@ export function createVncService(deps: VncServiceDeps): VncService {
     },
     async password(id) {
       const l = links.get(id);
-      if (!l || !l.helper) return null;
+      if (!l || !l.helper || l.passwordGiven) return null;
+      l.passwordGiven = true;
       return deps.credentials.get(VNC_CREDENTIAL);
     },
     async closeAll() {
-      await Promise.all([...links.keys()].map((id) => this.close(id)));
+      await Promise.all([...links.keys()].map((id) => service.close(id)));
       await deps.helper.stop();
       helperUsers = 0;
     },
     async bridgeAllow(host, port) {
-      // Never this host's own loopback over the network, and only a node of the mesh.
-      if (LOOPBACK.has(lower(host)) || !(isNode(host) || isSelf(host))) return false;
+      // Only a node of the mesh or this host's own mesh name/address (never loopback or the computer name), on a VNC port.
+      if (!vncPort(port) || !(isNode(host) || meshSelf(host))) return false;
       const all = await deps.allShortcuts().catch(() => [] as Shortcut[]);
       return all.some((sc) => {
         if (sc.type !== "vnc") return false;
@@ -253,6 +283,13 @@ export function createVncService(deps: VncServiceDeps): VncService {
         return hasPort(raw) ? t.port === port : portlessPortOk(port);
       });
     },
+    bridgeResolve(host) {
+      const nd = nodeOf(host);
+      if (nd) return nd.address;
+      const me = deps.vpn().self;
+      return meshSelf(host) && me?.address ? me.address : host;
+    },
     count: () => links.size,
   };
+  return service;
 }

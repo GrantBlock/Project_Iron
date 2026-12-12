@@ -1,13 +1,15 @@
 // T8: the VNC server adapter the Shatter helper starts and stops (D18). On Windows the default program is UltraVNC's
 // winvnc.exe; env SHATTER_VNC_BIN (the tests' fake RFB server behind a wrapper) overrides it. The program is run without
 // a shell; the password goes in its environment (SHATTER_VNC_PASSWORD), never in its arguments (process lists show them).
-//   override convention: <bin> --bind <address> --port <port>
-//   UltraVNC (A, checked by hand on Windows, TESTER-NOTES): `winvnc.exe -run` with the same environment; UltraVNC takes
-//   its port, password and allowed hosts from its own ultravnc.ini (ISSUES: the helper does not write that file).
+//   override convention: <bin> --bind <address> --port <port> (the program binds exactly that address).
+//   UltraVNC (A, waits on Grant's ultravnc.ini, ISSUES row 16): UltraVNC ignores --bind, --port and
+//   SHATTER_VNC_PASSWORD; its port, password and allowed hosts come only from its own settings file. So Shatter does
+//   NOT promise mesh-only binding for UltraVNC: it starts it only with the settings file Grant names in Settings →
+//   Remote viewing (`winvnc.exe -settings <file> -run`, A, unverified), and refuses to start it without one.
 import { connect } from "node:net";
 
 export interface VncServerAdapter {
-  start(o: { bind: string; port: number; password: string }): Promise<void>;
+  start(o: { bind: string; port: number; password: string; settingsFile?: string }): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -23,7 +25,9 @@ export interface VncServerAdapterDeps {
   bin: string;
   spawn: SpawnLike;
   /** The program's arguments (default: the override convention above). */
-  args?(o: { bind: string; port: number }): string[];
+  args?(o: { bind: string; port: number; settingsFile?: string }): string[];
+  /** Refuse to start without a settings file (UltraVNC). */
+  needsSettingsFile?: boolean;
   /** The environment the program inherits (default: this process's). */
   env?: Record<string, string | undefined>;
   /** True once the server answers (default: a TCP probe of bind:port, then 127.0.0.1:port, polled for up to 10 s). */
@@ -32,8 +36,14 @@ export interface VncServerAdapterDeps {
 
 /** The override program's arguments: exactly --bind <address> --port <port>. */
 export const overrideArgs = (o: { bind: string; port: number }): string[] => ["--bind", o.bind, "--port", String(o.port)];
-/** UltraVNC (A): run as an application; port, password and allowed hosts come from its own settings. */
-export const ultravncArgs = (): string[] => ["-run"];
+/** UltraVNC (A, unverified): its own settings file (port, password, allowed hosts), run as an application. */
+export const ultravncArgs = (o: { settingsFile?: string }): string[] => ["-settings", o.settingsFile ?? "", "-run"];
+
+/** Settings → UltraVNC settings file: an absolute Windows path to a .ini file, no network path, no "..". */
+export function settingsFileOk(p: string | undefined): p is string {
+  return typeof p === "string" && /^[A-Za-z]:\\[^<>"|?*\0]*\.ini$/i.test(p) && !/(^|\\)\.\.(\\|$)/.test(p);
+}
+export const NEEDS_ULTRAVNC_SETTINGS = "Shatter does not start UltraVNC until Settings → Remote viewing → UltraVNC settings file names Grant's ultravnc.ini (UltraVNC takes its port, password and allowed hosts only from that file). Until then, start UltraVNC yourself.";
 /** Where UltraVNC installs winvnc.exe by default (A). */
 export const ULTRAVNC_BIN = "C:\\Program Files\\uvnc bvba\\UltraVNC\\winvnc.exe";
 
@@ -67,12 +77,13 @@ export function createVncServerAdapter(deps: VncServerAdapterDeps): VncServerAda
   let exited: Promise<void> | null = null;
 
   return {
-    start({ bind, port, password }) {
+    start({ bind, port, password, settingsFile }) {
       if (child) return Promise.reject(new Error("The VNC server is already running."));
+      if (deps.needsSettingsFile && !settingsFileOk(settingsFile)) return Promise.reject(new Error(NEEDS_ULTRAVNC_SETTINGS));
       return new Promise<void>((resolve, reject) => {
         let settled = false;
         const env = { ...(deps.env ?? (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}), SHATTER_VNC_PASSWORD: password };
-        const args = (deps.args ?? overrideArgs)({ bind, port });
+        const args = (deps.args ?? overrideArgs)({ bind, port, settingsFile });
         let c: ChildLike;
         try {
           c = deps.spawn(deps.bin, args, { env, shell: false, windowsHide: true });

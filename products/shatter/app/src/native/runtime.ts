@@ -56,6 +56,8 @@ export interface RuntimeDeps {
   retryMs?: number;
   /** T8: the host server's VNC bridge rule (vnc/service.ts bridgeAllow); without it the server has no /vnc. */
   vncAllow?: (host: string, port: number) => Promise<boolean>;
+  /** T8: the address the bridge dials for an allowed host (a mesh node's address for its name). */
+  vncResolve?: (host: string) => string;
 }
 
 /** What the window hears: a session change, or "resync" after the Connected PC's event stream reconnected
@@ -251,7 +253,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await stopServer();
       const answerPeer = deps.answerPeer;
       const localPeer = answerPeer && deps.pcName ? { name: () => pcName() ?? "", answer: answerPeer } : undefined;
-      const vnc = deps.vncAllow ? { allow: deps.vncAllow } : undefined;
+      const vnc = deps.vncAllow ? { allow: deps.vncAllow, resolve: deps.vncResolve } : undefined;
       const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash, localPeer, vnc });
       try {
         const port = await s.listen(settings.port, bind);

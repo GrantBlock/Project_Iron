@@ -22,6 +22,12 @@ export interface VncBridgeOptions {
   maxConnections?: number;
   /** The TCP connect (default Node's net.connect). */
   connect?(port: number, host: string): Socket;
+  /** The address to dial for an allowed target (default: the target's host), e.g. a mesh node's address for its name. */
+  resolve?(host: string): string;
+  /** No TCP connection within this long closes the WebSocket (A: 10 s). */
+  connectTimeoutMs?: number;
+  /** No byte either way for this long closes both sides (A: 30 min; a still screen sends nothing). */
+  idleTimeoutMs?: number;
 }
 
 export interface VncBridge {
@@ -33,6 +39,8 @@ export interface VncBridge {
 
 export const VNC_PATH = "/vnc";
 export const MAX_VNC_CONNECTIONS = 4;
+export const CONNECT_TIMEOUT_MS = 10_000;
+export const IDLE_TIMEOUT_MS = 30 * 60_000;
 
 /** The bridge's target: host:port with an explicit port (the window fills in the default port before it asks). */
 export function bridgeTarget(raw: string | null): { host: string; port: number } | null {
@@ -69,20 +77,32 @@ export function createVncBridge(options: VncBridgeOptions): VncBridge {
     if (live.size >= max) return refuseUpgrade(socket, 503, "Service Unavailable");
     // The WebSocket opens first; a target that cannot be reached then closes it (what noVNC expects of websockify).
     const ws = acceptUpgrade(req, socket, head);
-    const tcp = dial(target.port, target.host);
+    const tcp = dial(target.port, options.resolve ? options.resolve(target.host) : target.host);
     tcp.setNoDelay?.(true);
     const pair = { ws, tcp };
     live.add(pair);
     const end = () => {
+      clearTimeout(connectTimer);
       live.delete(pair);
       tcp.destroy();
       ws.close();
     };
-    ws.onMessage((d) => {
-      if (!tcp.destroyed) tcp.write(d);
+    const connectTimer = setTimeout(end, options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
+    tcp.once("connect", () => {
+      clearTimeout(connectTimer);
+      // Idle: no byte read or written on the TCP side (both directions pass through it).
+      tcp.setTimeout(options.idleTimeoutMs ?? IDLE_TIMEOUT_MS, end);
     });
+    // Backpressure both ways: a full buffer on one side pauses reading on the other until it drains.
+    ws.onMessage((d) => {
+      if (!tcp.destroyed && !tcp.write(d)) ws.pause();
+    });
+    tcp.on("drain", () => ws.resume());
+    ws.onDrain(() => tcp.resume());
     ws.onClose(end);
-    tcp.on("data", (d: Buffer) => ws.send(d));
+    tcp.on("data", (d: Buffer) => {
+      if (!ws.send(d)) tcp.pause();
+    });
     tcp.on("end", end);
     tcp.on("close", end);
     tcp.on("error", end);

@@ -32,6 +32,8 @@ export interface VncViewProps {
   /** host:port with the port filled in. */
   target: string;
   port: number;
+  /** Settings → UltraVNC settings file (for the helper on Windows). */
+  ultravncSettings?: string;
   backend: VncBackend;
   mode: ViewMode;
   fit: boolean;
@@ -82,7 +84,7 @@ export function VncView(p: VncViewProps) {
           const { default: Rfb } = await import("@novnc/novnc");
           if (!live) return;
           // Connect only once noVNC is loaded, and hand the channel over at once.
-          const l = await cb.current.backend.connect(cb.current.sessionId, cb.current.shortcut, cb.current.target, cb.current.port);
+          const l = await cb.current.backend.connect(cb.current.sessionId, cb.current.shortcut, cb.current.target, cb.current.port, { ultravncSettings: cb.current.ultravncSettings });
           link = l;
           if (!live || !screen.current) return l.close();
           client = new Rfb(screen.current, l.channel, { shared: true });
@@ -107,6 +109,12 @@ export function VncView(p: VncViewProps) {
           }
           client.addEventListener("disconnect", ended);
           client.addEventListener("securityfailure", () => live && cb.current.onError("The VNC server refused the sign-in."));
+          // The helper's password (A): fetched over IPC only when the server asks, passed straight to noVNC, never kept
+          // here, in React state, the hook or a log; noVNC's own copy is dropped once the sign-in is done.
+          client.addEventListener("connect", () => {
+            const c = client as unknown as { _rfbCredentials?: unknown } | null;
+            if (c) c._rfbCredentials = {};
+          });
           client.addEventListener("credentialsrequired", () => {
             void l.password().then(
               (pw) => {

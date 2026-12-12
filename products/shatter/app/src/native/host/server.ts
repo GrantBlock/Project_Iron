@@ -32,7 +32,7 @@ export interface HostServerDeps {
   /** T5: the host PC itself as a peer (its own Copies), answered in process. */
   localPeer?: { name(): string; answer(r: PeerRequest): Promise<PeerReply> };
   /** T8: the VNC bridge's rule (which targets a Connected PC may reach); without it there is no /vnc. */
-  vnc?: { allow(host: string, port: number): boolean | Promise<boolean>; maxConnections?: number };
+  vnc?: { allow(host: string, port: number): boolean | Promise<boolean>; resolve?(host: string): string; maxConnections?: number };
 }
 
 /** T5: what the host asks a PC. */
@@ -397,7 +397,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     });
   });
 
-  const vncBridge = deps.vnc ? createVncBridge({ allow: deps.vnc.allow, authorize: allowed, maxConnections: deps.vnc.maxConnections }) : null;
+  const vncBridge = deps.vnc ? createVncBridge({ allow: deps.vnc.allow, resolve: deps.vnc.resolve, authorize: allowed, maxConnections: deps.vnc.maxConnections }) : null;
   vncBridge?.attach(server);
 
   let closing: Promise<void> | null = null;

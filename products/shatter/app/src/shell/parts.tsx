@@ -218,12 +218,14 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
   const portsStart = remote.vncPorts.join(", ");
   const [vncPorts, setVncPorts] = useState(portsStart);
   const [controlRule, setControlRule] = useState(remote.controlRule);
+  const [uvncFile, setUvncFile] = useState(remote.ultravncSettings);
   useEffect(() => {
     setVncPorts(portsStart);
     setControlRule(remote.controlRule);
+    setUvncFile(remote.ultravncSettings);
   }, [remote, portsStart]);
   const parsedPorts = parsePorts(vncPorts);
-  const remoteDirty = !!onSaveRemote && ((parsedPorts ?? []).join(", ") !== portsStart || parsedPorts === null || controlRule.trim() !== remote.controlRule);
+  const remoteDirty = !!onSaveRemote && ((parsedPorts ?? []).join(", ") !== portsStart || parsedPorts === null || controlRule.trim() !== remote.controlRule || uvncFile.trim() !== remote.ultravncSettings);
   const folderStart = handoff.claudeCodeFolders.join("\n");
   const [ccFolders, setCcFolders] = useState(folderStart);
   const [wording, setWording] = useState(handoff.summaryRequest);
@@ -276,7 +278,7 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
             if (clipDirty && clipCheck.value) onSaveClipPrefs?.(clipCheck.value);
             if (handoffDirty) onSaveHandoff?.(handoffDraft);
             // A bad VNC ports field is not saved (its alert says why); the rest of the card waits for it.
-            if (remoteDirty && parsedPorts) onSaveRemote?.({ vncPorts: parsedPorts, controlRule: controlRule.trim() });
+            if (remoteDirty && parsedPorts) onSaveRemote?.({ vncPorts: parsedPorts, controlRule: controlRule.trim(), ultravncSettings: uvncFile.trim() });
           }}
         >
           Save
@@ -428,6 +430,10 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
             <label className="field">
               <span className="hint">Control rule: when Control may be used on a remote PC (shown on the Control button)</span>
               <input type="text" aria-label="Control rule" value={controlRule} placeholder="[Control rule]" onChange={(e) => setControlRule(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="hint">UltraVNC settings file (Windows): the ultravnc.ini that sets UltraVNC's port, password and allowed hosts. Empty = Shatter does not start UltraVNC</span>
+              <input type="text" aria-label="UltraVNC settings file" value={uvncFile} placeholder="[UltraVNC settings file]" onChange={(e) => setUvncFile(e.target.value)} />
             </label>
           </section>
         )}

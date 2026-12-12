@@ -39,7 +39,13 @@ export function encodeFrame(opcode: number, payload: Uint8Array, mask: boolean):
 }
 
 export interface WsConnection {
-  send(data: Uint8Array): void;
+  /** False when the socket's buffer is full: wait for onDrain before sending more (backpressure). */
+  send(data: Uint8Array): boolean;
+  /** Stop / start reading from the socket (backpressure towards the peer). */
+  pause(): void;
+  resume(): void;
+  /** Each time the socket's buffer has emptied after send() returned false. */
+  onDrain(cb: () => void): void;
   /** Send a close frame (once) and end the socket. */
   close(code?: number): void;
   onMessage(cb: (data: Buffer) => void): void;
@@ -50,7 +56,11 @@ export interface WsConnection {
 
 /** Frames over an upgraded socket. `role` server: incoming frames must be masked; client: they must not be. */
 export function wsConnection(socket: Duplex, role: "server" | "client", head?: Buffer): WsConnection {
+  // Received bytes: chunks joined only once a whole frame is there (no join per chunk for a large frame).
   let buf: Buffer = head && head.length ? Buffer.from(head) : Buffer.alloc(0);
+  const chunks: Buffer[] = [];
+  let chunksLen = 0;
+  let want = 2;
   let parts: Buffer[] = [];
   let partsLen = 0;
   let inMessage = false;
@@ -66,9 +76,7 @@ export function wsConnection(socket: Duplex, role: "server" | "client", head?: B
     socket.destroy();
     for (const cb of closeCbs.splice(0)) cb();
   };
-  const write = (b: Buffer) => {
-    if (!gone && !socket.destroyed) socket.write(b);
-  };
+  const write = (b: Buffer): boolean => (!gone && !socket.destroyed ? socket.write(b) : true);
   const close = (code = 1000) => {
     if (gone) return;
     if (!sentClose) {
@@ -84,6 +92,7 @@ export function wsConnection(socket: Duplex, role: "server" | "client", head?: B
 
   const parse = () => {
     for (;;) {
+      want = 2;
       if (buf.length < 2) return;
       const fin = (buf[0] & 0x80) !== 0;
       const opcode = buf[0] & 0x0f;
@@ -91,10 +100,12 @@ export function wsConnection(socket: Duplex, role: "server" | "client", head?: B
       let len = buf[1] & 0x7f;
       let at = 2;
       if (len === 126) {
+        want = 4;
         if (buf.length < 4) return;
         len = buf.readUInt16BE(2);
         at = 4;
       } else if (len === 127) {
+        want = 10;
         if (buf.length < 10) return;
         const big = buf.readBigUInt64BE(2);
         if (big > BigInt(MAX_MESSAGE)) return close(1009);
@@ -104,6 +115,7 @@ export function wsConnection(socket: Duplex, role: "server" | "client", head?: B
       if ((buf[0] & 0x70) !== 0 || masked !== (role === "server")) return close(1002);
       if (len > MAX_MESSAGE || partsLen + len > MAX_MESSAGE) return close(1009);
       const need = at + (masked ? 4 : 0) + len;
+      want = need;
       if (buf.length < need) return;
       let payload = buf.subarray(at + (masked ? 4 : 0), need);
       if (masked) {
@@ -141,8 +153,17 @@ export function wsConnection(socket: Duplex, role: "server" | "client", head?: B
   };
 
   socket.on("data", (d: Buffer) => {
-    buf = buf.length ? Buffer.concat([buf, d]) : d;
+    chunks.push(d);
+    chunksLen += d.length;
+    if (buf.length + chunksLen < want) return;
+    buf = buf.length || chunks.length > 1 ? Buffer.concat([buf, ...chunks]) : chunks[0];
+    chunks.length = 0;
+    chunksLen = 0;
     parse();
+  });
+  const drainCbs: (() => void)[] = [];
+  socket.on("drain", () => {
+    for (const cb of drainCbs) cb();
   });
   socket.on("end", () => finish());
   socket.on("close", () => finish());
@@ -151,9 +172,12 @@ export function wsConnection(socket: Duplex, role: "server" | "client", head?: B
 
   return {
     send(data) {
-      if (gone || sentClose) return;
-      write(encodeFrame(2, data, mask));
+      if (gone || sentClose) return true;
+      return write(encodeFrame(2, data, mask));
     },
+    pause: () => void socket.pause(),
+    resume: () => void socket.resume(),
+    onDrain: (cb) => void drainCbs.push(cb),
     close,
     onMessage: (cb) => void messageCbs.push(cb),
     onClose(cb) {

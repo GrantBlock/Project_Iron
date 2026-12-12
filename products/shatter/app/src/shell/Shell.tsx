@@ -799,6 +799,7 @@ export function Shell() {
                   shortcut={frontVnc.shortcut}
                   target={frontVnc.url}
                   port={frontVnc.port ?? defaultVncPort(remote.vncPorts)}
+                  ultravncSettings={remote.ultravncSettings}
                   backend={vncBackend}
                   mode={control ? "control" : "view-only"}
                   fit={fit}
