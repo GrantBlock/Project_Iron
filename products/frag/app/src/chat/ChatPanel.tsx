@@ -2,6 +2,7 @@
 // next to the message box), the message box fixed at the bottom. Enter sends, Shift+Enter starts a new line.
 import { useEffect, useRef, useState } from "react";
 import { FragMark, Icon } from "../ds";
+import { AI_OFF_MESSAGE } from "../native/engine";
 import { addMessage, cleanQuestion, placeholderEngine, settle, type Attachment, type Engine, type Message } from "./chat";
 
 export interface ChatPanelProps {
@@ -12,9 +13,11 @@ export interface ChatPanelProps {
   viewing?: Attachment | null;
   /** Hidden but kept (another session in front, or the chat collapsed): the conversation stays. */
   hidden?: boolean;
+  /** T4: no engine (no Netting host reachable, this PC not connected to Claude): no Send, the message box says why. */
+  aiOff?: boolean;
 }
 
-export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = null, hidden = false }: ChatPanelProps) {
+export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = null, hidden = false, aiOff = false }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +30,7 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = nu
 
   const send = async () => {
     const q = cleanQuestion(draft);
-    if (!q || busy) return;
+    if (!q || busy || aiOff) return;
     const history = messages.filter((m) => !m.pending && !m.error);
     const sent = viewing ?? undefined;
     let withQ = addMessage(messages, "grant", q, sent ? { image: sent.dataUrl, imageName: sent.name } : {});
@@ -86,6 +89,7 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = nu
           aria-label="Message"
           placeholder="Ask Frag…"
           rows={3}
+          disabled={aiOff}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -95,11 +99,18 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = nu
             }
           }}
         />
+        {aiOff && (
+          <p className="hint" data-testid="ai-off">
+            {AI_OFF_MESSAGE}
+          </p>
+        )}
         <div className="composerbar">
           <span className="sees" data-testid="sees">{viewing ? `Frag sees: ${viewing.name}` : "Nothing in the viewing area"}</span>
-          <button type="submit" className="btn primary" disabled={busy || !cleanQuestion(draft)}>
-          Send
-          </button>
+          {!aiOff && (
+            <button type="submit" className="btn primary" disabled={busy || !cleanQuestion(draft)}>
+              Send
+            </button>
+          )}
         </div>
       </form>
     </aside>

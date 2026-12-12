@@ -6,8 +6,10 @@
 // This file only creates windows and passes Electron's modules on: the logic lives in src/native/ (TypeScript,
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
+/* global fetch, setTimeout, clearTimeout */
 
 const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, net, protocol, screen } = require("electron");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const { setTimeout: wait } = require("node:timers/promises");
 const path = require("node:path");
@@ -159,6 +161,36 @@ async function snap() {
   return snapshot;
 }
 
+// T4: the Engine adapter's child processes (src/native/engine.ts): node:child_process.spawn behind the small ChildLike
+// interface. The captures folder (the working directory) is made first, or spawn would report it as a missing program.
+// Dev only: a FRAG_CLAUDE_BIN that is a .mjs/.cjs/.js script (the tests' fake claude) runs with Electron's own Node.
+function spawnChild(command, args, options) {
+  fs.mkdirSync(options.cwd, { recursive: true });
+  let file = command;
+  let argv = args;
+  let env = options.env;
+  if (!app.isPackaged && /\.(mjs|cjs|js)$/i.test(command)) {
+    file = process.execPath;
+    argv = [command, ...args];
+    env = { ...env, ELECTRON_RUN_AS_NODE: "1" };
+  }
+  const child = spawn(file, argv, { cwd: options.cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  // A program that exits before reading its stdin must not crash the main process (EPIPE).
+  child.stdin.on("error", () => undefined);
+  return {
+    writeStdin: (text) => child.stdin.write(text),
+    closeStdin: () => child.stdin.end(),
+    onStdout: (cb) => child.stdout.on("data", cb),
+    onStderr: (cb) => child.stderr.on("data", cb),
+    // "close" comes after all the output.
+    onExit: (cb) => child.once("close", (code) => cb(code)),
+    onError: (cb) => child.once("error", (err) => cb({ code: err && err.code, message: err ? err.message : "spawn failed" })),
+    kill: () => child.kill(),
+  };
+}
+
 // Every page, present and future, stays on the app: no pop-ups, no webviews, no navigation or redirect elsewhere.
 app.on("web-contents-created", (_event, contents) => {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -175,13 +207,21 @@ if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
-  native.registerBridge({
-    ipcMain,
-    isTrusted: isAppUrl,
-    // settings.json sits in the user-data folder (%APPDATA%/Frag/, from productName).
-    settings: native.createSettings({ fs, path, userData: () => app.getPath("userData") }),
-    snap,
+  // settings.json sits in the user-data folder (%APPDATA%/Frag/, from productName).
+  const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
+  const engine = native.createEngine({
+    settings: () => settings.get(),
+    fetch: (url, init) => fetch(url, init),
+    spawn: spawnChild,
+    // Tests only: an e2e launch (FRAG_E2E=1) without FRAG_CLAUDE_BIN gets a program that does not exist, so no test
+    // ever reaches a real `claude` on PATH. A packaged app never reads either.
+    env: testHook && !process.env.FRAG_CLAUDE_BIN ? { ...process.env, FRAG_CLAUDE_BIN: path.join(app.getPath("userData"), "no-claude-in-e2e") } : process.env,
+    isPackaged: app.isPackaged,
+    capturesDir: path.join(app.getPath("userData"), "Local", "captures"),
+    path,
+    timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h) },
   });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, snap, engine });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();

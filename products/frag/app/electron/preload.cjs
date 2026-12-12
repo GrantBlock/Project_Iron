@@ -14,6 +14,10 @@ async function call(channel, ...args) {
 }
 
 contextBridge.exposeInMainWorld("frag", {
+  engine: {
+    status: () => call("frag:engine-status"),
+    ask: (req) => call("frag:engine-ask", req),
+  },
   settings: {
     get: () => call("frag:settings-get"),
     save: (settings) => call("frag:settings-save", settings),

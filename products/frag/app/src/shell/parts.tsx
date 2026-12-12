@@ -72,10 +72,10 @@ export interface SettingsTabProps {
 }
 
 /** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
-export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string }): { settings: Settings } | { error: string } {
+export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string; nettingHost: string; claudePath: string }): { settings: Settings } | { error: string } {
   const port = validPort(d.port);
   if (port === null) return { error: "The port must be a whole number from 1 to 65535." };
-  return { settings: { mode: d.mode, port, host: d.host.trim() } };
+  return { settings: { mode: d.mode, port, host: d.host.trim(), nettingHost: d.nettingHost.trim(), claudePath: d.claudePath.trim() } };
 }
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
@@ -83,15 +83,19 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
   const [mode, setMode] = useState(saved.mode);
   const [port, setPort] = useState(String(saved.port));
   const [host, setHost] = useState(saved.host);
+  const [nettingHost, setNettingHost] = useState(saved.nettingHost);
+  const [claudePath, setClaudePath] = useState(saved.claudePath);
   // What was saved can change underneath (the desktop app reads settings.json after the tab opened).
   useEffect(() => {
     setMode(saved.mode);
     setPort(String(saved.port));
     setHost(saved.host);
+    setNettingHost(saved.nettingHost);
+    setClaudePath(saved.claudePath);
   }, [saved]);
-  const checked = checkDraft({ mode, port, host });
+  const checked = checkDraft({ mode, port, host, nettingHost, claudePath });
   const error = "error" in checked ? checked.error : null;
-  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host;
+  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host || nettingHost.trim() !== saved.nettingHost || claudePath.trim() !== saved.claudePath;
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = focus ? body.current?.querySelector<HTMLElement>(`[data-section="${focus}"]`) : null;
@@ -139,6 +143,15 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
               {error}
             </span>
           )}
+          {/* T4: the Engine (SPEC "Engine"): Netting core first, then Claude Code on this PC. */}
+          <label className="field">
+            <span className="hint">Netting host</span>
+            <input type="text" value={nettingHost} placeholder="[netting-host]" aria-label="Netting host" onChange={(e) => setNettingHost(e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="hint">Claude Code path (optional; empty = claude on PATH)</span>
+            <input type="text" value={claudePath} aria-label="Claude Code path" onChange={(e) => setClaudePath(e.target.value)} />
+          </label>
         </section>
         <section className="card" data-section="appearance" aria-labelledby="set-appearance">
           <h3 id="set-appearance">
