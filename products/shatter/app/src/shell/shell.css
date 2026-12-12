@@ -294,3 +294,42 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .mdview hr { border: 0; border-top: var(--border-w) solid var(--line); }
 .veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: var(--splash-veil); }
 .dialog { width: min(420px, 100%); box-sizing: border-box; box-shadow: var(--shadow); }
+
+/* ---------- T7: Shortcuts region, the viewing area's web view (session bar, View only / Control, stale) ---------- */
+.shortcuts .inrow h3 { margin: 0; }
+.sclist .clipitem { grid-template-columns: auto 1fr auto auto; background: var(--sunk); }
+.sclist .clipitem[data-showing="true"] { box-shadow: inset 0 0 0 1px var(--line-2); }
+.scopen { min-width: 0; padding: 0; border: 0; background: transparent; color: var(--t1); font: 500 12.5px var(--font-ui); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.scopen:hover { text-decoration: underline; }
+.sclist .sctarget { overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--t4); }
+.schealth.online { color: var(--ok); }
+.schealth.offline { color: var(--danger-fill); }
+.scerror { color: var(--t1); }
+.dialog select { width: 100%; box-sizing: border-box; }
+.dialog .field input { width: 100%; box-sizing: border-box; }
+.view.hasweb .sessionview { flex: 0 1 40%; }
+.viewing { flex: 1 1 60%; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
+.sessionbar { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 12px; background: var(--side); border-bottom: var(--border-w) solid var(--line); flex: none; min-width: 0; }
+.sessionbar .srcicon { width: 28px; height: 28px; border-radius: var(--r-ctl); display: grid; place-items: center; background: var(--hover); flex: none; }
+.sessionbar .srcname { display: grid; min-width: 0; }
+.sessionbar .srcname b, .sessionbar .srcname .mono { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sessionbar .srcname .mono { color: var(--t3); }
+.sessionbar .grow { flex: 1; }
+.viewseg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--hover); flex: none; }
+.viewseg button { height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--t2); font: 500 11.5px var(--font-ui); cursor: pointer; white-space: nowrap; }
+.viewseg button[aria-pressed="true"] { background: var(--t1); color: var(--bg); }
+.viewseg button.danger[aria-pressed="true"] { background: var(--danger-fill); color: var(--on-danger); }
+.viewseg button:disabled { color: var(--t4); cursor: not-allowed; }
+.webwrap { position: relative; flex: 1; min-height: 0; min-width: 0; background: var(--raised); overflow: hidden; }
+.webwrap .webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: flex; background: var(--raised); }
+.webwrap .webnote { padding: 16px; }
+.webwrap[data-stale="true"] .webview { filter: grayscale(1); opacity: .45; }
+.viewguard { position: absolute; inset: 0; z-index: 2; cursor: not-allowed; background: transparent; }
+.controlframe { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 3px solid var(--danger-fill); }
+.stalebanner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; padding: 6px 12px; border-radius: 999px; background: var(--t1); color: var(--bg); white-space: nowrap; }
+.srow .sresume { flex: none; }
+@media (max-width: 820px) {
+  .sessionbar { flex-wrap: wrap; padding: 8px 12px; }
+  .sessionbar .srcname { flex: 1 1 120px; }
+  .view.hasweb .sessionview { flex-basis: 45%; }
+}

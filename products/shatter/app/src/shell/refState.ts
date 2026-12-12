@@ -36,7 +36,27 @@ export interface ShellSnapshot {
   /** T6: the active session's summaries (oldest first) and the inbox's Unsorted files. */
   summaries?: readonly RefSummary[];
   inbox?: { unsorted: readonly RefUnsorted[] };
+  /** T7: the active session's shortcuts (saved order) and its web view. */
+  shortcuts?: readonly RefShortcut[];
+  viewer?: RefViewer;
 }
+
+/** T7: a shortcut as the hook gives it. */
+export interface RefShortcut {
+  id: string;
+  label: string;
+  type: "web" | "vnc" | "claude-code" | "folder" | "app";
+  target: string;
+  opensIn: "viewing-area" | "vnc-embedded" | "external";
+}
+/** T7: the active session's web view. */
+export interface RefViewer {
+  mode: "none" | "view-only" | "control";
+  shortcut: string | null;
+  stale: boolean;
+  staleSince: string | null;
+}
+export const VIEWER_NONE: RefViewer = { mode: "none", shortcut: null, stale: false, staleSince: null };
 
 /** T6: a summary as the hook gives it. */
 export interface RefSummary {
@@ -102,6 +122,9 @@ export interface RefStateV1 {
   /** T6 */
   summaries: RefSummary[];
   inbox: { unsorted: RefUnsorted[] };
+  /** T7 */
+  shortcuts: RefShortcut[];
+  viewer: RefViewer;
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -126,6 +149,8 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     rightSidebar: { open: s.right, clipboardCollapsed: s.rightSidebar?.clipboardCollapsed ?? false, copiesCollapsed: s.rightSidebar?.copiesCollapsed ?? false },
     summaries: (s.summaries ?? []).map((x) => ({ id: x.id, source: x.source, savedTo: x.savedTo })),
     inbox: { unsorted: (s.inbox?.unsorted ?? []).map((u) => ({ name: u.name, kind: u.kind, session: u.session })) },
+    shortcuts: (s.shortcuts ?? []).map((x) => ({ id: x.id, label: x.label, type: x.type, target: x.target, opensIn: x.opensIn })),
+    viewer: { ...(s.viewer ?? VIEWER_NONE) },
   };
 }
 
