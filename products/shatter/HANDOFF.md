@@ -5,6 +5,12 @@
 - Push check passed: `shatter/run` cut from `origin/claude/wizardly-mccarthy-8aivw6` (holds `development`, Grant's latest session branches and the brief) and pushed at 04:02Z.
 - Task loop: `SPEC.md` "Task loop" (Lydia tests first → Hrongar builds → Farengar reviews → Lydia tests), all Opus 5.5; one task branch each (`shatter/T<n>-<slug>` (A)), squash-merged into `shatter/run` by the Planner after the Tester passes. No agent merges into `development` or `main`.
 
+## Night 2 (2026-12-12, Planner, Irileth)
+
+- **Start:** 03:17Z (9:17 PM Central, 2026-12-11), Max plan. Push check passed; merged Grant's planning branch `claude/wizardly-mccarthy-8aivw6` (Night 2 brief, roadmap, icons) into `shatter/run`.
+- **Collide T51 test build: Done** (branch `collide/T51-resedit`; links in `../collide/HANDOFF.md`, files in R2 `windows/test/` only, live `windows/` unchanged).
+- Loop (RUN.md Night 2): Coder Opus 5.5, Tester and Reviewer Sonnet 5.5, one review round, Planner fixes nits.
+
 ## Board
 
 | ID | Task | Result |
