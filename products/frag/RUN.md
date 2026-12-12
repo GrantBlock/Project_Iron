@@ -6,6 +6,8 @@
 
 - ~~Run the night of 2026-12-11~~ **Moved one night later (Grant, 2026-12-11): Frag Run 1 runs the night of 2026-12-12 (Central), so Shatter Run 1 can finish first.** It still waits for Grant's Frag design. Start time 10:00 PM Central (A).
 - Everything in `START.md` section A (D-A1 to D-A12) and D24.
+- **Design (Grant, 2026-12-11):** the "Frag prototype" artifact (`LQZpMb48spVS6ugqC3gFRt`, a web page) and the newest "Frag app favicon design" canvas (`QJNfGt3Jvv4xh5nuD4MmLR`; the older canvas `UT4ycsnyKTkowLxWmt3cpE` is superseded). The prep check copies their latest versions into `design/`.
+- **Open decisions (Grant, 2026-12-11): Frag D1–D25 and Shatter D31–D32 use the brief's recommended defaults** (listed in the next section).
 
 ## The design (Grant, before the prep check on 2026-12-12)
 
@@ -15,11 +17,11 @@ The run is tested against Grant's design, the same way as the Collide, Lite, Des
 - **D12 (layout approval before T6):** Grant's finished design counts as the approved layout for the Ask panel and the Local/Shared sidebar (A).
 - **Icons:** same two kinds as Collide and Shatter (A). Out of the app: the coloured pixel-octopus icon (D8). Inside the app: a plain `currentColor` mark that matches the text colour. If the design has no icon, the run uses a `[placeholder]` octopus and lists it for Grant.
 
-## Open decisions: the run uses the recommended defaults (A)
+## Open decisions: recommended defaults approved by Grant (2026-12-11)
 
-Unless Grant answers before 8:30 PM on 2026-12-12, every open decision in `START.md` section B takes its **bold** recommended default: D1 Claude Code CLI · D2 in-process package · D3 button + Ctrl+Shift+F · D4 docked right · D5 whole viewing area · D6 7-day Local captures · D7 per document · D8 pixel octopus · D10 Frag + Thud on, Batter + Quiver off · D11 General, CAD, PLC/automation, Windows/software, Documents · D13 files and web pages · D14 one panel per window · D15 port 3700 · D16 threads/captures Local, packs Shared · D17 two groups + badge · D18 ask once, text only · D19 `packages/scope/` · D20 rename to Shared · D21 `Frag/Local/`, `Frag/Shared/` · D22 queue offline · D23 pinned versions · D25 Frag (standard) on first run.
+Every open decision in `START.md` section B takes its **bold** recommended default: D1 Claude Code CLI · D2 in-process package · D3 button + Ctrl+Shift+F · D4 docked right · D5 whole viewing area · D6 7-day Local captures · D7 per document · D8 pixel octopus · D10 Frag + Thud on, Batter + Quiver off · D11 General, CAD, PLC/automation, Windows/software, Documents · D13 files and web pages · D14 one panel per window · D15 port 3700 · D16 threads/captures Local, packs Shared · D17 two groups + badge · D18 ask once, text only · D19 `packages/scope/` · D20 rename to Shared · D21 `Frag/Local/`, `Frag/Shared/` · D22 queue offline · D23 pinned versions · D25 Frag (standard) on first run.
 
-Shatter's brief leaves two decisions for this run (A, recommended defaults): **Shatter D31 a)** Frag is allowed under Shatter's "no API" rule, since it uses the Claude Code CLI with no key; **Shatter D32** web pages and VNC frames, Local by default, Pause capture, no capture while the VNC stream is stale.
+Shatter's brief leaves two decisions for this run (Grant 2026-12-11, recommended defaults): **Shatter D31 a)** Frag is allowed under Shatter's "no API" rule, since it uses the Claude Code CLI with no key; **Shatter D32** web pages and VNC frames, Local by default, Pause capture, no capture while the VNC stream is stale.
 
 Brief fixes the run applies (A): `Capture.app` is `frag | collide | shatter` (the brief lists shatter twice); "chat history (bottom to top)" means newest message just above the message box.
 
@@ -77,8 +79,7 @@ You are Irileth (Planner) running Frag Run 1. Read CLAUDE.md, agents/teams.md, p
 
 ## What Grant needs to provide before 8:30 PM on 2026-12-12
 
-1. The Frag design (canvas link or files): see `design/README.md` for the screens.
+1. ~~The Frag design~~ Given (Grant 2026-12-11): the two artifacts above.
 2. `Agent_Profile_Setup.md` (Thud, Batter, Quiver), into `design/characters/` or as a link.
-3. Answers to `START.md` D1–D25, or "use the defaults".
-4. Shatter D31 and D32 (Frag in Shatter), or "use the defaults".
+3. ~~D1–D25~~ and 4. ~~Shatter D31–D32~~: recommended defaults (Grant 2026-12-11).
 5. Still placeholders for Run 1 unless given: which PC is Frag's tailnet host `[host-pc]`, the 10–20 real test screenshots, the test plan, Claude Code CLI signed in on each PC (for Grant's Windows checks, not the night run).
