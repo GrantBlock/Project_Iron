@@ -6,6 +6,7 @@
 import { strToU8, zipSync } from "fflate";
 import { buildSession, check, patchSession, SessionSchema, slugify, uniqueSlug, type NewSession, type Session, type SessionEvent, type SessionPatch } from "../native/session";
 import type { RuntimeEvent, ShatterBridge } from "../native/bridge";
+import { ShortcutsSchema, type Shortcut } from "../native/shortcut";
 
 export interface SessionsBackend {
   readonly kind: "desktop" | "browser" | "sample";
@@ -19,6 +20,16 @@ export interface SessionsBackend {
   exportZip(id: string): Promise<string | null>;
   /** Changes made elsewhere (another PC, another tab), or "resync" (list again); returns a function that stops listening. */
   subscribe(listener: (e: RuntimeEvent) => void): () => void;
+  /** T7: the session's shortcuts in saved order (desktop: shortcuts.json on the host; browser: inside the session). */
+  shortcuts(id: string): Promise<Shortcut[]>;
+  /** T7: replace the session's shortcuts; the saved list, and the session when the backend changed it here. */
+  saveShortcuts(id: string, list: Shortcut[]): Promise<{ list: Shortcut[]; session: Session | null }>;
+}
+
+/** T7: the shortcuts kept inside a browser session (A); a bad list reads as none. */
+export function storedShortcuts(s: Pick<Session, "shortcuts">): Shortcut[] {
+  const r = ShortcutsSchema.safeParse(s.shortcuts);
+  return r.success ? r.data : [];
 }
 
 export const SESSIONS_KEY = "shatter.sessions";
@@ -57,7 +68,7 @@ export function zipOf(s: Session): Uint8Array {
   const bytes = (text: string) => new Uint8Array(strToU8(text));
   return zipSync({
     [`${s.slug}/session.json`]: bytes(`${JSON.stringify(s, null, 2)}\n`),
-    [`${s.slug}/shortcuts.json`]: bytes("[]\n"),
+    [`${s.slug}/shortcuts.json`]: bytes(`${JSON.stringify(storedShortcuts(s), null, 2)}\n`),
     [`${s.slug}/summaries/`]: new Uint8Array(0),
     [`${s.slug}/clips/`]: new Uint8Array(0),
   });
@@ -99,15 +110,32 @@ export function memoryBackend(kind: "browser" | "sample", load: () => Session[],
       return s;
     },
     async update(id, patch) {
+      all = kind === "browser" ? load() : all;
       const s = patchSession(find(id), patch, now());
       all = all.map((x) => (x.id === id ? s : x));
       save();
       return s;
     },
     async remove(id) {
+      all = kind === "browser" ? load() : all;
       find(id);
       all = all.filter((x) => x.id !== id);
       save();
+    },
+    async shortcuts(id) {
+      all = kind === "browser" ? load() : all;
+      const s = all.find((x) => x.id === id);
+      return s ? storedShortcuts(s) : [];
+    },
+    async saveShortcuts(id, list) {
+      all = kind === "browser" ? load() : all;
+      const checked = check(ShortcutsSchema, list, "The shortcuts");
+      if (new Set(checked.map((x) => x.id)).size !== checked.length) throw new Error("Two shortcuts have the same id.");
+      const was = find(id);
+      const s = check(SessionSchema, { ...was, shortcuts: checked, lastActivity: new Date(Math.max(now(), Date.parse(was.lastActivity) + 1)).toISOString() }, "The session");
+      all = all.map((x) => (x.id === id ? s : x));
+      save();
+      return { list: checked, session: s };
     },
     async exportZip(id) {
       const s = find(id);
@@ -170,7 +198,7 @@ export function browserBackend(store: Store | null = local()): SessionsBackend {
   );
 }
 
-export function desktopBackend(b: ShatterBridge["sessions"]): SessionsBackend {
+export function desktopBackend(b: ShatterBridge["sessions"], sc?: ShatterBridge["shortcuts"]): SessionsBackend {
   return {
     kind: "desktop",
     initial: () => [],
@@ -183,13 +211,18 @@ export function desktopBackend(b: ShatterBridge["sessions"]): SessionsBackend {
       return file ? `Exported to ${file}` : null;
     },
     subscribe: (listener) => b.onEvent(listener),
+    shortcuts: async (id) => (sc ? sc.list(id) : []),
+    async saveShortcuts(id, list) {
+      if (!sc) throw new Error("This version of Shatter cannot save shortcuts. Restart Shatter.");
+      return { list: await sc.save(id, list), session: null };
+    },
   };
 }
 
 /** The backend for this window: ?sample → samples; window.shatter.sessions → the desktop app; else the browser. */
 export function pickBackend(search: string, bridge: Partial<ShatterBridge> | undefined): SessionsBackend {
   if (new URLSearchParams(search).has("sample")) return memoryBackend("sample", () => sampleSessions(), () => undefined);
-  if (bridge?.sessions) return desktopBackend(bridge.sessions);
+  if (bridge?.sessions) return desktopBackend(bridge.sessions, bridge.shortcuts);
   return browserBackend();
 }
 

@@ -1,19 +1,26 @@
 // T2: sessions on the Shatter host (D19), one folder per session under the save location:
 //   <root>/<slug>/session.json   the Session object (zod-checked, src/native/session.ts)
 //   <root>/<slug>/shortcuts.json []  (T7)
+//   <root>/<slug>/saved-chats.json   (T10, written on the first save)
 //   <root>/<slug>/summaries/     (T6)
 //   <root>/<slug>/clips/         (T5)
 // `fs` and `path` are passed in (real temp folders in the tests). Every path is resolved and checked inside the save
 // location; a slug is [a-z0-9-] only. The folder never moves on rename (A).
 import nodePath from "node:path";
 import { zipSync, type Zippable } from "fflate";
+import type { z } from "zod";
+import { createClipStore, type ClipStore, type ClipsFs } from "./clips";
+import { createSummaryStore, type SummariesFs, type SummaryStore } from "./summaries";
 import { buildSession, byActivity, check, isSafeSlug, patchSession, SessionSchema, slugify, uniqueSlug, type NewSession, type Session, type SessionPatch } from "../session";
+import { ShortcutsSchema, type Shortcut } from "../shortcut";
+import { SavedChatsSchema, type SavedChat } from "../savedChat";
 
 export { isSafeSlug, slugify } from "../session";
 export type { NewSession, Session, SessionPatch, SessionState } from "../session";
 
 export const SESSION_FILE = "session.json";
 export const SHORTCUTS_FILE = "shortcuts.json";
+export const SAVED_CHATS_FILE = "saved-chats.json";
 export const SUB_FOLDERS = ["summaries", "clips"] as const;
 
 type PathLike = Pick<typeof nodePath, "resolve" | "relative" | "isAbsolute" | "join" | "sep">;
@@ -53,6 +60,8 @@ export interface StorageFs {
   readFileSync(p: string, encoding: "utf8"): string;
   readFileSync(p: string): Uint8Array;
   writeFileSync(p: string, data: string, encoding: "utf8"): void;
+  /** T4: clip files (bytes). */
+  writeFileSync(p: string, data: Uint8Array): void;
   renameSync(from: string, to: string): void;
   mkdirSync(p: string, options: { recursive: true }): unknown;
   readdirSync(p: string, options: { withFileTypes: true }): { name: string; isDirectory(): boolean; isFile(): boolean }[];
@@ -78,6 +87,19 @@ export interface SessionStorage {
   remove(id: string): boolean;
   dirOf(id: string): string | null;
   exportZip(id: string): Uint8Array | null;
+  /** T4: the communal clips in each session's clips/ folder. */
+  readonly clips: ClipStore;
+  /** T6: the summaries in each session's summaries/ folder. */
+  readonly summaries: SummaryStore;
+  /** T7: <slug>/shortcuts.json in saved order; null for an unknown id; throws (naming shortcuts.json) when it is bad. */
+  getShortcuts(id: string): Shortcut[] | null;
+  /** T7: checks and writes shortcuts.json (throws, writing nothing, when bad); moves lastActivity; null for an unknown id. */
+  saveShortcuts(id: string, list: unknown): Shortcut[] | null;
+  /** T10: <slug>/saved-chats.json; [] when there is none yet; null for an unknown id; throws (naming saved-chats.json)
+   *  when it is bad, also for a chatRef the model refuses (a file synced from another PC). */
+  getSavedChats(id: string): SavedChat[] | null;
+  /** T10: checks and writes saved-chats.json (throws, writing nothing, when bad); moves lastActivity; null for an unknown id. */
+  saveSavedChats(id: string, list: unknown): SavedChat[] | null;
 }
 
 export function createStorage(deps: StorageDeps): SessionStorage {
@@ -145,8 +167,45 @@ export function createStorage(deps: StorageDeps): SessionStorage {
     }
   };
 
-  return {
+  /** T7/T10: a per-session JSON list file; [] when missing, null for an unknown id, throws (naming the file) when bad. */
+  const readList = <T,>(id: string, name: string, schema: z.ZodType<T[]>): T[] | null => {
+    const s = get(id);
+    if (!s) return null;
+    const file = path.join(folder(s.slug), name);
+    if (!fs.existsSync(file)) return [];
+    let value: unknown;
+    let bad: string | null = null;
+    try {
+      value = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (e) {
+      bad = e instanceof Error ? e.message : String(e);
+    }
+    if (bad !== null) throw new Error(`${file} is not valid JSON (${bad}). Fix or remove the file.`);
+    return check(schema, value, file);
+  };
+  /** Checks the whole list (ids once each), writes it, moves lastActivity. */
+  const saveList = <T extends { id: string },>(id: string, name: string, schema: z.ZodType<T[]>, value: unknown, what: string): T[] | null => {
+    const s = get(id);
+    if (!s) return null;
+    const list = check(schema, value, name);
+    const ids = new Set<string>();
+    for (const x of list) {
+      if (ids.has(x.id)) throw new Error(`${name} is not valid: two ${what} have the id ${JSON.stringify(x.id)}.`);
+      ids.add(x.id);
+    }
+    writeJson(path.join(folder(s.slug), name), list);
+    save({ ...s, lastActivity: new Date(Math.max(now(), Date.parse(s.lastActivity) + 1)).toISOString() });
+    return list;
+  };
+
+  const storage: SessionStorage = {
     root,
+    get clips() {
+      return clips;
+    },
+    get summaries() {
+      return summaries;
+    },
     list,
     get,
     getBySlug: (slug) => readSlug(slug),
@@ -178,6 +237,10 @@ export function createStorage(deps: StorageDeps): SessionStorage {
       const s = get(id);
       return s ? folder(s.slug) : null;
     },
+    getShortcuts: (id) => readList(id, SHORTCUTS_FILE, ShortcutsSchema),
+    saveShortcuts: (id, value) => saveList(id, SHORTCUTS_FILE, ShortcutsSchema, value, "shortcuts"),
+    getSavedChats: (id) => readList(id, SAVED_CHATS_FILE, SavedChatsSchema),
+    saveSavedChats: (id, value) => saveList(id, SAVED_CHATS_FILE, SavedChatsSchema, value, "saved chats"),
     exportZip(id) {
       const s = get(id);
       if (!s) return null;
@@ -187,8 +250,19 @@ export function createStorage(deps: StorageDeps): SessionStorage {
         const p = path.join(dir, f);
         if (fs.existsSync(p)) zip[`${s.slug}/${f}`] = fs.readFileSync(p);
       }
+      // T10 review: the zip holds the validated list only (a bad or unsafe saved-chats.json is left out).
+      let chats: SavedChat[] | null;
+      try {
+        chats = fs.existsSync(path.join(dir, SAVED_CHATS_FILE)) ? storage.getSavedChats(id) : null;
+      } catch {
+        chats = null;
+      }
+      if (chats) zip[`${s.slug}/${SAVED_CHATS_FILE}`] = new TextEncoder().encode(`${JSON.stringify(chats, null, 2)}\n`);
       for (const sub of SUB_FOLDERS) addFolder(zip, path.join(dir, sub), `${s.slug}/${sub}`);
       return zipSync(zip);
     },
   };
+  const clips: ClipStore = createClipStore({ fs: fs as unknown as ClipsFs, path, storage });
+  const summaries: SummaryStore = createSummaryStore({ fs: fs as unknown as SummariesFs, path, storage });
+  return storage;
 }

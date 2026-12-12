@@ -19,3 +19,37 @@ Run (from `products/shatter/app`): `pnpm install && pnpm test && pnpm lint && pn
 ### T3 Mesh VPN
 - Automated: `src/native/adapters/*.test.ts`, `src/native/vpnWatcher.test.ts`, `e2e/t3-vpn.spec.ts`, `e2e-electron/t3-vpn.spec.ts` (fake CLI, Linux only).
 - Windows: with Tailscale installed and signed in on `[host-pc]`, Connect / Disconnect from Shatter (may need admin rights, R4); the light reads Connected / Dropped (pull the network cable: Dropped within 5 s); the Nodes list shows `[pc-1]`–`[pc-3]` online; Settings shows the host now listening on its 100.x address.
+
+### T5 Clipboard: right sidebar with Clipboard and Copies
+- Automated: `src/native/clipboard/*.test.ts` (capture with a fake clipboard, foreground app, privacy flag and timer; HTML → Markdown; limits; Pin; three PCs over real HTTP for pin and pull), `src/native/host/clips-t5.test.ts`, `src/native/safety-t5.test.ts`, `src/native/adapters/clipboard.test.ts`, `src/shell/clipboard-t5.test.tsx`, `e2e/t5-clipboard.spec.ts` (`?fake`).
+- Windows-only adapters (fakes in the tests; `src/native/adapters/clipboard.ts`), each needs a check on Grant's PCs:
+  - **Foreground app** (origin tag): a hidden PowerShell loop (`powershell.exe -EncodedCommand`, user32 `GetForegroundWindow`) prints the foreground process and title every 250 ms. Copy a reply in the Claude app → Copies shows **Claude**; in the ChatGPT app → **ChatGPT**; in Windows Terminal running Claude Code (title holds "claude") → **Claude Code**; Notepad → **Other app**. Check no PowerShell window flashes and Task Manager shows one hidden `powershell.exe`.
+  - **Private clips**: copy a password from a password manager (1Password, Bitwarden, KeePassXC); nothing appears in Copies (format `ExcludeClipboardContentFromMonitorProcessing`; Electron may not report it: if the copy shows up, tell Hrongar).
+  - **Copied files**: copy one file in Explorer → a file row in Copies with its name; Pin it (≤ 100 MB) → it opens on `[pc-3]` with **Open**. A multi-file copy keeps the first file only (A).
+  - **Ctrl+Shift+P** pins the newest copy of the session in front from any app.
+- Also on Windows: copy a Claude app reply with headings and a code block → Pin → **Open** on another PC shows the same Markdown; Pull on `[pc-3]` lists `[pc-2]`'s copies of the session and **Pull** brings one into Copies within 2 s; a copied API key shows **Masked** and cannot be pinned; Settings → Clipboard: Clip count 5 keeps 5 copies per session.
+
+### T6 Claude Code hand-off: inbox, `shatter` command, hook, summaries
+- Automated: `src/native/inbox/router.test.ts`, `src/native/cli/shatter.test.ts` (real `node bin/shatter.mjs`, no network for `save-summary`), `src/native/local/server.test.ts`, `src/native/host/summaries.test.ts`, `src/native/handoff/handoff.test.ts`, `src/t6-hook-doc.test.ts`, `src/shell/summaries.test.tsx`, `e2e/t6-claude-code.spec.ts` (`?fake`).
+- **Grant checks on Windows (A): the `shatter` command after install.** electron-builder copies `bin/shatter.mjs` and `bin/shatter.cmd` to `<install folder>\resources\bin\` (`build.extraResources`), and the NSIS installer (`build/installer.nsh`, `nsis.include`) writes a one-line `shatter.cmd` into `%LOCALAPPDATA%\Microsoft\WindowsApps\` (already on every user's PATH on Windows 10/11; the PATH itself is not edited). A `shatter.cmd` there that Shatter did not write (no `rem Shatter:` marker on line 2) is left alone, and the uninstaller deletes only Shatter's own. Check, in a new terminal:
+  - `shatter --help` prints the usage; `shatter sessions` lists the sessions while Shatter runs, and says "Shatter is not running" (exit 3) when it is closed.
+  - `shatter.cmd` uses `node` when Node is installed, else Shatter's own runtime (`Shatter.exe` with `ELECTRON_RUN_AS_NODE=1`). If the other branch's `afterPack` step turns Electron's RunAsNode fuse off, the second path stops working on PCs without Node: tell Hrongar.
+  - The portable exe has no installer, so no `shatter` on the PATH (run `resources\bin\shatter.cmd` from the unpacked folder).
+- Windows, end to end: in a Claude Code project folder add the hook of `app/docs/claude-code-hook.md` to `.claude/settings.json` (session name in place of `[Session name]`); end a session that wrote `SHATTER-SUMMARY.md` → within 5 s the session's Summaries list on every PC shows a **Hook** row and `%USERPROFILE%\Shatter\sessions\<slug>\summaries\<date>-1.md` holds it; the inbox file moved to `%USERPROFILE%\Shatter\inbox\done\`. A wrong session name lands in `inbox\unsorted\`. Check whether Claude Code runs the hook in cmd or Git Bash (the sample uses a relative file name so both work).
+- Session tab → Summary: **Copy request** → paste into the Claude app → copy Claude's reply → **Save summary** (2 Shatter actions); **View** shows it. **Disconnect** asks "End session" with Request summary / Not now (it ends nothing yet: the session bar comes in T7/T8).
+- Settings → Clipboard card: **Claude Code project folders** is empty with a `[bracketed]` placeholder until Grant types them (no auto-fill); **Summary request wording** is empty until Grant sets it (the session shows the draft, marked).
+
+### T11 Test build (offline installer)
+
+- Install `Shatter-Setup-0.1.0-offline.exe` (unsigned: "Windows protected your PC" → More info → Run anyway): installer, Start menu and desktop shortcut show the olive Shatter icon; Shatter.exe → Properties → Details shows Shatter, 0.1.0, Block Concepts LLC.
+- Start: window title Shatter, tray icon is the coloured icon, tooltip Shatter.
+- `shatter --help` in a new terminal (the installer puts `shatter.cmd` on the PATH; T6).
+- Uninstall from Settings → Apps: Shatter and `shatter.cmd` are removed; `%APPDATA%/Shatter/` and `%USERPROFILE%\Shatter\` stay.
+- Portable `Shatter-0.1.0-portable.exe` starts without installing.
+
+## T8 Embedded VNC (Windows, by hand)
+- UltraVNC (waits on Grant's ultravnc.ini, ISSUES 16): with Settings, Remote viewing, **UltraVNC settings file** empty, opening a `vnc` shortcut for this PC says Shatter does not start UltraVNC. With the path of Grant's `ultravnc.ini` (port, password, AuthHosts limited to the mesh): Shatter runs `winvnc.exe -settings <file> -run`; check that UltraVNC really reads that file, listens where the file says (`netstat -ano`) and that Disconnect stops it.
+- With UltraVNC installed on a PC and the mesh VPN connected: open a `vnc` shortcut for that PC's own node. Shatter starts UltraVNC bound to the mesh address only (check with `netstat -ano`: no `0.0.0.0:5900`), the screen appears in View only, **Disconnect** stops UltraVNC (the process is gone).
+- Control switch: red frame; typing and clicking reach the PC; **Send keys** opens the secure screen on the remote PC.
+- Windows Credential Manager (Control Panel, Credential Manager, Windows Credentials) holds one `Shatter VNC` entry; the password is in no file under `%APPDATA%/Shatter/` or the save location.
+- Settings, Remote viewing: **VNC ports** and **Control rule** are empty with their placeholders until Grant fills them in.

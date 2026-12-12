@@ -209,6 +209,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .card code { font: 12px var(--font-mono); background: var(--sunk); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
 .field { display: grid; gap: 5px; }
 .field input { height: 32px; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 0 10px; color: var(--t1); min-width: 0; }
+.field textarea { border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 6px 10px; color: var(--t1); min-width: 0; resize: vertical; font-family: var(--font-label); font-size: 12px; }
 .field input[aria-invalid="true"] { border-color: var(--accent); }
 .radio { display: flex; gap: 8px; align-items: center; }
 .radio input { accent-color: var(--accent); }
@@ -236,3 +237,135 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
   .mode, .topbar .tabbar { display: none; }
   .brand { padding-right: 4px; }
 }
+
+/* ---------- T4: Clipboard list (right panel) ---------- */
+.cliplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.clipitem { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 8px; row-gap: 2px; padding: 8px 10px; border-radius: var(--r-card); background: var(--raised); color: var(--t1); min-width: 0; }
+.clipitem .cn { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.clipitem .cm { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px; color: var(--t3); font-size: 11.5px; min-width: 0; }
+.clipitem .origin { color: var(--t2); }
+
+/* ---------- T5: right sidebar: Clipboard then Copies (Run 1), lists capped at 5 rows, then they scroll ---------- */
+.clip { --clip-row: 58px; --clip-gap: 6px; }
+.clipsec { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: none; }
+.clipsec.fill { flex: 1 0 auto; }
+.clipsec .head { gap: 6px; }
+.clipsec .head .grow { flex: 1; }
+.clipsec h3 { margin: 0; }
+.sectog { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--t1); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.sectog:hover { color: var(--t2); }
+.clip .cliplist { gap: var(--clip-gap); max-height: calc(5 * var(--clip-row) + 4 * var(--clip-gap)); overflow-y: auto; overscroll-behavior: contain; }
+.clip .clipitem { height: var(--clip-row); box-sizing: border-box; overflow: hidden; }
+.clipitem .cm { white-space: nowrap; overflow: hidden; flex-wrap: nowrap; }
+.clipitem .cm .pv { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.clipitem .tagged { color: var(--warn); }
+.clipitem .acts { display: inline-flex; gap: 2px; }
+.rowbtn { width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-btn); background: transparent; color: var(--t2); cursor: pointer; }
+.rowbtn:hover:not(:disabled) { background: var(--hover); color: var(--t1); }
+.rowbtn:disabled { color: var(--t4); cursor: not-allowed; }
+.pulltog { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: var(--border-w) solid var(--line-2); border-radius: var(--r-btn); background: transparent; color: var(--t2); cursor: pointer; }
+.pulltog[aria-expanded="true"] { background: var(--accent-soft); color: var(--t1); }
+.pulltog:disabled { color: var(--t4); cursor: not-allowed; }
+.peers { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: var(--border-w) solid var(--line); }
+
+/* ---------- T6: the session tab: facts, then the Summary region (cards on the canvas) ---------- */
+.sessionview { flex: 1; overflow: auto; display: grid; gap: 14px; align-content: start; justify-items: center; padding: 18px 22px; min-width: 0; min-height: 0; background-color: var(--canvas); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1.2px); background-size: 16px 16px; }
+.sessionview .sessionfacts { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 12px; max-width: 360px; color: var(--t3); }
+.sessionview .sessionfacts b { color: var(--t1); font-size: 15px; }
+.sessionview > .card { width: 100%; box-sizing: border-box; }
+.inrow.wrap { flex-wrap: wrap; }
+.inrow .grow { flex: 1; }
+.summary textarea, .summary .field input { width: 100%; box-sizing: border-box; }
+.summary .draftmark { color: var(--t1); }
+.summary .sumhead, .card .cardsub { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: var(--t2); }
+.summary .sumlist .clipitem { background: var(--sunk); }
+.summary .sumlist .btn { height: 26px; }
+.mdview { background: var(--sunk); border: var(--border-w) solid var(--line); border-radius: var(--r-ctl); padding: 10px 14px; color: var(--t1); font: 400 13px/1.5 var(--font-ui); overflow-wrap: anywhere; min-width: 0; max-height: 360px; overflow: auto; }
+.mdview > :first-child { margin-top: 0; }
+.mdview > :last-child { margin-bottom: 0; }
+.mdview h3, .mdview h4, .mdview h5, .mdview h6 { margin: 10px 0 6px; font-size: 13.5px; font-weight: 600; }
+.mdview h3 { font-size: 15px; }
+.mdview p, .mdview ul, .mdview ol, .mdview blockquote, .mdview pre { margin: 6px 0; }
+.mdview ul, .mdview ol { padding-left: 20px; }
+.mdview blockquote { padding-left: 10px; border-left: 2px solid var(--line-2); color: var(--t2); }
+.mdview code { font: 12px var(--font-mono); background: var(--raised); padding: 1px 4px; border-radius: 4px; }
+.mdview pre { background: var(--raised); padding: 8px 10px; border-radius: var(--r-ctl); overflow: auto; }
+.mdview pre code { background: transparent; padding: 0; }
+.mdview hr { border: 0; border-top: var(--border-w) solid var(--line); }
+.veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: var(--splash-veil); }
+.dialog { width: min(420px, 100%); box-sizing: border-box; box-shadow: var(--shadow); }
+
+/* ---------- T7: Shortcuts region, the viewing area's web view (session bar, View only / Control, stale) ---------- */
+.shortcuts .inrow h3 { margin: 0; }
+.sclist .clipitem { grid-template-columns: auto 1fr auto auto; background: var(--sunk); }
+.sclist .clipitem[data-showing="true"] { box-shadow: inset 0 0 0 1px var(--line-2); }
+.scopen { min-width: 0; padding: 0; border: 0; background: transparent; color: var(--t1); font: 500 12.5px var(--font-ui); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.scopen:hover { text-decoration: underline; }
+.sclist .sctarget { overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--t4); }
+.schealth.online { color: var(--ok); }
+.schealth.offline { color: var(--danger-fill); }
+.scerror { color: var(--t1); }
+.dialog select { width: 100%; box-sizing: border-box; }
+.dialog .field input { width: 100%; box-sizing: border-box; }
+.view.hasweb .sessionview { flex: 0 1 40%; }
+.viewing { flex: 1 1 60%; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
+.sessionbar { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 12px; background: var(--side); border-bottom: var(--border-w) solid var(--line); flex: none; min-width: 0; }
+.sessionbar .srcicon { width: 28px; height: 28px; border-radius: var(--r-ctl); display: grid; place-items: center; background: var(--hover); flex: none; }
+.sessionbar .srcname { display: grid; min-width: 0; }
+.sessionbar .srcname b, .sessionbar .srcname .mono { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sessionbar .srcname .mono { color: var(--t3); }
+.sessionbar .grow { flex: 1; }
+.viewseg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--hover); flex: none; }
+.viewseg button { height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--t2); font: 500 11.5px var(--font-ui); cursor: pointer; white-space: nowrap; }
+.viewseg button[aria-pressed="true"] { background: var(--t1); color: var(--bg); }
+.viewseg button.danger[aria-pressed="true"] { background: var(--danger-fill); color: var(--on-danger); }
+.viewseg button:disabled { color: var(--t4); cursor: not-allowed; }
+.webwrap { position: relative; flex: 1; min-height: 0; min-width: 0; background: var(--raised); overflow: hidden; }
+.webwrap .webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: flex; background: var(--raised); }
+.webwrap .webnote { padding: 16px; }
+.webwrap[data-stale="true"] .webview { filter: grayscale(1); opacity: .45; }
+.viewguard { position: absolute; inset: 0; z-index: 2; cursor: not-allowed; background: transparent; }
+.controlframe { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 3px solid var(--danger-fill); }
+.stalebanner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; padding: 6px 12px; border-radius: 999px; background: var(--t1); color: var(--bg); white-space: nowrap; }
+.srow .sresume { flex: none; }
+
+/* ---------- T8: the embedded VNC view (noVNC's screen, the session bar over it, View only / Control) ---------- */
+.vncview { position: relative; flex: 1; min-height: 0; min-width: 0; background: var(--sunk); overflow: hidden; }
+.vncview .screen { position: absolute; inset: 0; }
+.vncbar { position: absolute; top: 0; left: 0; right: 0; z-index: 4; flex-wrap: wrap; row-gap: 6px; transition: opacity var(--dur-2) var(--ease-out); }
+.vncbar[data-hidden="true"] { opacity: 0; }
+.vncbtn[aria-pressed="true"] { background: var(--hover); box-shadow: inset 0 0 0 var(--border-w) var(--line-2); }
+.vncbtn:disabled { color: var(--t4); cursor: not-allowed; }
+.vncnote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; padding: 6px 12px; border-radius: 999px; background: var(--t1); color: var(--bg); white-space: nowrap; }
+.vncview:fullscreen { background: var(--sunk); }
+@media (max-width: 820px) {
+  .sessionbar { flex-wrap: wrap; padding: 8px 12px; }
+  .sessionbar .srcname { flex: 1 1 120px; }
+  .view.hasweb .sessionview { flex-basis: 45%; }
+  .vncbar .btxt { display: none; }
+  .vncbar { gap: 6px; }
+}
+
+/* ---------- T9: Open port and New VNC session dialogs ---------- */
+.portdialog { display: grid; gap: 10px; max-height: calc(100vh - 32px); overflow: auto; }
+.portdialog h3 { margin: 0; }
+.portnodes, .vncnodes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+.portnode { display: grid; gap: 4px; min-width: 0; padding: 4px 0; border-top: var(--border-w) solid var(--line); }
+.portnode .node { padding: 2px 0; }
+.portlist { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.portlist .chip { cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
+.portlist .chip[data-open="true"] { border-color: var(--ok); }
+.portlist .chip:hover { background: var(--hover); }
+.portkind { color: var(--t4); }
+.portnone { color: var(--t4); }
+.vncnode { width: 100%; justify-content: flex-start; }
+.vncnode .nname { text-align: left; }
+.sidetools .porttools { display: flex; flex-wrap: wrap; gap: 6px; }
+.sidetools .porttools .btn { flex: 1 1 auto; }
+
+/* T10: Saved chats (left panel) */
+.chatsec { display: grid; min-width: 0; }
+.chatrow .smeta { min-width: 0; overflow: hidden; }
+.chattarget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t3); }
+.srow.chatrow .rename { flex: 1; min-width: 0; }
+.chatnote { overflow-wrap: anywhere; }

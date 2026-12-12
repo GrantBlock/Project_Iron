@@ -3,6 +3,7 @@
 // localStorage may be missing or blocked, so nothing here is ever required. No password is ever stored here.
 
 import { DEFAULT_SETTINGS, readSettings, type ShatterSettings } from "../native/settings";
+import { readSavedPorts } from "../native/ports/parse";
 
 export const THEMES = ["system", "light", "dark", "aura"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -57,11 +58,130 @@ export function loadPrefs(store: Store | null = storage()): Prefs {
   };
 }
 
+/** T5: Settings → Clipboard (clip count per session 5–15, storage limit in MB per PC), kept beside the other fields
+ *  in shatter.settings as clipCount and storageLimitMB (reference/HOOK.md). The desktop app keeps its own copy in
+ *  main (clipboard.json). */
+export interface ClipPrefs {
+  clipCount: number;
+  storageLimitMB: number;
+}
+export const CLIP_COUNT_RANGE = { min: 5, max: 15 } as const;
+export const DEFAULT_CLIP_PREFS: ClipPrefs = { clipCount: 10, storageLimitMB: 250 };
+const CLIP_KEYS = ["clipCount", "storageLimitMB"] as const;
+
+/** Clip prefs from anything: a bad or missing field gets its default. */
+export function readClipPrefs(raw: unknown): ClipPrefs {
+  const r = raw && typeof raw === "object" ? (raw as Partial<Record<keyof ClipPrefs, unknown>>) : {};
+  const count = typeof r.clipCount === "number" && Number.isInteger(r.clipCount) && r.clipCount >= CLIP_COUNT_RANGE.min && r.clipCount <= CLIP_COUNT_RANGE.max ? r.clipCount : DEFAULT_CLIP_PREFS.clipCount;
+  const mb = typeof r.storageLimitMB === "number" && Number.isInteger(r.storageLimitMB) && r.storageLimitMB >= 1 ? r.storageLimitMB : DEFAULT_CLIP_PREFS.storageLimitMB;
+  return { clipCount: count, storageLimitMB: mb };
+}
+
+const readStored = (store: Store | null): Record<string, unknown> => {
+  try {
+    const v: unknown = JSON.parse(store?.getItem(KEYS.settings) ?? "null");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+
+export const loadClipPrefs = (store: Store | null = storage()): ClipPrefs => readClipPrefs(readStored(store));
+
+export function saveClipPrefs(value: ClipPrefs, store: Store | null = storage()): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(KEYS.settings, JSON.stringify({ ...readStored(store), ...readClipPrefs(value) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** T6: Grant's inputs for the Claude Code hand-off (Settings fields, Grant 2026-12-11), kept in shatter.settings as
+ *  claudeCodeFolders (one folder per entry) and summaryRequest ("" = not set: the session shows the marked draft). */
+export interface HandoffPrefs {
+  claudeCodeFolders: string[];
+  summaryRequest: string;
+}
+export const DEFAULT_HANDOFF_PREFS: HandoffPrefs = { claudeCodeFolders: [], summaryRequest: "" };
+const HANDOFF_KEYS = ["claudeCodeFolders", "summaryRequest"] as const;
+
+export function readHandoffPrefs(raw: unknown): HandoffPrefs {
+  const r = raw && typeof raw === "object" ? (raw as Partial<Record<keyof HandoffPrefs, unknown>>) : {};
+  const folders = Array.isArray(r.claudeCodeFolders) ? r.claudeCodeFolders.filter((f): f is string => typeof f === "string").map((f) => f.trim()).filter(Boolean) : [];
+  return { claudeCodeFolders: folders, summaryRequest: typeof r.summaryRequest === "string" ? r.summaryRequest.trim() : "" };
+}
+
+export const loadHandoffPrefs = (store: Store | null = storage()): HandoffPrefs => readHandoffPrefs(readStored(store));
+
+export function saveHandoffPrefs(value: HandoffPrefs, store: Store | null = storage()): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(KEYS.settings, JSON.stringify({ ...readStored(store), ...readHandoffPrefs(value) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** T8: Grant's inputs for remote viewing (Settings fields, Grant 2026-12-11), kept in shatter.settings as vncPorts
+ *  (Settings → VNC ports: the first is the port of a vnc shortcut without one; [] = not set, 5900 then (A)) and
+ *  controlRule (free text, shown as the Control button's title; "" = not set; not enforced). */
+export interface RemotePrefs {
+  vncPorts: number[];
+  controlRule: string;
+  /** T8 review: Grant's ultravnc.ini on this PC (Windows); "" = not set, and the helper does not start UltraVNC (A). */
+  ultravncSettings: string;
+}
+export const DEFAULT_REMOTE_PREFS: RemotePrefs = { vncPorts: [], controlRule: "", ultravncSettings: "" };
+const REMOTE_KEYS = ["vncPorts", "controlRule", "ultravncSettings"] as const;
+
+export function readRemotePrefs(raw: unknown): RemotePrefs {
+  const r = raw && typeof raw === "object" ? (raw as Partial<Record<keyof RemotePrefs, unknown>>) : {};
+  const ports = Array.isArray(r.vncPorts) ? r.vncPorts.filter((p): p is number => Number.isInteger(p) && (p as number) >= 1 && (p as number) <= 65535) : [];
+  return { vncPorts: [...new Set(ports)], controlRule: typeof r.controlRule === "string" ? r.controlRule.trim() : "", ultravncSettings: typeof r.ultravncSettings === "string" ? r.ultravncSettings.trim() : "" };
+}
+
+export const loadRemotePrefs = (store: Store | null = storage()): RemotePrefs => readRemotePrefs(readStored(store));
+
+export function saveRemotePrefs(value: RemotePrefs, store: Store | null = storage()): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(KEYS.settings, JSON.stringify({ ...readStored(store), ...readRemotePrefs(value) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** T9: Grant's saved ports per node (Settings → Open port → Saved ports, and the dialog's Save port; Grant
+ *  2026-12-11 input as a Settings field), kept in shatter.settings as savedPorts (node → ports in saved order). */
+export type SavedPorts = Record<string, number[]>;
+const PORT_KEYS = ["savedPorts"] as const;
+
+export const loadSavedPorts = (store: Store | null = storage()): SavedPorts => readSavedPorts(readStored(store).savedPorts);
+
+export function saveSavedPorts(value: SavedPorts, store: Store | null = storage()): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(KEYS.settings, JSON.stringify({ ...readStored(store), savedPorts: readSavedPorts(value) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Remember one choice. Returns false when it could not be stored (it still applies this session). */
 export function savePref<K extends keyof Prefs>(key: K, value: Prefs[K], store: Store | null = storage()): boolean {
   try {
     if (!store) return false;
-    store.setItem(KEYS[key], key === "settings" ? JSON.stringify(value) : String(value));
+    if (key === "settings") {
+      // T5: the clip fields saved beside the settings stay (T6: and the hand-off fields; T8: and remote viewing's; T9: saved ports).
+      const old = readStored(store);
+      const kept = Object.fromEntries([...CLIP_KEYS, ...HANDOFF_KEYS, ...REMOTE_KEYS, ...PORT_KEYS].filter((k) => k in old).map((k) => [k, old[k]]));
+      store.setItem(KEYS.settings, JSON.stringify({ ...(value as object), ...kept }));
+    } else store.setItem(KEYS[key], String(value));
     return true;
   } catch {
     return false;

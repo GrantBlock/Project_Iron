@@ -11,8 +11,8 @@ export default defineConfig({
   publicDir: "electron/icons",
   define: { __SHATTER_VERSION__: JSON.stringify(version) },
   // T2: pre-bundle the session model's dependencies at start, so the dev server never reloads the page mid-test
-  // when it first meets them.
-  optimizeDeps: { include: ["fflate", "zod"] },
+  // when it first meets them (T8: and noVNC, loaded when the first VNC view opens).
+  optimizeDeps: { include: ["fflate", "zod", "@novnc/novnc"] },
   server: {
     port: 1420,
     strictPort: true,

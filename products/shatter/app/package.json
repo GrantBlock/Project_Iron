@@ -21,9 +21,10 @@
     "lint": "eslint .",
     "electron:dev": "node scripts/electron-dev.mjs",
     "dist": "pnpm build && electron-builder --win nsis portable --x64",
-    "dist:offline": "pnpm build && electron-builder --win nsis --x64 -c.nsis.artifactName=Shatter-Setup-${version}-offline.exe"
+    "dist:offline": "pnpm build && electron-builder --win nsis --x64 -c.nsis.artifactName=Shatter-Setup-\\${version}-offline.exe"
   },
   "dependencies": {
+    "@novnc/novnc": "1.7.0",
     "fflate": "^0.8.2",
     "lucide-static": "0.460.0",
     "react": "^18.3.1",
@@ -42,6 +43,7 @@
     "electron-builder": "^25.1.8",
     "eslint": "^10.15.0",
     "jsdom": "^31.0.1",
+    "resedit": "2.0.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",
     "vite": "^8.3.8",
@@ -50,7 +52,10 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "electron"
-    ]
+    ],
+    "patchedDependencies": {
+      "app-builder-lib@25.1.8": "patches/app-builder-lib@25.1.8.patch"
+    }
   },
   "build": {
     "appId": "com.blockconcepts.shatter",
@@ -77,7 +82,7 @@
         }
       ],
       "icon": "electron/icons/icon.ico",
-      "signAndEditExecutable": true
+      "signAndEditExecutable": false
     },
     "portable": {
       "artifactName": "Shatter-${version}-portable.exe"
@@ -98,7 +103,20 @@
       "installerIcon": "electron/icons/icon.ico",
       "uninstallerIcon": "electron/icons/icon.ico",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Shatter-Setup-${version}.exe"
-    }
+      "artifactName": "Shatter-Setup-${version}.exe",
+      "include": "build/installer.nsh"
+    },
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "shatter.mjs",
+          "shatter.cmd"
+        ]
+      }
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "publish": []
   }
 }

@@ -51,4 +51,101 @@ contextBridge.exposeInMainWorld("shatter", {
       return () => ipcRenderer.removeListener("shatter:vpn-event", wrapped);
     },
   },
+  // T4: communal clips on the Shatter host, and the watched folders of Settings.
+  clips: {
+    list: (sessionId) => call("shatter:clips-list", sessionId),
+    setActive: (sessionId) => call("shatter:clips-set-active", sessionId),
+    onAdded: (listener) => {
+      const wrapped = (_event, clip) => listener(clip);
+      ipcRenderer.on("shatter:clip-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-added", wrapped);
+    },
+    // T5: a clip unpinned on any PC.
+    onRemoved: (listener) => {
+      const wrapped = (_event, e) => listener(e);
+      ipcRenderer.on("shatter:clip-removed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-removed", wrapped);
+    },
+  },
+  // T5: this PC's Copies (clipboard capture in main), Pin, Unpin, Pull and the clip limits.
+  clipboard: {
+    copies: (sessionId) => call("shatter:clipboard-copies", sessionId),
+    onChanged: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on("shatter:copies-changed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:copies-changed", wrapped);
+    },
+    pin: (clipId) => call("shatter:clipboard-pin", clipId),
+    unpin: (sessionId, clipId) => call("shatter:clipboard-unpin", sessionId, clipId),
+    clipText: (sessionId, clipId) => call("shatter:clipboard-clip-text", sessionId, clipId),
+    open: (sessionId, clipId) => call("shatter:clipboard-open", sessionId, clipId),
+    peerClips: (sessionId) => call("shatter:clipboard-peer-clips", sessionId),
+    pull: (sessionId, pc, clipId) => call("shatter:clipboard-pull", sessionId, pc, clipId),
+    limits: () => call("shatter:clipboard-limits"),
+    setLimits: (limits) => call("shatter:clipboard-set-limits", limits),
+  },
+  collide: {
+    folders: () => call("shatter:collide-folders"),
+    saveFolders: (folders) => call("shatter:collide-save-folders", folders),
+  },
+  // T6: summaries on the Shatter host and this PC's inbox (Unsorted).
+  summaries: {
+    list: (sessionId) => call("shatter:summaries-list", sessionId),
+    body: (sessionId, summaryId) => call("shatter:summaries-body", sessionId, summaryId),
+    add: (sessionId, summary) => call("shatter:summaries-add", sessionId, summary),
+    onAdded: (listener) => {
+      const wrapped = (_event, summary) => listener(summary);
+      ipcRenderer.on("shatter:summary-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:summary-added", wrapped);
+    },
+  },
+  inbox: {
+    unsorted: () => call("shatter:inbox-unsorted"),
+    onUnsorted: (listener) => {
+      const wrapped = (_event, rows) => listener(rows);
+      ipcRenderer.on("shatter:inbox-unsorted-changed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:inbox-unsorted-changed", wrapped);
+    },
+  },
+  // T7: source shortcuts (shortcuts.json on the host); opening sends ids only, main reads and checks the target.
+  shortcuts: {
+    list: (sessionId) => call("shatter:shortcuts-list", sessionId),
+    save: (sessionId, list) => call("shatter:shortcuts-save", sessionId, list),
+    open: (sessionId, shortcutId) => call("shatter:shortcuts-open", sessionId, shortcutId),
+    openWindow: (sessionId, shortcutId) => call("shatter:shortcuts-open-window", sessionId, shortcutId),
+    setInput: (webContentsId, control) => call("shatter:shortcuts-set-input", webContentsId, control),
+  },
+  // T8: embedded VNC. Ids only for opening (main reads and checks the shortcut); the bytes of a view go both ways.
+  vnc: {
+    open: (sessionId, shortcutId, port, options) => call("shatter:vnc-open", sessionId, shortcutId, port, options),
+    send: (id, data) => call("shatter:vnc-send", id, data),
+    close: (id) => call("shatter:vnc-close", id),
+    password: (id) => call("shatter:vnc-password", id),
+    onData: (listener) => {
+      const wrapped = (_event, id, data) => listener(id, data);
+      ipcRenderer.on("shatter:vnc-data", wrapped);
+      return () => ipcRenderer.removeListener("shatter:vnc-data", wrapped);
+    },
+    onClosed: (listener) => {
+      const wrapped = (_event, id, reason) => listener(id, reason);
+      ipcRenderer.on("shatter:vnc-closed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:vnc-closed", wrapped);
+    },
+  },
+  // T9: Open port. Main scans and checks the node against the mesh; `shatter open-port` arrives as onOpen.
+  ports: {
+    scan: (node) => call("shatter:ports-scan", node),
+    connect: (sessionId, node, port, kind) => call("shatter:ports-connect", sessionId, node, port, kind),
+    onOpen: (listener) => {
+      const wrapped = (_event, e) => listener(e);
+      ipcRenderer.on("shatter:port-open", wrapped);
+      return () => ipcRenderer.removeListener("shatter:port-open", wrapped);
+    },
+  },
+  // T10: saved chats (saved-chats.json on the host); the helper request sends ids only, main reads and checks the chat.
+  chats: {
+    list: (sessionId) => call("shatter:chats-list", sessionId),
+    save: (sessionId, list) => call("shatter:chats-save", sessionId, list),
+    showChat: (sessionId, chatId) => call("shatter:chats-open", sessionId, chatId),
+  },
 });

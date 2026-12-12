@@ -58,7 +58,7 @@ export function createFakeVpn(win: Window): VpnBackend {
   const listeners = new Set<(s: VpnSnapshot) => void>();
   const watcher = createVpnWatcher({ adapter: createTailscale({ exec, bin: "tailscale" }), onChange: (s) => listeners.forEach((l) => l(s)) });
   watcher.start();
-  const w = win as unknown as { __shatterFake?: { vpn: FakeVpnControl } };
+  const w = win as unknown as { __shatterFake?: Record<string, unknown> & { vpn?: FakeVpnControl } };
   const exposed = { vpn: control };
 
   return {
@@ -75,14 +75,19 @@ export function createFakeVpn(win: Window): VpnBackend {
     // Exposed by the backend the shell keeps (it subscribes), so React's double effect in dev never leaves the
     // page with a closed fake.
     subscribe(l) {
-      w.__shatterFake = exposed;
+      // T7: added to the other fakes' doors (?fake&fakeVpn=1), never in place of them.
+      w.__shatterFake = { ...(w.__shatterFake ?? {}), ...exposed };
       listeners.add(l);
       return () => listeners.delete(l);
     },
     close() {
       watcher.stop();
       listeners.clear();
-      if (w.__shatterFake === exposed) delete w.__shatterFake;
+      if (w.__shatterFake?.vpn === control) {
+        const rest = Object.fromEntries(Object.entries(w.__shatterFake).filter(([k]) => k !== "vpn"));
+        if (Object.keys(rest).length) w.__shatterFake = rest;
+        else delete w.__shatterFake;
+      }
     },
   };
 }
