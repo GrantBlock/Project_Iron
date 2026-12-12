@@ -1,6 +1,6 @@
 # App roadmap: Phase 1 for every app
 
-2026-12-11 · Planner (Irileth) with Grant. **Draft (not yet approved by Grant).** Numbers marked (A) are estimates from Shatter Run 1, night 1.
+2026-12-11 · Planner (Irileth) with Grant. **Priority order decided by Grant 2026-12-11: Collide, Shatter, Frag, Jolt, Hoard.** Lite and Designer are parked (already built; their leftovers wait). The rest is Draft (not yet approved by Grant). Numbers marked (A) are estimates from Shatter Run 1, night 1.
 
 **Phase 1 (A)** = the app's Run 1 board done: tests pass on the cloud, reviewed, and a Windows test build (or, for Hoard, an installable phone build) Grant can try. Real-world checks on Grant's PCs come after.
 
@@ -8,13 +8,13 @@
 
 | App | What it is | Phase 1 state | Tasks left (A) | Waiting on Grant |
 | --- | --- | --- | --- | --- |
-| Collide | Snip + Markdown markup, server storage | Built (Runs 1–4b); 0.1.2 on Windows | 1: test build with `resedit` | Run 4 decisions (delayed) |
-| Lite (P16) | Offline viewer from the prototype | Built (2026-11-17) | 0–1: test build | — |
-| Designer (P08) | 3D mesh viewer + chat editor | Built (D01–D09, PR #11) | 1: real Meshy client | Meshy held until needed |
-| Shatter | Multi-PC sessions, clipboard, VNC, transfer | T1–T3 done; T4 built | 8: T4–T11 | Settings values later |
-| Frag | Screen-reading assistant (sidebar + own app) | Brief + design; run set for 2026-12-12 | 12: T1–T12 | Design copied at the prep check |
-| Hoard | Mobile app for Shatter | Logo + stub | ~9 (A) after a brief | Platform and scope (`products/hoard/README.md`) |
-| Jolt | Not described yet | Logo (draft) | ~10 (A) after a brief | What Jolt is |
+| Collide (1) | Snip + Markdown markup, server storage | Built (Runs 1–4b); 0.1.2 on Windows | 1: test build with `resedit` | Run 4 decisions (delayed) |
+| Lite (P16), parked | Offline viewer from the prototype | Built (2026-11-17) | 0–1: test build | — |
+| Designer (P08), parked | 3D mesh viewer + chat editor | Built (D01–D09, PR #11) | 1: real Meshy client | Meshy held until needed |
+| Shatter (2) | Multi-PC sessions, clipboard, VNC, transfer | T1–T3 done; T4 built | 8: T4–T11 | Settings values later |
+| Frag (3) | Screen-reading assistant (sidebar + own app) | Brief + design; run set for 2026-12-12 | 12: T1–T12 | Design copied at the prep check |
+| Hoard (5) | Mobile app for Shatter | Logo + stub | ~9 (A) after a brief | Platform and scope (`products/hoard/README.md`) |
+| Jolt (4) | Not described yet | Logo (draft) | ~10 (A) after a brief | What Jolt is |
 
 **Total left: about 41 tasks (A)**, plus three briefs (Hoard, Jolt) and Frag's design hand-off.
 
@@ -42,13 +42,13 @@ Caveats: Max plans also have a weekly limit that Anthropic does not publish as a
 
 | Night | Run | Tasks | Needs before it starts |
 | --- | --- | --- | --- |
-| Fri 2026-12-11 | Shatter Run 1, night 2 (already scheduled, on Pro) | T4–T6, T11 if usage allows | — |
-| Sat 2026-12-12 | Frag Run 1 (scheduled) | T1–T12 | Frag design copied (8:30 PM prep check) |
-| Sun 2026-12-13 | Shatter Run 1, finish | T7–T11 | — |
-| Mon 2026-12-14 | Frag finish + Collide and Lite test builds (`resedit`) | Frag leftovers, 2 builds | — |
-| Tue 2026-12-15 | Hoard Run 1 | ~9 | Hoard brief answered (platforms, scope, connection) |
-| Wed 2026-12-16 | Jolt Run 1 | ~10 | Jolt brief |
-| Thu 2026-12-17 | Catch-up: blocked items, fixes from Grant's Windows checks | — | Grant's test notes |
+| Fri 2026-12-11 | **Collide** test build first (T51 with `resedit`, test folder only), then **Shatter** Run 1 night 2 (already scheduled, on Pro) | Collide T51; Shatter T4–T6, T11 if usage allows | — |
+| Sat 2026-12-12 | **Frag** Run 1 (scheduled) | T1–T12 | Frag design copied (8:30 PM prep check); it starts only if Shatter is finished, else Shatter continues |
+| Sun 2026-12-13 | **Shatter** finish | T7–T11 | — |
+| Mon 2026-12-14 | **Frag** finish | Frag leftovers | — |
+| Tue 2026-12-15 | **Jolt** Run 1 | ~10 | Jolt brief |
+| Wed 2026-12-16 | **Hoard** Run 1 | ~9 | Hoard brief (platforms, scope, connection) |
+| Thu 2026-12-17 | Catch-up: blocked items, fixes from Grant's Windows checks; Lite test build if usage remains | — | Grant's test notes |
 
 Daytime: Grant reviews the morning report and pull requests, answers questions, and tests builds on Windows. Agents do not run in business hours (7 AM to 6 PM).
 
