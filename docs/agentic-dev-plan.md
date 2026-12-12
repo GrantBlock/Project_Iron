@@ -172,6 +172,8 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: The current Jolt prototype is Grant's artifact "Jolt concept prototype", version 1797098099 (already in `products/jolt/design/prototype/`) (Grant).
 - [stated] 2026-12-12: The run queue continues past the Monday 2026-12-14 reset, in off hours only (9:00 PM – 9:00 AM Central), to Monday 2026-12-21 9:00 AM (Grant).
 - [stated] 2026-12-12: Grant's specs added: `products/distill/SPEC.md` (draft v5, O1–O19 answered, board T1–T16) and `products/burst/SPEC.md` + `HANDOFF.md` (planning draft, board B01–B12, O1–O14 open) (Grant).
+- [stated] 2026-12-12: Jolt OPEN J1–J12: "use the recommended defaults" (Grant). Answers in `products/jolt/SPEC.md` "Answers": fixed Local roots; Local and this PC's clips readable when Netting is unreachable; host apps open Jolt through the Netting Agent API; peer pull behind Pull (Shatter D7); clip limits as Shatter D21, no expiry for pins; no extra encryption in Run 1; keep blocked stubs; warn before key-like files go to Shared; Netting core and Agent in `products/netting/core|agent`, Jolt on fakes; app hookups in each app's next run; Shatter's own clipboard migrates later; Aura Lichen, `AGPL-3.0-only`, Windows-only Run 1. Layout follows the prototype. Jolt's board is approved and queue item 3 is ready.
+- [stated] 2026-12-12: Burst O1–O14: "use the recommended defaults" (Grant). Answers in `products/burst/HANDOFF.md`; business hours in O7 = 9:00 AM – 9:00 PM Central; O11 port and O13 icon/hex stay placeholders (no default). Burst's board is approved and queue item 7 is ready; it runs under the queue rules.
 
 ## Roles
 

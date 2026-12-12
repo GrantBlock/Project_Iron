@@ -349,3 +349,27 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 | J10 | Are the Collide Recent, Shatter clipboard and Frag Add photo hookups in Jolt Run 1, or in each app's next run? |
 | J11 | Shatter Run 1 is building its own clipboard now (T5 on `shatter/T5-clipboard`: capture, host server on 3600, filter). Pause T5, finish it as-is and migrate later, or rescope it to the Jolt contract? |
 | J12 | Small items: default theme (Shatter uses Aura Lichen); AGPL-3.0-only or -or-later in the SPDX headers; is Jolt Windows-only in Run 1? |
+
+## Answers (Grant 2026-12-12: "use the recommended defaults")
+
+Grant took the recommended default for every OPEN item. Where the spec had no explicit recommendation, the default is the spec's own (A) line or an earlier decision, as named. These replace the OPEN rows above for the run.
+
+| ID | Answer |
+| --- | --- |
+| J1 | Fixed Local roots: Documents, Desktop, Downloads, plus folders the user adds in Settings; protected folders never listed (spec "Files"). |
+| J2 | Keep Local browsing and this PC's clip history readable; Shared is greyed out with the unreachable state, never shown as current (success criterion 7). |
+| J3 | Through the Netting Agent's local API, as drafted (`127.0.0.1:[agent-port]`, `@netting/jolt-client`). |
+| J4 | Yes, on demand behind **Pull**, as Shatter D7 (local history → peer pull → pinned). |
+| J5 | Shatter D21: 5–15 clips (default 10) and 250 MB per PC; no age limit; pinned clips never expire. |
+| J6 | No extra encryption in Run 1 beyond disk encryption on the Netting host; revisit later. |
+| J7 | Keep the stub row (type, time, device, app, rule id; never content), as in screen 3. |
+| J8 | Warn and ask before copying key-like files (`.env`, `*.pem`, `*.key`, `id_*`) to Shared; do not refuse. |
+| J9 | `products/netting/core/` and `products/netting/agent/`; Jolt Run 1 builds against the fakes; the real ones come in Netting core's run (queue item 6). |
+| J10 | In each app's next run (spec "Per-app wiring"); Jolt Run 1 proves the contract with the reference test host. |
+| J11 | Overtaken: Shatter Run 1 finished T5 with its own clipboard; it migrates to the Jolt contract in Shatter's next run. Jolt Run 1 does not touch `products/shatter/`. |
+| J12 | Default theme Aura Lichen (as Shatter); SPDX `AGPL-3.0-only` (as Distill); Windows-only builds in Run 1. |
+
+**Also for the run:**
+- **Layout follows the prototype** (`design/prototype/index.html`, artifact version 1797098099) and `README.md` "Prototype layout" (Grant 2026-12-12), where screens 1–2 above differ. T4 becomes: This PC and Other devices trees, copy across with drag and **Share to Netting**, name clash prompt.
+- **2026-12-12 decisions apply** (`README.md`): Jolt's conflict window (Save as a copy, Merge, Overwrite), links not copies, the AI rule, `.jolt` items (`format`, `ownerApp`) in the data model.
+- **Icon:** the draft set in `design/app-icons/Jolt/` (white-on-flame, black-on-transparent); never redraw it.

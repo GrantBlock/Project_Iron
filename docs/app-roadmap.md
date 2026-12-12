@@ -15,8 +15,8 @@
 | Distill (5, Grant 2026-12-12) | Notes and context editor; runs inside Hoard on phone and iPad | Prototype v2 (8 screens) in `products/netting/desktop/apps/distill/`; `SPEC.md` draft v5, board T1–T16 | 16 (T11 later) | Board approval |
 | Hoard (6) | Mobile app for Shatter (Android, iOS, iPadOS); hosts Distill, voice client for Netting core | Logo + stub | ~9 (A) after a brief | Brief (Grant, another chat) |
 | Netting OS (7, last) | Connects all the prototypes together; Netting core is its AI (all AI for every app, speech services, voice agent) | Stub `products/netting/README.md`, `VOICE.md` (V1–V9); logo: Netting web icon, black ink (draft) | V1–V9 + rest after a brief (A) | What it connects and how (after Hoard) |
-| Jolt (4) | File explorer (Local/Shared), synced clipboard, picker for the other apps | Prototype (artifact v1797098099); `SPEC.md` and `HANDOFF.md` (draft board T1–T11, 2026-12-11) | 11 (A) | OPEN J1–J12 in `products/jolt/SPEC.md` |
-| Burst (8, end; Grant 2026-12-12) | Planner for the agents' nightly runs (week, day, month, year views) | Prototype (6 boards) in `products/netting/desktop/apps/burst/`; stub `products/burst/README.md` | 12 (B01–B12) | O1–O14, icon, accent hex |
+| Jolt (4) | File explorer (Local/Shared), synced clipboard, picker for the other apps | Prototype (artifact v1797098099); `SPEC.md` and `HANDOFF.md` (draft board T1–T11, 2026-12-11) | 11 (A) | — (J1–J12 defaults, 2026-12-12) |
+| Burst (8, end; Grant 2026-12-12) | Planner for the agents' nightly runs (week, day, month, year views) | Prototype (6 boards) in `products/netting/desktop/apps/burst/`; stub `products/burst/README.md` | 12 (B01–B12) | Icon and accent hex (O13) |
 
 **Total left: about 40 tasks (A)** for Collide, Shatter, Frag, Jolt and Hoard, plus briefs for Jolt, Hoard and Netting OS, and Frag's design hand-off. Netting OS is sized after its brief.
 

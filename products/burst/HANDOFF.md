@@ -1,6 +1,6 @@
 # Burst — Run 1 Starting Handoff (planning, not scheduled)
 
-Updated 2026-12-12 by the plan chat (Grant). **Nothing built yet. Tickets are not cut until Grant answers O1–O14 below.** Proposed home `products/burst/` in `project_iron`; spec in `SPEC.md` (this folder). Board B01 to B12 Not started. Nothing blocked.
+Updated 2026-12-12 by the plan chat (Grant). **Nothing built yet. O1–O14 answered with the recommended defaults (Grant 2026-12-12), except O13 (icon, hex: placeholder until sent). Board approved; ready for the run queue (item 7).** Proposed home `products/burst/` in `project_iron`; spec in `SPEC.md` (this folder). Board B01 to B12 Not started. Nothing blocked.
 
 ### Board (Draft, not yet approved by Grant)
 
@@ -45,6 +45,27 @@ Run 1 = **view-only** Burst against a Netting API contract + fake Netting server
 | O12 | Run history and log retention, and where logs live | e.g. 90 days of runs, 30 days of full logs, on Netting (not Jolt); outputs stay in Jolt until deleted | 90 / 30 days on Netting (A) |
 | O13 | Icon and accent | Mauve-gray hex; icon draft or complete | [Grant: send hex + icon files] |
 | O14 | When the run happens and who runs it | Team A or B, date; after the Burst prototype chat | After the prototype; team and date [Grant] |
+
+### Answers (Grant 2026-12-12: "use the recommended defaults")
+
+| # | Answer |
+| --- | --- |
+| O1 | a) view-only |
+| O2 | a) checked-in `agents/schedule.yaml` + Netting polls the public repo now; c) Netting as the scheduler is the long-term goal |
+| O3 | c) opt-in projects, Project Iron opted in |
+| O4 | a) CalDAV (Radicale) on Netting, read-only in Burst Run 1 |
+| O5 | a) no feed in Run 1; b) `.ics` feed later |
+| O6 | America/Chicago, Monday start |
+| O7 | All 5 rules; 1 heavy run per device; 75 % per account window; business hours = Grant's working hours 9:00 AM – 9:00 PM Central (decided 2026-12-12) |
+| O8 | a) no notifications; decide ntfy vs Web Push before the Hoard notify run |
+| O9 | b) agent runs all Shared, Local = "this device" filter; Frag keeps its own Local default |
+| O10 | a) a Send to Distill button per run |
+| O11 | Fake server + contract in Run 1; port stays `[burst-port]` until Grant sets it (no default given; the fake server takes it from config) |
+| O12 | 90 days of runs, 30 days of full logs, on Netting; outputs stay in Jolt until deleted |
+| O13 | **No default:** Grant to send the mauve-gray hex and icon files. Until then the run uses a placeholder token `[burst-accent]` and the desktop's stand-in mark (A, as Distill's placeholder rule) |
+| O14 | After the prototype (now in `products/netting/desktop/apps/burst/`); runs from the queue, last (item 7), off hours |
+
+Run setup above is replaced by the queue rules (`docs/run-queue.md`): branch `burst/run` cut from Grant's newest session branch; Planner and Coder Opus 5.5, Tester and Reviewer Sonnet; 9:00 PM – 9:00 AM Central, no new task after 8:30 AM. The run creates `PLAN.md`, `PROGRESS.md` and `tickets/B01.md`–`B12.md` at its start.
 
 ### Run setup (filled when scheduled)
 
