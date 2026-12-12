@@ -1,0 +1,62 @@
+# App roadmap: Phase 1 for every app
+
+2026-12-11 · Planner (Irileth) with Grant. **Draft (not yet approved by Grant).** Numbers marked (A) are estimates from Shatter Run 1, night 1.
+
+**Phase 1 (A)** = the app's Run 1 board done: tests pass on the cloud, reviewed, and a Windows test build (or, for Hoard, an installable phone build) Grant can try. Real-world checks on Grant's PCs come after.
+
+## Where each app stands
+
+| App | What it is | Phase 1 state | Tasks left (A) | Waiting on Grant |
+| --- | --- | --- | --- | --- |
+| Collide | Snip + Markdown markup, server storage | Built (Runs 1–4b); 0.1.2 on Windows | 1: test build with `resedit` | Run 4 decisions (delayed) |
+| Lite (P16) | Offline viewer from the prototype | Built (2026-11-17) | 0–1: test build | — |
+| Designer (P08) | 3D mesh viewer + chat editor | Built (D01–D09, PR #11) | 1: real Meshy client | Meshy held until needed |
+| Shatter | Multi-PC sessions, clipboard, VNC, transfer | T1–T3 done; T4 built | 8: T4–T11 | Settings values later |
+| Frag | Screen-reading assistant (sidebar + own app) | Brief + design; run set for 2026-12-12 | 12: T1–T12 | Design copied at the prep check |
+| Hoard | Mobile app for Shatter | Logo + stub | ~9 (A) after a brief | Platform and scope (`products/hoard/README.md`) |
+| Jolt | Not described yet | Logo (draft) | ~10 (A) after a brief | What Jolt is |
+
+**Total left: about 41 tasks (A)**, plus three briefs (Hoard, Jolt) and Frag's design hand-off.
+
+## Measured rate (Shatter Run 1, night 1, on Pro)
+
+- All roles on Opus 5.5: each 5-hour usage window lasted **about 40 minutes** of agent work and finished **about 1.5–2 tasks**. Two windows in the night gave about 3.5 tasks (T1–T3 done, T4 built).
+- Cost of that work at list API prices: about $51, so **about $15 a task** (A). This is what the subscription absorbs.
+- When usage is not the limit, one task takes **20–40 minutes** of wall clock (tests first, build, review, retest), one task at a time.
+
+## Rate by plan (A)
+
+Night = 10:00 PM to 7:00 AM Central (9 hours, about 2 usage windows). Stretched settings (Tester and Reviewer on Sonnet 5.5) count as about 1.5 times the work per window.
+
+| Plan | Price | Usage per 5-hour window vs Pro | Tasks per night (A) | What limits it | ~41 tasks take (A) |
+| --- | --- | --- | --- | --- | --- |
+| Pro (now) | $20/month | 1x | 4–6 (stretched, hourly resume) | Usage: windows run out in under an hour | 8–10 nights; the weekly cap may add days |
+| Max 5x | $100/month | 5x | 12–16 | Wall clock (one task at a time) | **3–4 nights** |
+| Max 20x | $200/month | 20x | 25–30 with two runs in parallel (e.g. Shatter and Frag, Team A and Team B) | Wall clock and Grant's review time | **2 nights** |
+
+Caveats: Max plans also have a weekly limit that Anthropic does not publish as a number; heavy nightly runs may hit it before the end of a week on Max 5x (A). Usage is shared with Grant's own Claude chats, so the 75% stop rule stays.
+
+**Recommendation (A):** Max 5x. It removes usage as the bottleneck for one run a night, which is how the process is built. Max 20x pays off only if two products run side by side each night; the real limit then becomes Grant's decisions, design and Windows checks.
+
+## Plan (with Max 5x) (A)
+
+| Night | Run | Tasks | Needs before it starts |
+| --- | --- | --- | --- |
+| Fri 2026-12-11 | Shatter Run 1, night 2 (already scheduled, on Pro) | T4–T6, T11 if usage allows | — |
+| Sat 2026-12-12 | Frag Run 1 (scheduled) | T1–T12 | Frag design copied (8:30 PM prep check) |
+| Sun 2026-12-13 | Shatter Run 1, finish | T7–T11 | — |
+| Mon 2026-12-14 | Frag finish + Collide and Lite test builds (`resedit`) | Frag leftovers, 2 builds | — |
+| Tue 2026-12-15 | Hoard Run 1 | ~9 | Hoard brief answered (platforms, scope, connection) |
+| Wed 2026-12-16 | Jolt Run 1 | ~10 | Jolt brief |
+| Thu 2026-12-17 | Catch-up: blocked items, fixes from Grant's Windows checks | — | Grant's test notes |
+
+Daytime: Grant reviews the morning report and pull requests, answers questions, and tests builds on Windows. Agents do not run in business hours (7 AM to 6 PM).
+
+Without Max (Pro): the same order, about two to three times as many nights (to about 2026-12-28 or later).
+
+## Questions for Grant
+
+1. Upgrade to Max 5x, Max 20x, or stay on Pro?
+2. What is Jolt, and is it in Phase 1?
+3. Hoard's platforms and first-version scope (`products/hoard/README.md`).
+4. Is "Phase 1" as defined above right (board done + test build), or should it include your Windows checks passing?
