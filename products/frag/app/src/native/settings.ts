@@ -106,8 +106,9 @@ export function createSettings(deps: SettingsDeps): SettingsStore {
     save(value) {
       if (!value || typeof value !== "object") throw new Error("Frag could not save its settings: they were not readable. Change a setting and save again.");
       const s = readSettings(value);
-      // T9: a save without retentionDays keeps the one in settings.json (A).
-      if (!("retentionDays" in value)) s.retentionDays = store.get().retentionDays;
+      // T9: a save without retentionDays, or with an invalid one, keeps the one in settings.json (7 when none; ISSUES 19, 21).
+      const r = (value as Record<string, unknown>).retentionDays;
+      if (!("retentionDays" in value) || validRetentionDays(r) === null) s.retentionDays = store.get().retentionDays;
       let failure: unknown = null;
       try {
         write(s);
