@@ -8,14 +8,15 @@ import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
 import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
-import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
+import { applyTheme, loadClipPrefs, loadPrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, savePref, type AuraGround, type ClipPrefs, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
 import { applyEvent, pickBackend } from "./sessions";
 import { Sidebar } from "./Sidebar";
 import { loadVpnBackend, VPN_OFF, type VpnBackend } from "./vpn";
-import { loadClipsBackend, mergeClips, sessionClips, transfersOf, type ClipsBackend } from "./clips";
-import { ClipList } from "./ClipList";
+import { dropClip, hookRow, loadClipsBackend, mergeClips, sessionClips, transfersOf, type ClipsBackend, type PeerClip } from "./clips";
+import { RightSidebar } from "./ClipList";
 import type { Clip } from "../native/clip";
+import type { LocalClip } from "../native/clipboard/types";
 import { activateTab, activeTab, closeTab, noTabs, openTab, patchTab, type Tab, type TabsState } from "./tabs";
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
@@ -77,6 +78,22 @@ export function Shell() {
   const [clipsBackend, setClipsBackend] = useState<ClipsBackend | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
   const [folders, setFolders] = useState<CollideFoldersState | null>(null);
+  // T5: this PC's Copies of the session in front, the sections' collapse and the Pull panel; the clip limits.
+  const [copies, setCopies] = useState<LocalClip[]>([]);
+  const [copiesTick, setCopiesTick] = useState(0);
+  const [collapsed, setCollapsed] = useState({ clipboard: false, copies: false });
+  // The Pull panel is open for one session; switching sessions closes it.
+  const [pullFor, setPullFor] = useState<string | null>(null);
+  const [peers, setPeers] = useState<PeerClip[]>([]);
+  const [peersLoading, setPeersLoading] = useState(false);
+  const [clipPrefs, setClipPrefs] = useState<ClipPrefs>(loadClipPrefs);
+
+  useEffect(() => {
+    bridge()
+      ?.clipboard?.limits()
+      .then((l) => setClipPrefs(readClipPrefs(l)))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     bridge()
@@ -155,7 +172,8 @@ export function Shell() {
         loaded = b;
         if (!live) return b.close();
         setClipsBackend(b);
-        stop = b.subscribe((c) => setClips((l) => mergeClips(l, [c])));
+        const stops = [b.subscribe((c) => setClips((l) => mergeClips(l, [c]))), b.onRemoved((e) => setClips((l) => dropClip(l, e.id))), b.onCopiesChanged(() => setCopiesTick((n) => n + 1))];
+        stop = () => stops.forEach((f) => f());
       })
       .catch(() => undefined);
     return () => {
@@ -238,9 +256,119 @@ export function Shell() {
     };
   }, [clipsBackend, frontId]);
 
+  // T5: this PC's Copies of the session in front, listed again whenever they change.
+  useEffect(() => {
+    if (!clipsBackend || !frontId) {
+      setCopies([]);
+      return;
+    }
+    let live = true;
+    clipsBackend
+      .copies(frontId)
+      .then((l) => {
+        if (live) setCopies(l);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [clipsBackend, frontId, copiesTick]);
+
+  // T5: while the Pull panel is open it lists the other PCs' previews of the session in front.
+  const pullOpen = !!frontId && pullFor === frontId;
+  useEffect(() => {
+    if (!pullOpen || !clipsBackend || !frontId) {
+      setPeers([]);
+      return;
+    }
+    let live = true;
+    setPeersLoading(true);
+    clipsBackend
+      .peerClips(frontId)
+      .then((l) => {
+        if (live) setPeers(l);
+      })
+      .catch((e: unknown) => {
+        if (live) fail(e);
+      })
+      .finally(() => {
+        if (live) setPeersLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [pullOpen, clipsBackend, frontId, fail]);
+
+  const writeText = async (text: string | null) => {
+    if (text === null) {
+      setNotice({ tone: "error", text: "Only text and Markdown clips can be copied from here for now." });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({ tone: "success", text: "Copied" });
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const cb = (): ClipsBackend => {
+    if (!clipsBackend) throw new Error("Shatter's clipboard is not ready yet. Try again in a moment.");
+    return clipsBackend;
+  };
+  const clipAction = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const pin = (c: LocalClip) =>
+    void clipAction(async () => {
+      const pinned = await cb().pin(c.id);
+      setClips((l) => mergeClips(l, [pinned]));
+      setCopiesTick((n) => n + 1);
+    });
+  const unpin = (c: Clip) =>
+    void clipAction(async () => {
+      await cb().unpin(c.sessionId, c.id);
+      setClips((l) => dropClip(l, c.id));
+    });
+  const pull = (r: PeerClip) =>
+    void clipAction(async () => {
+      await cb().pull(r.clip.sessionId, r.pc, r.clip.id);
+      setCopiesTick((n) => n + 1);
+      setNotice({ tone: "success", text: `Pulled from ${r.pc}` });
+    });
+
+  const saveClipLimits = async (next: ClipPrefs) => {
+    setClipPrefs(next);
+    saveClipPrefs(next);
+    try {
+      await clipsBackend?.setLimits(next);
+      setNotice({ tone: "success", text: "Settings saved" });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   // The read-only test hook: always the latest state.
   const snapshot = useRef<ShellSnapshot | null>(null);
-  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: panels.left, right: panels.right, mode: settings.mode, port: settings.port, sessions, vpn, transfers };
+  snapshot.current = {
+    tabs: tabs.tabs,
+    active: tabs.active,
+    theme,
+    aura,
+    left: panels.left,
+    right: panels.right,
+    mode: settings.mode,
+    port: settings.port,
+    sessions,
+    vpn,
+    transfers,
+    clipboard: frontClips.map(hookRow),
+    copies: frontId ? copies.filter((c) => c.sessionId === frontId).map(hookRow) : [],
+    rightSidebar: { clipboardCollapsed: collapsed.clipboard, copiesCollapsed: collapsed.copies },
+  };
   useEffect(() => installHook(() => snapshot.current!), []);
 
   const openSettings = useCallback((section: string | null) => {
@@ -391,6 +519,8 @@ export function Shell() {
               onPassword={(pw) => void setPassword(pw)}
               folders={folders}
               onSaveFolders={(list) => void saveFolders(list)}
+              clipPrefs={clipPrefs}
+              onSaveClipPrefs={(l) => void saveClipLimits(l)}
             />
           ) : frontSession ? (
             <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)} />
@@ -399,19 +529,25 @@ export function Shell() {
           )}
         </main>
         {panels.right && (
-          <aside className="clip" aria-label="Clipboard" data-testid="clipboard">
-            <div className="head">
-              <span className="label">Clipboard</span>
-              {frontSession ? (
-                <span className="label" data-testid="clip-count">
-                  {frontClips.length}
-                </span>
-              ) : (
-                <Icon name="clipboard" size={14} />
-              )}
-            </div>
-            {frontSession ? <ClipList clips={frontClips} /> : <p className="empty">Open a session to see its clipboard. Pinned clips from every PC in the session show here.</p>}
-          </aside>
+          <RightSidebar
+            hasSession={!!frontSession}
+            clips={frontClips}
+            copies={frontId ? copies.filter((c) => c.sessionId === frontId) : []}
+            clipboardCollapsed={collapsed.clipboard}
+            copiesCollapsed={collapsed.copies}
+            onToggleClipboard={() => setCollapsed((c) => ({ ...c, clipboard: !c.clipboard }))}
+            onToggleCopies={() => setCollapsed((c) => ({ ...c, copies: !c.copies }))}
+            onCopy={(c) => void clipAction(async () => writeText(await cb().clipText(c)))}
+            onUnpin={unpin}
+            onOpen={(c) => void clipAction(() => cb().open(c))}
+            onPin={pin}
+            onCopyLocal={(c) => void writeText(c.text)}
+            pullOpen={pullOpen}
+            onTogglePull={() => setPullFor((p) => (p === frontId ? null : frontId))}
+            peers={peers}
+            peersLoading={peersLoading}
+            onPull={pull}
+          />
         )}
       </div>
       <footer className="statusbar">

@@ -10,9 +10,10 @@ import { createAccessStore, type AccessFileDeps } from "./host/access";
 import { createHub, type SessionHub } from "./host/hub";
 import { createHostServer, type HostServer, type HostServerDeps } from "./host/server";
 import { createStorage, type StorageFs } from "./host/storage";
-import { createClient, type ShatterClient } from "./client";
+import { createClient, ShatterHttpError, type HostEvent, type PulledClip, type ShatterClient } from "./client";
 import { readBindAddress } from "./hostConfig";
-import type { Clip, NewClip } from "./clip";
+import { PC_NAME, type Clip, type ClipPreview, type NewClip, type PeerReply, type PeerRequest } from "./clip";
+import { fromBase64 } from "./host/clips";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
@@ -38,6 +39,12 @@ export interface RuntimeDeps {
   onEvent: (e: RuntimeEvent) => void;
   /** T4: every communal clip stored on the host (this PC's or another's), for the window. */
   onClip?: (clip: Clip) => void;
+  /** T5: every communal clip unpinned on the host, for the window. */
+  onClipRemoved?: (e: { id: string; sessionId: string }) => void;
+  /** T5: this PC's node name (peer pull); without it this PC is not offered to the others. */
+  pcName?: () => string;
+  /** T5: this PC's answer to a peer request (its local clip history). */
+  answerPeer?: (r: PeerRequest) => Promise<PeerReply>;
   /** The address the host server binds; default host.json's bindAddress, else 127.0.0.1 (hostConfig.ts). Never a wildcard. */
   bindAddress?: string;
   /** Wait before reconnecting a dropped /events stream (default 5 s). */
@@ -76,6 +83,14 @@ export interface ClipsApi {
   list(sessionId: string): Promise<Clip[]>;
   /** The id of the session named "Unsorted", made when missing (A: where clips go with no session open). */
   unsorted(): Promise<string>;
+  /** T5 (Unpin). */
+  remove(sessionId: string, clipId: string): Promise<void>;
+  /** T5: one file of a communal clip. */
+  file(sessionId: string, clipId: string, name: string): Promise<Uint8Array>;
+  /** T5: the other connected PCs (this one left out). */
+  peers(): Promise<string[]>;
+  peerClips(sessionId: string, pc: string): Promise<ClipPreview[]>;
+  pull(sessionId: string, pc: string, clipId: string): Promise<PulledClip>;
 }
 
 export const UNSORTED = "Unsorted";
@@ -140,12 +155,30 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     stopHub?.();
     hub = createHub(createStorage({ fs: deps.fs, path: deps.path, root }));
     hubRoot = root;
-    stopHub = hub.subscribe((e) => (e.type === "clip-added" ? deps.onClip?.(e.clip) : deps.onEvent(e)));
+    stopHub = hub.subscribe((e) => route(e));
     return hub;
   };
 
+  const pcName = (): string | null => {
+    try {
+      const n = deps.pcName?.();
+      return n && PC_NAME.test(n) ? n : null;
+    } catch {
+      return null;
+    }
+  };
+  const route = (e: HostEvent, from?: ShatterClient) => {
+    if (e.type === "clip-added") deps.onClip?.(e.clip);
+    else if (e.type === "clip-removed") deps.onClipRemoved?.({ id: e.id, sessionId: e.sessionId });
+    else if (e.type === "peer-request") {
+      const r = e.request;
+      const answer = deps.answerPeer ? deps.answerPeer(r).catch((): PeerReply => ({ ok: false, status: 404 })) : Promise.resolve<PeerReply>({ ok: false, status: 404 });
+      void answer.then((reply) => from?.peerReply(r.requestId, reply)).catch(() => undefined);
+    } else deps.onEvent(e);
+  };
+
   const listenEvents = (c: ShatterClient, again = false) => {
-    c.subscribe((e) => (e.type === "clip-added" ? deps.onClip?.(e.clip) : deps.onEvent(e)), () => {
+    c.subscribe((e) => route(e, c), () => {
       // The stream ended (the host restarted or the network dropped): try again later.
       if (client === c && !closed) retry = setTimeout(() => listenEvents(c, true), deps.retryMs ?? 5000);
     })
@@ -189,7 +222,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       }
       if (server && serverKey === key) return state;
       await stopServer();
-      const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash });
+      const answerPeer = deps.answerPeer;
+      const localPeer = answerPeer && deps.pcName ? { name: () => pcName() ?? "", answer: answerPeer } : undefined;
+      const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash, localPeer });
       try {
         const port = await s.listen(settings.port, bind);
         server = s;
@@ -213,7 +248,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (!settings.host) state.error = "Type the Shatter host's address in Settings → This computer.";
     else if (!key) state.error = "Type the Shatter host's access password in Settings → This computer.";
     else {
-      client = createClient({ baseUrl: `http://${settings.host.includes(":") && !settings.host.startsWith("[") ? `[${settings.host}]` : settings.host}:${settings.port}`, password: key, fetch: deps.fetch });
+      client = createClient({ baseUrl: `http://${settings.host.includes(":") && !settings.host.startsWith("[") ? `[${settings.host}]` : settings.host}:${settings.port}`, password: key, pc: pcName() ?? undefined, fetch: deps.fetch });
       listenEvents(client);
     }
     return state;
@@ -251,6 +286,16 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
+  /** T5, host mode: ask a connected PC through the server (in process). */
+  const askHost = async (pc: string, request: Parameters<HostServer["ask"]>[1]) => {
+    if (!server) throw new Error("The Shatter host server is off until an access password is set, so no other PC is connected.");
+    if (!needHub().get(request.sessionId)) throw noSession();
+    const { reply, status } = await server.ask(pc, request);
+    if (!reply) throw new ShatterHttpError(status, status === 504 ? `${pc} did not answer in time.` : `${pc} is not connected.`);
+    if (!reply.ok) throw new ShatterHttpError(reply.status, reply.status === 422 ? "That clip was masked, so it cannot be pulled." : reply.status === 413 ? "That clip is larger than 100 MB, so it cannot be pulled." : `${pc} no longer has that clip.`);
+    return reply;
+  };
+
   const clips: ClipsApi = {
     async add(sessionId, clip) {
       if (settings.mode !== "host") return needClient().addClip(sessionId, clip);
@@ -264,6 +309,32 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const l = needHub().listClips(sessionId);
       if (!l) throw noSession();
       return l;
+    },
+    async remove(sessionId, clipId) {
+      if (settings.mode !== "host") return needClient().removeClip(sessionId, clipId);
+      if (!needHub().removeClip(sessionId, clipId)) throw new Error("That clip is not on the Shatter host any more. It may have been unpinned on another PC.");
+    },
+    async file(sessionId, clipId, name) {
+      if (settings.mode !== "host") return needClient().clipFile(sessionId, clipId, name);
+      const f = needHub().clipFile(sessionId, clipId, name);
+      if (!f) throw new Error("That clip's file is not on the Shatter host any more.");
+      return f;
+    },
+    async peers() {
+      const self = pcName();
+      const all = settings.mode === "host" ? (server?.peers() ?? []) : await needClient().peers();
+      return all.filter((p) => p !== self);
+    },
+    async peerClips(sessionId, pc) {
+      if (settings.mode !== "host") return needClient().peerClips(sessionId, pc);
+      const r = await askHost(pc, { kind: "list", sessionId });
+      return "clips" in r ? r.clips : [];
+    },
+    async pull(sessionId, pc, clipId) {
+      if (settings.mode !== "host") return needClient().pull(sessionId, pc, clipId);
+      const r = await askHost(pc, { kind: "pull", sessionId, clipId });
+      if (!("clip" in r)) throw new ShatterHttpError(502, `${pc} answered the wrong request.`);
+      return { clip: r.clip, text: r.text, files: r.files.map((f) => ({ name: f.name, data: fromBase64(f.data) })) };
     },
     async unsorted() {
       const all = await sessions.list();

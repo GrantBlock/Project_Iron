@@ -3,8 +3,12 @@
 // anything else). `http` and `crypto` are passed in; the tests bind 127.0.0.1 on an ephemeral port.
 //   GET/POST /sessions, GET/PUT/DELETE /sessions/:id, GET /sessions/:id/export.zip, GET /events
 // T4: POST/GET /sessions/:id/clips, GET /sessions/:id/clips/:clipId/files/:name, SSE "clip-added".
+// T5: DELETE /sessions/:id/clips/:clipId (Unpin, SSE "clip-removed"); peer pull relayed through the host:
+//   GET /events?pc=<name> (that PC is connected while its stream is open; it gets "peer-request" events),
+//   GET /peers, GET /sessions/:id/peers/:pc/clips[/:clipId], POST /peer-replies/:requestId.
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import { PIN_LIMIT_BYTES } from "../clip";
+import { PC_NAME, PEER_PULL_TIMEOUT_MS, PEER_TIMEOUT_MS, PIN_LIMIT_BYTES, PeerReplySchema, type PeerReply, type PeerRequest } from "../clip";
+import { newId } from "../session";
 import { verifyPasswordAsync } from "./access";
 import { ClipError } from "./clips";
 import { createHub, type HubEvent, type SessionHub } from "./hub";
@@ -20,16 +24,28 @@ export interface HostServerDeps {
   accessHash: string;
   /** The hub to share with the host's own window (default: a new one over `storage`). */
   hub?: SessionHub;
+  /** T5: the host PC itself as a peer (its own Copies), answered in process. */
+  localPeer?: { name(): string; answer(r: PeerRequest): Promise<PeerReply> };
 }
+
+/** T5: what the host asks a PC. */
+export type PeerAsk = { kind: "list"; sessionId: string } | { kind: "pull"; sessionId: string; clipId: string };
 
 export interface HostServer {
   /** Resolves with the bound port (0 = an ephemeral port). */
   listen(port: number, host: string): Promise<number>;
   /** Ends open /events streams and stops the server; calling it again resolves too. */
   close(): Promise<void>;
+  /** T5: the connected PCs (and the host PC itself), sorted. */
+  peers(): string[];
+  /** T5: ask a PC (404: not connected, 504: no answer within 2 s). */
+  ask(pc: string, request: PeerAsk): Promise<{ reply: PeerReply | null; status: number }>;
 }
 
 export const KEY_HEADER = "x-shatter-key";
+
+/** Why a PC refused a pull, in words. */
+const REFUSED_TEXT: Record<number, string> = { 404: "No such clip on that PC.", 413: "That clip is larger than 100 MB, so it cannot be pulled.", 422: "That clip was masked, so it cannot be pulled." };
 /** The largest request body read (A). */
 export const MAX_BODY = 1024 * 1024;
 /** T4: the largest clip body (A): one file up to the 100 MB pin limit in base64, plus 1 MB for the rest. */
@@ -79,19 +95,37 @@ function readBody(req: IncomingMessage, max = MAX_BODY): Promise<unknown> {
   });
 }
 
-const sseMessage = (e: HubEvent) => `event: ${e.type}\ndata: ${JSON.stringify(e.type === "session-removed" ? { id: e.id } : e.type === "clip-added" ? e.clip : e.session)}\n\n`;
+function eventData(e: HubEvent): unknown {
+  switch (e.type) {
+    case "session-removed":
+      return { id: e.id };
+    case "clip-added":
+      return e.clip;
+    case "clip-removed":
+      return { id: e.id, sessionId: e.sessionId };
+    default:
+      return e.session;
+  }
+}
+const sseMessage = (e: HubEvent) => `event: ${e.type}\ndata: ${JSON.stringify(eventData(e))}\n\n`;
 
 /** The content type of a clip file, by its extension. */
 export function contentTypeOf(name: string): string {
   if (/\.png$/i.test(name)) return "image/png";
   if (/\.json$/i.test(name)) return "application/json; charset=utf-8";
   if (/\.md$/i.test(name)) return "text/markdown; charset=utf-8";
+  if (/\.txt$/i.test(name)) return "text/plain; charset=utf-8";
   return "application/octet-stream";
 }
 
 export function createHostServer(deps: HostServerDeps): HostServer {
   const hub = deps.hub ?? createHub(deps.storage);
   const streams = new Set<ServerResponse>();
+  // T5: the connected PCs (a newer stream for the same name takes over, A) and the peer requests waiting for an answer.
+  const peers = new Map<string, ServerResponse>();
+  type Ask = PeerAsk;
+  type Pending = { pc: string; done: (r: PeerReply | null, status?: number) => void };
+  const pending = new Map<string, Pending>();
   // The one password that verified, kept in memory so each request is not a fresh scrypt (wrong ones always are),
   // compared in constant time.
   let verified: Buffer | null = null;
@@ -106,19 +140,90 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     return true;
   };
 
-  const events = (req: IncomingMessage, res: ServerResponse) => {
+  const events = (req: IncomingMessage, res: ServerResponse, pc: string | null) => {
     res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
     res.write(": shatter events\n\n");
     streams.add(res);
     const stop = hub.subscribe((e) => res.write(sseMessage(e)));
     const ping = setInterval(() => res.write(": keep-alive\n\n"), KEEP_ALIVE_MS);
+    if (pc) peers.set(pc, res);
     const end = () => {
       clearInterval(ping);
       stop();
       streams.delete(res);
+      if (pc && peers.get(pc) === res) {
+        peers.delete(pc);
+        // Requests the PC can no longer answer: as if it were not connected.
+        for (const p of [...pending.values()]) if (p.pc === pc) p.done(null, 404);
+      }
     };
     req.on("close", end);
     res.on("close", end);
+  };
+
+  /** Send a request to a connected PC and wait for its answer (null: not connected → 404, no answer → 504). */
+  const localName = () => {
+    try {
+      const n = deps.localPeer?.name();
+      return n && PC_NAME.test(n) ? n : null;
+    } catch {
+      return null;
+    }
+  };
+  const peerNames = () => [...new Set([...peers.keys(), ...(localName() ? [localName()!] : [])])].sort();
+  const askPeer = (pc: string, request: Ask): Promise<{ reply: PeerReply | null; status: number }> => {
+    // A pull may carry up to 100 MB, so it gets longer than a list (review round 1).
+    const wait = request.kind === "pull" ? PEER_PULL_TIMEOUT_MS : PEER_TIMEOUT_MS;
+    if (deps.localPeer && pc === localName() && !peers.has(pc)) {
+      const requestId = newId().replace(/[^A-Za-z0-9_-]/g, "");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<{ reply: null; status: number }>((r) => (timer = setTimeout(() => r({ reply: null, status: 504 }), wait)));
+      const answer = deps.localPeer.answer({ requestId, ...request } as PeerRequest).then(
+        (reply) => ({ reply, status: 200 }),
+        () => ({ reply: null, status: 404 }),
+      );
+      return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
+    }
+    const stream = peers.get(pc);
+    if (!stream) return Promise.resolve({ reply: null, status: 404 });
+    const requestId = newId().replace(/[^A-Za-z0-9_-]/g, "");
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => done(null, 504), wait);
+      const done = (reply: PeerReply | null, status = 200) => {
+        if (!pending.delete(requestId)) return;
+        clearTimeout(timer);
+        resolve({ reply, status });
+      };
+      pending.set(requestId, { pc, done });
+      stream.write(`event: peer-request\ndata: ${JSON.stringify({ requestId, ...request })}\n\n`);
+    });
+  };
+
+  const peerRoute = async (res: ServerResponse, seg: string[], m: string) => {
+    // seg: sessions, :id, peers, :pc, clips[, :clipId]
+    if (m !== "GET" || seg[4] !== "clips" || seg.length > 6) return send(res, 404, { error: "Not found." });
+    const [, id, , pc] = seg;
+    if (!hub.get(id)) return send(res, 404, { error: "No such session." });
+    if (!PC_NAME.test(pc)) return send(res, 404, { error: "That PC is not connected." });
+    const ask: Ask = seg.length === 6 ? { kind: "pull", sessionId: id, clipId: seg[5] } : { kind: "list", sessionId: id };
+    const { reply, status } = await askPeer(pc, ask);
+    if (!reply) return send(res, status, { error: status === 504 ? `${pc} did not answer in time.` : "That PC is not connected." });
+    if (!reply.ok) return send(res, reply.status, { error: REFUSED_TEXT[reply.status] });
+    if ("clips" in reply) return seg.length === 5 ? send(res, 200, reply.clips) : send(res, 502, { error: "The PC answered the wrong request." });
+    if (seg.length !== 6) return send(res, 502, { error: "The PC answered the wrong request." });
+    return send(res, 200, { clip: reply.clip, text: reply.text, files: reply.files });
+  };
+
+  // Only the PC that was asked may answer (?pc=<its name>, as on /events); any other is refused (review round 1).
+  const peerReply = async (req: IncomingMessage, res: ServerResponse, requestId: string, from: string | null) => {
+    const body = await readBody(req, MAX_CLIP_BODY);
+    const r = PeerReplySchema.safeParse(body);
+    if (!r.success) return send(res, 400, { error: "Not a peer reply." });
+    const p = pending.get(requestId);
+    if (!p) return send(res, 404, { error: "No such request, or it was already answered." });
+    if (from !== p.pc) return send(res, 403, { error: "That request was sent to another PC." });
+    p.done(r.data);
+    return send(res, 204);
   };
 
   const clipsRoute = async (req: IncomingMessage, res: ServerResponse, seg: string[], m: string) => {
@@ -144,6 +249,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
       }
       return send(res, 405, { error: "Method not allowed." });
     }
+    if (seg.length === 4 && m === "DELETE") return hub.removeClip(id, seg[3]) ? send(res, 204) : send(res, 404, { error: "No such clip." });
     if (seg.length === 6 && seg[4] === "files" && m === "GET") {
       const data = hub.clipFile(id, seg[3], seg[5]);
       if (!data) return send(res, 404, { error: "No such clip file." });
@@ -164,7 +270,14 @@ export function createHostServer(deps: HostServerDeps): HostServer {
       return send(res, 404, { error: "Not found." });
     }
     const m = req.method ?? "GET";
-    if (seg.length === 1 && seg[0] === "events" && m === "GET") return events(req, res);
+    if (seg.length === 1 && seg[0] === "events" && m === "GET") {
+      const pc = url.searchParams.get("pc");
+      if (pc !== null && !PC_NAME.test(pc)) return send(res, 400, { error: "The PC name may hold letters, digits, '.', '_' and '-' only (1-128)." });
+      return events(req, res, pc);
+    }
+    if (seg.length === 1 && seg[0] === "peers" && m === "GET") return send(res, 200, peerNames());
+    if (seg.length === 2 && seg[0] === "peer-replies" && m === "POST") return peerReply(req, res, seg[1], url.searchParams.get("pc"));
+    if (seg[0] === "sessions" && seg.length >= 5 && seg[2] === "peers") return peerRoute(res, seg, m);
     if (seg[0] === "sessions" && seg.length >= 3 && seg[2] === "clips") return clipsRoute(req, res, seg, m);
     if (seg[0] !== "sessions" || seg.length > 3) return send(res, 404, { error: "Not found." });
     if (seg.length === 1) {
@@ -217,6 +330,8 @@ export function createHostServer(deps: HostServerDeps): HostServer {
 
   let closing: Promise<void> | null = null;
   return {
+    peers: peerNames,
+    ask: askPeer,
     listen(port, host) {
       return new Promise((resolve, reject) => {
         const fail = (e: Error) => reject(e);
@@ -231,6 +346,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     close() {
       if (closing) return closing;
       closing = new Promise((resolve) => {
+        for (const p of [...pending.values()]) p.done(null, 504);
         for (const res of [...streams]) res.end();
         streams.clear();
         if (!server.listening) return resolve();

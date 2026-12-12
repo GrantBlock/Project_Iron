@@ -6,6 +6,7 @@ import type { Runtime } from "./runtime";
 import type { SettingsStore, ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
 import type { CollideService } from "./collide/service";
+import type { ClipboardService } from "./clipboard/service";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -31,6 +32,8 @@ export interface BridgeDeps {
   vpn?: { current(): VpnSnapshot; connect(): Promise<VpnSnapshot>; disconnect(): Promise<VpnSnapshot> };
   /** T4: the watched folders and the active session for the transfer (collide/service.ts). */
   collide?: Pick<CollideService, "folders" | "setFolders" | "setActive">;
+  /** T5: clipboard capture, Copies, Pin, Pull and the clip limits (clipboard/service.ts). */
+  clipboard?: Omit<ClipboardService, "start" | "stop" | "history" | "answer" | "pinLatest">;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -105,8 +108,24 @@ export function registerBridge(deps: BridgeDeps): string[] {
   };
   handle("clips.list", (id) => runtime().clips.list(text(id, "session")));
   handle("clips.setActive", (id) => {
-    collide().setActive(typeof id === "string" && id ? id : null);
+    const sid = typeof id === "string" && id ? id : null;
+    deps.clipboard?.setActive(sid);
+    collide().setActive(sid);
   });
+  const clipboard = () => {
+    if (!deps.clipboard) throw new Error(NOT_READY);
+    return deps.clipboard;
+  };
+  // T5: every value comes from the page; ids are checked as text, the limits by clipboard/service.ts.
+  handle("clipboard.copies", (id) => clipboard().copies(text(id, "session")));
+  handle("clipboard.pin", (id) => clipboard().pin(text(id, "copy")));
+  handle("clipboard.unpin", (sid, id) => clipboard().unpin(text(sid, "session"), text(id, "clip")));
+  handle("clipboard.clipText", (sid, id) => clipboard().clipText(text(sid, "session"), text(id, "clip")));
+  handle("clipboard.open", (sid, id) => clipboard().open(text(sid, "session"), text(id, "clip")));
+  handle("clipboard.peerClips", (sid) => clipboard().peerClips(text(sid, "session")));
+  handle("clipboard.pull", (sid, pc, id) => clipboard().pull(text(sid, "session"), text(pc, "PC"), text(id, "clip")));
+  handle("clipboard.limits", () => clipboard().limits());
+  handle("clipboard.setLimits", (v) => clipboard().setLimits(v));
   handle("collide.folders", () => collide().folders());
   // From the page: folders.ts checks the list.
   handle("collide.saveFolders", (list) => collide().setFolders(list));
