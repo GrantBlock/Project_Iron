@@ -142,4 +142,10 @@ contextBridge.exposeInMainWorld("shatter", {
       return () => ipcRenderer.removeListener("shatter:port-open", wrapped);
     },
   },
+  // T10: saved chats (saved-chats.json on the host); the helper request sends ids only, main reads and checks the chat.
+  chats: {
+    list: (sessionId) => call("shatter:chats-list", sessionId),
+    save: (sessionId, list) => call("shatter:chats-save", sessionId, list),
+    showChat: (sessionId, chatId) => call("shatter:chats-open", sessionId, chatId),
+  },
 });

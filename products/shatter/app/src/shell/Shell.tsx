@@ -36,6 +36,9 @@ import { addSavedPort, connectionFor, portShortcut, portShortcutId, type PortCon
 import { loadSavedPorts, saveSavedPorts, type SavedPorts } from "./prefs";
 import { loadPortsBackend, type PortsBackend } from "./ports";
 import { NewVncDialog, OpenPortDialog, type ScannedNode } from "./OpenPort";
+import { chatShortcut, parseChatRef, sortChats, type SavedChat } from "../native/savedChat";
+import { checkChatInput, isLoopback, loadChatsBackend, newChatId, type ChatInput, type ChatsBackend } from "./savedChats";
+import { SaveChatDialog, SavedChatsRegion, type ChatNote } from "./SavedChats";
 
 /** T8: a VNC view's status before its first frame. */
 const VNC_START: VncStatus = { state: "connecting", frames: 0, fullscreen: false, barHidden: false };
@@ -141,6 +144,12 @@ export function Shell() {
   const [scanned, setScanned] = useState<ScannedNode[]>([]);
   const [scanning, setScanning] = useState<string[]>([]);
   const [lastSession, setLastSession] = useState<string | null>(null);
+  // T10: saved chats (desktop: saved-chats.json on the host; browser: localStorage), per session; the Save chat
+  // dialog; the note under the list (what the last Open did, or why it was refused).
+  const [chatsBackend, setChatsBackend] = useState<ChatsBackend | null>(null);
+  const [chatsBy, setChatsBy] = useState<Record<string, SavedChat[]>>({});
+  const [chatDialog, setChatDialog] = useState(false);
+  const [chatNote, setChatNote] = useState<ChatNote | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -177,6 +186,23 @@ export function Shell() {
     return () => {
       live = false;
       stop();
+      loaded?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    let loaded: ChatsBackend | null = null;
+    loadChatsBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b.close();
+        b.activate?.();
+        setChatsBackend(b);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
       loaded?.close();
     };
   }, []);
@@ -402,6 +428,30 @@ export function Shell() {
   }, [summariesBackend, frontId]);
   const frontSummaries = useMemo(() => sessionSummaries(allSummaries, frontId), [allSummaries, frontId]);
 
+  // T10: the saved chats of the session in front, read again when it changed (another PC may have saved one).
+  const frontActivity = frontSession?.lastActivity ?? null;
+  useEffect(() => {
+    setChatNote(null);
+  }, [frontId]);
+  useEffect(() => {
+    if (!chatsBackend || !frontId) return;
+    let live = true;
+    chatsBackend.list(frontId).then(
+      (l) => {
+        if (live) setChatsBy((m) => ({ ...m, [frontId]: l }));
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setChatsBy((m) => ({ ...m, [frontId]: [] }));
+        setChatNote({ tone: "alert", text: message(e) });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [chatsBackend, frontId, frontActivity]);
+  const frontChats = useMemo(() => (frontId ? sortChats(chatsBy[frontId] ?? []) : []), [chatsBy, frontId]);
+
   // T7: the web view of the session in front; Control is never remembered (another tab, or a new open, is View only).
   const frontShortcuts = useMemo(() => (frontId ? (shortcutsBy[frontId] ?? []) : []), [shortcutsBy, frontId]);
   const frontViewRaw = frontId ? views[frontId] : undefined;
@@ -591,6 +641,7 @@ export function Shell() {
     savedPorts,
     portConnections: frontId ? (portConns[frontId] ?? []) : [],
     openPort: { open: portDialog === "open-port", scanning: scanning.length ? scanning[scanning.length - 1] : null, scanned },
+    savedChats: frontChats,
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -721,6 +772,80 @@ export function Shell() {
       setStalled(false);
     }
     return null;
+  };
+  // T10: saved chats. Every change saves the whole list of that session (checked on the host, chatRef included).
+  const writeChats = async (sessionId: string, list: SavedChat[]): Promise<string | null> => {
+    if (!chatsBackend) return "Saved chats are not ready yet. Try again in a moment.";
+    try {
+      const saved = await chatsBackend.save(sessionId, list);
+      setChatsBy((m) => ({ ...m, [sessionId]: saved }));
+      return null;
+    } catch (e) {
+      return message(e);
+    }
+  };
+  const changeChats = (sessionId: string, change: (l: SavedChat[]) => SavedChat[]) =>
+    void writeChats(sessionId, change(chatsBy[sessionId] ?? [])).then((why) => why && setChatNote({ tone: "alert", text: why }));
+  const saveChatFromDialog = async (input: ChatInput): Promise<string | null> => {
+    if (!frontId) return "Open a session first: a chat is saved in the session in front.";
+    const r = checkChatInput(input, { nodes: meshNodes, allowLoopback: !!bridge(), defaultPort: defaultVncPort(remote.vncPorts) });
+    if (!r.ok) return r.error;
+    const list = chatsBy[frontId] ?? [];
+    // createdAt strictly after every chat in the list, so the newest one is first even within one millisecond.
+    const latest = list.reduce((m, c) => Math.max(m, Date.parse(c.createdAt)), 0);
+    const chat: SavedChat = { id: newChatId(), label: r.label, kind: r.kind, node: r.node, port: r.port, chatRef: r.chatRef, pinned: false, createdAt: new Date(Math.max(Date.now(), latest + 1)).toISOString() };
+    const why = await writeChats(frontId, [...list, chat]);
+    if (!why) {
+      setChatDialog(false);
+      setNotice({ tone: "success", text: `Saved ${chat.label}` });
+    }
+    return why;
+  };
+  /** Open a saved chat (D25): its VNC session (T9's vnc PortConnection, View only, reused when that node:port is in
+   *  front already), then the helper request, again on every click. Without a helper the desktop shows (R9). */
+  const openChat = async (chat: SavedChat) => {
+    const sessionId = frontId;
+    const s = sessionList.find((x) => x.id === sessionId);
+    if (!sessionId || !s) return;
+    const ref = parseChatRef(chat.kind, chat.chatRef);
+    if (!ref.ok) {
+      setChatNote({ tone: "alert", text: `${chat.label} was not opened: its chat reference is refused. ${ref.error}` });
+      return;
+    }
+    if (!portsBackend || !chatsBackend) {
+      setChatNote({ tone: "alert", text: "Saved chats are not ready yet. Try again in a moment." });
+      return;
+    }
+    let view: ViewEntry;
+    try {
+      const t = await portsBackend.connect(sessionId, chat.node, chat.port, meshNodes, "vnc");
+      const c: PortConnection = { node: t.node, port: t.port, kind: "vnc", target: `${t.node}:${t.port}` };
+      setPortConns((m) => {
+        const l = m[sessionId] ?? [];
+        return l.some((x) => x.node === c.node && x.port === c.port) ? m : { ...m, [sessionId]: [...l, c] };
+      });
+      view = { kind: "vnc", shortcutId: portShortcutId(c.node, c.port), url: c.target, port: c.port, shortcut: portShortcut(c), conn: true };
+    } catch (e) {
+      // The desktop app also reaches this PC's own VNC server (T8's rule; main checks it again).
+      if (!(chatsBackend.kind === "desktop" && isLoopback(chat.node))) {
+        setChatNote({ tone: "alert", text: message(e) });
+        return;
+      }
+      view = { kind: "vnc", shortcutId: chatShortcut(chat).id, url: `${chat.node}:${chat.port}`, port: chat.port, shortcut: chatShortcut(chat), conn: true };
+    }
+    openSession(s);
+    const shown = views[sessionId];
+    if (!(shown?.kind === "vnc" && shown.url === view.url)) {
+      vncOpens.current += 1;
+      setViews((v) => ({ ...v, [sessionId]: { ...view, opened: vncOpens.current } }));
+      setFit(true);
+      setControl(false);
+      setStalled(false);
+    }
+    setChatNote({ tone: "status", text: `Opening ${view.url}…` });
+    const r = await chatsBackend.showChat(sessionId, chat).catch((e: unknown) => ({ ok: false as const, mode: "desktop" as const, reason: "helper-error" as const, error: message(e) }));
+    if (r.ok) setChatNote({ tone: "status", text: `Asked the Shatter helper on ${chat.node} to bring ${chat.label} to the front.` });
+    else setChatNote({ tone: r.reason === "invalid-chat-ref" ? "alert" : "status", text: r.error });
   };
   const cliOpen = useRef<(e: { sessionId: string; node: string; port: number }) => Promise<unknown>>(async () => undefined);
   cliOpen.current = async (e) => {
@@ -892,6 +1017,17 @@ export function Shell() {
             onCopyMarkdown={(id) => void copyMarkdown(id)}
             onOpenPort={portSessionId ? () => setPortDialog("open-port") : undefined}
             onNewVnc={portSessionId ? () => setPortDialog("new-vnc") : undefined}
+            chats={
+              <SavedChatsRegion
+                chats={frontChats}
+                onSave={frontId ? () => setChatDialog(true) : undefined}
+                onOpen={(c) => void openChat(c)}
+                onRename={(c, label) => frontId && changeChats(frontId, (l) => l.map((x) => (x.id === c.id ? { ...x, label } : x)))}
+                onPin={(c, pinned) => frontId && changeChats(frontId, (l) => l.map((x) => (x.id === c.id ? { ...x, pinned } : x)))}
+                onDelete={(c) => frontId && changeChats(frontId, (l) => l.filter((x) => x.id !== c.id))}
+                note={chatNote}
+              />
+            }
           />
         )}
         <main className={`view${front?.kind !== "settings" && frontSession && frontView ? " hasweb" : ""}`}>
@@ -1030,6 +1166,16 @@ export function Shell() {
         <OpenPortDialog nodes={meshNodes} saved={savedPorts} scanned={scanned} scanning={scanning} vncPorts={remote.vncPorts} onScan={scanNode} onOpen={openPortFromDialog} onSavePort={savePort} onClose={closePortDialog} />
       )}
       {portDialog === "new-vnc" && <NewVncDialog nodes={meshNodes} port={defaultVncPort(remote.vncPorts)} onPick={pickVncNode} onClose={closePortDialog} />}
+      {chatDialog && (
+        <SaveChatDialog
+          defaultPort={defaultVncPort(remote.vncPorts)}
+          onSave={saveChatFromDialog}
+          onClose={() => {
+            setChatDialog(false);
+            if (isPhone()) setPanels((p) => ({ ...p, left: false }));
+          }}
+        />
+      )}
       <Toasts notice={notice} />
     </div>
   );

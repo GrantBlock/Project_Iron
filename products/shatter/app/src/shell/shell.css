@@ -362,3 +362,10 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .vncnode .nname { text-align: left; }
 .sidetools .porttools { display: flex; flex-wrap: wrap; gap: 6px; }
 .sidetools .porttools .btn { flex: 1 1 auto; }
+
+/* T10: Saved chats (left panel) */
+.chatsec { display: grid; min-width: 0; }
+.chatrow .smeta { min-width: 0; overflow: hidden; }
+.chattarget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t3); }
+.srow.chatrow .rename { flex: 1; min-width: 0; }
+.chatnote { overflow-wrap: anywhere; }

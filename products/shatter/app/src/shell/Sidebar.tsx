@@ -3,7 +3,7 @@
 // Appearance and Settings. T3: the mesh VPN's Connect / Disconnect button and the Nodes list above Sessions
 // (improvement 1: each node with an online or offline mark, in words). T9: Open port and New VNC session under New session; Saved chats with T10. A complementary landmark of
 // its own ("Sessions"); the shell removes it when the left panel is hidden.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, ShatterMark } from "../ds";
 import type { VpnSnapshot } from "../native/bridge";
 import { SESSION_STATES, type Session, type SessionPatch } from "../native/session";
@@ -33,6 +33,8 @@ export interface SidebarProps {
   /** T9: Open port and New VNC session (absent = disabled: no session in front). */
   onOpenPort?: () => void;
   onNewVnc?: () => void;
+  /** T10: the Saved chats region (SavedChats.tsx), under the Nodes. */
+  chats?: ReactNode;
 }
 
 /** T3: Connect while off or not installed; Disconnect while connecting, connected or dropped. */
@@ -174,7 +176,7 @@ function RowMenu({ s, onClose, onRename, onUpdate, onExport, onCopyMarkdown }: {
 
 const NO_VPN: VpnSnapshot = { state: "off", self: null, nodes: [] };
 
-export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect, resumable, onResume, onCopyMarkdown, onOpenPort, onNewVnc }: SidebarProps) {
+export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect, resumable, onResume, onCopyMarkdown, onOpenPort, onNewVnc, chats }: SidebarProps) {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -219,6 +221,7 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
       </div>
       <div className="scroll">
         <Nodes vpn={vpn} onConnect={onConnect} onDisconnect={onDisconnect} />
+        {chats}
         <div className="sec">
           <span className="label" id="sessions-head">
             Recent sessions

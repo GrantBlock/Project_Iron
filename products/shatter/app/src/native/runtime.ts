@@ -17,6 +17,7 @@ import { fromBase64 } from "./host/clips";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 import type { NewSummary, Summary } from "./summary";
 import { ShortcutsSchema, type Shortcut } from "./shortcut";
+import { SavedChatsSchema, type SavedChat } from "./savedChat";
 import { check } from "./session";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
@@ -115,6 +116,12 @@ export interface ShortcutsApi {
   save(sessionId: string, list: unknown): Promise<Shortcut[]>;
 }
 
+/** T10: saved-chats.json on the host (in process on the host, over HTTP on a Connected PC). */
+export interface SavedChatsApi {
+  list(sessionId: string): Promise<SavedChat[]>;
+  save(sessionId: string, list: unknown): Promise<SavedChat[]>;
+}
+
 export const UNSORTED = "Unsorted";
 
 export interface Runtime {
@@ -124,6 +131,8 @@ export interface Runtime {
   summaries: SummariesApi;
   /** T7 */
   shortcuts: ShortcutsApi;
+  /** T10 */
+  savedChats: SavedChatsApi;
   status(): RuntimeStatus;
   /** Re-read the settings and restart what they change (server, save location, connection). */
   apply(): Promise<RuntimeStatus>;
@@ -410,11 +419,27 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
+  const savedChats: SavedChatsApi = {
+    async list(sessionId) {
+      if (settings.mode !== "host") return needClient().getSavedChats(sessionId);
+      const l = needHub().getSavedChats(sessionId);
+      if (!l) throw noSession();
+      return l;
+    },
+    async save(sessionId, list) {
+      if (settings.mode !== "host") return needClient().saveSavedChats(sessionId, check(SavedChatsSchema, list, "saved-chats.json"));
+      const l = needHub().saveSavedChats(sessionId, list);
+      if (!l) throw noSession();
+      return l;
+    },
+  };
+
   return {
     sessions,
     clips,
     summaries,
     shortcuts,
+    savedChats,
     status: () => ({ ...state, hasPassword: settings.mode === "host" ? access.hash() !== null : connectKey() !== null }),
     apply,
     async setPassword(password) {

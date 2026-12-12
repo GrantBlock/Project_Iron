@@ -2,6 +2,7 @@
 // routes, or the host PC's own window over IPC) reaches every subscriber: the /events streams of Connected PCs and the
 // host's window. Wraps a SessionStorage; nothing here touches Node.
 // T4: communal clips (clips.ts) with a "clip-added" event for every stored clip.
+import type { SavedChat } from "../savedChat";
 import type { Clip, ClipEvent } from "../clip";
 import type { SessionEvent } from "../session";
 import type { Summary, SummaryEvent } from "../summary";
@@ -34,6 +35,9 @@ export interface SessionHub {
   /** T7: shortcuts.json; saving moves lastActivity, so it pushes session-changed. */
   getShortcuts(sessionId: string): Shortcut[] | null;
   saveShortcuts(sessionId: string, list: unknown): Shortcut[] | null;
+  /** T10: saved-chats.json; saving moves lastActivity, so it pushes session-changed. */
+  getSavedChats(sessionId: string): SavedChat[] | null;
+  saveSavedChats(sessionId: string, list: unknown): SavedChat[] | null;
   /** Listen for changes; returns a function that stops listening. */
   subscribe(listener: HubListener): () => void;
 }
@@ -89,6 +93,13 @@ export function createHub(storage: SessionStorage): SessionHub {
     getShortcuts: (sessionId) => storage.getShortcuts(sessionId),
     saveShortcuts(sessionId, list) {
       const saved = storage.saveShortcuts(sessionId, list);
+      const s = saved ? storage.get(sessionId) : null;
+      if (s) emit({ type: "session-changed", session: s });
+      return saved;
+    },
+    getSavedChats: (sessionId) => storage.getSavedChats(sessionId),
+    saveSavedChats(sessionId, list) {
+      const saved = storage.saveSavedChats(sessionId, list);
       const s = saved ? storage.get(sessionId) : null;
       if (s) emit({ type: "session-changed", session: s });
       return saved;

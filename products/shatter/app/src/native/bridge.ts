@@ -15,6 +15,8 @@ import type { OpenResult } from "./shortcuts/opener";
 import type { VncOpened, VncOpenOptions } from "./vnc/service";
 import type { ScanResult } from "./ports/scanner";
 import type { PortTarget } from "./ports/service";
+import type { SavedChat } from "./savedChat";
+import type { ChatOpenResult } from "./helper/chat";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -29,6 +31,8 @@ export type { OpenResult } from "./shortcuts/opener";
 export type { VncOpened, VncOpenOptions } from "./vnc/service";
 export type { ScanResult } from "./ports/scanner";
 export type { PortTarget } from "./ports/service";
+export type { SavedChat } from "./savedChat";
+export type { ChatOpenResult } from "./helper/chat";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -85,6 +89,9 @@ export const INVOKE_CHANNELS = {
   "vnc.password": "shatter:vnc-password",
   "ports.scan": "shatter:ports-scan",
   "ports.connect": "shatter:ports-connect",
+  "chats.list": "shatter:chats-list",
+  "chats.save": "shatter:chats-save",
+  "chats.open": "shatter:chats-open",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -228,7 +235,16 @@ export interface ShatterBridge {
     connect(sessionId: string, node: string, port: number, kind?: "web" | "vnc"): Promise<PortTarget>;
     onOpen(listener: (e: { sessionId: string; node: string; port: number }) => void): () => void;
   };
+  /** T10: the session's saved chats (saved-chats.json on the host) and the helper request. */
+  chats: {
+    list(sessionId: string): Promise<SavedChat[]>;
+    /** Replace the whole list (checked on the host, chatRef included); resolves with what was saved. */
+    save(sessionId: string, list: SavedChat[]): Promise<SavedChat[]>;
+    /** Ask the Shatter helper on the chat's PC to bring the chat to the front: main reads the chat by id from
+     *  saved-chats.json and checks its chatRef again. Never rejects for a missing or failing helper (R9). */
+    showChat(sessionId: string, chatId: string): Promise<ChatOpenResult>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
+export const BRIDGE_KEYS = ["chats", "clipboard", "clips", "collide", "dialog", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;

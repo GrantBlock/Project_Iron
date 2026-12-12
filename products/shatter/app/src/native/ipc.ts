@@ -14,6 +14,7 @@ import { checkTarget, isWebUrl, type TargetPlatform } from "./shortcuts/paths";
 import { needsConfirm, stampSave, type TrustRecord } from "./shortcuts/trust";
 import type { VncService } from "./vnc/service";
 import type { PortsService } from "./ports/service";
+import { createChatOpener, type ChatWindowAdapter } from "./helper/chat";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -61,6 +62,8 @@ export interface BridgeDeps {
   vnc?: VncService;
   /** T9: Open port (ports/service.ts: the scan, the mesh check, the session's PortConnections). */
   ports?: Pick<PortsService, "scan" | "connect" | "setActive">;
+  /** T10: the Shatter helper that brings a chat to the front on a node (null: no helper there, R9). */
+  chatHelper?: (node: string) => ChatWindowAdapter | null;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -238,5 +241,15 @@ export function registerBridge(deps: BridgeDeps): string[] {
   };
   handle("ports.scan", (node) => ports().scan(text(node, "node")));
   handle("ports.connect", (sid, node, port, kind) => ports().connect(text(sid, "session"), text(node, "node"), typeof port === "number" ? port : Number.NaN, kind === "vnc" || kind === "web" ? kind : undefined));
+  // T10: saved chats. Opening sends ids only: main reads the chat from saved-chats.json (checked there, chatRef
+  // included) and the helper request checks the chatRef once more.
+  handle("chats.list", (sid) => runtime().savedChats.list(text(sid, "session")));
+  handle("chats.save", (sid, list) => runtime().savedChats.save(text(sid, "session"), list));
+  handle("chats.open", async (sid, id) => {
+    const chatId = text(id, "saved chat");
+    const chat = (await runtime().savedChats.list(text(sid, "session"))).find((c) => c.id === chatId);
+    if (!chat) throw new Error("That chat is not in the session any more.");
+    return createChatOpener({ adapter: deps.chatHelper?.(chat.node) ?? null }).open(chat);
+  });
   return registered;
 }
