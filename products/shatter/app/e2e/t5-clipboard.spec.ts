@@ -68,6 +68,8 @@ const aside = (page: Page) => page.getByRole("complementary", { name: "Clipboard
 const region = (page: Page, name: "Clipboard" | "Copies") => aside(page).getByRole("region", { name, exact: true });
 const clipList = (page: Page) => region(page, "Clipboard").getByRole("list", { name: "Clipboard", exact: true });
 const copyList = (page: Page) => region(page, "Copies").getByRole("list", { name: "Copies", exact: true });
+// The Pull toggle is the only "Pull" button with aria-expanded; the Other PCs rows' Pull buttons have none.
+const pullToggle = (page: Page) => region(page, "Copies").getByRole("button", { name: "Pull", exact: true }).and(page.locator("button[aria-expanded]"));
 const peerList = (page: Page) => region(page, "Copies").getByRole("list", { name: "Other PCs", exact: true });
 const rowIn = (list: Locator, name: string) => list.getByRole("listitem").filter({ hasText: name });
 const toggle = (page: Page, name: "Clipboard" | "Copies") => region(page, name).getByRole("heading", { name, exact: true }).getByRole("button", { name, exact: true });
@@ -182,7 +184,7 @@ test.describe("T5 right sidebar (desktop 1440 × 900)", () => {
 
     await expect(toggle(page, "Clipboard")).toHaveAttribute("aria-expanded", "true");
     await expect(toggle(page, "Copies")).toHaveAttribute("aria-expanded", "true");
-    await expect(region(page, "Copies").getByRole("button", { name: "Pull", exact: true })).toHaveAttribute("aria-expanded", "false");
+    await expect(pullToggle(page)).toHaveAttribute("aria-expanded", "false");
     const st = await state(page);
     expect(st.clipboard).toEqual([]);
     expect(st.copies).toEqual([]);
@@ -278,7 +280,7 @@ test.describe("T5 right sidebar (desktop 1440 × 900)", () => {
     await fake(page, "peerClips", "pc-3", [p3, p3masked]);
     await goTo(page, a);
 
-    const pull = region(page, "Copies").getByRole("button", { name: "Pull", exact: true });
+    const pull = pullToggle(page);
     await pull.click();
     await expect(pull).toHaveAttribute("aria-expanded", "true");
     const items = peerList(page).getByRole("listitem");
@@ -298,7 +300,7 @@ test.describe("T5 right sidebar (desktop 1440 × 900)", () => {
 
     // The other session shows its own previews.
     await goTo(page, b);
-    if ((await region(page, "Copies").getByRole("button", { name: "Pull", exact: true }).getAttribute("aria-expanded")) !== "true") await region(page, "Copies").getByRole("button", { name: "Pull", exact: true }).click();
+    if ((await pullToggle(page).getAttribute("aria-expanded")) !== "true") await pullToggle(page).click();
     await expect(peerList(page).getByRole("listitem")).toHaveCount(1);
     await expect(peerList(page)).toContainText("Other session clip");
     expect((await state(page)).copies).toEqual([]);

@@ -1,13 +1,32 @@
 // T1: the type of `window.shatter`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
 // and the IPC channel names behind it (the pattern of the snip tool's bridge, renamed). T2 adds sessions, the access
 // password and the folder picker.
+import type { Clip, ClipPreview } from "./clip";
+import type { LocalClip } from "./clipboard/types";
+import type { CollideFoldersState } from "./collide/folders";
 import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
 import type { ShatterSettings } from "./settings";
+import type { VpnSnapshot } from "./vpnWatcher";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
 export type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
+export type { VpnNode, VpnSnapshot, VpnState } from "./vpnWatcher";
+export type { Clip, ClipPreview } from "./clip";
+export type { LocalClip } from "./clipboard/types";
+
+/** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
+export interface ClipLimitsPrefs {
+  clipCount: number;
+  storageLimitMB: number;
+}
+/** T5: another PC's recent clip as Pull lists it. */
+export interface PeerClip {
+  pc: string;
+  clip: ClipPreview;
+}
+export type { CollideFoldersState } from "./collide/folders";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
 export const INVOKE_CHANNELS = {
@@ -21,12 +40,32 @@ export const INVOKE_CHANNELS = {
   "host.status": "shatter:host-status",
   "host.setPassword": "shatter:host-set-password",
   "dialog.chooseFolder": "shatter:dialog-choose-folder",
+  "vpn.status": "shatter:vpn-status",
+  "vpn.connect": "shatter:vpn-connect",
+  "vpn.disconnect": "shatter:vpn-disconnect",
+  "clips.list": "shatter:clips-list",
+  "clips.setActive": "shatter:clips-set-active",
+  "clipboard.copies": "shatter:clipboard-copies",
+  "clipboard.pin": "shatter:clipboard-pin",
+  "clipboard.unpin": "shatter:clipboard-unpin",
+  "clipboard.clipText": "shatter:clipboard-clip-text",
+  "clipboard.open": "shatter:clipboard-open",
+  "clipboard.peerClips": "shatter:clipboard-peer-clips",
+  "clipboard.pull": "shatter:clipboard-pull",
+  "clipboard.limits": "shatter:clipboard-limits",
+  "clipboard.setLimits": "shatter:clipboard-set-limits",
+  "collide.folders": "shatter:collide-folders",
+  "collide.saveFolders": "shatter:collide-save-folders",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
 /** Main → page pushes (`webContents.send`). */
 export const EVENT_CHANNELS = {
   sessions: "shatter:sessions-event",
+  vpn: "shatter:vpn-event",
+  clips: "shatter:clip-added",
+  clipRemoved: "shatter:clip-removed",
+  copies: "shatter:copies-changed",
 } as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
@@ -61,7 +100,48 @@ export interface ShatterBridge {
     /** The OS folder picker; the chosen folder or null. */
     chooseFolder(current?: string): Promise<string | null>;
   };
+  /** T3: the mesh VPN (Tailscale CLI in the main process, polled every 2 s). Never the Tailscale login. */
+  vpn: {
+    status(): Promise<VpnSnapshot>;
+    /** `tailscale up`; resolves with the snapshot after it (state "off" with a message when it failed). */
+    connect(): Promise<VpnSnapshot>;
+    /** `tailscale down`; resolves with the snapshot after it. */
+    disconnect(): Promise<VpnSnapshot>;
+    /** Every snapshot change; returns a function that stops listening. */
+    onChange(listener: (s: VpnSnapshot) => void): () => void;
+  };
+  /** T4: the communal clips on the Shatter host. */
+  clips: {
+    /** The session's communal clips, oldest first. */
+    list(sessionId: string): Promise<Clip[]>;
+    /** Tells main which session is in front (new items from the watched folders go to it). */
+    setActive(sessionId: string | null): Promise<void>;
+    /** Every clip stored on the host (the host's clip-added event); returns a function that stops listening. */
+    onAdded(listener: (clip: Clip) => void): () => void;
+    /** T5: every clip unpinned on the host (clip-removed). */
+    onRemoved(listener: (e: { id: string; sessionId: string }) => void): () => void;
+  };
+  /** T5: this PC's Copies (clipboard capture in main), Pin, Unpin, Pull and the clip limits. */
+  clipboard: {
+    copies(sessionId: string): Promise<LocalClip[]>;
+    /** The Copies changed (a copy, a pull, a pin, the limits). */
+    onChanged(listener: () => void): () => void;
+    pin(clipId: string): Promise<Clip>;
+    unpin(sessionId: string, clipId: string): Promise<void>;
+    clipText(sessionId: string, clipId: string): Promise<string | null>;
+    /** Saves the pinned clip's file to a temporary folder and opens it with its app. */
+    open(sessionId: string, clipId: string): Promise<void>;
+    peerClips(sessionId: string): Promise<PeerClip[]>;
+    pull(sessionId: string, pc: string, clipId: string): Promise<LocalClip>;
+    limits(): Promise<ClipLimitsPrefs>;
+    setLimits(l: ClipLimitsPrefs): Promise<ClipLimitsPrefs>;
+  };
+  /** T4: Settings → Collide folders (the watched folders; [] = the default folder). */
+  collide: {
+    folders(): Promise<CollideFoldersState>;
+    saveFolders(folders: string[]): Promise<CollideFoldersState>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["dialog", "host", "sessions", "settings"] as const;
+export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "sessions", "settings", "vpn"] as const;

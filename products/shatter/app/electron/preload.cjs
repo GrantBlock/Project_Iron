@@ -40,4 +40,52 @@ contextBridge.exposeInMainWorld("shatter", {
   dialog: {
     chooseFolder: (current) => call("shatter:dialog-choose-folder", current),
   },
+  // T3: the mesh VPN (Tailscale in the main process). Never the Tailscale login.
+  vpn: {
+    status: () => call("shatter:vpn-status"),
+    connect: () => call("shatter:vpn-connect"),
+    disconnect: () => call("shatter:vpn-disconnect"),
+    onChange: (listener) => {
+      const wrapped = (_event, s) => listener(s);
+      ipcRenderer.on("shatter:vpn-event", wrapped);
+      return () => ipcRenderer.removeListener("shatter:vpn-event", wrapped);
+    },
+  },
+  // T4: communal clips on the Shatter host, and the watched folders of Settings.
+  clips: {
+    list: (sessionId) => call("shatter:clips-list", sessionId),
+    setActive: (sessionId) => call("shatter:clips-set-active", sessionId),
+    onAdded: (listener) => {
+      const wrapped = (_event, clip) => listener(clip);
+      ipcRenderer.on("shatter:clip-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-added", wrapped);
+    },
+    // T5: a clip unpinned on any PC.
+    onRemoved: (listener) => {
+      const wrapped = (_event, e) => listener(e);
+      ipcRenderer.on("shatter:clip-removed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-removed", wrapped);
+    },
+  },
+  // T5: this PC's Copies (clipboard capture in main), Pin, Unpin, Pull and the clip limits.
+  clipboard: {
+    copies: (sessionId) => call("shatter:clipboard-copies", sessionId),
+    onChanged: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on("shatter:copies-changed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:copies-changed", wrapped);
+    },
+    pin: (clipId) => call("shatter:clipboard-pin", clipId),
+    unpin: (sessionId, clipId) => call("shatter:clipboard-unpin", sessionId, clipId),
+    clipText: (sessionId, clipId) => call("shatter:clipboard-clip-text", sessionId, clipId),
+    open: (sessionId, clipId) => call("shatter:clipboard-open", sessionId, clipId),
+    peerClips: (sessionId) => call("shatter:clipboard-peer-clips", sessionId),
+    pull: (sessionId, pc, clipId) => call("shatter:clipboard-pull", sessionId, pc, clipId),
+    limits: () => call("shatter:clipboard-limits"),
+    setLimits: (limits) => call("shatter:clipboard-set-limits", limits),
+  },
+  collide: {
+    folders: () => call("shatter:collide-folders"),
+    saveFolders: (folders) => call("shatter:collide-save-folders", folders),
+  },
 });
