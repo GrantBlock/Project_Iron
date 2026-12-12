@@ -17,6 +17,10 @@ export interface ThreadShot {
   takenAt: string;
   /** Only in list(): the picture for the page. Never written. */
   dataUrl?: string;
+  /** T9: kept from retention (saved only when true). */
+  pinned?: true;
+  /** T9, only in list(): the file could not be read (retention removed it, A). Never written. */
+  missing?: true;
 }
 
 export interface ThreadMessage {
@@ -53,7 +57,12 @@ export interface Thread {
   closed?: true;
   /** T7 review round 1: the thread's id on the Frag host, unique across PCs ("shared-<time36><random6>"), given at Share. */
   sharedId?: string;
+  /** T9: the document the thread belongs to (D7): "file:<name>:<size>" or "page:<href>" (A). */
+  documentRef?: string;
 }
+
+/** T9: a documentRef is 1-1024 characters. */
+export const MAX_DOCUMENT_REF = 1024;
 
 /** A Shared id: "shared-" and 6-40 of a-z 0-9. */
 export const SHARED_ID = /^shared-[a-z0-9]{6,40}$/;
@@ -81,6 +90,12 @@ export interface ThreadsDeps {
 export interface ThreadStore {
   save(value: unknown): Thread;
   list(): Thread[];
+}
+
+/** createThreads' store: T9 adds the pinned shots for retention (main.cjs; the IPC table needs only save and list). */
+export interface ThreadFiles extends ThreadStore {
+  /** Every pinned shot path of every thread file (closed ones too), once each. */
+  pinnedPaths(): string[];
 }
 
 export const THREAD_FILE = "thread.json";
@@ -125,7 +140,9 @@ const strList = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filt
 
 function readShot(v: unknown): ThreadShot | null {
   if (!isObj(v) || !str(v.id) || !str(v.path) || !v.path) return null;
-  return { id: v.id, name: str(v.name) ? v.name : "", path: v.path, takenAt: str(v.takenAt) ? v.takenAt : "" };
+  const s: ThreadShot = { id: v.id, name: str(v.name) ? v.name : "", path: v.path, takenAt: str(v.takenAt) ? v.takenAt : "" };
+  if (v.pinned === true) s.pinned = true;
+  return s;
 }
 
 function readMessage(v: unknown): ThreadMessage | null {
@@ -166,10 +183,11 @@ export function readThread(v: unknown): Omit<Thread, "ownerPc" | "updatedAt"> & 
   if (str(v.updatedAt)) t.updatedAt = v.updatedAt;
   if (v.closed === true) t.closed = true;
   if (typeof v.sharedId === "string" && SHARED_ID.test(v.sharedId)) t.sharedId = v.sharedId;
+  if (str(v.documentRef) && v.documentRef.length >= 1 && v.documentRef.length <= MAX_DOCUMENT_REF) t.documentRef = v.documentRef;
   return t;
 }
 
-export function createThreads(deps: ThreadsDeps): ThreadStore {
+export function createThreads(deps: ThreadsDeps): ThreadFiles {
   const dir = () => deps.path.join(deps.userData(), "Local", "threads");
   const file = (id: string) => deps.path.join(dir(), id, THREAD_FILE);
   /** A new session can reuse the number of a closed one (closed threads are not listed): the closed thread is kept beside it. */
@@ -202,6 +220,7 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
         ...(r.localShots ? { localShots: r.localShots } : {}),
         ...(r.closed ? { closed: true as const } : {}),
         ...(r.sharedId ? { sharedId: r.sharedId } : {}),
+        ...(r.documentRef ? { documentRef: r.documentRef } : {}),
       };
       let failure: unknown = null;
       try {
@@ -251,14 +270,13 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
           }
           return pictures.get(p) ?? null;
         };
-        const shots = r.shots.flatMap((s) => {
+        // T9: a shot whose file is gone (retention) stays, marked missing, so the thread keeps it and the page shows a placeholder.
+        const withPicture = (s: ThreadShot): ThreadShot => {
           const d = picture(s.path);
-          return d ? [{ ...s, dataUrl: d }] : [];
-        });
-        const localShots = r.localShots?.flatMap((s) => {
-          const d = picture(s.path);
-          return d ? [{ ...s, dataUrl: d }] : [];
-        });
+          return d ? { ...s, dataUrl: d } : { ...s, missing: true };
+        };
+        const shots = r.shots.map(withPicture);
+        const localShots = r.localShots?.map(withPicture);
         const messages = r.messages.map((m) => {
           const p = m.imagePath ?? m.localImagePath;
           const d = p ? picture(p) : null;
@@ -275,9 +293,44 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
           messages,
           ...(localShots ? { localShots } : {}),
           ...(r.sharedId ? { sharedId: r.sharedId } : {}),
+          ...(r.documentRef ? { documentRef: r.documentRef } : {}),
         });
       }
       return out.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));
+    },
+    pinnedPaths() {
+      const out = new Set<string>();
+      let ids: string[];
+      try {
+        if (!deps.fs.existsSync(dir())) return [];
+        ids = deps.fs.readdirSync(dir());
+      } catch {
+        return [];
+      }
+      for (const id of ids) {
+        if (!validId(id)) continue;
+        let names: string[];
+        try {
+          names = deps.fs.readdirSync(deps.path.join(dir(), id));
+        } catch {
+          continue;
+        }
+        for (const name of names) {
+          if (name !== THREAD_FILE && !/^thread-closed-[0-9]*\.json$/.test(name)) continue;
+          try {
+            const raw: unknown = JSON.parse(deps.fs.readFileSync(deps.path.join(dir(), id, name), "utf8"));
+            if (!isObj(raw)) continue;
+            for (const k of ["shots", "localShots"]) {
+              const list = raw[k];
+              if (!Array.isArray(list)) continue;
+              for (const s of list) if (isObj(s) && s.pinned === true && str(s.path) && s.path) out.add(s.path);
+            }
+          } catch {
+            /* an unreadable file is skipped */
+          }
+        }
+      }
+      return [...out];
     },
   };
 }

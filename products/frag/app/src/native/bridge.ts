@@ -1,7 +1,7 @@
 // T1: the type of `window.frag`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
 // and the IPC channel names behind it (the pattern of the snip tool's bridge, renamed). Later tasks add channels.
 
-import type { FragSettings } from "./settings";
+import type { FragSettings, SettingsInput } from "./settings";
 import type { Snapshot } from "./snap";
 import type { Answer, AskRequest, EngineStatus } from "./engine";
 import type { Thread } from "./threads";
@@ -51,7 +51,7 @@ export interface FragBridge {
     /** settings.json in the user-data folder (%APPDATA%/Frag/), with the defaults for anything missing. */
     get(): Promise<FragSettings>;
     /** Checks and writes settings.json; resolves with what was saved. */
-    save(settings: FragSettings): Promise<FragSettings>;
+    save(settings: SettingsInput): Promise<FragSettings>;
   };
   snap: {
     /** The Frag circle: minimize Frag if open, capture the circle's screen, bring Frag back (snap.ts). */

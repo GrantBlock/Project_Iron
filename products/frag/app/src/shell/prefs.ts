@@ -12,8 +12,11 @@ export const AURA_GROUNDS = ["sage", "stone", "slate", "ash", "umber", "cobalt",
 export type AuraGround = (typeof AURA_GROUNDS)[number];
 
 export { DEFAULT_PORT, MODES, readSettings, validPort, type Mode } from "../native/settings";
+export { validRetentionDays } from "../native/retention";
 /** The Settings fields: the same as the main process's settings.json (src/native/settings.ts). */
 export type Settings = FragSettings;
+/** T9: a Settings save; without `retentionDays` the saved one is kept. */
+export type { SettingsInput } from "../native/settings";
 
 export interface Prefs {
   theme: Theme;

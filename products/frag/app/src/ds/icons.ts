@@ -1,6 +1,9 @@
 // Lucide icons bundled locally (lucide-static@0.460.0) so the app works offline.
 // Add an import here when a new icon is used.
 // Filled shapes are not in Lucide; drawn locally on the same 24px grid.
+// Frag T9: Pin a shot, and a shot removed by retention.
+import pinIcon from "lucide-static/icons/pin.svg?url";
+import imageOffIcon from "lucide-static/icons/image-off.svg?url";
 import circleFilled from "./glyphs/circle-filled.svg?url";
 import squareFilled from "./glyphs/square-filled.svg?url";
 import crop from "lucide-static/icons/crop.svg?url";
@@ -152,4 +155,6 @@ export const ICON_URLS: Record<string, string> = {
   "minus": minusIcon,
   "pen-line": penLineIcon,
   "square-dashed": squareDashedIcon,
+  "pin": pinIcon,
+  "image-off": imageOffIcon,
 };

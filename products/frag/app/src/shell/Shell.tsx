@@ -7,13 +7,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
 import type { EngineStatus, FragBridge, SyncStatus, Thread, ViewCaptureRequest } from "../native/bridge";
 import { BROWSER_OFF_DETAIL, PROMPT_CAP } from "../native/engine";
+import { DEFAULT_RETENTION_DAYS } from "../native/retention";
 import type { Attachment, Engine as ChatEngine } from "../chat/chat";
 import { bundledPacks } from "../frag/bundledPacks";
 import { buildPrompt, type HistoryLine } from "../frag/prompt";
 import { getSubject } from "../frag/subjects";
 import { discard, makeLocal } from "../../../../../packages/scope";
 import { SettingsTab, TabBar, Toasts, type Notice } from "./parts";
-import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
+import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type SettingsInput, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
 import { ChatBubble, ChatPanel, isFocusKey } from "../chat/ChatPanel";
 import { SessionView } from "../session/SessionView";
@@ -27,6 +28,9 @@ import {
   closeSession,
   currentItem,
   docTypeOf,
+  documentRefOf,
+  openDocument,
+  togglePin,
   firstSessions,
   mergeRestored,
   newId,
@@ -68,7 +72,9 @@ const ENGINE_NAME = { netting: "Engine: Netting core", claude: "Engine: Claude (
 export const PHOTO_NOT_SENT = "(the photo was not sent: only shots go to the engine yet)";
 /** T7: an opened file or page whose capture did not arrive (yet) goes without a picture. */
 export const VIEW_NOT_SENT = "(no picture of the viewing area was sent: its capture is not ready)";
-const photoNote = (a: { kind: string; path?: string }) => (a.path ? undefined : a.kind === "file" || a.kind === "page" ? VIEW_NOT_SENT : PHOTO_NOT_SENT);
+/** T9: a shot whose file retention removed goes without its picture. */
+export const SHOT_REMOVED_NOT_SENT = "(the shot was not sent: its file was removed after the retention days)";
+const photoNote = (a: { kind: string; path?: string }) => (a.path ? undefined : a.kind === "file" || a.kind === "page" ? VIEW_NOT_SENT : a.kind === "shot" ? SHOT_REMOVED_NOT_SENT : PHOTO_NOT_SENT);
 
 /** T7: Open file's refusals. */
 export const OPEN_FILE_TYPES = "Open file takes images, PDF and Markdown only.";
@@ -87,6 +93,7 @@ const DEFAULT_PACK = (() => {
 export function viewingContext(a: Attachment | undefined): string {
   if (!a) return "The viewing area is empty: nothing is shown and no image comes with this question.";
   if (a.kind === "shot" && a.path) return `${a.name}, a shot of the screen (the image comes with this question).`;
+  if (a.kind === "shot") return `${a.name}, a shot of the screen whose file was removed after the retention days; no image comes with this question.`;
   if (a.kind === "file" || a.kind === "page") {
     const what = a.kind === "file" ? "a file opened in Frag's viewing area" : "a web page opened in Frag's viewing area";
     return a.path ? `${a.name}, ${what} (a capture of the viewing area comes with this question).` : `${a.name}, ${what}; no capture of it is ready, so no image comes with this question.`;
@@ -384,10 +391,13 @@ export function Shell() {
     r.onerror = () => setNotice({ tone: "error", text: `Could not read ${file.name}.` });
     r.onload = () => {
       const result = String(r.result);
-      if (doc === "markdown") return showItem((x) => updateActive(x, (y) => addFile(y, { fileName: file.name, doc, text: result, takenAt })));
-      if (doc === "pdf") return showItem((x) => updateActive(x, (y) => addFile(y, { fileName: file.name, doc, src: result, takenAt })));
+      // T9: the file's thread (same name and size) is brought back where there is one (openDocument).
+      const ref = documentRefOf({ kind: "file", fileName: file.name, size: file.size });
+      const size = file.size;
+      if (doc === "markdown") return showItem((x) => openDocument(x, ref, (y) => addFile(y, { fileName: file.name, doc, text: result, takenAt, size })));
+      if (doc === "pdf") return showItem((x) => openDocument(x, ref, (y) => addFile(y, { fileName: file.name, doc, src: result, takenAt, size })));
       const id = newId();
-      showItem((x) => updateActive(x, (y) => addFile(y, { id, fileName: file.name, doc, dataUrl: result, takenAt })));
+      showItem((x) => openDocument(x, ref, (y) => addFile(y, { id, fileName: file.name, doc, dataUrl: result, takenAt, size })));
       capture(id, { kind: "file", name: file.name, dataUrl: result });
     };
     if (doc === "markdown") r.readAsText(file);
@@ -395,7 +405,8 @@ export function Shell() {
   };
   const openPage = (url: string) => {
     const id = newId();
-    showItem((x) => updateActive(x, (y) => addPage(y, { id, url, takenAt: new Date().toISOString() })));
+    // T9: the page's thread (same address) is brought back where there is one (openDocument).
+    showItem((x) => openDocument(x, documentRefOf({ kind: "page", url }), (y) => addPage(y, { id, url, takenAt: new Date().toISOString() })));
     // The main process loads the address in a hidden page of the stage's size and captures that (A).
     if (bridge()?.view) setTimeout(() => capture(id, { kind: "page", name: new URL(url).hostname, url, rect: stageRect() }), 0);
   };
@@ -515,9 +526,12 @@ export function Shell() {
     setFocus(section);
   }, []);
 
-  const save = async (next: Settings) => {
-    setSettings(next);
-    savePref("settings", next);
+  const save = async (next: SettingsInput) => {
+    // T9: a save without Keep shots keeps the current one (settings.ts does the same in the desktop app).
+    const days = next.retentionDays ?? settings.retentionDays;
+    setSettings({ ...next, retentionDays: days });
+    // The browser copy leaves the default out, as before T9.
+    savePref("settings", (days === DEFAULT_RETENTION_DAYS ? { ...next } : { ...next, retentionDays: days }) as Settings);
     const b = bridge();
     if (!b) {
       setNotice({ tone: "success", text: "Settings saved" });
@@ -615,6 +629,8 @@ export function Shell() {
               onOpenFile={openFile}
               onOpenPage={openPage}
               onSelect={(id) => setSessions((x) => updateActive(x, (y) => select(y, id)))}
+              onPin={(id) => setSessions((x) => updateActive(x, (y) => togglePin(y, id)))}
+              retentionDays={settings.retentionDays}
             />
           )}
         </main>
@@ -626,13 +642,22 @@ export function Shell() {
               key={t.key}
               hidden={!panels.right || t.id !== front.id}
               onCollapse={() => setPanels({ right: false })}
-              viewing={item ? { dataUrl: item.dataUrl, name: item.name, kind: item.kind, path: item.path } : null}
+              viewing={item ? { dataUrl: item.dataUrl, name: item.name, kind: item.kind, path: item.missing ? undefined : item.path } : null}
               engine={chatEngine}
               aiOff={engine !== "checking" && engine.route === "off"}
               attachmentNote={chatEngine ? photoNote : undefined}
               initialMessages={t.initial}
               focusSignal={focusSignal}
-              onMessages={(ms) => setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, messages: [...ms] })))}
+              onMessages={(ms) =>
+                setSessions((s) =>
+                  updateTab(s, t.id, (x) => {
+                    // T9 (D7): the first question asked while a file or page is shown ties the thread to that document (first wins, A).
+                    const asked = (list: readonly { role: string }[]) => list.filter((m) => m.role === "grant").length;
+                    const ref = !x.documentRef && asked(ms) > asked(x.messages) ? documentRefOf(currentItem(x.session)) : null;
+                    return { ...x, messages: [...ms], ...(ref ? { documentRef: ref } : {}) };
+                  }),
+                )
+              }
               scope={t.scope}
               onShare={({ includeShots }) => {
                 // A "Session n" gets a Shared id unique across PCs at its first Share (review round 1, item 1); the tab and

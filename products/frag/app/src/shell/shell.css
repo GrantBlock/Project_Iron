@@ -152,6 +152,14 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .stage .docmd { position: absolute; inset: var(--space-2); margin: 0; overflow: auto; padding: var(--space-3); border: var(--border-w) solid var(--line); border-radius: var(--r-card); background: var(--raised); color: var(--t1); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .thumb .thumbicon { display: grid; place-items: center; width: 120px; height: 68px; padding: 0; border-radius: var(--r-ctl); background: var(--sunk); color: var(--t3); }
 .thumb[aria-current="true"] .thumbicon { outline: 2px solid var(--t1); outline-offset: 2px; }
+/* T9: a strip entry (Show + Pin), the Pin toggle, and a shot removed by retention. */
+.thumbwrap { position: relative; flex: none; }
+.thumbwrap .pin { position: absolute; top: var(--space-1); right: var(--space-1); display: grid; place-items: center; padding: var(--space-1); border: var(--border-w) solid var(--line); border-radius: var(--r-ctl); background: var(--raised); color: var(--t3); }
+.thumbwrap .pin:hover { background: var(--hover); color: var(--t1); }
+.thumbwrap .pin[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.thumb .thumbicon .removedtxt { padding: 0; font-size: var(--fs-xs); color: var(--t3); }
+.stage .removed { position: absolute; inset: var(--space-2); display: grid; place-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-3); text-align: center; border: var(--border-w) dashed var(--line); border-radius: var(--r-card); background: var(--sunk); color: var(--t3); }
+.stage .removed b { color: var(--t1); }
 .pagedlg { top: var(--space-10); left: var(--space-2); right: auto; width: min(420px, calc(100% - 2 * var(--space-2))); }
 .sees { font-size: 11.5px; color: var(--t4); }
 .addtab { align-self: center; margin: 0 0 0 4px; flex: none; }

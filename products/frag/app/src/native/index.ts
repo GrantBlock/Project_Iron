@@ -9,3 +9,4 @@ export { AI_OFF_MESSAGE, createEngine, windowsSpawnPlan } from "./engine";
 export { createThreads } from "./threads";
 export { createViewCapture } from "./view";
 export { createHostSync } from "./hostSync";
+export { pruneCaptures, scheduleRetention } from "./retention";
