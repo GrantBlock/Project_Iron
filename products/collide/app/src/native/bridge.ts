@@ -42,6 +42,9 @@ export const INVOKE_CHANNELS = {
   "collideFiles.pick": "collide:collide-files-pick",
   "collideFiles.openPdf": "collide:collide-files-open-pdf",
   "collideFiles.exportPdf": "collide:collide-files-export-pdf",
+  "downloads.save": "collide:downloads-save",
+  "downloads.saveAs": "collide:downloads-save-as",
+  "downloads.copyFile": "collide:downloads-copy-file",
   "storage.info": "collide:storage-info",
   "storage.setKeep": "collide:storage-set-keep",
   "storage.prune": "collide:storage-prune",
@@ -162,6 +165,18 @@ export interface CollideBridge {
     exportPdf(name: string, bytes: Uint8Array): Promise<string>;
   };
   /**
+   * Grant 2026-12-12 (downloads.ts): Save writes straight into Downloads, Save as shows the save dialog there, and
+   * Copy puts the tab's file on the clipboard as a file. `data` is the file's bytes or its text.
+   */
+  downloads: {
+    /** Write `name` (one file name) in Downloads: a file Collide wrote this run is overwritten, any other gets `-2`, ... Resolves with the path. */
+    save(name: string, data: Uint8Array | string): Promise<string>;
+    /** The save dialog in Downloads at `name`. Resolves with the path written, or null if cancelled. */
+    saveAs(name: string, data: Uint8Array | string): Promise<string | null>;
+    /** Write `name` in Collide's temp folder and put that file on the clipboard. Resolves with its path. */
+    copyFile(name: string, data: Uint8Array | string): Promise<string>;
+  };
+  /**
    * RUN3 T36: storage on the server PC (Server mode): the folder that holds the saved snips and Collide files, its size
    * and item count, and "keep the newest N" (off until set). The main process keeps the setting and deletes.
    */
@@ -198,6 +213,7 @@ export const BRIDGE_KEYS = [
   "collideFiles",
   "copyImage",
   "cropCapture",
+  "downloads",
   "hideEditor",
   "hideOverlay",
   "markups",

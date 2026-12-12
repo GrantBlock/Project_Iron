@@ -4,6 +4,10 @@ Dec 10, 2026 · Grant. **Status:** draft; decisions marked OPEN block tickets.
 Proposed home: `products/frag/` in `project_iron`. Character reference: `Agent_Profile_Setup.md` (Thud, Batter, Quiver; there the octopus is named Frag, the dog Bracket and the cat Rupert, and all three need renaming).
 Answer the decisions in section B (add your answer in the last column) or reply "use the defaults."
 
+**Changes on 2026-12-12 (Grant):**
+- **AI rule for every app:** Netting core does all AI processing (`products/netting/README.md`). With no Netting host reachable, Frag shows AI actions only if this device is connected to Claude directly; otherwise they are hidden. D1 is replaced.
+- **Collide → Frag:** Collide's markup is pasted into a Frag session, which advises on it. Distill → Collide is one way: nothing returns to Distill.
+
 **Changes after v8 (Grant, 2026-12-11, built on `frag/run`):**
 - App restarted on the Collide shell, scaffolded like Shatter T1. No left panel; Appearance and Settings sit in the top bar; the chat is the right panel and collapses.
 - **Take shot** is the main action: a button in the viewing area. It minimizes Frag, captures the screen, and brings Frag back with the shot shown in the viewing area. **The Frag circle** is an always-on-top round button shown only while Frag is minimized; pressing it takes the shot the same way. Nothing is sent until Grant asks.
@@ -32,8 +36,8 @@ Answer the decisions in section B (add your answer in the last column) or reply 
   | Collide | Yes | Frag |
   | Shatter | Yes | Collide and Frag (Frag in the right sidebar) |
 
-- **Works with:** Shatter and Collide as hosts. The answers come from a model engine on the PC that asks (D1, recommended: Claude Code CLI).
-- **Never in scope:** GitHub hosting, cloud storage of captures or threads, capture of anything outside a viewing area (desktop, other windows, other monitors), Frag clicking or typing in a host, paid API keys unless Grant changes D1.
+- **Works with:** Shatter and Collide as hosts. The answers come from Netting core, or from Claude directly when no Netting host is reachable and this device is connected to Claude (D1, Grant 2026-12-12).
+- **Never in scope:** GitHub hosting, cloud storage of captures or threads, capture of anything outside a viewing area (desktop, other windows, other monitors), Frag clicking or typing in a host, paid API keys (no new provider options; Grant 2026-12-12).
 - **Core job:**
   1. Capture the active viewing area when Grant asks.
   2. Send the capture, the question and the selected subject to the engine, using the active character's personality.
@@ -123,7 +127,7 @@ scope          = local | shared
 ### B. Still open (recommended default in **bold**)
 | ID | Decision | Options | Recommended | Grant's answer |
 |---|---|---|---|---|
-| D1 | Engine | Claude Code CLI on the PC · local vision model (Ollama) · Claude API key | **Claude Code CLI on the PC that asks**, read-only, limited to Frag's capture folder | |
+| D1 | Engine | Claude Code CLI on the PC · local vision model (Ollama) · Claude API key | ~~Claude Code CLI on the PC that asks~~ | **Grant 2026-12-12: all AI goes through Netting core.** With no Netting host reachable, AI actions show only if this device is connected to Claude directly; otherwise hidden. Run 1 (A): T4's engine adapter has two routes, Netting core (stub, Draft `POST /v1/ai/run`) and direct Claude through the signed-in Claude Code CLI (read-only, limited to Frag's capture folder) |
 | D2 | How apps include Frag | In-process package · separate Frag process the hosts call · Frag app hosting the others | **In-process package** with a versioned Host API; the Frag app is the same package in its own shell | |
 | D3 | How to ask | Toolbar button · hotkey · right-click | **Toolbar button + Ctrl+Shift+F**; new capture with each question, plus "reuse last capture" | |
 | D4 | Panel placement | Docked right · floating · bottom drawer | **Docked right, collapsible** | |
@@ -220,7 +224,7 @@ apiVersion          -> "1.0"
 | T1 | `packages/scope/`: Local/Shared stores, host sync on port 3700, offline queue, read cache | D15, D16, D19, D21, D22 |
 | T2 | `packages/frag/` Host API contract | D2 |
 | T3 | Capture pipeline: active viewing area, Local capture folder, retention | D5, D6 |
-| T4 | Engine adapter (Claude Code CLI), timeout and error states | D1 |
+| T4 | Engine adapter: Netting core route (stub) and direct-Claude route (Claude Code CLI, signed in on this device); AI actions hidden when neither is available; timeout and error states (Grant 2026-12-12, D1) | D1 |
 | T5 | Prompt builder, standard Frag pack and Thud pack (General subject) | D-A6, D-A11, D11 |
 | T6 | Ask panel: question box, thread, thumbnail, answer, subject picker, Local/Shared groups, Share / Make local | D3, D4, D12, D17, D18 |
 | T7 | Frag standalone app: shell, own viewing area for files and web pages, host/Connected modes | D13, D-A8 |

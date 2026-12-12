@@ -27,7 +27,7 @@ Placeholders the run uses until Grant provides them: host PC `[host-pc]`, nodes 
 
 ## Cloud limits (A)
 
-- No Tailscale, Windows or real VNC servers in the cloud. Tailscale is driven through an adapter over the `tailscale` CLI (`status --json`, `up`, `down`) with a fake CLI for tests. Windows-only pieces (private-clip flag, Credential Manager, UltraVNC start/stop) sit behind adapters with unit tests and go in `TESTER-NOTES.md` for Grant to check on Windows.
+- No tailnet, Windows or real VNC servers in the cloud. The mesh VPN is self-hosted Headscale with its DERP relay (Grant 2026-12-12); the Tailscale client is driven through an adapter over the `tailscale` CLI (`status --json`, `up`, `down`) against Headscale, with a fake CLI for tests. Windows-only pieces (private-clip flag, Credential Manager, UltraVNC start/stop) sit behind adapters with unit tests and go in `TESTER-NOTES.md` for Grant to check on Windows.
 - "3 PCs" in tests: three Shatter instances on one machine on different ports and data folders (one host, two connected).
 - Embedded VNC (T8) is tested against TigerVNC/x11vnc in the container if it can be installed; otherwise against a fake RFB server.
 - No GitHub hosting of Shatter data and no Claude or OpenAI API calls in the app, ever (use case).
@@ -42,6 +42,17 @@ Same roles and task loop as the Collide, Lite and Designer runs (`../collide/SPE
 | 2 | 3:00 AM, 2026-12-11 (5 hours later, when the limit resets) (A) | Continues from `HANDOFF.md` until the board is done or usage reaches 75%; stops by 7:00 AM (Grant's hours) |
 
 How it starts: scheduled tasks cannot push to this repository (`docs/current-issues.md` row 8), so the run starts as the Designer run did: a scheduled wake into the planning session (`session_01EJCU4GBPpheBtz1t9Pd1E6`) at 10:00 PM, which starts the run session in the Project_Iron environment on Opus 5.5 with the repository attached, then checks that it started (`trig_01HXzXY3EaJmAM3ma94E1dJx`). Session 2 is a second wake at 3:00 AM (`trig_0157aEwqbjgwzEX24MFTf2mC`) that starts a continuation session if session 1 has stopped. Both need this planning session to stay reachable.
+
+## Night 2: finish Run 1 on 2026-12-11 (Grant 2026-12-11)
+
+Night 1 did T1–T3; the 5-hour limit stopped it twice (10:38 PM and 3:46 AM). Grant: **stretch usage for the rest of Run 1**, and **Frag moves to the night of 2026-12-12**.
+
+- **Models (replaces "all on Opus 5.5" for the rest of Run 1):** Planner and Coder (Hrongar) Opus 5.5; Tester (Lydia) and Reviewer (Farengar) **Sonnet 5.5**; read-only searches Haiku 5.5. Coder effort medium (A), high only for T8 (VNC).
+- **Leaner loop (A):** one review round, then the Planner fixes nits itself; the Tester runs the task's own specs plus `pnpm test` and lint, and the full e2e and reference suites once every two tasks and at the end; subagents report in under 150 words; the Planner reads reports, not files.
+- **Restart at each limit reset:** 10:00 PM start, then a wake every hour from 11:05 PM to 6:05 AM. A wake that finds the run stopped at the usage limit resumes it; otherwise it does nothing. Stop by 7:00 AM Central.
+- **Grant 2026-12-11:** `resedit` approved for T11 (exe icon and version without Wine, `win.signAndEditExecutable: false`, `afterPack` step; add the PLAN.md dependency line). Shatter's (A) rows in ISSUES.md are approved. Grant's inputs (host PC, tailnet names, Collide save folders, Claude Code project folders, sessions, ports, summary wording, Control rule) are **Settings fields**, auto-filled where Shatter can find them (the Tailscale client's status from Headscale for nodes, Collide's settings for its save folders), placeholders otherwise; add them to the Settings card in the task that uses each.
+- **Collide first (Grant 2026-12-11: priorities Collide, Shatter, Frag, Jolt, Hoard):** before Shatter work, do Collide's test build: `products/collide/tickets/T51.md`, with `resedit` instead of Wine (approved 2026-12-11); upload only to the `windows/test/` folder, never the live feed. If it fails twice, park it in ISSUES and go on to Shatter.
+- **Order:** finish T4 (on `shatter/T4-collide-transfer`), T5 (tests on `shatter/T5-clipboard`), T6, then T11 (test build), then T7–T10 if usage remains.
 
 ## Task board
 

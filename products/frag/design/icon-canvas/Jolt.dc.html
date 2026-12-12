@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jolt Favicon Colors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link rel="icon" href="/_blob/1095c3d663a08434e00cd23048c3043c" type="image/svg+xml"><style>body{margin:0;background:#09090B}a{color:#74A4D6}a:hover{color:#FF6A4F}</style></helmet>
+<div style="width:1200px;min-height:780px;padding:48px;box-sizing:border-box;background:#09090B;font-family:system-ui,sans-serif;color:#F3F2EF;display:flex;flex-direction:column;gap:32px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="font:500 11px/1 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#98989F">Jolt · Favicon · Colors</div>
+    <h1 style="margin:0;font:600 40px/1 system-ui,sans-serif;letter-spacing:-0.04em">Pixel spark</h1>
+    <div style="font-size:14px;color:#C4C3C8;max-width:900px">{{ label }}</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <sc-for list="{{ swatches }}" as="s" hint-placeholder-count="2">
+      <button onClick="{{ s.pick }}" style="{{ s.style }}"><span style="{{ s.dot }}"></span>{{ s.name }}</button>
+    </sc-for>
+  </div>
+  <div style="{{ stage }}">
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src512 }}" alt="Jolt icon, 512 px" style="width:256px;height:256px;display:block"><span style="{{ cap }}">512 · PWA</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src180 }}" alt="Jolt icon, 180 px" style="width:180px;height:180px;display:block"><span style="{{ cap }}">180 · Apple touch</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src48 }}" alt="Jolt icon, 48 px" style="width:48px;height:48px;display:block;image-rendering:pixelated"><span style="{{ cap }}">48</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src32 }}" alt="Jolt icon, 32 px" style="width:32px;height:32px;display:block;image-rendering:pixelated"><span style="{{ cap }}">32</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src16 }}" alt="Jolt icon, 16 px" style="width:16px;height:16px;display:block;image-rendering:pixelated"><span style="{{ cap }}">16</span></div>
+  </div>
+  <div style="{{ tabBar }}">
+    <div style="{{ tabOn }}"><img src="{{ src32 }}" alt="" style="width:16px;height:16px;display:block">Jolt</div>
+    <div style="{{ tabOff }}">New tab</div>
+  </div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;font:12px/1.7 ui-monospace,monospace;color:#98989F">
+    <a href="{{ svgHi }}" download="">Download SVG (high detail)</a>
+    <a href="{{ svgFav }}" download="">Download favicon.svg</a>
+    <a href="{{ ico }}" download="">Download favicon.ico</a>
+    <span>{{ folder }}</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"color":{"editor":"enum","options":["olive","black","slate","moss","umber","cobalt","lichen","ink"],"default":"olive","tsType":"&#39;olive&#39; | &#39;black&#39; | &#39;slate&#39; | &#39;moss&#39; | &#39;umber&#39; | &#39;cobalt&#39; | &#39;lichen&#39; | &#39;ink&#39;"},"$preview":{"width":1200,"height":780}}'>
+const COLORS = {
+  olive: { name: 'White on Olive', hex: '#F3F2EF', ground: '#6C7464', dir: 'jolt/favicon/olive', light: false, desc: 'white #F3F2EF on a rounded olive #6C7464 tile' },
+  black: { name: 'Black on Transparent', hex: '#000000', ground: null, dir: 'jolt/favicon/black', light: true, desc: 'solid black with no background, so it sits on any light surface' },
+  slate: { name: 'Aura Slate · Lemon', hex: '#ECD434', ground: '#5C7474', dir: 'jolt/favicon/slate', light: false, desc: 'lemon spark on a slate tile (#ECD434 on #5C7474), from the Aura theme palette' },
+  moss: { name: 'Aura Moss · Chartreuse', hex: '#ECF484', ground: '#748464', dir: 'jolt/favicon/moss', light: false, desc: 'chartreuse spark on a moss tile (#ECF484 on #748464), from the Aura theme palette' },
+  umber: { name: 'Aura Umber · Butter', hex: '#FCBC5C', ground: '#7C6C5C', dir: 'jolt/favicon/umber', light: false, desc: 'butter spark on an umber tile (#FCBC5C on #7C6C5C), from the Aura theme palette' },
+  cobalt: { name: 'Aura Cobalt · White', hex: '#FCFCFC', ground: '#345CC4', dir: 'jolt/favicon/cobalt', light: false, desc: 'white spark on a cobalt tile (#FCFCFC on #345CC4), from the Aura theme palette' },
+  lichen: { name: 'Aura Lichen · Black', hex: '#0C0C0C', ground: '#9CA49C', dir: 'jolt/favicon/lichen', light: false, desc: 'black spark on a lichen tile (#0C0C0C on #9CA49C), from the Aura theme palette' },
+  ink: { name: 'Aura Ink · Flame', hex: '#F45C04', ground: '#0B0B0A', dir: 'jolt/favicon/ink', light: false, desc: 'flame-orange spark on an ink-black tile (#F45C04 on #0B0B0A), from the Aura theme palette' },
+};
+const B = (s) => s.split(' ').map((id) => '/_blob/' + id);
+const ASSETS = {
+  olive: B('7cf2756ba97eb9e0894745184b2d8b96 099552d351151bb4234f947a89d23767 bf4d37e9b49800cd5befd2051c212e8c 715d7230b6f072177637445ccdc2d191 3f1adbc2451ab847c95eeb8d1c08367e be4cd3aeeb9b2809c3bfa8817806d1f5 1095c3d663a08434e00cd23048c3043c 5d86d5435ba95e3f81265e79d1afa86f'),
+  black: B('fb880d0ace311d91083a7ab5461fec87 e74ed07bc8c4d17e3da9c1a5ffbed35d 613f424a9d94af7164d551c4a16bb178 a2912ba2864fd7e44233af160959a84b c6009fc67e5e665065f427b9627dec37 c206cd1e26ee4dc141dcc7376a29e705 63f1ed2a3000ad43ef55ac708c44cebb fbd6dde72692300e84608b2d5235f45d'),
+  slate: B('e5471918bf88c73d5cee8a3b123c7ffe 06ab7a564dd439dff6bb1f3245ce36cd a567c0f8c760480f14a95411b447e9d9 8a840ca1d997e37cf4ef0a700c73f79b 0f610f2b8911d029953a7d729ef3611b 2483d405ee9d196e7fd1afa84d0350f9 8de863ac37f38302efac1db8c125c118 65b9e9c53210564a34497ec152fbee32'),
+  moss: B('cb363956d0cfb4dd84c1b8ff28881f67 60557a863f440b464be58285c5d1f6f0 482cc46593780833c2096fe88a9ce661 0608c8b1b418cbb2e27738f9204730d2 6ddd006f881dd8883f14126f31e802d9 82d28c7451aa51e0049f54199cf7e2f4 c9ab0cfa249b1334002523c62f10733f 3c4914bbb1019347def970dd71f236f3'),
+  umber: B('01270d140445dd1692bc1a3d4b78695e 302e3b50a1a079b32a544da90bc209b3 391a6c14e17c13493c2501a6a0c797c5 9f48ef085333edc0c50f7cfe91dfe22a b3c40229e818ac9940bd13440d1580d3 06d327f4870e73cb33f2213f26fed7c7 dbfbb856c0402a0f9dbace1a3b8bd7fa cc1c10adbcf6e5252b2be1ff47ec3fa4'),
+  cobalt: B('1cf44982a51ae364751cdfe143ec0734 d171721900e446ace5bed2314263c92d 003443a313b6e7579eab09b3f4f59b9e aa4404d3c97d819a1171a5cc2fc9fa84 3518312c0123f8f808c5f4864531e12b 7dd3e5a188d15ff663d201733428f60b cf2d61442d9cd06a921565d1d89ba8ca 3fe88193afb23be0c99fd72f39257239'),
+  lichen: B('e6f92da00376f8e8a0ae9f27e5cd8582 722f4de69ccd19956348f63ec601bdde 5aa3546f342cac80586932391a999034 eb2b995a8dcc2964c7714565436966c8 32833a76fe6deef0a7b998bdb78e7bb8 f61dec7709522c6f3a79f46c12752af2 ec2a69bb281028418cc82065bba76ce3 6e1080a4aec8d2038690feeb4f57dcdb'),
+  ink: B('78899d0d638235a48c7c734f34c9b6dd 485c7f89e00654162ff3a7eb672b7afa c2431878acf584c6f843522a518c0e63 3efc54b4ab61717e2b714acc33ee7721 460b141f52b06c150114fd755b0712a8 1b15a50e2b5a7a833e2e4b055e1ecd51 3770663d06599bbc2bd7744afc8c2102 624d593218332a3ffb6792c05409ab1f'),
+};
+class Component extends DCLogic {
+  state = { pick: null };
+  renderVals() {
+    const key = this.state.pick ?? this.props.color ?? 'olive';
+    const c = COLORS[key] ?? COLORS.olive;
+    const A = ASSETS[key] ?? ASSETS.olive;
+    const L = c.light;
+    const swatches = Object.entries(COLORS).map(([k, v]) => ({
+      name: v.ground ? `${v.name} ${v.hex} / ${v.ground}` : `${v.name} ${v.hex}`,
+      pick: () => this.setState({ pick: k }),
+      style: { display: 'flex', alignItems: 'center', gap: 8, height: 44, padding: '0 14px', borderRadius: 8, cursor: 'pointer', font: '500 13px system-ui,sans-serif', color: '#F3F2EF', background: k === key ? '#26262E' : 'transparent', border: `1px solid ${k === key ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.10)'}` },
+      dot: { width: 12, height: 12, borderRadius: 3, display: 'block', background: v.ground ? `linear-gradient(135deg, ${v.hex} 50%, ${v.ground} 50%)` : `linear-gradient(135deg, ${v.hex} 50%, #FFFFFF 50%)`, border: '1px solid rgba(255,255,255,0.3)' },
+    }));
+    return {
+      swatches,
+      label: `${c.name}: ${c.desc}. The icon is a spark burst: a bright core cut off by the bottom edge, thin rays fanning up and out with breaks, and loose sparks flying off the ends. 16 and 48 px use a simplified 16-grid burst; 32 px and up use the full 32-grid burst.`,
+      stage: { display: 'flex', gap: 32, alignItems: 'flex-end', flexWrap: 'wrap', padding: L ? 24 : 0, borderRadius: 12, background: L ? '#F3F2EF' : 'transparent' },
+      cap: { font: '11px ui-monospace,monospace', color: L ? '#55555C' : '#98989F' },
+      tabBar: { display: 'flex', gap: 2, background: L ? '#DEDDE3' : '#18181D', padding: '8px 8px 0', borderRadius: '10px 10px 0 0', maxWidth: 520 },
+      tabOn: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', background: L ? '#FFFFFF' : '#26262E', color: L ? '#18181D' : '#F3F2EF', borderRadius: '8px 8px 0 0', fontSize: 13 },
+      tabOff: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', fontSize: 13, color: L ? '#55555C' : '#98989F' },
+      src512: A[0], src180: A[1], src48: A[2], src32: A[3], src16: A[4],
+      svgHi: A[5], svgFav: A[6], ico: A[7],
+      folder: `Files in /${c.dir}: favicon.ico, favicon.svg, jolt-icon-512.svg, PNG 16–512`,
+    };
+  }
+}
+</script>
+</body>
+</html>

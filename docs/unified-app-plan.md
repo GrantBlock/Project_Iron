@@ -20,7 +20,7 @@ Grant uses one main PC (the **server**) and connects from several laptops with R
    + local snip, clipboard     + local snip, clipboard     (view, chat, mark up)
    + outbox (unsaved work)     + outbox
             \                        |                        /
-             \___________ LAN or Tailscale (100.x) __________/
+             \___________ LAN or Headscale (100.x)  __________/
                                      |
                      Server PC (Server mode, tray)
                      Node server, one port (3500)
@@ -59,7 +59,7 @@ VNC stays for admin jobs on the server: updates, `claude` login, settings. The s
 ## Access and security
 
 - **Required access code.** The server generates a code; each device enters it once and gets its own device token, stored on that device. The tray menu has **Devices…** to name or revoke them.
-- Screenshots can hold customer data, so they **stay on the server PC**: no cloud copy. Tailscale (already in use, going by Agent Chat's `100.x` address) gives encrypted access from off-site without opening ports.
+- Screenshots can hold customer data, so they **stay on the server PC**: no cloud copy. The tailnet (self-hosted Headscale with its DERP relay, Grant 2026-12-12; was Tailscale) gives encrypted access from off-site without opening ports.
 - The report token for GitHub reports stays as is (Lydia's nightly report flow is unchanged).
 - This repository is public: no codes, tokens or addresses in it.
 
@@ -85,7 +85,7 @@ Each phase is shippable on its own and keeps everything that already works.
 | P2 | Markups on the server: storage API, index, outbox and Save push on Connected PCs, greyed-out Save on the server, version check on push. | Laptop snip → Save → visible on the server and the other laptop; conflict shows the choice |
 | P3 | Access codes and devices: required code, device tokens, Devices… list, revoke. | A revoked laptop can't load or save |
 | P4 | AI in markups: AI pane per markup, Ask about this snip, snip into chat, server AI queue. | A snip from a laptop gets an agent reply that every device sees |
-| P5 | Phone/browser polish: read-only or light markup in a phone browser; Copy falls back to download over http. | Opens and is usable on a phone over Tailscale |
+| P5 | Phone/browser polish: read-only or light markup in a phone browser; Copy falls back to download over http. | Opens and is usable on a phone over the Headscale tailnet |
 
 `tools/project-chat` is retired after P1 (kept in git history). The new app lives in `products/[app-name]/`. Collide's editor code moves there unchanged.
 

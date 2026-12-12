@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hoard — S2c Upload photo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Overpass';src:url("/_blob/f0568e615af799de03897e617d1a43d6") format('woff2');font-weight:300 800;font-display:swap}
+@font-face{font-family:'Overpass Mono';src:url("/_blob/2397ef4ff1c2765d5f84c8677e1b48c0") format('woff2');font-weight:400 500;font-display:swap}
+body{margin:0;background:#141416}
+*{box-sizing:border-box}
+a{color:#d6b25e;text-decoration:none}a:hover{color:#ececed}
+a:focus-visible,button:focus-visible{outline:2px solid #d6b25e;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:402px;height:874px;overflow:hidden;background:#1e1e20;color:#ececed;font-family:'Overpass','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <div aria-hidden="true" style="position:absolute;top:11px;left:50%;width:124px;height:36px;margin-left:-62px;border-radius:20px;background:#000;z-index:3"></div>
+
+  <header style="display:flex;align-items:center;gap:8px;padding:62px 12px 0">
+    <a href="Shared.dc.html" aria-label="Back to Jolt" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;color:#ececed"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <div style="flex:1;font-size:14px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;padding-top:2px">Jolt · Upload photo</div>
+  </header>
+
+  <div style="display:flex;flex-direction:column;gap:20px;padding:20px 20px 0">
+    <h1 style="margin:0;font-size:42px;font-weight:800;letter-spacing:-0.01em;line-height:0.98;text-transform:uppercase">Photo for Collide</h1>
+
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+      <button onClick="{{ take }}" style="display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;height:132px;padding:16px;border:none;border-radius:20px;background:#9a7420;color:#ffffff;font:inherit;text-align:left;cursor:pointer">
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+        <span style="font-size:20px;font-weight:800;line-height:1;text-transform:uppercase">Take photo</span>
+      </button>
+      <button onClick="{{ take }}" style="display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;height:132px;padding:16px;border:1px solid rgba(255,255,255,0.05);border-radius:20px;background:#353538;color:#ececed;font:inherit;text-align:left;cursor:pointer">
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d6b25e" stroke-width="1.6"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"></path></svg>
+        <span style="font-size:20px;font-weight:800;line-height:1;text-transform:uppercase">From library</span>
+      </button>
+    </div>
+
+    <div style="display:flex;flex-direction:column;border-top:1px solid rgba(255,255,255,0.07)">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,0.07)">
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+          <span style="font-family:'Overpass Mono',monospace;font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#9d9da3">Save to</span>
+          <span style="font-size:16px;font-weight:600">Shared/Hoard/Photos/2026-12/</span>
+        </div>
+        <button style="height:44px;padding:3px 14px 0;border:none;border-radius:12px;background:#29292c;color:#d6b25e;font:inherit;font-size:13px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;cursor:pointer">Change</button>
+      </div>
+      <div style="padding:12px 0;border-bottom:1px solid rgba(255,255,255,0.07);font-family:'Overpass Mono',monospace;font-size:12px;line-height:1.5;color:#9d9da3">Location removed · date, camera and orientation kept</div>
+    </div>
+
+    <section style="display:flex;flex-direction:column;gap:10px">
+      <div style="font-family:'Overpass Mono',monospace;font-size:13px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;color:#9d9da3">Queue</div>
+      <sc-for list="{{ queue }}" as="q" hint-placeholder-count="3">
+        <div style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:#29292c;border:1px solid rgba(255,255,255,0.06)">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="flex:1;font-size:16px;font-weight:600">{{ q.name }}</span>
+            <span style="font-family:'Overpass Mono',monospace;font-size:12px;color:{{ q.color }}">{{ q.label }}</span>
+            <sc-if value="{{ q.failed }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ q.retry }}" style="height:40px;padding:3px 12px 0;border:none;border-radius:10px;background:#9a7420;color:#ffffff;font:inherit;font-size:13px;font-weight:600;text-transform:uppercase;cursor:pointer">Retry</button>
+            </sc-if>
+          </div>
+          <div aria-hidden="true" style="height:4px;border-radius:2px;background:#353538"><div style="height:4px;border-radius:2px;width:{{ q.width }};background:{{ q.bar }}"></div></div>
+        </div>
+      </sc-for>
+    </section>
+  </div>
+  <div aria-hidden="true" style="position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#ececed"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  state = { n: 2043, items: [
+    { id: 2043, name: "IMG_2043.HEIC", pct: 62, st: "up" },
+    { id: 2042, name: "IMG_2042.jpg", pct: 100, st: "done" },
+    { id: 2041, name: "IMG_2041.jpg", pct: 35, st: "failed" } ] };
+  componentDidMount() {
+    this._t = setInterval(() => {
+      const items = this.state.items.map(i => i.st === "up" ? { ...i, pct: Math.min(100, i.pct + 9), st: i.pct + 9 >= 100 ? "done" : "up" } : i);
+      this.setState({ items });
+    }, 600);
+  }
+  componentWillUnmount() { clearInterval(this._t); }
+  renderVals() {
+    const { n, items } = this.state;
+    return {
+      take: () => { const id = n + 1; this.setState({ n: id, items: [{ id, name: "IMG_" + id + ".HEIC", pct: 0, st: "up" }].concat(items).slice(0, 4) }); },
+      queue: items.map(i => ({ name: i.name,
+        label: i.st === "done" ? "In Collide Recent" : i.st === "failed" ? "Dropped at " + i.pct + "%" : i.pct + "% · mobile data",
+        color: i.st === "failed" ? "#e8a64a" : i.st === "done" ? "#d6b25e" : "#9d9da3",
+        failed: i.st === "failed", width: i.pct + "%",
+        bar: i.st === "failed" ? "#e8a64a" : "#9a7420",
+        retry: () => this.setState({ items: this.state.items.map(x => x.id === i.id ? { ...x, st: "up" } : x) }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

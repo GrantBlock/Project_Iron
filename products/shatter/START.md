@@ -17,7 +17,7 @@ Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Sha
 ## Use case (Grant, 2026-12-10) — this sets the scope
 
 - **3 PCs** on one tailnet, each running **Claude Code sessions** (3 in total).
-- **No GitHub hosting** for Shatter's data and **no Claude or OpenAI API calls**. Shatter's transfer core has no AI; everything moves PC to PC over the mesh VPN. The only AI will be **Frag** in the right sidebar (later run, not the initial build), which will use the Claude Code CLI on the PC that asks, with no API key (Frag D1; see D31).
+- **No GitHub hosting** for Shatter's data and **no Claude or OpenAI API calls**. Shatter's transfer core has no AI; everything moves PC to PC over the mesh VPN. The only AI will be **Frag** in the right sidebar (later run, not the initial build), which goes through Netting core; with no Netting host reachable, it calls Claude directly only if this PC is connected to Claude, otherwise its AI actions are hidden (Grant 2026-12-12; Frag D1; see D31).
 - **Shatter's core job is transfer:**
   1. **Snips from Collide**: the image plus its callouts.
   2. **Markdown files from Collide sessions.**
@@ -35,13 +35,13 @@ Shatter is a desktop app that ties together every active piece of work Grant has
 
 The session's clipboard and, in a later run, **Frag** share the **right sidebar**: the clipboard shows what moved, and Frag answers questions about what is on screen in the viewing area.
 
-Shatter uses the **same stack and shell as Collide**, with two differences. **Open** opens a **port**, not a file: it connects to a node's port and can start a **new VNC session** to any computer, or reopen one from the **saved chat list** directly on that chat. And the viewing area it shows the live source itself, either a **web page** or an **embedded VNC desktop**, reached over Grant's **mesh VPN (Tailscale)**.
+Shatter uses the **same stack and shell as Collide**, with two differences. **Open** opens a **port**, not a file: it connects to a node's port and can start a **new VNC session** to any computer, or reopen one from the **saved chat list** directly on that chat. And the viewing area it shows the live source itself, either a **web page** or an **embedded VNC desktop**, reached over Grant's **mesh VPN (self-hosted Headscale with its DERP relay; Grant 2026-12-12)**.
 
 ## Terms used in this brief
 
 | Term | Meaning |
 | --- | --- |
-| **Mesh VPN** | A private network where every device connects directly to every other device, encrypted end to end (Tailscale, built on WireGuard). No central VPN gateway. |
+| **Mesh VPN** | A private network where every device connects directly to every other device, encrypted end to end (self-hosted Headscale with its own DERP relay; Tailscale clients on each device, built on WireGuard; Grant 2026-12-12). No central VPN gateway; the DERP relay carries traffic only when two devices cannot connect directly. |
 | **Tailnet** | Grant's own mesh VPN network: all of his PCs, laptops and servers that are signed in to it. |
 | **Node** | One device on the tailnet. Each has a fixed mesh address (100.x.x.x) and a device name (MagicDNS, e.g. `server-pc`). |
 | **Shatter host** | The PC that runs the Shatter server: stores sessions, Shatter files and the communal clipboard. (Collide's "Server" mode.) |
@@ -137,7 +137,7 @@ Summary
 | D6 | Clipboard scope | **All: text, images, files** | Files need a size limit (D20). |
 | D7 | Capture | **Automatic, plus Pin to save to the communal clipboard.** Each connected PC can pull from the others' unsaved clips. | Three layers: local clip history (auto) → peer pull (on demand) → communal clipboard (pinned). |
 | D8 | Summaries | **Requested from the session manually; easy save to the Shatter file and save location** | A "Request summary" action plus a one-click "Save summary". |
-| D17 | Which mesh VPN | **Tailscale** | Shatter drives the installed Tailscale client (connect, disconnect, status, node list). |
+| D17 | Which mesh VPN | ~~Tailscale~~ **Self-hosted Headscale with its DERP relay** (Grant 2026-12-12) | Shatter drives the installed Tailscale client pointed at the Headscale server (connect, disconnect, status, node list) (A). The Headscale server address `[headscale-url]` is a **Settings field**, and connect passes it to the client (`--login-server`) so a PC that is not signed in yet can join (Grant 2026-12-12); a Shatter Run 2 task. |
 | D18 | VNC server on each remote PC | **Runs only on request, with a main server for private cloud capabilities** | No VNC server is left running. The **Shatter helper** on each remote PC starts the VNC server when Shatter asks and stops it on Disconnect. The **Shatter host is the main server**: Grant's private cloud for storage, the communal clipboard, Shatter files and the VNC bridge. VNC software: UltraVNC (recommended), started on request. |
 | D19 | Shatter file format | **One folder per session, with Export as zip** | `session.json`, `summaries/`, `clips/`, `shortcuts.json` on the Shatter host. |
 | D20 | Pinned file size | **100 MB pin limit; larger files go PC to PC** | Larger files are peer pulls only. |
@@ -169,7 +169,7 @@ Summary
 | D12 | Session states beyond wip/usable | blocked, waiting on customer, archived |
 | D13 | Summary template | Fixed headings (Status / Changed / Next / Blockers / Shortcuts) or free Markdown |
 | D15 | Phone / browser access | View-only page at `http://shatter-host:3600` |
-| D31 | Frag vs the "no AI / no API" rule | Decide before the Frag run. Options: a) allowed, since Frag uses the Claude Code CLI on the asking PC with no API key · b) Frag off until a local model exists. Recommended **a** |
+| D31 | Frag vs the "no AI / no API" rule | Decide before the Frag run. Options: a) allowed, since Frag uses the Claude Code CLI on the asking PC with no API key · b) Frag off until a local model exists. Recommended **a**. Grant 2026-12-12: all AI goes through Netting core (`products/netting/README.md`); direct Claude only with no Netting host and only if the PC is connected to Claude |
 | D32 | What Frag may capture in Shatter | Decide before the Frag run. Options: web pages and VNC frames · web pages only · VNC only in View only. Recommended **web pages and VNC frames**, captures Local by default, Pause capture toggle, no capture while the VNC stream is stale |
 | D16 | Merge with Collide later? | Replaced by D34 (Frag D-A7 says Shatter includes Collide) |
 
@@ -290,6 +290,8 @@ New, for the clipboard, summary and shortcut goal:
 
 Anything not reached in Run 1 rolls to Run 2 in the same order.
 
+**Run 2 adds (Grant 2026-12-12):** a Settings field for the Headscale server address `[headscale-url]`; connect passes it to the Tailscale client (`--login-server`); the fake CLI tests check it is passed (D17).
+
 | ID | Task | Covers |
 | --- | --- | --- |
 | T1 | Scaffold `products/shatter/app` from the Collide shell | Rename to Shatter, Shatter icon (Collide colorways), Lichen default, port 3600 (D5) |
@@ -332,7 +334,7 @@ Anything not reached in Run 1 rolls to Run 2 in the same order.
 | R1b | RealVNC v7 may refuse noVNC's sign-in | Use UltraVNC (D18); test RealVNC only if a PC must keep it |
 | R2 | Automatic capture picks up passwords and keys | Honor the Windows private-clip flag, safety filter, local history never syncs on its own, masked clips can't be pinned |
 | R3 | Peer pulls expose one PC's clips to another | Pulls only between PCs signed in to the same Shatter host with the access password, and only over the mesh VPN; preview before pull |
-| R4 | Shatter controlling Tailscale needs the client installed and may need admin rights on Windows | Tailscale is installed and signed in once by Grant; Shatter never stores the Tailscale login; T3 checks the rights needed |
+| R4 | Shatter controlling the Tailscale client needs it installed and may need admin rights on Windows | The client is installed and signed in once to the Headscale server by Grant (Grant 2026-12-12); Shatter never stores the login; T3 checks the rights needed |
 | R5 | A stray click moves equipment | View only default; Control is a deliberate switch with a red frame |
 | R6 | Remote web pages block being shown inside another app | Use an Electron web view (not an iframe); fall back to its own window |
 | R7 | Large file clips slow the host | 100 MB pin limit; larger files go PC to PC |

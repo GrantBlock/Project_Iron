@@ -191,7 +191,7 @@ test("Open refuses a bad package and a file outside Documents/Collide/Markups, a
     await expect(notice).toContainText("Could not open the Collide file");
     await expect(notice).toContainText('It has an entry named "../../escape.txt", which points outside the package.');
     expect(await tabs()).toBe(0);
-    expect(readdirSync(dirname(documents)).sort()).toEqual(["Documents", "user-data"]);
+    expect(readdirSync(dirname(documents)).sort()).toEqual(["Documents", "Downloads", "tmp", "user-data"]);
 
     // A manifest zod refuses.
     const bad = join(root, "bad.collide");
@@ -219,7 +219,7 @@ test("Open refuses a bad package and a file outside Documents/Collide/Markups, a
     expect(direct).toContain("is outside Documents/Collide/Markups");
     const save = await page.evaluate(() => window.collide!.collideFiles.save("../../escape.collide", new Uint8Array([0x50, 0x4b, ...new Array(30).fill(0)]), false).then(() => "resolved", (e: Error) => e.message));
     expect(save).toContain("cannot be used as a Collide file name");
-    expect(readdirSync(dirname(documents)).sort()).toEqual(["Desktop", "Documents", "user-data"]);
+    expect(readdirSync(dirname(documents)).sort()).toEqual(["Desktop", "Documents", "Downloads", "tmp", "user-data"]);
     expect(await tabs()).toBe(0);
   } finally {
     await close();

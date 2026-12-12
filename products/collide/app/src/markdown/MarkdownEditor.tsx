@@ -5,8 +5,10 @@
 // Ctrl+= / Ctrl+− step, Ctrl+0 or F fits). With Select, a press on the page goes to the text unless it is on a
 // callout; a drawing tool draws on the page and the text is read-only. The text tools (second toolbar row, cmTools.ts)
 // act on the editor's selection. Insert image and paste save the picture into the zip's images/ folder and link it at
-// the caret (at the end of the file when the editor never had one). Copy and Save as take the visible page with its
-// callouts, the page drawn by markdown-it (render.ts). The colour and thickness are remembered apart from Snip's.
+// the caret (at the end of the file when the editor never had one). Grant 2026-12-12: Copy puts the .md file on the
+// clipboard (to paste into a chat); Save writes it into Downloads; Save as shows the save dialog and the tab takes the
+// name chosen; an untitled file is named after its first heading or words. Save as PNG, JPEG or PDF takes the visible
+// page with its callouts, the page drawn by markdown-it (render.ts). The colour and thickness are remembered apart from Snip's.
 //
 // Everything a tab keeps while another tab is in front is in its `MdSession`, which the shell owns.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -27,8 +29,8 @@ import { isCallout, printArea } from "../editor/engine";
 import type { Size, View } from "../editor/viewport";
 import type { MdRefInput } from "../editor/refState";
 import type { Pen } from "../editor/EditorShell";
-import { copyPngToClipboard, dataUrlToBlob, flattenArea, type Flattened, type Under } from "../io/flatten";
-import { deliver, saveAsFormats, saveAsName, savePicture, type SaveFormat } from "../io/saveAs";
+import { dataUrlToBlob, flattenArea, type Flattened, type Under } from "../io/flatten";
+import { copyFileToClipboard, pictureBytes, saveAsFormats, saveAsName, saveToDownloads, saveWithDialog, SAVE_FORMATS, textFileName, type SaveFormat } from "../io/saveAs";
 import { fitPage, PAGE_W, scrollPage, zoomPage } from "./page";
 import { pagePicture } from "./pagePicture";
 import { renderMarkdown, type Resolve } from "./render";
@@ -127,6 +129,8 @@ interface Props {
   pictureNames: () => ReadonlySet<string>;
   onDirty: (dirty: boolean) => void;
   onSave: (text: string, shapes: Shape[]) => void;
+  /** Grant 2026-12-12: the file now has this name (Save of an untitled file, Save as): the tab and the zip take it. */
+  onRename: (fileName: string) => void;
   full: boolean;
   onFull: () => void;
   hideTools: boolean;
@@ -296,7 +300,17 @@ export function MarkdownEditor(p: Props) {
     session.baseDoc = doc;
     dirtyRef.current(false);
     setSavedTick((n) => n + 1); // re-render: the unsaved mark goes
-    if (!quiet) pRef.current.notify({ tone: "success", title: "Saved", description: `${session.zipName} · kept until Collide closes (zip files on disk come later)` });
+    if (quiet) return;
+    // Grant 2026-12-12: Save writes the file into Downloads as it is; an untitled file takes its first heading or words.
+    const q = pRef.current;
+    q.notify(null);
+    saveToDownloads(session.text, textFileName(session.name, session.text), SAVE_FORMATS.md.mime).then(
+      (r) => {
+        if (r.name !== session.name) pRef.current.onRename(r.name);
+        pRef.current.hint(`Saved ${r.where}`);
+      },
+      (e: unknown) => pRef.current.notify({ tone: "error", title: "Save failed", description: e instanceof Error ? e.message : String(e) }),
+    );
   }, [session, stateRef]);
 
   // ---------- The live page: one CodeMirror editor ----------
@@ -519,27 +533,38 @@ export function MarkdownEditor(p: Props) {
     }
   }, [pageImage, session, stateRef]);
 
+  // Grant 2026-12-12: Copy puts the file itself on the clipboard, ready to paste into a chat (no picture of the page).
   const onCopy = useCallback(() => {
-    pRef.current.notify(null);
-    void renderVisible()
-      .then(async (f) => {
-        await copyPngToClipboard(f.dataUrl);
-        pRef.current.hint(`Copied the visible page and its callouts as a PNG · ${f.width} × ${f.height}`);
-      })
-      .catch((e: unknown) => pRef.current.notify({ tone: "error", title: "Copy failed", description: e instanceof Error ? e.message : String(e) }));
-  }, [renderVisible]);
+    const q = pRef.current;
+    q.notify(null);
+    const name = textFileName(session.name, session.text);
+    copyFileToClipboard(session.text, name).then(
+      (how) => pRef.current.hint(how === "file" ? `Copied ${name} · paste it into a chat` : `Copied the text of ${name}`),
+      (e: unknown) => pRef.current.notify({ tone: "error", title: "Copy failed", description: e instanceof Error ? e.message : String(e) }),
+    );
+  }, [session]);
 
-  // T45 (6.4): Save as PNG, JPEG or PDF (the picture Copy gives), TXT or MD (the file's text).
+  // T45 (6.4): Save as PNG, JPEG or PDF (the visible page with its callouts), TXT or MD (the file's text).
+  // Grant 2026-12-12: the save dialog; an untitled file's name is its first heading or words; the tab takes the name chosen.
   const onSaveAs = useCallback(
     (f: SaveFormat) => {
       const q = pRef.current;
       q.notify(null);
-      const name = saveAsName(session.name, f);
-      const done = f === "txt" || f === "md" ? deliver(session.text, name, f) : renderVisible().then((pic) => savePicture(pic.dataUrl, f, name));
-      done.then(
-        (where) => q.hint(`Saved ${where}`),
-        (e: unknown) => q.notify({ tone: "error", title: "Save as failed", description: e instanceof Error ? e.message : String(e) }),
-      );
+      const name = saveAsName(textFileName(session.name, session.text), f);
+      const text = f === "txt" || f === "md";
+      const bytes = text ? Promise.resolve(session.text) : renderVisible().then((pic) => pictureBytes(pic.dataUrl, f));
+      bytes
+        .then((data) => saveWithDialog(data, name, SAVE_FORMATS[f].mime))
+        .then(
+          (r) => {
+            if (!r) return;
+            // (A) A text format names the tab with the file chosen; a picture or PDF gives the tab its name with .md.
+            const next = text ? r.name : `${r.name.replace(/\.[^.]+$/, "")}.md`;
+            if (next !== session.name) pRef.current.onRename(next);
+            pRef.current.hint(`Saved ${r.where}`);
+          },
+          (e: unknown) => pRef.current.notify({ tone: "error", title: "Save as failed", description: e instanceof Error ? e.message : String(e) }),
+        );
     },
     [renderVisible, session],
   );

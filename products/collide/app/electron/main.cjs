@@ -18,6 +18,7 @@ const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, globalShor
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { execFile } = require("node:child_process");
 
 function loadNative() {
   try {
@@ -158,6 +159,20 @@ app.on("web-contents-created", (_event, contents) => {
 
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
+/** Put a file on the clipboard as a file (pastes as an attachment): PowerShell on Windows, AppleScript on macOS, a URI list on Linux. */
+function putFileOnClipboard(file) {
+  const run = native.fileClipboardCommand(process.platform, file);
+  if (!run) {
+    clipboard.writeBuffer("text/uri-list", Buffer.from(`${pathToFileURL(file).href}\r\n`));
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    execFile(run.command, run.args, { env: { ...process.env, ...(run.env || {}) }, windowsHide: true, timeout: 15000 }, (err, _out, stderr) =>
+      err ? reject(new Error(String(stderr || err.message).trim())) : resolve(),
+    );
+  });
+}
+
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
   // `screen` can only be used once the app is ready.
@@ -226,6 +241,15 @@ app.whenReady().then(() => {
       path,
       documents: () => app.getPath("documents"),
       showOpenDialog: (options) => (editor && !editor.isDestroyed() ? dialog.showOpenDialog(editor, options) : dialog.showOpenDialog(options)),
+    }),
+    // Grant 2026-12-12: Save into Downloads, Save as (the save dialog), Copy a file onto the clipboard (src/native/downloads.ts).
+    downloads: native.createDownloads({
+      fs,
+      path,
+      downloads: () => app.getPath("downloads"),
+      temp: () => app.getPath("temp"),
+      showSaveDialog: (options) => (editor && !editor.isDestroyed() ? dialog.showSaveDialog(editor, options) : dialog.showSaveDialog(options)),
+      putFile: (file) => putFileOnClipboard(file),
     }),
     // RUN3 T36: the storage folder's size and count, and keep the newest N (storage.json and storage.log in user data).
     storage: native.createStorage({ fs, path, documents: () => app.getPath("documents"), userData: () => app.getPath("userData"), now: () => new Date(), markups }),
