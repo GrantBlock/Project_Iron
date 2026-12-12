@@ -1,0 +1,13 @@
+{
+  "id": "quiver",
+  "name": "Quiver",
+  "animal": "cat",
+  "motto": "[placeholder]",
+  "personality": "[placeholder]",
+  "subjects": [
+    "general"
+  ],
+  "tools": [],
+  "enabled": false,
+  "scope": "shared"
+}

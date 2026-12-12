@@ -6,8 +6,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
 import type { EngineStatus, FragBridge } from "../native/bridge";
-import { BROWSER_OFF_DETAIL } from "../native/engine";
-import type { Engine as ChatEngine } from "../chat/chat";
+import { BROWSER_OFF_DETAIL, PROMPT_CAP } from "../native/engine";
+import type { Attachment, Engine as ChatEngine } from "../chat/chat";
+import { bundledPacks } from "../frag/bundledPacks";
+import { buildPrompt, type HistoryLine } from "../frag/prompt";
+import { DEFAULT_SUBJECT_ID, getSubject } from "../frag/subjects";
 import { SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
@@ -38,12 +41,35 @@ const ENGINE_NAME = { netting: "Engine: Netting core", claude: "Engine: Claude (
 export const PHOTO_NOT_SENT = "(the photo was not sent: only shots go to the engine yet)";
 const photoNote = (a: { kind: string; path?: string }) => (a.kind === "shot" && a.path ? undefined : PHOTO_NOT_SENT);
 
-/** The chat's engine in the desktop app: window.frag.engine.ask with the shown shot's path (photos have no path, A). */
+/** The pack and subject of every question until the pickers come (T6/T10): Frag (standard), General. */
+const DEFAULT_PACK = (() => {
+  const p = bundledPacks.find((x) => x.id === "frag");
+  if (!p) throw new Error('The standard Frag pack (packs/frag) is missing or broken: Frag cannot build its prompts. Restore packs/frag and rebuild.');
+  return p;
+})();
+
+/** What the viewing area shows, in words for the prompt. */
+export function viewingContext(a: Attachment | undefined): string {
+  if (!a) return "The viewing area is empty: nothing is shown and no image comes with this question.";
+  if (a.kind === "shot" && a.path) return `${a.name}, a shot of the screen (the image comes with this question).`;
+  return `${a.name}, a photo; it does not come with this question (only shots are sent yet).`;
+}
+
+/** The chat's engine in the desktop app: buildPrompt (T5) to window.frag.engine.ask, with the shown shot's path (photos have
+ *  no path, A). The oldest history is dropped first when the prompt would pass the engine's cap (A). */
 const bridgeEngine =
   (b: FragBridge): ChatEngine =>
-  async (question, _history, attachment) => {
+  async (question, history, attachment) => {
     const imagePath = attachment?.kind === "shot" && attachment.path ? attachment.path : undefined;
-    const r = await b.engine.ask(imagePath ? { prompt: question, imagePath } : { prompt: question });
+    const lines: HistoryLine[] = history.filter((m) => !m.pending && !m.error && m.text).map((m) => ({ role: m.role, text: m.text }));
+    const make = (h: HistoryLine[]) =>
+      buildPrompt({ pack: DEFAULT_PACK, subject: getSubject(DEFAULT_SUBJECT_ID), context: viewingContext(attachment), question, history: h });
+    let prompt = make(lines);
+    while (prompt.length > PROMPT_CAP && lines.length) {
+      lines.shift();
+      prompt = make(lines);
+    }
+    const r = await b.engine.ask(imagePath ? { prompt, imagePath } : { prompt });
     return r.answer;
   };
 

@@ -14,7 +14,7 @@
 | T2 | The Frag circle | Done 2026-12-11 (Grant's session) |
 | T3 | Sessions: shots in the viewing area | Done 2026-12-11 (Grant's session) |
 | T4 | Engine adapter: Netting core stub + direct Claude (CLI); AI hidden when neither | Done (19:07Z, 1:07 PM Central): Vitest 195, e2e 11, Electron 11, lint/build clean; review 1 round (7 fixes: realpath containment, disallowed tools, kill escalation, Windows `.cmd`, status race, status reuse; nits); ISSUES 3–5. Note: the first Electron run ran the box's real `claude auth status` (status check only, no prompt) for non-T4 tests; e2e launches now get a nonexistent program unless `FRAG_CLAUDE_BIN` is set, re-checked with a spy |
-| T5 | Prompt builder, packs (Frag standard, Thud; Batter, Quiver off) | |
+| T5 | Prompt builder, packs (Frag standard, Thud; Batter, Quiver off) | Done (19:16Z, 13:16 Central): Vitest 242, e2e 11, Electron 11, lint/build clean; review 1 round (pack fields flattened and capped, placeholders not sent, history and question quoted, rules reminder, no fallback pack); ISSUES 6 (packs bundled), 7–8 (test conflicts kept as tested, Grant to decide) |
 | T6 | Ask panel: subjects, structured answer (seen/assumed), reuse shot, Local/Shared threads | |
 | T7 | Standalone viewing area (files, web pages) + Shared host sync on 3700 | |
 | T8 | Host API + Collide adapter (Shatter adapter if `shatter/run` allows) | |

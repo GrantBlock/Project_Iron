@@ -99,7 +99,9 @@ describe("the chat follows the engine", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await chat().findByText("The recorded answer.");
     expect(d.ask).toHaveBeenCalledOnce();
-    expect(d.ask.mock.calls[0][0]).toEqual({ prompt: "What is open?", imagePath: shot.path });
+    const req = d.ask.mock.calls[0][0] as { prompt: string; imagePath?: string };
+    expect(req.imagePath).toBe(shot.path);
+    expect(req.prompt.trimEnd().endsWith("What is open?")).toBe(true); // T5: the prompt is buildPrompt's output, the question last
   });
 
   it("with nothing in the viewing area there is no imagePath", async () => {
@@ -110,7 +112,7 @@ describe("the chat follows the engine", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await chat().findByText("The recorded answer.");
     const req = d.ask.mock.calls[0][0] as { prompt: string; imagePath?: string };
-    expect(req.prompt).toBe("Hello");
+    expect(req.prompt.trimEnd().endsWith("Hello")).toBe(true); // T5: buildPrompt output
     expect(req.imagePath).toBeUndefined();
   });
 

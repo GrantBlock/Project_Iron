@@ -1,0 +1,14 @@
+{
+  "id": "frag",
+  "name": "Frag",
+  "subjects": [
+    "general",
+    "cad",
+    "plc",
+    "windows",
+    "documents"
+  ],
+  "tools": [],
+  "enabled": true,
+  "scope": "shared"
+}
