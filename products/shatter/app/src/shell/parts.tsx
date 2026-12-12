@@ -128,11 +128,17 @@ export const folderLines = (text: string): string[] =>
     .map((l) => l.trim())
     .filter(Boolean);
 
+/** T4: the Collide folders field's starting text: the folders set, else Collide's own folder when found in its settings. */
+export const folderFieldText = (f: CollideFoldersState): string => (f.custom.length ? f.custom : f.defaultFound ? [f.defaultFolder] : []).join("\n");
+
 /** T4: Settings → Collide folders (desktop app): the folders whose new markups and .md files go to the host. */
 export function FoldersCard({ folders, onSave, onChooseFolder }: { folders: CollideFoldersState; onSave: (list: string[]) => void; onChooseFolder?: (current: string) => Promise<string | null> }) {
-  const [text, setText] = useState(folders.custom.join("\n"));
-  useEffect(() => setText(folders.custom.join("\n")), [folders]);
-  const dirty = folderLines(text).join("\n") !== folders.custom.join("\n");
+  // Grant 2026-12-11: filled in with Collide's own folder when Shatter found it in Collide's settings; otherwise
+  // empty, with the default folder as the placeholder.
+  const initial = folderFieldText(folders);
+  const [text, setText] = useState(initial);
+  useEffect(() => setText(folderFieldText(folders)), [folders]);
+  const dirty = folderLines(text).join("\n") !== initial;
   return (
     <section className="card" data-section="collide" aria-labelledby="set-collide">
       <h3 id="set-collide">
@@ -141,7 +147,7 @@ export function FoldersCard({ folders, onSave, onChooseFolder }: { folders: Coll
       </h3>
       <label className="field">
         <span className="hint">New markups and .md files saved in these folders go to the session in front, on every PC. One folder per line; empty = the default folder.</span>
-        <textarea aria-label="Collide folders" rows={3} value={text} placeholder={folders.defaultFolder} onChange={(e) => setText(e.target.value)} />
+        <textarea aria-label="Collide folders" rows={3} value={text} placeholder={folders.defaultFound ? undefined : folders.defaultFolder} onChange={(e) => setText(e.target.value)} />
       </label>
       <span className="inrow">
         {onChooseFolder && (

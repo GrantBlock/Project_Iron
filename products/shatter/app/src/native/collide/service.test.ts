@@ -36,6 +36,7 @@ describe("T4 Collide folders setting", () => {
     fs.mkdirSync(path.join(l.appData, "Collide"), { recursive: true });
     fs.writeFileSync(path.join(l.appData, "Collide", "settings.json"), JSON.stringify({ hotkey: "Ctrl+Alt+S", markupsFolder: custom }));
     expect(collideFolderDefault(l.deps)).toBe(custom);
+    expect(readFolderList(l.deps)).toEqual({ folders: [custom], custom: [], defaultFolder: custom, defaultFound: true });
     fs.writeFileSync(path.join(l.appData, "Collide", "settings.json"), "{broken");
     expect(collideFolderDefault(l.deps)).toBe(path.join(l.documents, "Collide", "Markups"));
   });
@@ -43,9 +44,9 @@ describe("T4 Collide folders setting", () => {
   it("saves the list in its own file; empty means the default; relative paths are refused", () => {
     const l = layout();
     const def = path.join(l.documents, "Collide", "Markups");
-    expect(readFolderList(l.deps)).toEqual({ folders: [def], custom: [], defaultFolder: def });
+    expect(readFolderList(l.deps)).toEqual({ folders: [def], custom: [], defaultFolder: def, defaultFound: false });
     const a = path.join(l.root, "A");
-    expect(writeFolderList(l.deps, [` ${a} `, a, ""])).toEqual({ folders: [a], custom: [a], defaultFolder: def });
+    expect(writeFolderList(l.deps, [` ${a} `, a, ""])).toEqual({ folders: [a], custom: [a], defaultFolder: def, defaultFound: false });
     expect(JSON.parse(fs.readFileSync(path.join(l.userData, COLLIDE_FOLDERS_FILE), "utf8"))).toEqual({ folders: [a] });
     expect(() => writeFolderList(l.deps, ["relative/x"])).toThrow(/full path/);
     expect(() => writeFolderList(l.deps, "nope")).toThrow(/could not read/);
@@ -95,7 +96,7 @@ describe("T4 bridge: clips and collide channels", () => {
   it("lists clips, sets the active session and the folders through the IPC table", async () => {
     const handlers = new Map<string, (event: IpcEventLike, ...args: unknown[]) => unknown>();
     const calls: unknown[] = [];
-    const state = { folders: ["/a"], custom: ["/a"], defaultFolder: "/d" };
+    const state = { folders: ["/a"], custom: ["/a"], defaultFolder: "/d", defaultFound: false };
     registerBridge({
       ipcMain: { handle: (c, h) => void handlers.set(c, h) },
       isTrusted: (u) => u === "shatter://app/",

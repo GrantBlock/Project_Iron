@@ -20,6 +20,16 @@ export const DEBOUNCE_MS = 500;
 /** A full rescan this often, for changes fs.watch missed (A). */
 export const RESCAN_MS = 2000;
 export const SEEN_FILE = "collide-seen.json";
+/**
+ * A snip without export.png waits this many quiet debounces before it is sent without it (A). Collide's Save writes
+ * source.png, annotations.json and export.png in that order every time (products/collide/app/src/native/markups.ts),
+ * but a markup folder from an older Collide or a copy may have no export.png, so the wait is bounded, not forever.
+ */
+export const EXPORT_WAIT_DEBOUNCES = 2;
+/** The host refused the clip for good (bad fields 400, too large 413, the safety filter 422): never retried as is (A). */
+export const PERMANENT_STATUSES: readonly number[] = [400, 413, 422];
+/** A send that failed for any other reason waits rescanMs, then twice as long each time, up to this (A). */
+export const RETRY_MAX_MS = 5 * 60_000;
 
 const SOURCE = "source.png";
 const ANNOTATIONS = "annotations.json";
@@ -29,6 +39,8 @@ export interface CollideFs {
   existsSync(p: string): boolean;
   readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean; isFile(): boolean }[];
   statSync(p: string): { size: number; mtimeMs: number; isDirectory(): boolean; isFile(): boolean };
+  /** Used when present (node:fs): a symbolic link in a Collide folder is skipped, never followed. */
+  lstatSync?(p: string): { size: number; mtimeMs: number; isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean };
   readFileSync(p: string): Uint8Array;
   readFileSync(p: string, encoding: "utf8"): string;
   writeFileSync(p: string, data: string, encoding: "utf8"): void;
@@ -95,6 +107,8 @@ interface SeenIndex {
   folders: string[];
   /** item path → signature (each file's name, size and mtime) of the version last sent (or baselined, or flagged). */
   items: Record<string, string>;
+  /** item path → signature of a version the host refused for good (PERMANENT_STATUSES): not sent again until it changes. */
+  failed: Record<string, string>;
 }
 
 interface Candidate {
@@ -119,15 +133,26 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
   const folders = [...new Set(deps.folders.filter((f) => typeof f === "string" && f))];
 
   let running = false;
-  let seen: SeenIndex = { version: 1, folders: [], items: {} };
+  let seen: SeenIndex = { version: 1, folders: [], items: {}, failed: {} };
   const watchers = new Map<string, { close(): void }>();
-  const pending = new Map<string, { sig: string; timer: unknown }>();
+  /** An item waiting to be stable; `quiet` counts the debounces it has looked the same (a snip without export.png waits longer). */
+  const pending = new Map<string, { sig: string; timer: unknown; quiet: number }>();
   const inflight = new Set<string>();
+  /** A transient send failure: that version waits out its backoff before it is tried again. */
+  const backoff = new Map<string, { sig: string; attempts: number; timer: unknown }>();
+  const clearBackoff = (key: string) => {
+    const b = backoff.get(key);
+    if (b?.timer != null) timers.clearTimeout(b.timer);
+    backoff.delete(key);
+  };
   let rescanTimer: unknown = null;
 
+  /** A file or folder, never through a symbolic link (one would send files from outside the Collide folder). */
   const stat = (p: string) => {
     try {
-      return fs.statSync(p);
+      if (!fs.lstatSync) return fs.statSync(p);
+      const st = fs.lstatSync(p);
+      return st.isSymbolicLink() ? null : st;
     } catch {
       return null;
     }
@@ -156,6 +181,12 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
     return { kind, name, path: full, folder, files, sig: files.map((f) => `${f.name}:${f.size}:${f.mtimeMs}`).join("|") };
   };
 
+  /** This version needs nothing: sent (or baselined, flagged), refused for good, or waiting out a backoff. */
+  const settled = (key: string, sig: string) => seen.items[key] === sig || seen.failed[key] === sig || (backoff.get(key)?.sig === sig && backoff.get(key)?.timer != null);
+
+  /** A snip still without export.png (Collide writes it last). */
+  const noExport = (c: Candidate) => c.kind === "snip" && !c.files.some((f) => f.name === EXPORT);
+
   const children = (folder: string): string[] => {
     try {
       return fs.readdirSync(folder, { withFileTypes: true }).map((d) => d.name);
@@ -164,6 +195,9 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
     }
   };
 
+  const strings = (o: unknown): Record<string, string> =>
+    o && typeof o === "object" ? Object.fromEntries(Object.entries(o).filter(([, s]) => typeof s === "string")) : {};
+
   const loadSeen = (): SeenIndex | null => {
     try {
       if (!fs.existsSync(deps.seenFile)) return null;
@@ -171,15 +205,18 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
       return {
         version: 1,
         folders: Array.isArray(v.folders) ? v.folders.filter((f): f is string => typeof f === "string") : [],
-        items: v.items && typeof v.items === "object" ? Object.fromEntries(Object.entries(v.items).filter(([, s]) => typeof s === "string")) : {},
+        items: strings(v.items),
+        failed: strings(v.failed),
       };
     } catch {
       // An unreadable index: start a fresh baseline rather than resend everything (A).
-      return { version: 1, folders: [], items: {} };
+      return { version: 1, folders: [], items: {}, failed: {} };
     }
   };
 
   const saveSeen = () => {
+    // A stopped watcher (Settings changed the folders, so a new one runs) never writes: the new one owns the index.
+    if (!running) return;
     try {
       fs.mkdirSync(path.dirname(deps.seenFile), { recursive: true });
       const tmp = `${deps.seenFile}.tmp`;
@@ -247,15 +284,39 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
       result = Promise.reject(e);
     }
     Promise.resolve(result).then(
-      () => inflight.delete(c.path),
       () => {
         inflight.delete(c.path);
+        clearBackoff(c.path);
+        if (seen.failed[c.path] !== undefined) {
+          delete seen.failed[c.path];
+          saveSeen();
+        }
+      },
+      (e: unknown) => {
+        inflight.delete(c.path);
+        if (!running) return; // stopped meanwhile: the index belongs to the next watcher
         if (seen.items[c.path] === c.sig) {
           if (before === undefined) delete seen.items[c.path];
           else seen.items[c.path] = before;
-          saveSeen();
         }
-        // Retried by the next rescan (or the next change).
+        const status = (e as { status?: unknown } | null)?.status;
+        if (typeof status === "number" && PERMANENT_STATUSES.includes(status)) {
+          // Refused for good: this version is never read and sent again; a changed version is.
+          clearBackoff(c.path);
+          seen.failed[c.path] = c.sig;
+        } else {
+          // Host offline, a timeout, a 5xx…: try again after rescanMs, doubling each time, up to RETRY_MAX_MS.
+          const prev = backoff.get(c.path);
+          const attempts = (prev?.sig === c.sig ? prev.attempts : 0) + 1;
+          clearBackoff(c.path);
+          const entry = { sig: c.sig, attempts, timer: null as unknown };
+          entry.timer = timers.setTimeout(() => {
+            entry.timer = null; // the wait is over; `attempts` is kept for the next failure of this version
+            touch(c.folder, c.name);
+          }, Math.min(RETRY_MAX_MS, rescanMs * 2 ** (attempts - 1)));
+          backoff.set(c.path, entry);
+        }
+        saveSeen();
       },
     );
   };
@@ -264,11 +325,17 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
     if (!running) return;
     const p = pending.get(key);
     const c = candidate(folder, name);
-    if (!c || seen.items[key] === c.sig || inflight.has(key)) return clearPending(key);
+    if (!c || settled(key, c.sig) || inflight.has(key)) return clearPending(key);
     if (!p || p.sig !== c.sig) {
       // Changed since the last look: wait for another quiet debounce.
       clearPending(key);
-      pending.set(key, { sig: c.sig, timer: timers.setTimeout(() => check(key, folder, name), debounceMs) });
+      pending.set(key, { sig: c.sig, timer: timers.setTimeout(() => check(key, folder, name), debounceMs), quiet: 0 });
+      return;
+    }
+    const quiet = p.quiet + 1;
+    if (noExport(c) && quiet < EXPORT_WAIT_DEBOUNCES) {
+      // Collide writes export.png last: give it a little longer before sending the snip without it.
+      pending.set(key, { sig: c.sig, timer: timers.setTimeout(() => check(key, folder, name), debounceMs), quiet });
       return;
     }
     pending.delete(key);
@@ -281,11 +348,11 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
     const key = path.join(folder, name);
     if (inflight.has(key)) return;
     const c = candidate(folder, name);
-    if (!c || seen.items[key] === c.sig) return clearPending(key);
+    if (!c || settled(key, c.sig)) return clearPending(key);
     const p = pending.get(key);
     if (p && p.sig === c.sig) return; // already waiting on this version
     clearPending(key);
-    pending.set(key, { sig: c.sig, timer: timers.setTimeout(() => check(key, folder, name), debounceMs) });
+    pending.set(key, { sig: c.sig, timer: timers.setTimeout(() => check(key, folder, name), debounceMs), quiet: 0 });
   };
 
   const scanFolder = (folder: string) => {
@@ -351,7 +418,7 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
       if (running) return;
       running = true;
       const loaded = loadSeen();
-      seen = loaded ?? { version: 1, folders: [], items: {} };
+      seen = loaded ?? { version: 1, folders: [], items: {}, failed: {} };
       let changed = loaded === null;
       for (const folder of folders) {
         if (!seen.folders.includes(folder)) {
@@ -377,6 +444,7 @@ export function createCollideWatcher(deps: CollideWatcherDeps): CollideWatcher {
       }
       watchers.clear();
       for (const key of [...pending.keys()]) clearPending(key);
+      for (const key of [...backoff.keys()]) clearBackoff(key);
       if (rescanTimer !== null) timers.clearTimeout(rescanTimer);
       rescanTimer = null;
     },

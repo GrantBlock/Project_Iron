@@ -32,10 +32,12 @@ export interface CollideFoldersState {
   custom: string[];
   /** Collide's own save folder. */
   defaultFolder: string;
+  /** defaultFolder was read from Collide's settings (Settings shows it filled in); false: Documents/Collide/Markups. */
+  defaultFound: boolean;
 }
 
-/** Collide's own save folder: its settings file's folder when it names one, else Documents/Collide/Markups. */
-export function collideFolderDefault(deps: Pick<CollideFoldersDeps, "fs" | "path" | "documents" | "appData">): string {
+/** The save folder Collide's settings file names, or null when it names none (or cannot be read). */
+export function collideSettingsFolder(deps: Pick<CollideFoldersDeps, "fs" | "path" | "appData">): string | null {
   try {
     const file = deps.path.join(deps.appData(), "Collide", "settings.json");
     if (deps.fs.existsSync(file)) {
@@ -46,9 +48,14 @@ export function collideFolderDefault(deps: Pick<CollideFoldersDeps, "fs" | "path
       }
     }
   } catch {
-    /* unreadable: the default below */
+    /* unreadable: none */
   }
-  return deps.path.join(deps.documents(), "Collide", "Markups");
+  return null;
+}
+
+/** Collide's own save folder: its settings file's folder when it names one, else Documents/Collide/Markups. */
+export function collideFolderDefault(deps: Pick<CollideFoldersDeps, "fs" | "path" | "documents" | "appData">): string {
+  return collideSettingsFolder(deps) ?? deps.path.join(deps.documents(), "Collide", "Markups");
 }
 
 /** A folder list from anything: absolute paths only, trimmed, no repeats. */
@@ -66,7 +73,8 @@ export function cleanFolders(value: unknown, path: CollideFoldersDeps["path"]): 
 }
 
 export function readFolderList(deps: CollideFoldersDeps): CollideFoldersState {
-  const defaultFolder = collideFolderDefault(deps);
+  const found = collideSettingsFolder(deps);
+  const defaultFolder = found ?? collideFolderDefault(deps);
   let custom: string[] = [];
   try {
     const file = deps.path.join(deps.userData(), COLLIDE_FOLDERS_FILE);
@@ -74,7 +82,7 @@ export function readFolderList(deps: CollideFoldersDeps): CollideFoldersState {
   } catch {
     custom = [];
   }
-  return { folders: custom.length ? custom : [defaultFolder], custom, defaultFolder };
+  return { folders: custom.length ? custom : [defaultFolder], custom, defaultFolder, defaultFound: found !== null };
 }
 
 /** Save the list (checked here: it comes from the page). A relative path is refused with the fix. */
