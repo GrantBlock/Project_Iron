@@ -144,6 +144,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-11: Team A's Farengar 12:47 AM and Lydia 4:44 AM scheduled tasks are paused for the Shatter night of 2026-12-11; Team A's schedule is to be corrected (Grant).
 - [stated] 2026-12-11: New app **Hoard**: the mobile app for working with Shatter (formerly Netting) from phones and tablets. Logo: speckled Celtic stater (beaded rim, triskele), white on antique gold `#9A7420`, in `design/app-icons/Hoard/` (Grant). Brief stub `products/hoard/README.md`; scope not yet set.
 - [stated] 2026-12-11: App priorities: Collide, Shatter, Frag, Jolt, Hoard (Grant). Lite and Designer are parked. Roadmap draft `docs/app-roadmap.md`; Collide's test build (T51 with `resedit`) goes first on the night of 2026-12-11, before Shatter.
+- [stated] 2026-12-11: **Netting OS** comes last, after Hoard: it connects all the prototypes (Collide, Shatter, Frag, Jolt, Hoard) together (Grant). The Netting name, retired for the app now called Shatter, goes to Netting OS (A); its logo is the Netting web icon (draft) (A).
 
 ## Roles
 

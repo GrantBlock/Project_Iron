@@ -1,6 +1,6 @@
 # App roadmap: Phase 1 for every app
 
-2026-12-11 · Planner (Irileth) with Grant. **Priority order decided by Grant 2026-12-11: Collide, Shatter, Frag, Jolt, Hoard.** Lite and Designer are parked (already built; their leftovers wait). The rest is Draft (not yet approved by Grant). Numbers marked (A) are estimates from Shatter Run 1, night 1.
+2026-12-11 · Planner (Irileth) with Grant. **Priority order decided by Grant 2026-12-11: Collide, Shatter, Frag, Jolt, Hoard, then Netting OS last, to connect all the prototypes together.** Lite and Designer are parked (already built; their leftovers wait). The rest is Draft (not yet approved by Grant). Numbers marked (A) are estimates from Shatter Run 1, night 1.
 
 **Phase 1 (A)** = the app's Run 1 board done: tests pass on the cloud, reviewed, and a Windows test build (or, for Hoard, an installable phone build) Grant can try. Real-world checks on Grant's PCs come after.
 
@@ -14,6 +14,7 @@
 | Shatter (2) | Multi-PC sessions, clipboard, VNC, transfer | T1–T3 done; T4 built | 8: T4–T11 | Settings values later |
 | Frag (3) | Screen-reading assistant (sidebar + own app) | Brief + design; run set for 2026-12-12 | 12: T1–T12 | Design copied at the prep check |
 | Hoard (5) | Mobile app for Shatter | Logo + stub | ~9 (A) after a brief | Platform and scope (`products/hoard/README.md`) |
+| Netting OS (6, last) | Connects all the prototypes together | Idea only; logo: the Netting web icon (draft) | after a brief (A) | What it connects and how (after Hoard) |
 | Jolt (4) | Not described yet | Logo (draft) | ~10 (A) after a brief | What Jolt is |
 
 **Total left: about 41 tasks (A)**, plus three briefs (Hoard, Jolt) and Frag's design hand-off.
@@ -49,6 +50,7 @@ Caveats: Max plans also have a weekly limit that Anthropic does not publish as a
 | Tue 2026-12-15 | **Jolt** Run 1 | ~10 | Jolt brief |
 | Wed 2026-12-16 | **Hoard** Run 1 | ~9 | Hoard brief (platforms, scope, connection) |
 | Thu 2026-12-17 | Catch-up: blocked items, fixes from Grant's Windows checks; Lite test build if usage remains | — | Grant's test notes |
+| After the five apps | **Netting OS** Run 1 | after a brief | Netting OS brief |
 
 Daytime: Grant reviews the morning report and pull requests, answers questions, and tests builds on Windows. Agents do not run in business hours (7 AM to 6 PM).
 
