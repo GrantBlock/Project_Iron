@@ -35,8 +35,8 @@ export interface BridgeDeps {
   collide?: Pick<CollideService, "folders" | "setFolders" | "setActive">;
   /** T5: clipboard capture, Copies, Pin, Pull and the clip limits (clipboard/service.ts). */
   clipboard?: Omit<ClipboardService, "start" | "stop" | "history" | "answer" | "pinLatest">;
-  /** T6: the inbox and the Claude Code folders (handoff/service.ts). */
-  handoff?: Pick<HandoffService, "unsorted" | "claudeCodeFolders" | "setActive">;
+  /** T6: the inbox (handoff/service.ts). */
+  handoff?: Pick<HandoffService, "unsorted" | "setActive">;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -138,6 +138,5 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("summaries.body", (sid, id) => runtime().summaries.body(text(sid, "session"), text(id, "summary")));
   handle("summaries.add", (sid, value) => runtime().summaries.add(text(sid, "session"), value as never));
   handle("inbox.unsorted", () => deps.handoff?.unsorted() ?? []);
-  handle("claudeCode.folders", () => deps.handoff?.claudeCodeFolders() ?? []);
   return registered;
 }

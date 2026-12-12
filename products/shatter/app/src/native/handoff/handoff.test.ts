@@ -1,12 +1,11 @@
 // @vitest-environment node
-// T6 (Hrongar): Claude Code folder auto-fill and the main-process hand-off service (inbox → host, local port).
+// T6 (Hrongar): the main-process hand-off service (inbox → host, local port).
 import * as fs from "node:fs";
 import * as http from "node:http";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { findClaudeCodeFolders } from "./claudeCode";
 import { createHandoffService, inboxClip } from "./service";
 
 const cleanups: (() => unknown)[] = [];
@@ -18,21 +17,6 @@ const tmp = () => {
   cleanups.push(() => rmSync(d, { recursive: true, force: true }));
   return d;
 };
-
-describe("T6 Claude Code project folders", () => {
-  it("lists the existing project folders of ~/.claude.json, sorted; [] without one", () => {
-    const home = tmp();
-    expect(findClaudeCodeFolders({ fs, path, home: () => home })).toEqual([]);
-    const a = path.join(home, "work", "a");
-    const b = path.join(home, "work", "b");
-    mkdirSync(a, { recursive: true });
-    mkdirSync(b, { recursive: true });
-    writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ projects: { [b]: {}, [a]: {}, [path.join(home, "gone")]: {} } }));
-    expect(findClaudeCodeFolders({ fs, path, home: () => home })).toEqual([a, b]);
-    writeFileSync(path.join(home, ".claude.json"), "{bad");
-    expect(findClaudeCodeFolders({ fs, path, home: () => home })).toEqual([]);
-  });
-});
 
 describe("T6 hand-off service", () => {
   it("delivers an inbox summary to the host, lists Unsorted files, and answers the local port", async () => {

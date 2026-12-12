@@ -1,6 +1,7 @@
 // T6: the local-only port the `shatter` command talks to (SPEC "Architecture"): 127.0.0.1:3601, never the tailnet.
 // No password (loopback only, A); any request with an Origin header is refused, so a web page in a browser can
-// never drive the app (A). `http` is passed in.
+// never drive the app (A). The Host header must name this port on 127.0.0.1 or localhost, so a page that rebinds a
+// DNS name to 127.0.0.1 (a same-origin request carries no Origin) is refused too (review round 1). `http` is passed in.
 //   GET  /sessions   → 200 [{ id, name, slug, state }]
 //   POST /open-port  { node, port } → 202 { ok: true } | 400 | 501 (Open port not wired yet, T9) | 500
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -53,9 +54,17 @@ function readJson(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+/** True when the Host header is 127.0.0.1:<port> or localhost:<port> (any case). */
+export function isLocalHost(host: string | undefined, port: number): boolean {
+  if (typeof host !== "string" || !port) return false;
+  const h = host.trim().toLowerCase();
+  return h === `127.0.0.1:${port}` || h === `localhost:${port}`;
+}
+
 export function createLocalServer(deps: LocalServerDeps): LocalServer {
+  let boundPort = 0;
   const route = async (req: IncomingMessage, res: ServerResponse) => {
-    if (req.headers.origin !== undefined) {
+    if (req.headers.origin !== undefined || !isLocalHost(req.headers.host, boundPort)) {
       req.resume();
       return send(res, 403, { error: "Shatter's local port does not answer web pages." });
     }
@@ -99,7 +108,8 @@ export function createLocalServer(deps: LocalServerDeps): LocalServer {
         server.listen(port, LOCAL_HOST, () => {
           server.off("error", fail);
           const a = server.address();
-          resolve(typeof a === "object" && a ? a.port : port);
+          boundPort = typeof a === "object" && a ? a.port : port;
+          resolve(boundPort);
         });
       });
     },

@@ -88,7 +88,7 @@ contextBridge.exposeInMainWorld("shatter", {
     folders: () => call("shatter:collide-folders"),
     saveFolders: (folders) => call("shatter:collide-save-folders", folders),
   },
-  // T6: summaries on the Shatter host, this PC's inbox (Unsorted) and the Claude Code folders found on this PC.
+  // T6: summaries on the Shatter host and this PC's inbox (Unsorted).
   summaries: {
     list: (sessionId) => call("shatter:summaries-list", sessionId),
     body: (sessionId, summaryId) => call("shatter:summaries-body", sessionId, summaryId),
@@ -106,8 +106,5 @@ contextBridge.exposeInMainWorld("shatter", {
       ipcRenderer.on("shatter:inbox-unsorted-changed", wrapped);
       return () => ipcRenderer.removeListener("shatter:inbox-unsorted-changed", wrapped);
     },
-  },
-  claudeCode: {
-    folders: () => call("shatter:claude-code-folders"),
   },
 });

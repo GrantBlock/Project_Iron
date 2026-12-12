@@ -64,7 +64,6 @@ export const INVOKE_CHANNELS = {
   "summaries.body": "shatter:summaries-body",
   "summaries.add": "shatter:summaries-add",
   "inbox.unsorted": "shatter:inbox-unsorted",
-  "claudeCode.folders": "shatter:claude-code-folders",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -169,12 +168,7 @@ export interface ShatterBridge {
     unsorted(): Promise<UnsortedRow[]>;
     onUnsorted(listener: (rows: UnsortedRow[]) => void): () => void;
   };
-  /** T6: Settings → Claude Code project folders, auto-fill. */
-  claudeCode: {
-    /** The Claude Code project folders found on this PC ([] when none). */
-    folders(): Promise<string[]>;
-  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["claudeCode", "clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "summaries", "vpn"] as const;
+export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "summaries", "vpn"] as const;

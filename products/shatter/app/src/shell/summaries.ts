@@ -1,5 +1,5 @@
 // T6: where the window's session summaries and the inbox's Unsorted list come from (the pattern of clips.ts).
-//   - desktop app: window.shatter.summaries / .inbox / .claudeCode (main: the host's summaries, its summary-added
+//   - desktop app: window.shatter.summaries / .inbox (main: the host's summaries, its summary-added
 //     pushes, this PC's inbox);
 //   - dev build only, with ?fake and no window.shatter: a test-only door (summariesFake.ts), loaded with a dynamic
 //     import inside an import.meta.env.DEV branch, so a production build drops it;
@@ -15,8 +15,6 @@ export interface SummariesBackend {
   onAdded(listener: (s: Summary) => void): () => void;
   unsorted(): Promise<UnsortedRow[]>;
   onUnsorted(listener: (rows: UnsortedRow[]) => void): () => void;
-  /** The Claude Code project folders found on this PC (the Settings field's auto-fill). */
-  claudeCodeFolders(): Promise<string[]>;
   close(): void;
 }
 
@@ -28,7 +26,6 @@ const none: SummariesBackend = {
   onAdded: () => () => undefined,
   unsorted: async () => [],
   onUnsorted: () => () => undefined,
-  claudeCodeFolders: async () => [],
   close: () => undefined,
 };
 
@@ -41,7 +38,6 @@ export function desktopSummaries(b: ShatterBridge): SummariesBackend {
     onAdded: (l) => b.summaries.onAdded(l),
     unsorted: () => b.inbox?.unsorted() ?? Promise.resolve([]),
     onUnsorted: (l) => b.inbox?.onUnsorted(l) ?? (() => undefined),
-    claudeCodeFolders: () => b.claudeCode?.folders() ?? Promise.resolve([]),
     close: () => undefined,
   };
 }

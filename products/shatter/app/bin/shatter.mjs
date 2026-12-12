@@ -106,22 +106,39 @@ class Failure extends Error {
   }
 }
 
-/** Write `data` into the inbox as `name` (a hidden temp file, then a rename); a taken name gets -2, -3 ... */
+/** Write `data` into the inbox as `name`, never over another file: the bytes go to a hidden temp file, which is then
+ *  hard-linked to the first free name (an exclusive create: EEXIST → -2, -3 ...), so two hooks at once never clash
+ *  and the watcher never reads a part. A file system without hard links gets an exclusive "wx" write instead. */
 function writeInbox(inbox, name, data) {
   fs.mkdirSync(inbox, { recursive: true });
   const ext = path.extname(name);
   const stem = name.slice(0, name.length - ext.length);
-  let target = path.join(inbox, name);
-  for (let n = 2; fs.existsSync(target); n++) target = path.join(inbox, `${stem}-${n}${ext}`);
-  const tmp = path.join(inbox, `.${path.basename(target)}.${process.pid}.tmp`);
+  const candidate = (n) => path.join(inbox, n === 1 ? name : `${stem}-${n}${ext}`);
+  const tmp = path.join(inbox, `.${name}.${process.pid}.${Date.now()}.tmp`);
+  fs.writeFileSync(tmp, data, { flag: "wx" });
   try {
-    fs.writeFileSync(tmp, data);
-    fs.renameSync(tmp, target);
-  } catch (e) {
+    for (let n = 1; n < 10_000; n++) {
+      const target = candidate(n);
+      try {
+        fs.linkSync(tmp, target);
+        return target;
+      } catch (e) {
+        if (e.code === "EEXIST") continue;
+        if (!["EPERM", "ENOTSUP", "EXDEV", "ENOSYS", "EINVAL"].includes(e.code)) throw e;
+        // No hard links here: an exclusive create of the target itself.
+        try {
+          fs.writeFileSync(target, data, { flag: "wx" });
+          return target;
+        } catch (e2) {
+          if (e2.code === "EEXIST") continue;
+          throw e2;
+        }
+      }
+    }
+    throw new Error(`The inbox ${inbox} has no free name for ${name}.`);
+  } finally {
     fs.rmSync(tmp, { force: true });
-    throw e;
   }
-  return target;
 }
 
 function readSource(file) {

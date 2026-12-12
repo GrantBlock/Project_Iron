@@ -17,6 +17,17 @@ export const INBOX_RESCAN_MS = 2000;
 export const DONE_DIR = "done";
 export const UNSORTED_DIR = "unsorted";
 export const REFUSED_DIR = "refused";
+/** Review round 1 (A): a file the host refuses for good (a 4xx answer other than 401, 408 or 429) is tried this many
+ *  times, then moved to refused/. Any other failure (host offline, 5xx) is retried with a back-off. */
+export const INBOX_MAX_TRIES = 5;
+/** The longest wait between two tries of one file (A). */
+export const INBOX_MAX_BACKOFF_MS = 5 * 60_000;
+
+/** A refusal that will not change by trying again: a 4xx status on the error, except 401, 408 and 429. */
+export function isPermanentFailure(e: unknown): boolean {
+  const status = e && typeof e === "object" ? (e as { status?: unknown }).status : undefined;
+  return typeof status === "number" && status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+}
 
 export type SessionRef = { id: string; name: string; slug: string };
 
@@ -26,6 +37,8 @@ export type InboxItem =
 
 export type UnsortedItem = { file: string; name: string; kind: "summary" | "clip"; session: string | null };
 export type FlaggedItem = { file: string; name: string; reasons: string[]; masked: string };
+/** A file the host kept refusing, moved to refused/ (review round 1). */
+export type FailedItem = { file: string; name: string; error: string; tries: number };
 
 type Dirent = { name: string; isDirectory(): boolean; isFile(): boolean };
 type Stat = { size: number; mtimeMs: number; isFile(): boolean; isDirectory(): boolean };
@@ -34,6 +47,8 @@ export interface InboxFs {
   existsSync(p: string): boolean;
   readdirSync(p: string, options: { withFileTypes: true }): Dirent[];
   statSync(p: string): Stat;
+  /** Review round 1: used when present, so a symbolic link in the inbox is never followed. */
+  lstatSync?(p: string): Stat & { isSymbolicLink?(): boolean };
   readFileSync(p: string): Uint8Array;
   readFileSync(p: string, encoding: "utf8"): string;
   mkdirSync(p: string, options: { recursive: true }): unknown;
@@ -55,6 +70,7 @@ export interface InboxRouterDeps {
   deliver(item: InboxItem): Promise<void> | void;
   onUnsorted?(item: UnsortedItem): void;
   onFlagged?(f: FlaggedItem): void;
+  onFailed?(f: FailedItem): void;
   timers?: Timers;
   debounceMs?: number;
   rescanMs?: number;
@@ -145,13 +161,20 @@ export function createInboxRouter(deps: InboxRouterDeps): InboxRouter {
   type Pending = { size: number; mtimeMs: number; timer: unknown };
   const pending = new Map<string, Pending>();
   const busy = new Set<string>();
+  // Review round 1: delivered files whose move to done/ failed (never delivered again while unchanged), and the
+  // failed tries of a file with the time before which it is not tried again.
+  const delivered = new Map<string, { size: number; mtimeMs: number }>();
+  const failures = new Map<string, { tries: number; permanent: number; notBefore: number; size: number; mtimeMs: number }>();
+  const now = () => Date.now();
   let watcher: { close(): void } | null = null;
   let rescanTimer: unknown = null;
   let running = false;
 
   const statOf = (name: string): Stat | null => {
     try {
-      const s = fs.statSync(path.join(inbox, name));
+      const p = path.join(inbox, name);
+      const s: Stat & { isSymbolicLink?(): boolean } = fs.lstatSync ? fs.lstatSync(p) : fs.statSync(p);
+      if (s.isSymbolicLink?.()) return null;
       return s.isFile() ? s : null;
     } catch {
       return null;
@@ -173,7 +196,22 @@ export function createInboxRouter(deps: InboxRouterDeps): InboxRouter {
   const consider = (name: string) => {
     if (!running || busy.has(name) || !kindOf(name)) return;
     const st = statOf(name);
-    if (!st) return forget(name);
+    if (!st) {
+      delivered.delete(name);
+      failures.delete(name);
+      return forget(name);
+    }
+    const same = (x: { size: number; mtimeMs: number } | undefined) => !!x && x.size === st.size && x.mtimeMs === st.mtimeMs;
+    const d = delivered.get(name);
+    if (d) {
+      if (same(d)) return retryMove(name);
+      delivered.delete(name);
+    }
+    const f = failures.get(name);
+    if (f) {
+      if (!same(f)) failures.delete(name);
+      else if (now() < f.notBefore) return;
+    }
     const p = pending.get(name);
     if (p && p.size === st.size && p.mtimeMs === st.mtimeMs) return;
     arm(name, st);
@@ -188,10 +226,40 @@ export function createInboxRouter(deps: InboxRouterDeps): InboxRouter {
     if (st.size !== p.size || st.mtimeMs !== p.mtimeMs) return arm(name, st);
     busy.add(name);
     void handle(name)
-      .catch(() => {
-        /* left in the inbox; a later rescan tries it again */
-      })
+      .then(
+        () => failures.delete(name),
+        (e: unknown) => failed(name, st, e),
+      )
       .finally(() => busy.delete(name));
+  };
+
+  /** A try failed: wait longer each time; a file the host refuses for good goes to refused/ after INBOX_MAX_TRIES. */
+  const failed = (name: string, st: Stat, e: unknown) => {
+    if (!running) return;
+    const prev = failures.get(name);
+    const f = prev && prev.size === st.size && prev.mtimeMs === st.mtimeMs ? prev : { tries: 0, permanent: 0, notBefore: 0, size: st.size, mtimeMs: st.mtimeMs };
+    f.tries += 1;
+    if (isPermanentFailure(e)) f.permanent += 1;
+    f.notBefore = now() + Math.min(INBOX_MAX_BACKOFF_MS, rescanMs * 2 ** (f.tries - 1)) - rescanMs / 2;
+    failures.set(name, f);
+    if (f.permanent < INBOX_MAX_TRIES) return;
+    failures.delete(name);
+    try {
+      const to = moveTo(REFUSED_DIR, name);
+      deps.onFailed?.({ file: to, name: splitPrefix(name).rest, error: e instanceof Error ? e.message : String(e), tries: f.tries });
+    } catch {
+      /* the next rescan tries again */
+    }
+  };
+
+  /** A delivered file whose move to done/ failed: only the move is tried again. */
+  const retryMove = (name: string) => {
+    try {
+      moveTo(DONE_DIR, name);
+      delivered.delete(name);
+    } catch {
+      /* still not movable: never delivered twice, tried again on the next rescan */
+    }
   };
 
   /** A free name in `sub` for `name` (same name, else <stem>-<n><ext>). */
@@ -250,8 +318,15 @@ export function createInboxRouter(deps: InboxRouterDeps): InboxRouter {
       deps.onUnsorted?.({ file: to, name: rest, kind, session: requested });
       return;
     }
+    const st = statOf(name);
     await deps.deliver({ ...item, sessionId } as InboxItem);
-    if (fs.existsSync(file)) moveTo(DONE_DIR, name);
+    if (!fs.existsSync(file)) return;
+    try {
+      moveTo(DONE_DIR, name);
+    } catch {
+      // Delivered: remember it, so a rescan only retries the move (review round 1).
+      if (st) delivered.set(name, { size: st.size, mtimeMs: st.mtimeMs });
+    }
   };
 
   const scan = () => {
@@ -268,6 +343,7 @@ export function createInboxRouter(deps: InboxRouterDeps): InboxRouter {
       consider(d.name);
     }
     for (const n of [...pending.keys()]) if (!names.has(n)) forget(n);
+    for (const m of [delivered, failures]) for (const n of [...m.keys()]) if (!names.has(n)) m.delete(n);
   };
 
   const loop = () => {
@@ -283,7 +359,11 @@ export function createInboxRouter(deps: InboxRouterDeps): InboxRouter {
       if (running) return;
       running = true;
       fs.mkdirSync(inbox, { recursive: true });
-      fs.mkdirSync(dir(DONE_DIR), { recursive: true });
+      try {
+        fs.mkdirSync(dir(DONE_DIR), { recursive: true });
+      } catch {
+        /* done/ is not a folder: files are delivered once and stay in the inbox (review round 1) */
+      }
       try {
         const w = fs.watch(inbox, {}, (_event, filename) => {
           if (filename) consider(String(filename));

@@ -7,13 +7,12 @@ import { toBase64 } from "../clipboard/types";
 import { createInboxRouter, type InboxFs, type InboxItem, type InboxRouter, type UnsortedItem } from "../inbox/index";
 import { LOCAL_PORT, createLocalServer, type LocalServer } from "../local/index";
 import type { ClipsApi, SessionsApi, SummariesApi } from "../runtime";
-import { findClaudeCodeFolders, type ClaudeCodeFoldersDeps } from "./claudeCode";
 
 /** An Unsorted inbox file as the window shows it (reference/HOOK.md, T6): its file name in unsorted/. */
 export type UnsortedRow = { name: string; kind: "summary" | "clip"; session: string | null };
 
 export interface HandoffServiceDeps {
-  fs: InboxFs & ClaudeCodeFoldersDeps["fs"];
+  fs: InboxFs;
   path: Parameters<typeof createInboxRouter>[0]["path"] & { join(...p: string[]): string; basename(p: string): string };
   http: Parameters<typeof createLocalServer>[0]["http"];
   home: () => string;
@@ -35,7 +34,6 @@ export interface HandoffService {
   stop(): Promise<void>;
   setActive(sessionId: string | null): void;
   unsorted(): UnsortedRow[];
-  claudeCodeFolders(): string[];
   readonly inbox: string;
 }
 
@@ -98,6 +96,5 @@ export function createHandoffService(deps: HandoffServiceDeps): HandoffService {
       active = typeof sessionId === "string" && sessionId ? sessionId : null;
     },
     unsorted,
-    claudeCodeFolders: () => findClaudeCodeFolders({ fs: deps.fs, path: deps.path, home: deps.home }),
   };
 }

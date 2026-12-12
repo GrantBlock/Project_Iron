@@ -126,8 +126,6 @@ export interface SettingsTabProps {
   onSaveClipPrefs?: (p: ClipPrefs) => void;
   /** T6: Grant's inputs for the Claude Code hand-off (same card and Save as the clip fields). */
   handoff?: HandoffPrefs;
-  /** T6: Claude Code project folders found on this PC (the folders field starts with them while none is saved). */
-  detectedFolders?: readonly string[];
   onSaveHandoff?: (p: HandoffPrefs) => void;
 }
 
@@ -212,8 +210,8 @@ export function serverText(h: RuntimeStatus): string {
 }
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, detectedFolders = [], onSaveHandoff }: SettingsTabProps) {
-  const folderStart = (handoff.claudeCodeFolders.length ? handoff.claudeCodeFolders : detectedFolders).join("\n");
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff }: SettingsTabProps) {
+  const folderStart = handoff.claudeCodeFolders.join("\n");
   const [ccFolders, setCcFolders] = useState(folderStart);
   const [wording, setWording] = useState(handoff.summaryRequest);
   useEffect(() => {
@@ -386,7 +384,7 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
               <>
                 <h4 className="cardsub">Claude Code</h4>
                 <label className="field">
-                  <span className="hint">Claude Code project folders: where the session-end hook goes (docs/claude-code-hook.md). One folder per line{detectedFolders.length ? "; filled in with the folders Claude Code has used on this PC" : ""}</span>
+                  <span className="hint">Claude Code project folders: where the session-end hook goes (docs/claude-code-hook.md). One folder per line</span>
                   <textarea aria-label="Claude Code project folders" rows={3} value={ccFolders} placeholder="[Claude Code project folders, one per line]" onChange={(e) => setCcFolders(e.target.value)} />
                 </label>
                 <label className="field">

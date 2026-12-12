@@ -92,12 +92,11 @@ export function Shell() {
   const [peersLoading, setPeersLoading] = useState(false);
   const [clipPrefs, setClipPrefs] = useState<ClipPrefs>(loadClipPrefs);
   // T6: summaries (desktop: the host's, through main; dev browser with ?fake: the test door), the inbox's Unsorted
-  // files, Grant's hand-off inputs and the Claude Code folders found on this PC.
+  // files and Grant's hand-off inputs.
   const [summariesBackend, setSummariesBackend] = useState<SummariesBackend | null>(null);
   const [allSummaries, setAllSummaries] = useState<Summary[]>([]);
   const [unsorted, setUnsorted] = useState<UnsortedRow[]>([]);
   const [handoff, setHandoff] = useState<HandoffPrefs>(loadHandoffPrefs);
-  const [detectedFolders, setDetectedFolders] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -111,7 +110,6 @@ export function Shell() {
         const stops = [b.onAdded((x) => setAllSummaries((l) => mergeSummaries(l, [x]))), b.onUnsorted(setUnsorted)];
         stop = () => stops.forEach((f) => f());
         b.unsorted().then((rows) => live && setUnsorted(rows), () => undefined);
-        b.claudeCodeFolders().then((f) => live && setDetectedFolders(f), () => undefined);
       })
       .catch(() => undefined);
     return () => {
@@ -616,7 +614,6 @@ export function Shell() {
               clipPrefs={clipPrefs}
               onSaveClipPrefs={(l) => void saveClipLimits(l)}
               handoff={handoff}
-              detectedFolders={detectedFolders}
               onSaveHandoff={saveHandoff}
             />
           ) : frontSession ? (

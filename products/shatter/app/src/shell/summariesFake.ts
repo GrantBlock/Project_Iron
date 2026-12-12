@@ -74,7 +74,6 @@ export function createFakeSummaries(win: Window): SummariesBackend {
       unsortedListeners.add(l);
       return () => unsortedListeners.delete(l);
     },
-    claudeCodeFolders: async () => [],
     close() {
       added.clear();
       unsortedListeners.clear();
