@@ -156,7 +156,7 @@ export function ViewingArea({ shortcut, url, mode, embed, stale, staleSince, onM
           <Icon name="x" />
         </button>
       </div>
-      <div className="webwrap" data-stale={stale ? "true" : undefined}>
+      <div className="webwrap" data-stale={stale ? "true" : undefined} data-frag-capture="web">
         {embed === "webview" ? (
           <WebViewTag key={url} url={url} control={control} guard={guard} onStalled={onStalled} onBlocked={onBlocked} onGuestInput={onGuestInput} />
         ) : embed === "iframe" ? (

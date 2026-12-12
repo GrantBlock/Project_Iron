@@ -164,11 +164,13 @@ export interface RightSidebarProps extends ClipActions {
   peers: readonly PeerClip[];
   peersLoading: boolean;
   onPull: (r: PeerClip) => void;
+  /** T8b: Frag's parts around Clipboard and Copies (src/frag/FragAdapter.tsx FragSidebarParts); only in the desktop app. */
+  fragParts?: (inner: ReactNode) => ReactNode;
 }
 
 export function RightSidebar(p: RightSidebarProps) {
-  return (
-    <aside className="clip" aria-label="Clipboard" data-testid="clipboard">
+  const inner = (
+    <>
       <Section title="Clipboard" collapsed={p.clipboardCollapsed} onToggle={p.onToggleClipboard} count={p.hasSession ? p.clips.length : undefined}>
         {p.hasSession ? <ClipList clips={p.clips} onCopy={p.onCopy} onUnpin={p.onUnpin} onOpen={p.onOpen} /> : <p className="empty">Open a session to see its clipboard. Pinned clips from every PC in the session show here.</p>}
       </Section>
@@ -188,6 +190,11 @@ export function RightSidebar(p: RightSidebarProps) {
         {p.hasSession ? <CopyList copies={p.copies} onPin={p.onPin} onCopy={p.onCopyLocal} /> : <p className="empty">Open a session to see this PC's copies.</p>}
         {p.hasSession && p.pullOpen && <PeerList rows={p.peers} loading={p.peersLoading} onPull={p.onPull} />}
       </Section>
+    </>
+  );
+  return (
+    <aside className={p.fragParts ? "clip withfrag" : "clip"} aria-label="Clipboard" data-testid="clipboard">
+      {p.fragParts ? p.fragParts(inner) : inner}
     </aside>
   );
 }

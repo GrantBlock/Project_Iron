@@ -25,6 +25,8 @@ function loadNative() {
   }
 }
 const native = loadNative();
+// T8b: Frag in the right sidebar (the engine, the capture, Pin to Clipboard, the frag:* IPC and preload live there).
+const { setupFrag } = require("./frag-main.cjs");
 
 const APP_ID = "com.blockconcepts.shatter";
 const SCHEME = "shatter";
@@ -495,6 +497,7 @@ app.whenReady().then(() => {
       return r.filePath;
     },
   });
+  setupFrag({ app, session, ipcMain, native, isAppUrl, getMain: () => main, clips: runtime.clips, sourcePC });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
