@@ -1,6 +1,6 @@
 # Netting core
 
-2026-12-12 · Grant (Distill planning chat). **Stub: no brief yet.** Netting core is the AI of the ecosystem and the core service of Netting OS (A), which connects all the apps (`docs/app-roadmap.md`, last in the order). A run starts only once its brief (`START.md`) is here.
+2026-12-12 · Grant (Distill planning chat). **Brief drafted 2026-12-12: `HANDOFF.md` and `SPEC.md` (planning draft; conflicts C1–C28 and OPEN N1–N26 wait on Grant).** Netting core is the AI of the ecosystem and the core service of Netting OS (A), which connects all the apps (`docs/app-roadmap.md`, last in the order). A run starts only once its brief (`START.md`) is here.
 
 - **Icon:** `design/app-icons/Netting/`, black ink: white on black `#0B0B0A` outside the app (draft). Slate `#5C7474` belongs to Distill (Grant 2026-12-12).
 - **Netting OS desktop (Grant 2026-12-12):** `desktop/` runs every prototype as an app in its own window (`desktop/README.md`; `./start.sh` or `Start Netting OS.cmd`, then http://localhost:8765/). It is the prototype base for Netting OS and holds the only repo copies of the Distill and Burst designs and the Netting OS taskbar boards.
@@ -39,6 +39,7 @@ Source: Jolt SPEC, ".jolt file format rev 3" (Jolt's SPEC is not in this repo ye
 
 ## Changelog
 
+- 2026-12-12: `HANDOFF.md` and `SPEC.md` added (Netting brief: components, ownership, build order, contracts per app, data model, desktop app screens, security, install, test plan; conflicts C1–C28, OPEN N1–N26).
 - 2026-12-12: Netting OS desktop prototype added in `desktop/` (Grant's doc pack).
 - 2026-12-12: stub created; `VOICE.md` added; AI rule, Draft AI endpoint and roles recorded (Grant 2026-12-12).
 - 2026-12-12: .jolt section added: `@netting/jolt-format`, version history, exports for Hoard, item model fields and MIME type (Grant 2026-12-12).
