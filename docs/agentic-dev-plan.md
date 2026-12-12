@@ -412,3 +412,5 @@ I am the Planner. Help me work through the "Setup steps for Grant" in docs/agent
 For each step: tell me what I do and what you will draft, propose before editing, and end with the questions you need from me.
 Do not create the role files, labels or scheduled tasks until I approve them. Log each approval as a dated [stated] line in this file.
 ```
+- [stated] 2026-12-12: Grant's working hours are 9:00 AM – 9:00 PM Central. Agents run 9:00 PM – 9:00 AM; during working hours only when Grant says so that day.
+- [stated] 2026-12-12: Queue the runs to use the whole weekly limit (resets Monday 7:00 AM Central); whatever is next moves up to the next open window. Queue in docs/run-queue.md.

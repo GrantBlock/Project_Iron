@@ -1,5 +1,7 @@
 # Frag design (Grant, 2026-12-11)
 
+**Copied 2026-12-12 (Planner):** `prototype/index.html` is the "Frag prototype" artifact (`LQZpMb48spVS6ugqC3gFRt`, version 1797008136); `icon-canvas/` holds the boards and icon SVGs of the newest "Frag app favicon design" canvas (`QJNfGt3Jvv4xh5nuD4MmLR`). The canvas's `Frag.dc.html` board could not be read and is missing. The prototype is the reference for the run; `screens/` below is what the run should cut from it.
+
 Grant designs the Frag prototype during the day on 2026-12-11. The 8:30 PM prep check copies it here, as Shatter's canvas was copied to `../shatter/design/screens/`. The night run tests against these files.
 
 ## Folders
