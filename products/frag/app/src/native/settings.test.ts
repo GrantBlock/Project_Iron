@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("settings.json", () => {
   it("defaults: Frag host on port 3700", () => {
-    expect(DEFAULT_SETTINGS).toEqual({ mode: "host", port: 3700, host: "" });
+    expect(DEFAULT_SETTINGS).toEqual({ mode: "host", port: 3700, host: "", nettingHost: "", claudePath: "" });
   });
 
   it("a missing file is written with the defaults", () => {
@@ -32,8 +32,8 @@ describe("settings.json", () => {
   it("save checks the value and writes it; get reads it back", () => {
     const dir = temp();
     const store = createSettings({ fs, path, userData: () => dir });
-    expect(store.save({ mode: "connected", port: "3611", host: " [host-pc] ", extra: "dropped" })).toEqual({ mode: "connected", port: 3611, host: "[host-pc]" });
-    expect(store.get()).toEqual({ mode: "connected", port: 3611, host: "[host-pc]" });
+    expect(store.save({ mode: "connected", port: "3611", host: " [host-pc] ", extra: "dropped" })).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", nettingHost: "", claudePath: "" });
+    expect(store.get()).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", nettingHost: "", claudePath: "" });
     expect(() => store.save("not settings")).toThrow(/could not save/);
   });
 
@@ -47,7 +47,7 @@ describe("settings.json", () => {
 
   it("a bad field falls back on its own", () => {
     expect(readSettings({ mode: "server", port: 99999, host: 3 })).toEqual(DEFAULT_SETTINGS);
-    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3700, host: "" });
+    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3700, host: "", nettingHost: "", claudePath: "" });
     expect(readSettings([1, 2])).toEqual(DEFAULT_SETTINGS);
     expect([validPort(3700), validPort("80"), validPort(0), validPort(1.5), validPort("x")]).toEqual([3700, 80, null, null, null]);
   });
@@ -56,5 +56,21 @@ describe("settings.json", () => {
     const failing = { ...fs, existsSync: () => true, readFileSync: () => "{}", mkdirSync: () => undefined, writeFileSync: () => { throw new Error("EACCES"); } };
     const store = createSettings({ fs: failing, path, userData: () => "/nowhere" });
     expect(() => store.save(DEFAULT_SETTINGS)).toThrow(/settings\.json \(EACCES\).*save again/);
+  });
+
+  // T4 (Lydia): the Engine fields. The two tests below are new; the three expectations above were updated for them.
+  it("T4: save persists nettingHost and claudePath (trimmed) and get reads them back; the file holds them", () => {
+    const dir = temp();
+    const store = createSettings({ fs, path, userData: () => dir });
+    const saved = store.save({ mode: "host", port: 3700, host: "", nettingHost: " http://[netting-host]:8080 ", claudePath: " C:\\Tools\\claude.exe " });
+    expect(saved).toEqual({ mode: "host", port: 3700, host: "", nettingHost: "http://[netting-host]:8080", claudePath: "C:\\Tools\\claude.exe" });
+    expect(store.get()).toEqual(saved);
+    expect(JSON.parse(readFileSync(path.join(dir, FILE_NAME), "utf8"))).toMatchObject({ nettingHost: "http://[netting-host]:8080", claudePath: "C:\\Tools\\claude.exe" });
+  });
+
+  it("T4: nettingHost and claudePath default to empty, and a bad value (not text) falls back on its own", () => {
+    expect(readSettings({ mode: "connected", port: 3611, host: "x" })).toMatchObject({ nettingHost: "", claudePath: "" });
+    expect(readSettings({ nettingHost: 5, claudePath: { a: 1 } })).toMatchObject({ nettingHost: "", claudePath: "" });
+    expect(readSettings({ nettingHost: "h".repeat(400) }).nettingHost).toHaveLength(255);
   });
 });

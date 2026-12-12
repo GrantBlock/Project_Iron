@@ -90,7 +90,7 @@ describe("the Frag shell", () => {
     fireEvent.change(screen.getByLabelText("Host port"), { target: { value: "3611" } });
     fireEvent.click(save);
     expect(hook().state()).toMatchObject({ mode: "connected", port: 3611 });
-    expect(JSON.parse(localStorage.getItem("frag.settings")!)).toEqual({ mode: "connected", port: 3611, host: "" });
+    expect(JSON.parse(localStorage.getItem("frag.settings")!)).toEqual({ mode: "connected", port: 3611, host: "", nettingHost: "", claudePath: "" });
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(hook().state().view).toBe("empty");
   });
@@ -105,7 +105,7 @@ describe("the Frag shell", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
     });
-    expect(save).toHaveBeenCalledWith({ mode: "host", port: 3605, host: "[host-pc]" });
+    expect(save).toHaveBeenCalledWith({ mode: "host", port: 3605, host: "[host-pc]", nettingHost: "", claudePath: "" });
     expect(hook().state().mode).toBe("host");
   });
 
@@ -116,8 +116,8 @@ describe("the Frag shell", () => {
   });
 
   it("checkDraft", () => {
-    expect(checkDraft({ mode: "host", port: "3700", host: " x " })).toEqual({ settings: { mode: "host", port: 3700, host: "x" } });
-    expect(checkDraft({ mode: "host", port: "0", host: "" })).toHaveProperty("error");
+    expect(checkDraft({ mode: "host", port: "3700", host: " x ", nettingHost: "", claudePath: "" })).toEqual({ settings: { mode: "host", port: 3700, host: "x", nettingHost: "", claudePath: "" } });
+    expect(checkDraft({ mode: "host", port: "0", host: "", nettingHost: "", claudePath: "" })).toHaveProperty("error");
   });
 });
 
@@ -130,7 +130,9 @@ describe("the session: shots in the viewing area (Grant 2026-12-11)", () => {
       return shot(1);
     });
     (window as unknown as { frag: unknown }).frag = {
-      settings: { get: async () => ({ mode: "host", port: 3700, host: "" }), save: async (s: unknown) => s },
+      settings: { get: async () => ({ mode: "host", port: 3700, host: "", nettingHost: "", claudePath: "" }), save: async (s: unknown) => s },
+      // T4: the Send button exists only when an engine is on (updated for T4: these tests send questions)
+      engine: { status: async () => ({ route: "claude", detail: "Claude Code (claude)" }), ask: async () => ({ answer: "ok", seen: [], assumed: [] }) },
       snap: { take, onTaken: (l: (s: unknown) => void) => ((fire = l), () => (fire = undefined)) },
     };
     return { take, fire: (s: unknown) => act(() => fire!(s)) };

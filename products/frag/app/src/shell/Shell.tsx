@@ -3,9 +3,11 @@
 // (Grant 2026-12-11: no left panel). Then the viewing area (the empty area or Settings), the right panel (the Frag
 // chat) and the status bar. The hook keeps sidebar.left (always false) so its shape stays version 1. Theme and Settings live in prefs.ts (and settings.json in the desktop app). The test hook
 // window.__frag.state() is refState.ts (reference/HOOK.md).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
-import type { FragBridge } from "../native/bridge";
+import type { EngineStatus, FragBridge } from "../native/bridge";
+import { BROWSER_OFF_DETAIL } from "../native/engine";
+import type { Engine as ChatEngine } from "../chat/chat";
 import { SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
@@ -28,6 +30,23 @@ const isPhone = () => {
 const SETTINGS_TAB = { id: "settings", key: "settings", kind: "settings", title: "Settings", dirty: false } as const;
 const MODE_NAME = { host: "Frag host", connected: "Connected PC" } as const;
 
+/** T4: how often the shell asks the engine again (A). */
+export const ENGINE_RECHECK_MS = 60_000;
+const ENGINE_NAME = { netting: "Engine: Netting core", claude: "Engine: Claude (this PC)", off: "AI off" } as const;
+
+/** Photos have no file in the captures folder, so they are not sent yet (A, ISSUES): the chat says so under the question. */
+export const PHOTO_NOT_SENT = "(the photo was not sent: only shots go to the engine yet)";
+const photoNote = (a: { kind: string; path?: string }) => (a.kind === "shot" && a.path ? undefined : PHOTO_NOT_SENT);
+
+/** The chat's engine in the desktop app: window.frag.engine.ask with the shown shot's path (photos have no path, A). */
+const bridgeEngine =
+  (b: FragBridge): ChatEngine =>
+  async (question, _history, attachment) => {
+    const imagePath = attachment?.kind === "shot" && attachment.path ? attachment.path : undefined;
+    const r = await b.engine.ask(imagePath ? { prompt: question, imagePath } : { prompt: question });
+    return r.answer;
+  };
+
 /** window.frag in the desktop app; undefined in a browser. */
 const bridge = (): FragBridge | undefined => (window as unknown as { frag?: FragBridge }).frag;
 
@@ -43,6 +62,49 @@ export function Shell() {
   // Sessions are the header tabs (Grant 2026-12-11): each keeps its shots, photos and chat until it is closed.
   const [sessions, setSessions] = useState<Sessions>(firstSessions);
   const [shooting, setShooting] = useState(false);
+  // T4: the engine's route; "checking" until the first answer (the chat keeps Send then). No bridge = the browser build.
+  const [engine, setEngine] = useState<EngineStatus | "checking">(() => (bridge()?.engine ? "checking" : { route: "off", detail: BROWSER_OFF_DETAIL }));
+  const engineLive = useRef(true);
+  // Only the latest check's answer is shown (a slow older one never overwrites a newer one); the 60 s tick skips while one runs.
+  const engineSeq = useRef(0);
+  const engineBusy = useRef(0);
+  const checkEngine = useCallback(() => {
+    const e = bridge()?.engine;
+    if (!e) return;
+    const seq = ++engineSeq.current;
+    engineBusy.current++;
+    const apply = (s: EngineStatus) => {
+      if (engineLive.current && seq === engineSeq.current) setEngine(s);
+    };
+    let p: Promise<EngineStatus>;
+    try {
+      p = e.status();
+    } catch (err) {
+      p = Promise.reject(err);
+    }
+    p.then(
+      (s) => apply(s && typeof s === "object" && (s.route === "netting" || s.route === "claude" || s.route === "off") ? s : { route: "off", detail: "AI off" }),
+      (err: unknown) => apply({ route: "off", detail: err instanceof Error ? err.message : String(err) }),
+    ).finally(() => {
+      engineBusy.current--;
+    });
+  }, []);
+  // Checked on start and every 60 s (A); a Settings save checks again (save below).
+  useEffect(() => {
+    engineLive.current = true;
+    checkEngine();
+    const t = setInterval(() => {
+      if (engineBusy.current === 0) checkEngine();
+    }, ENGINE_RECHECK_MS);
+    return () => {
+      engineLive.current = false;
+      clearInterval(t);
+    };
+  }, [checkEngine]);
+  const chatEngine = useMemo(() => {
+    const b = bridge();
+    return b?.engine ? bridgeEngine(b) : undefined;
+  }, []);
 
   // Each shot (Take shot or the Frag circle) is added to the session and shown; the chat opens. Nothing is sent yet.
   useEffect(() => {
@@ -141,6 +203,7 @@ export function Shell() {
     try {
       setSettings(readSettings(await b.settings.save(next)));
       setNotice({ tone: "success", text: "Settings saved" });
+      checkEngine();
     } catch (e) {
       setNotice({ tone: "error", text: e instanceof Error ? e.message : String(e) });
     }
@@ -225,6 +288,9 @@ export function Shell() {
               hidden={!panels.right || t.id !== front.id}
               onCollapse={() => setPanels({ right: false })}
               viewing={item ? { dataUrl: item.dataUrl, name: item.name, kind: item.kind, path: item.path } : null}
+              engine={chatEngine}
+              aiOff={engine !== "checking" && engine.route === "off"}
+              attachmentNote={chatEngine ? photoNote : undefined}
             />
           );
         })}
@@ -234,6 +300,9 @@ export function Shell() {
       <footer className="statusbar">
         <span data-testid="status-mode">
           {MODE_NAME[settings.mode]} · port {settings.port}
+        </span>
+        <span data-testid="status-engine" title={engine === "checking" ? "Checking the engine" : engine.detail}>
+          {engine === "checking" ? "Engine: checking…" : ENGINE_NAME[engine.route]}
         </span>
         <span className="grow" />
         <span data-testid="status-view">{inFront?.kind === "settings" ? "Settings" : `${sessionTitle(front)} · ${shown?.name ?? "No shots"}`}</span>

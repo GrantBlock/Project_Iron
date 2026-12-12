@@ -2,6 +2,7 @@
 // channel of the preload bridge; Electron's modules are passed in, so the whole table is unit-tested with a fake `ipcMain`.
 
 import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
+import type { Engine } from "./engine";
 import type { SettingsStore } from "./settings";
 import type { Snapshot } from "./snap";
 
@@ -21,6 +22,8 @@ export interface BridgeDeps {
   settings: SettingsStore;
   /** The Frag circle's snapshot (main.cjs: takeSnapshot, then bring Frag back and tell its page). */
   snap: () => Promise<Snapshot>;
+  /** T4: the Engine adapter (engine.ts). */
+  engine: Engine;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Frag's desktop features. Restart Frag.";
@@ -50,5 +53,8 @@ export function registerBridge(deps: BridgeDeps): string[] {
   // The value comes from the page: settings.ts checks every field.
   handle("settings.save", (value) => deps.settings.save(value));
   handle("snap.take", () => deps.snap());
+  // The request comes from the page: engine.ts checks the prompt and that the image is inside the captures folder.
+  handle("engine.status", () => deps.engine.status());
+  handle("engine.ask", (req) => deps.engine.ask(req as Parameters<Engine["ask"]>[0]));
   return registered;
 }

@@ -1,6 +1,6 @@
 // T1: Frag's per-PC settings (SPEC.md "Per-PC data"): `settings.json` in Electron's user-data folder
 // (%APPDATA%/Frag/ on Windows). T1 has the mode (Frag host / Connected PC, the snip tool's Server / Connected
-// renamed), the host port (D5: 3700) and the host address. Later tasks add fields (clip count, storage limit, ...).
+// renamed), the host port (D5: 3700) and the host address; T4 adds the Netting host and the Claude Code path. Later tasks add fields (clip count, storage limit, ...).
 // Nothing here imports Node or Electron: `fs` and `path` are passed in, so the tests run with a temp folder.
 // The renderer uses the same defaults and checks (src/shell/prefs.ts imports them).
 
@@ -16,9 +16,13 @@ export interface FragSettings {
   port: number;
   /** The host's address, for a Connected PC ("" = not set). */
   host: string;
+  /** T4: the Netting core host (SPEC "Engine"; "" = none, so Netting is skipped). */
+  nettingHost: string;
+  /** T4: the Claude Code program ("" = `claude` on PATH). */
+  claudePath: string;
 }
 
-export const DEFAULT_SETTINGS: FragSettings = { mode: "host", port: DEFAULT_PORT, host: "" };
+export const DEFAULT_SETTINGS: FragSettings = { mode: "host", port: DEFAULT_PORT, host: "", nettingHost: "", claudePath: "" };
 export const FILE_NAME = "settings.json";
 
 /** A port as a whole number 1-65535 (a number or digits), or null. */
@@ -26,6 +30,9 @@ export function validPort(v: unknown): number | null {
   const n = typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v.trim()) : v;
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
 }
+
+/** A text field: trimmed, at most 255 characters; anything else is the default. */
+const text = (v: unknown, fallback: string): string => (typeof v === "string" ? v.trim().slice(0, 255) : fallback);
 
 /** Settings from anything (a parsed file, a value from the page): each bad or missing field gets its default. */
 export function readSettings(raw: unknown): FragSettings {
@@ -35,7 +42,9 @@ export function readSettings(raw: unknown): FragSettings {
   return {
     mode: (MODES as readonly unknown[]).includes(r.mode) ? (r.mode as Mode) : d.mode,
     port: validPort(r.port) ?? d.port,
-    host: typeof r.host === "string" ? r.host.trim().slice(0, 255) : d.host,
+    host: text(r.host, d.host),
+    nettingHost: text(r.nettingHost, d.nettingHost),
+    claudePath: text(r.claudePath, d.claudePath),
   };
 }
 
