@@ -1,6 +1,6 @@
 # App roadmap: Phase 1 for every app
 
-2026-12-11 · Planner (Irileth) with Grant. **Priority order decided by Grant 2026-12-11: Collide, Shatter, Frag, Jolt, Hoard, then Netting OS last, to connect all the prototypes together.** Lite and Designer are parked (already built; their leftovers wait). The rest is Draft (not yet approved by Grant). Numbers marked (A) are estimates from Shatter Run 1, night 1.
+2026-12-11 · Planner (Irileth) with Grant. **Priority order decided by Grant 2026-12-11: Collide, Shatter, Frag, Jolt, Hoard, then Netting OS last, to connect all the prototypes together.** Lite is parked (already built; its leftovers wait). Designer is left out of this roadmap: it is part of Design Engineering AI (DEAI) and was a fill-in run (Grant 2026-12-11). The rest is Draft (not yet approved by Grant). Numbers marked (A) are estimates from Shatter Run 1, night 1.
 
 **Phase 1 (A)** = the app's Run 1 board done: tests pass on the cloud, reviewed, and a Windows test build (or, for Hoard, an installable phone build) Grant can try. Real-world checks on Grant's PCs come after.
 
@@ -10,14 +10,13 @@
 | --- | --- | --- | --- | --- |
 | Collide (1) | Snip + Markdown markup, server storage | Built (Runs 1–4b); 0.1.2 on Windows | 1: test build with `resedit` | Run 4 decisions (delayed) |
 | Lite (P16), parked | Offline viewer from the prototype | Built (2026-11-17) | 0–1: test build | — |
-| Designer (P08), parked | 3D mesh viewer + chat editor | Built (D01–D09, PR #11) | 1: real Meshy client | Meshy held until needed |
 | Shatter (2) | Multi-PC sessions, clipboard, VNC, transfer | T1–T3 done; T4 built | 8: T4–T11 | Settings values later |
 | Frag (3) | Screen-reading assistant (sidebar + own app) | Brief + design; run set for 2026-12-12 | 12: T1–T12 | Design copied at the prep check |
 | Hoard (5) | Mobile app for Shatter | Logo + stub | ~9 (A) after a brief | Platform and scope (`products/hoard/README.md`) |
 | Netting OS (6, last) | Connects all the prototypes together | Idea only; logo: the Netting web icon (draft) | after a brief (A) | What it connects and how (after Hoard) |
 | Jolt (4) | Not described yet | Logo (draft) | ~10 (A) after a brief | What Jolt is |
 
-**Total left: about 41 tasks (A)**, plus three briefs (Hoard, Jolt) and Frag's design hand-off.
+**Total left: about 40 tasks (A)** for Collide, Shatter, Frag, Jolt and Hoard, plus briefs for Jolt, Hoard and Netting OS, and Frag's design hand-off. Netting OS is sized after its brief.
 
 ## Measured rate (Shatter Run 1, night 1, on Pro)
 
@@ -29,7 +28,7 @@
 
 Night = 10:00 PM to 7:00 AM Central (9 hours, about 2 usage windows). Stretched settings (Tester and Reviewer on Sonnet 5.5) count as about 1.5 times the work per window.
 
-| Plan | Price | Usage per 5-hour window vs Pro | Tasks per night (A) | What limits it | ~41 tasks take (A) |
+| Plan | Price | Usage per 5-hour window vs Pro | Tasks per night (A) | What limits it | ~40 tasks take (A) |
 | --- | --- | --- | --- | --- | --- |
 | Pro (now) | $20/month | 1x | 4–6 (stretched, hourly resume) | Usage: windows run out in under an hour | 8–10 nights; the weekly cap may add days |
 | Max 5x | $100/month | 5x | 12–16 | Wall clock (one task at a time) | **3–4 nights** |
