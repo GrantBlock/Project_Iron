@@ -69,7 +69,9 @@ export function VncView(p: VncViewProps) {
     let client: RFB | null = null;
     let frames = 0;
     const report = (s: Partial<VncStatus>) => live && cb.current.onStatus(s);
+    let over = false;
     const ended = () => {
+      over = true;
       if (!live) return;
       setState("disconnected");
       report({ state: "disconnected" });
@@ -77,7 +79,10 @@ export function VncView(p: VncViewProps) {
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const [{ default: Rfb }, l] = await Promise.all([import("@novnc/novnc"), cb.current.backend.connect(cb.current.sessionId, cb.current.shortcut, cb.current.target, cb.current.port)]);
+          const { default: Rfb } = await import("@novnc/novnc");
+          if (!live) return;
+          // Connect only once noVNC is loaded, and hand the channel over at once.
+          const l = await cb.current.backend.connect(cb.current.sessionId, cb.current.shortcut, cb.current.target, cb.current.port);
           link = l;
           if (!live || !screen.current) return l.close();
           client = new Rfb(screen.current, l.channel, { shared: true });
@@ -126,7 +131,7 @@ export function VncView(p: VncViewProps) {
       live = false;
       clearTimeout(timer);
       rfb.current = null;
-      if (client) client.disconnect();
+      if (client && !over) client.disconnect();
       link?.close();
     };
   }, []);

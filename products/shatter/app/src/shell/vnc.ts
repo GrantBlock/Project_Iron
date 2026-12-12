@@ -2,14 +2,79 @@
 //   - desktop app: window.shatter.vnc. Main checks the shortcut, starts the Shatter helper when needed and pipes the
 //     bytes; noVNC gets an IPC channel object (noVNC accepts any WebSocket-like channel), so no port is opened for the
 //     window and the host's access password never reaches the page;
-//   - dev build only, with ?fake and no window.shatter: noVNC's own WebSocket to `ws://<page host>/vnc?target=…`
+//   - dev build only, with ?fake and no window.shatter: a WebSocket to `ws://<page host>/vnc?target=…`
 //     (the e2e answers it with page.routeWebSocket and a fake RFB server); never in a production build;
 //   - any other browser: nothing (the desktop app shows VNC).
 import type { ShatterBridge } from "../native/bridge";
 import type { Shortcut } from "../native/shortcut";
 
-/** What noVNC is given: a WebSocket URL, or a WebSocket-like channel. */
-export type RfbChannel = string | IpcChannel;
+/** What noVNC is given: a WebSocket-like channel. */
+export type RfbChannel = IpcChannel | WsChannel;
+
+/**
+ * A browser WebSocket behind the same raw-channel shape (dev ?fake only). noVNC checks the channel's own and prototype
+ * property names, which a patched WebSocket class (Playwright's routeWebSocket, the browser e2e) does not have.
+ */
+export class WsChannel {
+  private readonly ws: WebSocket;
+  private handler: ((e: MessageEvent) => void) | null = null;
+  private readonly waiting: MessageEvent[] = [];
+  constructor(url: string) {
+    this.ws = new WebSocket(url);
+    this.ws.binaryType = "arraybuffer";
+    // Bytes that come before noVNC sets onmessage wait, in order (the server speaks first in RFB).
+    this.ws.addEventListener("message", (e) => {
+      if (this.handler && !this.waiting.length) this.handler(e);
+      else this.waiting.push(e);
+    });
+  }
+  get binaryType(): BinaryType {
+    return this.ws.binaryType;
+  }
+  set binaryType(t: BinaryType) {
+    this.ws.binaryType = t;
+  }
+  get protocol(): string {
+    return this.ws.protocol;
+  }
+  get readyState(): number {
+    return this.ws.readyState;
+  }
+  get onopen(): WebSocket["onopen"] {
+    return this.ws.onopen;
+  }
+  set onopen(fn: WebSocket["onopen"]) {
+    this.ws.onopen = fn;
+  }
+  get onmessage(): ((e: MessageEvent) => void) | null {
+    return this.handler;
+  }
+  set onmessage(fn: ((e: MessageEvent) => void) | null) {
+    this.handler = fn;
+    if (fn && this.waiting.length)
+      queueMicrotask(() => {
+        while (this.handler && this.waiting.length) this.handler(this.waiting.shift()!);
+      });
+  }
+  get onerror(): WebSocket["onerror"] {
+    return this.ws.onerror;
+  }
+  set onerror(fn: WebSocket["onerror"]) {
+    this.ws.onerror = fn;
+  }
+  get onclose(): WebSocket["onclose"] {
+    return this.ws.onclose;
+  }
+  set onclose(fn: WebSocket["onclose"]) {
+    this.ws.onclose = fn;
+  }
+  send(data: ArrayBuffer | ArrayBufferView): void {
+    this.ws.send(data as ArrayBuffer);
+  }
+  close(): void {
+    this.ws.close();
+  }
+}
 
 export interface VncLink {
   channel: RfbChannel;
@@ -168,7 +233,8 @@ export function pickVnc(search: string, bridge: Partial<ShatterBridge> | undefin
         kind: "fake",
         async connect(_sessionId, _shortcut, target) {
           const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-          return { channel: `${scheme}://${window.location.host}/vnc?target=${encodeURIComponent(target)}`, target, password: async () => null, close: () => undefined };
+          const channel = new WsChannel(`${scheme}://${window.location.host}/vnc?target=${encodeURIComponent(target)}`);
+          return { channel, target, password: async () => null, close: () => channel.close() };
         },
       };
     }
