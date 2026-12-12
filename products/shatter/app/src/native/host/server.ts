@@ -7,7 +7,7 @@
 //   GET /events?pc=<name> (that PC is connected while its stream is open; it gets "peer-request" events),
 //   GET /peers, GET /sessions/:id/peers/:pc/clips[/:clipId], POST /peer-replies/:requestId.
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import { PC_NAME, PEER_TIMEOUT_MS, PIN_LIMIT_BYTES, PeerReplySchema, type PeerReply, type PeerRequest } from "../clip";
+import { PC_NAME, PEER_PULL_TIMEOUT_MS, PEER_TIMEOUT_MS, PIN_LIMIT_BYTES, PeerReplySchema, type PeerReply, type PeerRequest } from "../clip";
 import { newId } from "../session";
 import { verifyPasswordAsync } from "./access";
 import { ClipError } from "./clips";
@@ -43,6 +43,9 @@ export interface HostServer {
 }
 
 export const KEY_HEADER = "x-shatter-key";
+
+/** Why a PC refused a pull, in words. */
+const REFUSED_TEXT: Record<number, string> = { 404: "No such clip on that PC.", 413: "That clip is larger than 100 MB, so it cannot be pulled.", 422: "That clip was masked, so it cannot be pulled." };
 /** The largest request body read (A). */
 export const MAX_BODY = 1024 * 1024;
 /** T4: the largest clip body (A): one file up to the 100 MB pin limit in base64, plus 1 MB for the rest. */
@@ -169,10 +172,12 @@ export function createHostServer(deps: HostServerDeps): HostServer {
   };
   const peerNames = () => [...new Set([...peers.keys(), ...(localName() ? [localName()!] : [])])].sort();
   const askPeer = (pc: string, request: Ask): Promise<{ reply: PeerReply | null; status: number }> => {
+    // A pull may carry up to 100 MB, so it gets longer than a list (review round 1).
+    const wait = request.kind === "pull" ? PEER_PULL_TIMEOUT_MS : PEER_TIMEOUT_MS;
     if (deps.localPeer && pc === localName() && !peers.has(pc)) {
       const requestId = newId().replace(/[^A-Za-z0-9_-]/g, "");
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<{ reply: null; status: number }>((r) => (timer = setTimeout(() => r({ reply: null, status: 504 }), PEER_TIMEOUT_MS)));
+      const timeout = new Promise<{ reply: null; status: number }>((r) => (timer = setTimeout(() => r({ reply: null, status: 504 }), wait)));
       const answer = deps.localPeer.answer({ requestId, ...request } as PeerRequest).then(
         (reply) => ({ reply, status: 200 }),
         () => ({ reply: null, status: 404 }),
@@ -183,7 +188,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     if (!stream) return Promise.resolve({ reply: null, status: 404 });
     const requestId = newId().replace(/[^A-Za-z0-9_-]/g, "");
     return new Promise((resolve) => {
-      const timer = setTimeout(() => done(null, 504), PEER_TIMEOUT_MS);
+      const timer = setTimeout(() => done(null, 504), wait);
       const done = (reply: PeerReply | null, status = 200) => {
         if (!pending.delete(requestId)) return;
         clearTimeout(timer);
@@ -203,18 +208,20 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     const ask: Ask = seg.length === 6 ? { kind: "pull", sessionId: id, clipId: seg[5] } : { kind: "list", sessionId: id };
     const { reply, status } = await askPeer(pc, ask);
     if (!reply) return send(res, status, { error: status === 504 ? `${pc} did not answer in time.` : "That PC is not connected." });
-    if (!reply.ok) return send(res, reply.status, { error: reply.status === 422 ? "That clip was masked, so it cannot be pulled." : "No such clip on that PC." });
+    if (!reply.ok) return send(res, reply.status, { error: REFUSED_TEXT[reply.status] });
     if ("clips" in reply) return seg.length === 5 ? send(res, 200, reply.clips) : send(res, 502, { error: "The PC answered the wrong request." });
     if (seg.length !== 6) return send(res, 502, { error: "The PC answered the wrong request." });
     return send(res, 200, { clip: reply.clip, text: reply.text, files: reply.files });
   };
 
-  const peerReply = async (req: IncomingMessage, res: ServerResponse, requestId: string) => {
+  // Only the PC that was asked may answer (?pc=<its name>, as on /events); any other is refused (review round 1).
+  const peerReply = async (req: IncomingMessage, res: ServerResponse, requestId: string, from: string | null) => {
     const body = await readBody(req, MAX_CLIP_BODY);
     const r = PeerReplySchema.safeParse(body);
     if (!r.success) return send(res, 400, { error: "Not a peer reply." });
     const p = pending.get(requestId);
     if (!p) return send(res, 404, { error: "No such request, or it was already answered." });
+    if (from !== p.pc) return send(res, 403, { error: "That request was sent to another PC." });
     p.done(r.data);
     return send(res, 204);
   };
@@ -269,7 +276,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
       return events(req, res, pc);
     }
     if (seg.length === 1 && seg[0] === "peers" && m === "GET") return send(res, 200, peerNames());
-    if (seg.length === 2 && seg[0] === "peer-replies" && m === "POST") return peerReply(req, res, seg[1]);
+    if (seg.length === 2 && seg[0] === "peer-replies" && m === "POST") return peerReply(req, res, seg[1], url.searchParams.get("pc"));
     if (seg[0] === "sessions" && seg.length >= 5 && seg[2] === "peers") return peerRoute(res, seg, m);
     if (seg[0] === "sessions" && seg.length >= 3 && seg[2] === "clips") return clipsRoute(req, res, seg, m);
     if (seg[0] !== "sessions" || seg.length > 3) return send(res, 404, { error: "Not found." });

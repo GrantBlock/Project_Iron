@@ -292,7 +292,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (!needHub().get(request.sessionId)) throw noSession();
     const { reply, status } = await server.ask(pc, request);
     if (!reply) throw new ShatterHttpError(status, status === 504 ? `${pc} did not answer in time.` : `${pc} is not connected.`);
-    if (!reply.ok) throw new ShatterHttpError(reply.status, reply.status === 422 ? "That clip was masked, so it cannot be pulled." : `${pc} no longer has that clip.`);
+    if (!reply.ok) throw new ShatterHttpError(reply.status, reply.status === 422 ? "That clip was masked, so it cannot be pulled." : reply.status === 413 ? "That clip is larger than 100 MB, so it cannot be pulled." : `${pc} no longer has that clip.`);
     return reply;
   };
 

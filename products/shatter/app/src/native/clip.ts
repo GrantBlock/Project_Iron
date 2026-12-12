@@ -93,8 +93,10 @@ export const newestFirst = (a: Clip, b: Clip): number => Date.parse(b.createdAt)
 
 /** A PC name on /events?pc= and in the peer routes. */
 export const PC_NAME = /^[A-Za-z0-9._-]{1,128}$/;
-/** How long the host waits for a PC's answer (A). */
+/** How long the host waits for a PC's answer to a list (A). */
 export const PEER_TIMEOUT_MS = 2000;
+/** How long the host waits for a pull: up to 100 MB read, base64-encoded and sent (A). */
+export const PEER_PULL_TIMEOUT_MS = 60_000;
 
 /** One of a PC's local clips as another PC sees it before pulling: no text, never a masked clip. */
 export const ClipPreviewSchema = z.object({
@@ -120,7 +122,7 @@ export const PeerRequestSchema: z.ZodType<PeerRequest> = z.union([
 export const PeerReplySchema = z.union([
   z.object({ ok: z.literal(true), clips: z.array(ClipPreviewSchema) }),
   z.object({ ok: z.literal(true), clip: ClipPreviewSchema, text: z.string().nullable(), files: z.array(z.object({ name: z.string().refine(isSafeFileName, "not a plain file name"), data: base64 })) }),
-  z.object({ ok: z.literal(false), status: z.union([z.literal(404), z.literal(422)]) }),
+  z.object({ ok: z.literal(false), status: z.union([z.literal(404), z.literal(413), z.literal(422)]) }),
 ]);
 export type PeerReply = z.infer<typeof PeerReplySchema>;
 /** A pulled clip as the host answers it (files in base64). */

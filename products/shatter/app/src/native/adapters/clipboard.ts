@@ -10,7 +10,7 @@ import type { ClipboardSnapshot } from "../clipboard/types";
 export interface ElectronClipboardLike {
   readText(): string;
   readHTML(): string;
-  readImage(): { isEmpty(): boolean; toPNG(): Uint8Array };
+  readImage(): { isEmpty(): boolean; toPNG(): Uint8Array; getSize?(): { width: number; height: number }; toBitmap?(): Uint8Array };
   availableFormats(): string[];
   has?(format: string): boolean;
   readBuffer(format: string): Uint8Array;
@@ -30,8 +30,21 @@ export function decodeFileNameW(buf: Uint8Array | null | undefined): string | nu
   return s.trim() || null;
 }
 
+/** A cheap sample of raw pixels (64 points), so two images of one size are told apart without a PNG encode. */
+function sampleKey(bitmap: Uint8Array | undefined): string {
+  if (!bitmap?.length) return "";
+  let h = 0x811c9dc5;
+  const step = Math.max(1, Math.floor(bitmap.length / 64));
+  for (let i = 0; i < bitmap.length; i += step) h = Math.imul(h ^ bitmap[i], 0x01000193) >>> 0;
+  return `${bitmap.length}:${h.toString(16)}`;
+}
+
 export function createClipboardReader(deps: { clipboard: ElectronClipboardLike; platform: string; statSize: (p: string) => number | null }): { read(): ClipboardSnapshot } {
   const cb = deps.clipboard;
+  // Review round 1: the PNG is encoded only when the cheap key (formats, image size, a pixel sample, text length)
+  // changed; otherwise the same buffer is handed back, which capture compares by reference.
+  let lastKey = "";
+  let lastPng: Uint8Array | null = null;
   return {
     read() {
       const formats = cb.availableFormats();
@@ -48,11 +61,20 @@ export function createClipboardReader(deps: { clipboard: ElectronClipboardLike; 
       }
       const hasImage = formats.some((f) => f.startsWith("image/"));
       let image: Uint8Array | null = null;
+      const text = cb.readText() ?? "";
       if (hasImage && !files.length) {
         const img = cb.readImage();
-        image = img.isEmpty() ? null : new Uint8Array(img.toPNG());
+        if (!img.isEmpty()) {
+          const size = img.getSize?.();
+          const key = [formats.join(","), size ? `${size.width}x${size.height}` : "?", sampleKey(img.toBitmap?.()), text.length].join("|");
+          if (key !== lastKey || !lastPng || !size) {
+            lastPng = new Uint8Array(img.toPNG());
+            lastKey = size ? key : "";
+          }
+          image = lastPng;
+        }
       }
-      return { text: cb.readText() ?? "", html: formats.includes("text/html") ? (cb.readHTML() ?? "") : "", image, files };
+      return { text, html: formats.includes("text/html") ? (cb.readHTML() ?? "") : "", image, files };
     },
   };
 }

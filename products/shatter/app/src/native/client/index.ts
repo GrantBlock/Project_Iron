@@ -194,7 +194,7 @@ export function createClient(opts: ClientOptions): ShatterClient {
       return { clip: wire.clip, text: wire.text, files: wire.files.map((f) => ({ name: f.name, data: fromBase64(f.data) })) };
     },
     async peerReply(requestId, reply) {
-      const res = await call(`/peer-replies/${encodeURIComponent(requestId)}`, { method: "POST", body: JSON.stringify(reply) });
+      const res = await call(`/peer-replies/${encodeURIComponent(requestId)}${opts.pc ? `?pc=${encodeURIComponent(opts.pc)}` : ""}`, { method: "POST", body: JSON.stringify(reply) });
       if (!res.ok) throw await failure(res);
       await res.body?.cancel();
     },

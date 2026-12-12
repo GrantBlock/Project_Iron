@@ -42,7 +42,35 @@ function fingerprint(b: Uint8Array | null): string {
   for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193) >>> 0;
   return `${b.length}:${h.toString(16)}`;
 }
-const keyOf = (s: ClipboardSnapshot) => JSON.stringify([s.text ?? "", s.html ?? "", fingerprint(s.image), (s.files ?? []).map((f) => f.path)]);
+/** What a poll compares: the snapshot's own strings and arrays (no copy), the image fingerprinted once per buffer. */
+interface Seen {
+  text: string;
+  html: string;
+  image: Uint8Array | null;
+  imageKey: string;
+  files: string;
+}
+const prints = new WeakMap<Uint8Array, string>();
+function imageKey(b: Uint8Array | null): string {
+  if (!b) return "";
+  let k = prints.get(b);
+  if (k === undefined) {
+    k = fingerprint(b);
+    prints.set(b, k);
+  }
+  return k;
+}
+const seenOf = (s: ClipboardSnapshot): Seen => ({ text: s.text ?? "", html: s.html ?? "", image: s.image, imageKey: "", files: (s.files ?? []).map((f) => f.path).join("\n") });
+/** Equal snapshots: cheap fields first; the image is fingerprinted only when the buffer changed and the rest is equal. */
+function same(a: Seen | null, b: Seen): boolean {
+  if (!a) return false;
+  if (a.text.length !== b.text.length || a.html.length !== b.html.length || a.files !== b.files || (a.image?.length ?? -1) !== (b.image?.length ?? -1)) return false;
+  if (a.text !== b.text || a.html !== b.html) return false;
+  if (a.image === b.image) return true;
+  a.imageKey ||= imageKey(a.image);
+  b.imageKey ||= imageKey(b.image);
+  return a.imageKey === b.imageKey;
+}
 
 const isShatter = (app: ForegroundApp | null) => !!app && /^shatter(\.exe)?$/i.test(String(app.name ?? "").trim());
 
@@ -56,10 +84,14 @@ export function clipName(text: string): string {
   return line.length > NAME_MAX ? `${line.slice(0, NAME_MAX - 1).trimEnd()}…` : line;
 }
 
-export const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+/** A path's last part; "." and ".." (and an empty path) are never a name (review round 1). */
+export function baseName(p: string): string {
+  const b = String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+  return b && b !== "." && b !== ".." ? b : "file";
+}
 
 export function createClipboardCapture(deps: CaptureDeps): ClipboardCapture {
-  let last: string | null = null;
+  let last: Seen | null = null;
   let handle: unknown = null;
   let seq = 0;
   const encoder = new TextEncoder();
@@ -85,9 +117,9 @@ export function createClipboardCapture(deps: CaptureDeps): ClipboardCapture {
   const poll = () => {
     const snap = read();
     if (!snap) return;
-    const key = keyOf(snap);
-    if (key === last) return;
-    last = key;
+    const seen = seenOf(snap);
+    if (same(last, seen)) return;
+    last = seen;
     const hasText = snap.text.trim() !== "";
     const hasHtml = snap.html.trim() !== "";
     if (!hasText && !hasHtml && !snap.image?.length && !snap.files.length) return;
@@ -167,7 +199,7 @@ export function createClipboardCapture(deps: CaptureDeps): ClipboardCapture {
     start() {
       if (handle !== null) return;
       const s = read();
-      last = s ? keyOf(s) : null;
+      last = s ? seenOf(s) : null;
       handle = deps.timers.setInterval(poll, POLL_MS);
     },
     stop() {

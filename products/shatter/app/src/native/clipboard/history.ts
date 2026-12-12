@@ -28,13 +28,20 @@ export interface ClipHistory {
   onChange?: (fn: () => void) => () => void;
 }
 
-export function createClipHistory(opts: { limits?: Partial<ClipLimits> } = {}): ClipHistory {
+export function createClipHistory(opts: { limits?: Partial<ClipLimits>; onDrop?: (entry: HistoryEntry) => void } = {}): ClipHistory {
   let limits = normalizeLimits(opts.limits);
   // Oldest first.
   let entries: HistoryEntry[] = [];
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((l) => l());
   const bytes = () => entries.reduce((n, e) => n + e.clip.size, 0);
+  const dropped = (e: HistoryEntry) => {
+    try {
+      opts.onDrop?.(e);
+    } catch {
+      /* clean-up failures never stop the history */
+    }
+  };
   const enforce = () => {
     const per = new Map<string, number>();
     for (const e of entries) per.set(e.clip.sessionId, (per.get(e.clip.sessionId) ?? 0) + 1);
@@ -42,14 +49,19 @@ export function createClipHistory(opts: { limits?: Partial<ClipLimits> } = {}): 
       const n = per.get(e.clip.sessionId)!;
       if (n <= limits.count) return true;
       per.set(e.clip.sessionId, n - 1);
+      dropped(e);
       return false;
     });
     let total = bytes();
-    while (total > limits.storageBytes && entries.length) total -= entries.shift()!.clip.size;
+    while (total > limits.storageBytes && entries.length) {
+      const e = entries.shift()!;
+      total -= e.clip.size;
+      dropped(e);
+    }
   };
   return {
     add(entry) {
-      if (entry.clip.size > limits.storageBytes) return;
+      if (entry.clip.size > limits.storageBytes) return dropped(entry);
       entries = entries.filter((e) => e.clip.id !== entry.clip.id);
       entries.push(entry);
       enforce();

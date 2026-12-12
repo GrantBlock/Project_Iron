@@ -2,14 +2,14 @@
 // Unpin through the runtime (in process on the host, over HTTP on a Connected PC), Pull from the other PCs through the
 // host, the answers to their pulls, and the clip limits (Settings → Clipboard, kept in clipboard.json in the user-data
 // folder: settings.json's shape is pinned by the T1/T2 tests, A). Electron and Node pieces are passed in.
-import type { Clip, PeerReply, PeerRequest } from "../clip";
+import { isSafeFileName, type Clip, type PeerReply, type PeerRequest } from "../clip";
 import type { ClipsApi } from "../runtime";
 import { baseName, createClipboardCapture, type ClipboardCapture } from "./capture";
 import { createClipHistory, normalizeLimits, type ClipHistory } from "./history";
 import type { ForegroundApp } from "./markdown";
 import { peerAnswerer } from "./peer";
 import { pinClip } from "./pin";
-import type { ClipboardSnapshot, LocalClip } from "./types";
+import type { ClipboardSnapshot, HistoryEntry, LocalClip } from "./types";
 
 export const LIMITS_FILE = "clipboard.json";
 export const PULLED_FOLDER = "pulled";
@@ -36,8 +36,10 @@ export interface ClipboardServiceDeps {
     readFileSync(p: string): Uint8Array;
     writeFileSync(p: string, data: string | Uint8Array): void;
     mkdirSync(p: string, options: { recursive: true }): unknown;
+    rmSync(p: string, options: { recursive: true; force: true }): void;
+    statSync(p: string): { size: number; isFile(): boolean };
   };
-  path: { join(...parts: string[]): string };
+  path: { join(...parts: string[]): string; dirname(p: string): string };
   userData: () => string;
   /** A temporary folder for Open. */
   tempDir: () => string;
@@ -85,14 +87,31 @@ export function createClipboardService(deps: ClipboardServiceDeps): ClipboardSer
     }
   };
   let prefs = readPrefs();
-  const history = createClipHistory({ limits: { count: prefs.clipCount, storageBytes: prefs.storageLimitMB * MB } });
   const pinned = new Set<string>();
+  const pulledRoot = () => deps.path.join(deps.userData(), PULLED_FOLDER);
+  // A dropped copy is forgotten everywhere; a pulled file (Shatter's own copy) is deleted with its folder.
+  const onDrop = (e: HistoryEntry) => {
+    pinned.delete(e.clip.id);
+    if (e.path && e.clip.id.startsWith("pulled-")) {
+      const dir = deps.path.dirname(e.path);
+      if (dir === deps.path.join(pulledRoot(), e.clip.id)) deps.fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const history = createClipHistory({ limits: { count: prefs.clipCount, storageBytes: prefs.storageLimitMB * MB }, onDrop });
   let active: string | null = null;
   let seq = 0;
   const now = deps.now ?? Date.now;
   const changed = () => deps.onChanged?.();
   const readFile = async (p: string) => deps.fs.readFileSync(p);
-  const answer = peerAnswerer({ history, readFile });
+  const fileSize = (p: string) => {
+    try {
+      const st = deps.fs.statSync(p);
+      return st.isFile() ? st.size : null;
+    } catch {
+      return null;
+    }
+  };
+  const answer = peerAnswerer({ history, readFile, fileSize });
   const capture: ClipboardCapture = createClipboardCapture({
     clipboard: deps.clipboard,
     foreground: deps.foreground,
@@ -151,15 +170,10 @@ export function createClipboardService(deps: ClipboardServiceDeps): ClipboardSer
       await deps.openPath(target);
     },
     async peerClips(sessionId) {
-      const rows: PeerClipRow[] = [];
-      for (const pc of await deps.clips.peers()) {
-        try {
-          for (const clip of await deps.clips.peerClips(sessionId, pc)) rows.push({ pc, clip });
-        } catch {
-          /* a PC that does not answer is left out */
-        }
-      }
-      return rows;
+      // Every PC is asked at once; a PC that does not answer is left out.
+      const pcs = await deps.clips.peers();
+      const answers = await Promise.allSettled(pcs.map((pc) => deps.clips.peerClips(sessionId, pc)));
+      return answers.flatMap((a, i) => (a.status === "fulfilled" ? a.value.map((clip) => ({ pc: pcs[i], clip })) : []));
     },
     async pull(sessionId, pc, clipId) {
       const got = await deps.clips.pull(sessionId, pc, clipId);
@@ -169,9 +183,10 @@ export function createClipboardService(deps: ClipboardServiceDeps): ClipboardSer
       let path: string | null = null;
       if (p.type === "file" && data) {
         // A pulled file is saved under the user-data folder and kept by reference, as a copied file is.
-        const dir = deps.path.join(deps.userData(), PULLED_FOLDER, id);
+        const dir = deps.path.join(pulledRoot(), id);
         deps.fs.mkdirSync(dir, { recursive: true });
-        path = deps.path.join(dir, baseName(got.files[0]?.name ?? p.name));
+        const name = baseName(got.files[0]?.name ?? p.name);
+        path = deps.path.join(dir, isSafeFileName(name) ? name : "pulled-file");
         deps.fs.writeFileSync(path, data);
       }
       const clip: LocalClip = {
@@ -183,7 +198,8 @@ export function createClipboardService(deps: ClipboardServiceDeps): ClipboardSer
         preview: p.preview,
         text: got.text,
         files: p.files.map((f) => ({ ...f })),
-        size: p.type === "file" ? 0 : (data?.length ?? 0),
+        // A pulled file is Shatter's own copy on this PC, so it counts toward the storage limit (review round 1).
+        size: data?.length ?? 0,
         sourcePC: p.sourcePC || pc,
         createdAt: new Date(now()).toISOString(),
         scope: "local",
