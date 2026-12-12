@@ -21,7 +21,7 @@
 | T4 | Collide transfer (watch save folders) | Done (night 2, 03:55Z): Vitest 207, e2e 29, Electron 8, ref 8/8, lint clean; review 1 round (5 fixes); ISSUES 7; first full e2e run 12 fails under load, all pass alone and on re-run |
 | T5 | Clipboard: right sidebar, Clipboard + Copies | Done (night 2, 04:05Z): Vitest 292, T5 e2e 10/10, lint/build clean; review 1 round (8 fixes); ISSUES 8 |
 | T6 | Claude Code hand-off: inbox, `shatter` command, hook, summaries | Done (night 2, 04:40Z): Vitest 370, e2e 49, Electron 8, ref 8/8, lint/build clean; review 1 round (7 fixes; `~/.claude.json` auto-fill removed, D29); ISSUES 9, 10 |
-| T7 | Source shortcuts + Resume + web view | Done (night 2, 05:55Z): Vitest 415, e2e 64 (T7 16), Electron 11, lint/build clean; review 1 round (3 fixes + nits: shortcuts from other PCs ask before opening (A), UNC refused, View only blocks keys); ISSUES 12, 13, 14 |
+| T7 | Source shortcuts + Resume + web view | Done (night 2, 05:14Z): Vitest 415, e2e 64 (T7 16), Electron 11, lint/build clean; review 1 round (3 fixes + nits: shortcuts from other PCs ask before opening (A), UNC refused, View only blocks keys); ISSUES 12, 13, 14 |
 | T8 | Embedded VNC | Not started |
 | T9 | Open port + New VNC session | Not started |
 | T10 | Saved chat list | Not started |
