@@ -113,5 +113,6 @@ contextBridge.exposeInMainWorld("shatter", {
     save: (sessionId, list) => call("shatter:shortcuts-save", sessionId, list),
     open: (sessionId, shortcutId) => call("shatter:shortcuts-open", sessionId, shortcutId),
     openWindow: (sessionId, shortcutId) => call("shatter:shortcuts-open-window", sessionId, shortcutId),
+    setInput: (webContentsId, control) => call("shatter:shortcuts-set-input", webContentsId, control),
   },
 });

@@ -7,7 +7,7 @@
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, net, protocol, safeStorage, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, net, protocol, safeStorage, session, shell, webContents } = require("electron");
 const { execFile, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -76,8 +76,12 @@ const webPreferences = {
 const WEB_PARTITION = "shatter-web";
 // webContents ids of the windows opened for a web source that could not be embedded (they may navigate on http/https).
 const webWindows = new Set();
-// SHATTER_E2E=1 only: each path the app would pass to shell.openPath (nothing is really opened then).
+// SHATTER_E2E=1 only: each path the app would pass to shell.openPath (nothing is really opened then), and each
+// Open / Cancel question asked for a shortcut made on another PC (answered Cancel then).
 const openedPaths = [];
+const confirmPrompts = [];
+// Review round 1: the <webview> guests whose view is in Control (keyboard allowed); every other guest gets no keys.
+const guestControl = new Map();
 
 let main = null;
 let tray = null;
@@ -156,6 +160,14 @@ app.on("web-contents-created", (_event, contents) => {
     delete params.allowpopups;
     params.partition = WEB_PARTITION;
   });
+  if (contents.getType() === "webview") {
+    // View only blocks the keyboard here, whatever has focus inside the page (its own autofocus included).
+    contents.on("before-input-event", (event) => {
+      if (!guestControl.get(contents.id)) event.preventDefault();
+    });
+    const id = contents.id;
+    contents.once("destroyed", () => guestControl.delete(id));
+  }
   const allowed = (url) => (web() ? native.isWebUrl(url) : isAppUrl(url));
   contents.on("will-navigate", (event, url) => {
     if (!allowed(url)) event.preventDefault();
@@ -182,11 +194,32 @@ function openWebWindow(url) {
   void win.loadURL(url);
 }
 
+/** Review round 1: Control (true) or View only for one guest of Shatter's own window. */
+function setGuestInput(id, control) {
+  const wc = webContents.fromId(id);
+  if (!wc || wc.isDestroyed() || wc.getType() !== "webview" || !wc.hostWebContents || !isAppUrl(wc.hostWebContents.getURL())) return;
+  guestControl.set(id, control === true);
+}
+
+/** T7 review: before an external open of a shortcut made on another PC: Open / Cancel (Cancel the default). */
+async function confirmOpen(shortcut) {
+  const t = native.confirmText(shortcut);
+  if (testHook) {
+    confirmPrompts.push({ label: shortcut.label, type: shortcut.type, target: shortcut.target, message: t.message, detail: t.detail });
+    return false;
+  }
+  const options = { type: "warning", title: native.APP_NAME, message: t.message, detail: t.detail, buttons: t.buttons, defaultId: t.defaultId, cancelId: t.cancelId, noLink: true };
+  const r = main && !main.isDestroyed() ? await dialog.showMessageBox(main, options) : await dialog.showMessageBox(options);
+  return r.response === 0;
+}
+
 /** T7: folder, app and claude-code shortcuts: path checks, an existence check, then shell.openPath. */
 function openShortcut(shortcut) {
   return native.openShortcut(shortcut, {
     platform: process.platform,
     stat: async (p) => {
+      // Never touch a network or device path, not even with stat (it can send this PC's credentials to that server).
+      if (/^[\\/]{2}/.test(p)) return null;
       try {
         const st = await fs.promises.stat(p);
         return { isDirectory: st.isDirectory(), isFile: st.isFile() };
@@ -209,7 +242,9 @@ if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
-  session.fromPartition(WEB_PARTITION).setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  const webSession = session.fromPartition(WEB_PARTITION);
+  webSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  webSession.setPermissionCheckHandler(() => false);
   // settings.json sits in the user-data folder (%APPDATA%/Shatter/, from productName).
   const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
   // T2: sessions in the save location (Shatter host) or from the host (Connected PC); the host server starts only
@@ -343,6 +378,11 @@ app.whenReady().then(() => {
     handoff,
     openShortcut,
     openWebWindow,
+    confirmOpen,
+    setGuestInput,
+    trust: native.createTrustStore({ fs, path, userData: () => app.getPath("userData") }),
+    pcName: sourcePC,
+    platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux",
     chooseFolder: async (current) => {
       const options = { title: "Save location", properties: ["openDirectory", "createDirectory"], defaultPath: current || undefined };
       const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, options) : await dialog.showOpenDialog(options);
@@ -370,7 +410,7 @@ app.whenReady().then(() => {
   });
   tray = created.tray;
   if (testHook) {
-    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, openedPaths });
+    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, openedPaths, confirmPrompts });
   }
 });
 

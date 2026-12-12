@@ -363,12 +363,13 @@ export function Shell() {
     setControl(false);
     setStalled(false);
   }, [frontId, frontView?.url]);
+  // "Last frame at" belongs to the view in front: a new view (or another session's) starts its own time.
   useEffect(() => {
     if (stale) {
       setControl(false);
       setStaleSince(new Date().toISOString());
     } else setStaleSince(null);
-  }, [stale]);
+  }, [stale, frontId, frontView?.url]);
   const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.shortcutId, stale, staleSince: stale ? staleSince : null } : VIEWER_NONE;
   const resumable = useMemo(() => new Set(Object.entries(shortcutsBy).filter(([, l]) => l.length > 0).map(([id]) => id)), [shortcutsBy]);
 
@@ -767,6 +768,7 @@ export function Shell() {
                   onMode={(m) => setControl(m === "control" && !stale)}
                   onClose={() => closeView(frontSession.id)}
                   onStalled={setStalled}
+                  onGuestInput={opener?.setInput}
                   onBlocked={() => {
                     const sc = frontView.shortcut;
                     closeView(frontSession.id);

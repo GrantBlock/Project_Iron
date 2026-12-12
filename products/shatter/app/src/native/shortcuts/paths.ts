@@ -3,7 +3,9 @@
 //   web     http: or https: with a host, no user name or password.
 //   vnc     host or host:port (letters, digits, ".", "-", "_"; port 1-65535).
 //   folder, claude-code, app   an absolute path of the platform, without "..", "~", %VAR% / $VAR, NUL or control
-//           characters (never expanded). UNC (\\server\share) for folder and claude-code on Windows only.
+//           characters (never expanded). Never a network or device path: UNC (\\server\share or //server/share), \\?\
+//           and \\.\ are refused outright (review round 1: touching one, even a stat, can send this PC's Windows
+//           credentials (NTLM) to that server).
 //   app     Windows .exe or .lnk; macOS a .app; Linux any absolute path. Never arguments.
 import type { ShortcutType } from "../shortcut";
 
@@ -36,12 +38,17 @@ function checkVnc(t: string): TargetCheck {
   return { ok: true, target: t };
 }
 
+/** A UNC, \\?\ or \\.\ path (either slash), on any platform: never opened or even looked at. */
+export function isNetworkPath(t: string): boolean {
+  return /^[\\/]{2}/.test(t);
+}
+
 function checkPath(type: ShortcutType, t: string, platform: TargetPlatform): TargetCheck {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f]/.test(t)) return no("The path holds a control character.");
   const win = platform === "win32";
-  const unc = win && /^\\\\[^\\/]+[\\/][^\\/]+/.test(t);
-  const absolute = win ? /^[A-Za-z]:[\\/]/.test(t) || unc : t.startsWith("/");
+  if (isNetworkPath(t)) return no("Network and device paths (\\\\server\\share, \\\\?\\, \\\\.\\) are not allowed: use a folder or file on this PC.");
+  const absolute = win ? /^[A-Za-z]:[\\/]/.test(t) : t.startsWith("/");
   if (!absolute) return no(win ? "Use an absolute path, such as C:\\Users\\you\\Project." : "Use an absolute path, starting with /.");
   const parts = t.split(win ? /[\\/]/ : /\//);
   if (parts.some((p) => p === "..")) return no('The path may not hold a ".." part.');
@@ -49,7 +56,6 @@ function checkPath(type: ShortcutType, t: string, platform: TargetPlatform): Tar
   if (/%[^%\\/]+%/.test(t) || /\$[A-Za-z_{(]/.test(t)) return no("The path may not use environment variables such as %USERPROFILE% or $HOME: write the full path.");
   if (type === "app") {
     if (win) {
-      if (unc) return no("An app must be on this PC, not on a network share.");
       if (!/\.(exe|lnk)$/i.test(t)) return no("An app on Windows is an .exe or .lnk file, without arguments.");
     } else if (platform === "darwin" && !/\.app\/?$/i.test(t)) return no("An app on macOS is a .app.");
   }

@@ -46,7 +46,15 @@ describe("IPC shortcuts", () => {
     const openShortcut = vi.fn(async (sc: Shortcut) => (sc.type === "folder" ? ({ ok: true, opensIn: "external", path: sc.target } as const) : ({ ok: false, error: "nope" } as const)));
     const openWebWindow = vi.fn();
     const runtime = { shortcuts: { list: async () => list, save: async (_id: string, l: unknown) => l as Shortcut[] } } as unknown as Runtime;
-    registerBridge({ ipcMain: { handle: (c, l) => void handlers.set(c, l) }, isTrusted: () => true, settings: { get: () => DEFAULT_SETTINGS, save: () => DEFAULT_SETTINGS }, runtime, openShortcut, openWebWindow });
+    registerBridge({
+      ipcMain: { handle: (c, l) => void handlers.set(c, l) },
+      isTrusted: () => true,
+      settings: { get: () => DEFAULT_SETTINGS, save: () => DEFAULT_SETTINGS },
+      runtime,
+      openShortcut,
+      openWebWindow,
+      trust: { read: () => ({ f1: { type: "folder", target: "/home/grant/docs" } }), write: () => undefined },
+    });
     const call = (m: keyof typeof INVOKE_CHANNELS, ...args: unknown[]) => handlers.get(INVOKE_CHANNELS[m])!({ senderFrame: { url: "shatter://app/" } }, ...args);
     return { call, openShortcut, openWebWindow };
   }

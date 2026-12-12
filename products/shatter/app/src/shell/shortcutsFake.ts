@@ -29,6 +29,7 @@ export function createFakeOpener(win: Window): ShortcutOpener {
       stalledListeners.add(l);
       return () => stalledListeners.delete(l);
     },
+    setInput: () => undefined,
     async openWindow() {
       throw new Error("A web source opens in a window of its own in the Shatter desktop app.");
     },

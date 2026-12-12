@@ -12,16 +12,32 @@ export interface MarkdownParts {
   summaries: readonly { name: string; body: string }[];
 }
 
-const oneLine = (s: string) => s.replace(/\r\n?|\n/g, " ");
+/** HTML tags never pass into the export as markup (review round 1): "<" and ">" of a tag are escaped. */
+const noTags = (s: string) => s.replace(/<(\/?[A-Za-z!?][^<>]*)>/g, "&lt;$1&gt;");
+/** A name, label or target on one line, without HTML. */
+const oneLine = (s: string) => noTags(s.replace(/\r\n?|\n/g, " "));
 
-/** Headings in a summary body sit below "###": demoted by 3 levels, at most 6. */
+/**
+ * A summary body below "###": headings demoted by 3 levels (at most 6) and HTML tags escaped, except inside fenced
+ * code blocks (``` or ~~~), which are kept as written.
+ */
 function demote(body: string): string[] {
+  let fence: string | null = null;
   return body
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .map((line) => {
+      const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (fence) {
+        if (f && f[1][0] === fence[0] && f[1].length >= fence.length && line.trim() === f[1]) fence = null;
+        return line;
+      }
+      if (f) {
+        fence = f[1];
+        return line;
+      }
       const m = /^(#{1,6})(\s.*|)$/.exec(line);
-      return m ? `${"#".repeat(Math.min(6, m[1].length + 3))}${m[2]}` : line;
+      return noTags(m ? `${"#".repeat(Math.min(6, m[1].length + 3))}${m[2]}` : line);
     });
 }
 

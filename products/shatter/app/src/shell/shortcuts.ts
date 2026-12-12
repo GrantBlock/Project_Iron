@@ -18,6 +18,8 @@ export interface ShortcutOpener {
   onStalled(listener: (stalled: boolean) => void): () => void;
   /** A web source in a window of its own (the fallback when the viewing area cannot embed it). */
   openWindow(sessionId: string, shortcut: Shortcut): Promise<void>;
+  /** The keyboard for a desktop <webview> guest: Control or View only (main drops its keys while View only). */
+  setInput(webContentsId: number, control: boolean): void;
   close(): void;
 }
 
@@ -27,6 +29,7 @@ const none: ShortcutOpener = {
   openExternal: () => Promise.reject(new Error("Folders, apps and Claude Code projects open from the Shatter desktop app.")),
   onStalled: () => () => undefined,
   openWindow: () => Promise.reject(new Error("Web sources open in the Shatter desktop app.")),
+  setInput: () => undefined,
   close: () => undefined,
 };
 
@@ -40,6 +43,7 @@ export function desktopOpener(b: ShatterBridge["shortcuts"]): ShortcutOpener {
     },
     onStalled: () => () => undefined,
     openWindow: (sessionId, sc) => b.openWindow(sessionId, sc.id),
+    setInput: (id, control) => void b.setInput(id, control).catch(() => undefined),
     close: () => undefined,
   };
 }

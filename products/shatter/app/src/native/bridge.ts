@@ -72,6 +72,7 @@ export const INVOKE_CHANNELS = {
   "shortcuts.save": "shatter:shortcuts-save",
   "shortcuts.open": "shatter:shortcuts-open",
   "shortcuts.openWindow": "shatter:shortcuts-open-window",
+  "shortcuts.setInput": "shatter:shortcuts-set-input",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -186,6 +187,9 @@ export interface ShatterBridge {
     open(sessionId: string, shortcutId: string): Promise<Exclude<OpenResult, { ok: false }>>;
     /** A web shortcut the viewing area could not embed, in a window of its own (no Shatter features in it). */
     openWindow(sessionId: string, shortcutId: string): Promise<void>;
+    /** Review round 1: whether the keyboard may reach a <webview> guest (Control) or not (View only, the default):
+     *  main drops every key of a guest in before-input-event until its view is switched to Control. */
+    setInput(webContentsId: number, control: boolean): Promise<void>;
   };
 }
 

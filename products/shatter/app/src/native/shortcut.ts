@@ -33,6 +33,9 @@ export const ShortcutSchema = z
     type: z.enum(SHORTCUT_TYPES),
     target: z.string().min(1).max(MAX_TARGET),
     opensIn: z.enum(OPENS_IN),
+    /** Review round 1 (A): the PC that created the shortcut or last changed its type or target (informational: the
+     *  open prompt trusts only this PC's own record, shortcuts/trust.ts, since every PC holds the same password). */
+    createdBy: z.string().min(1).max(128).optional(),
   })
   .strict()
   .refine((s) => s.opensIn === opensInFor(s.type), { message: "opensIn does not match the type", path: ["opensIn"] });

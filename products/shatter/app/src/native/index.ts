@@ -13,3 +13,4 @@ export { createClipboardReader, createForegroundWatcher, createPrivacyCheck } fr
 export { createHandoffService } from "./handoff/service";
 export { openShortcut } from "./shortcuts/opener";
 export { isWebUrl } from "./shortcuts/paths";
+export { confirmText, createTrustStore } from "./shortcuts/trust";

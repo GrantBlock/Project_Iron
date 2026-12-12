@@ -2,7 +2,7 @@
 // claude-code → outside the app through Electron's shell.openPath (deps.openPath), once, after the path checks
 // (paths.ts) and a check that the folder or file exists. Never throws; never passes a URL, a shell or arguments on.
 import type { Shortcut } from "../shortcut";
-import { checkTarget, type TargetPlatform } from "./paths";
+import { checkTarget, isNetworkPath, type TargetPlatform } from "./paths";
 
 export type OpenResult = { ok: true; opensIn: "viewing-area"; url: string } | { ok: true; opensIn: "vnc-embedded"; target: string } | { ok: true; opensIn: "external"; path: string } | { ok: false; error: string };
 
@@ -23,6 +23,8 @@ export async function openShortcut(shortcut: Shortcut, deps: OpenerDeps): Promis
     const target = checked.target;
     if (shortcut.type === "web") return { ok: true, opensIn: "viewing-area", url: target };
     if (shortcut.type === "vnc") return { ok: true, opensIn: "vnc-embedded", target };
+    // checkTarget refuses these already; kept here so no future rule change can reach a network path with stat.
+    if (isNetworkPath(target)) return { ok: false, error: "Network and device paths are not allowed: use a folder or file on this PC." };
     const st = await deps.stat(target);
     if (!st) return { ok: false, error: `${target} was not found. Check the shortcut's target.` };
     const bundle = shortcut.type === "app" && deps.platform === "darwin" && /\.app\/?$/i.test(target);
