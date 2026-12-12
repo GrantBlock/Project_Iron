@@ -1,6 +1,6 @@
 // T6: the Claude Code hand-off in the main process: the inbox router over `<home>/Shatter/inbox` (summaries to the
 // host's summaries, clips to the host's communal clips, origin Claude Code (A)) and the local-only port 127.0.0.1:3601
-// the `shatter` command asks for `sessions` (and later `open-port`, T9). Node pieces are passed in.
+// the `shatter` command asks for `sessions` and (T9) `open-port`. Node pieces are passed in.
 import type { NewClip } from "../clip";
 import { isSafeFileName } from "../clip";
 import { toBase64 } from "../clipboard/types";
@@ -24,6 +24,8 @@ export interface HandoffServiceDeps {
   inbox?: string;
   /** The local port (default 3601). */
   localPort?: number;
+  /** T9: `shatter open-port` (the local port's POST /open-port); absent = 501. */
+  openPort?: (target: { node: string; port: number }) => void | Promise<void>;
   onUnsorted?: (rows: UnsortedRow[]) => void;
   onFlagged?: (f: { name: string; reasons: string[] }) => void;
   onError?: (e: unknown) => void;
@@ -77,7 +79,7 @@ export function createHandoffService(deps: HandoffServiceDeps): HandoffService {
       } catch (e) {
         deps.onError?.(e);
       }
-      const srv = createLocalServer({ http: deps.http, sessions: async () => (await deps.sessions.list()).map((s) => ({ id: s.id, name: s.name, slug: s.slug, state: s.state })) });
+      const srv = createLocalServer({ http: deps.http, openPort: deps.openPort, sessions: async () => (await deps.sessions.list()).map((s) => ({ id: s.id, name: s.name, slug: s.slug, state: s.state })) });
       try {
         await srv.listen(deps.localPort ?? LOCAL_PORT);
         local = srv;

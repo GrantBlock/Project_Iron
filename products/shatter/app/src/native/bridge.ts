@@ -13,6 +13,8 @@ import type { UnsortedRow } from "./handoff/service";
 import type { Shortcut } from "./shortcut";
 import type { OpenResult } from "./shortcuts/opener";
 import type { VncOpened, VncOpenOptions } from "./vnc/service";
+import type { ScanResult } from "./ports/scanner";
+import type { PortTarget } from "./ports/service";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -25,6 +27,8 @@ export type { UnsortedRow } from "./handoff/service";
 export type { Shortcut, ShortcutType } from "./shortcut";
 export type { OpenResult } from "./shortcuts/opener";
 export type { VncOpened, VncOpenOptions } from "./vnc/service";
+export type { ScanResult } from "./ports/scanner";
+export type { PortTarget } from "./ports/service";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -79,6 +83,8 @@ export const INVOKE_CHANNELS = {
   "vnc.send": "shatter:vnc-send",
   "vnc.close": "shatter:vnc-close",
   "vnc.password": "shatter:vnc-password",
+  "ports.scan": "shatter:ports-scan",
+  "ports.connect": "shatter:ports-connect",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -93,6 +99,7 @@ export const EVENT_CHANNELS = {
   unsorted: "shatter:inbox-unsorted-changed",
   vncData: "shatter:vnc-data",
   vncClosed: "shatter:vnc-closed",
+  portOpen: "shatter:port-open",
 } as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
@@ -213,7 +220,15 @@ export interface ShatterBridge {
     onData(listener: (id: string, data: Uint8Array) => void): () => void;
     onClosed(listener: (id: string, reason: string | null) => void): () => void;
   };
+  /** T9: Open port. Main scans (only on request, only a node of the mesh as it is now, R8) and checks every opened
+   *  node:port (a node of the mesh); `shatter open-port` arrives as onOpen for the session in front. */
+  ports: {
+    scan(node: string): Promise<ScanResult>;
+    /** Checks node:port and keeps it for the session (a vnc one is then opened by id `port-<node>-<port>`). */
+    connect(sessionId: string, node: string, port: number): Promise<PortTarget>;
+    onOpen(listener: (e: { sessionId: string; node: string; port: number }) => void): () => void;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
+export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;

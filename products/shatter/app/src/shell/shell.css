@@ -345,3 +345,20 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
   .vncbar .btxt { display: none; }
   .vncbar { gap: 6px; }
 }
+
+/* ---------- T9: Open port and New VNC session dialogs ---------- */
+.portdialog { display: grid; gap: 10px; max-height: calc(100vh - 32px); overflow: auto; }
+.portdialog h3 { margin: 0; }
+.portnodes, .vncnodes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+.portnode { display: grid; gap: 4px; min-width: 0; padding: 4px 0; border-top: var(--border-w) solid var(--line); }
+.portnode .node { padding: 2px 0; }
+.portlist { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.portlist .chip { cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
+.portlist .chip[data-open="true"] { border-color: var(--ok); }
+.portlist .chip:hover { background: var(--hover); }
+.portkind { color: var(--t4); }
+.portnone { color: var(--t4); }
+.vncnode { width: 100%; justify-content: flex-start; }
+.vncnode .nname { text-align: left; }
+.sidetools .porttools { display: flex; flex-wrap: wrap; gap: 6px; }
+.sidetools .porttools .btn { flex: 1 1 auto; }

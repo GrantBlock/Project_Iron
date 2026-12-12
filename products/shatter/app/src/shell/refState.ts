@@ -41,7 +41,25 @@ export interface ShellSnapshot {
   viewer?: RefViewer;
   /** T8: the active session's embedded VNC view. */
   vnc?: RefVnc;
+  /** T9: saved ports per node, the active session's PortConnections and the Open port dialog. */
+  savedPorts?: Record<string, number[]>;
+  portConnections?: readonly RefPortConnection[];
+  openPort?: RefOpenPort;
 }
+
+/** T9 (reference/HOOK.md, "Fields added in T9"). */
+export interface RefPortConnection {
+  node: string;
+  port: number;
+  kind: "web" | "vnc";
+  target: string;
+}
+export interface RefOpenPort {
+  open: boolean;
+  scanning: string | null;
+  scanned: { node: string; ports: number[] }[];
+}
+export const OPEN_PORT_NONE: RefOpenPort = { open: false, scanning: null, scanned: [] };
 
 /** T8: the active session's embedded VNC view (reference/HOOK.md, "Fields added in T8"). */
 export interface RefVnc {
@@ -141,6 +159,10 @@ export interface RefStateV1 {
   viewer: RefViewer;
   /** T8 */
   vnc: RefVnc;
+  /** T9 */
+  savedPorts: Record<string, number[]>;
+  portConnections: RefPortConnection[];
+  openPort: RefOpenPort;
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -168,6 +190,9 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     shortcuts: (s.shortcuts ?? []).map((x) => ({ id: x.id, label: x.label, type: x.type, target: x.target, opensIn: x.opensIn })),
     viewer: { ...(s.viewer ?? VIEWER_NONE) },
     vnc: { ...(s.vnc ?? VNC_NONE) },
+    savedPorts: Object.fromEntries(Object.entries(s.savedPorts ?? {}).map(([k, v]) => [k, [...v]])),
+    portConnections: (s.portConnections ?? []).map((c) => ({ node: c.node, port: c.port, kind: c.kind, target: c.target })),
+    openPort: { open: s.openPort?.open ?? false, scanning: s.openPort?.scanning ?? null, scanned: (s.openPort?.scanned ?? OPEN_PORT_NONE.scanned).map((x) => ({ node: x.node, ports: [...x.ports] })) },
   };
 }
 

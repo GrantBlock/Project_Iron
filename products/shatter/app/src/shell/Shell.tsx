@@ -32,11 +32,16 @@ import { VIEWER_NONE, VNC_NONE, type RefViewer, type RefVnc } from "./refState";
 import { VncView, type VncStatus } from "./VncView";
 import { pickVnc } from "./vnc";
 import { defaultVncPort, formatVncTarget, parseVncTarget } from "../native/vnc/target";
+import { addSavedPort, connectionFor, portShortcut, portShortcutId, type PortConnection } from "../native/ports/parse";
+import { loadSavedPorts, saveSavedPorts, type SavedPorts } from "./prefs";
+import { loadPortsBackend, type PortsBackend } from "./ports";
+import { NewVncDialog, OpenPortDialog, type ScannedNode } from "./OpenPort";
 
 /** T8: a VNC view's status before its first frame. */
 const VNC_START: VncStatus = { state: "connecting", frames: 0, fullscreen: false, barHidden: false };
-/** T7 web view or T8 VNC view of a session (for a VNC view `url` is its host:port). */
-type ViewEntry = { kind?: "web" | "vnc"; shortcutId: string; url: string; port?: number; opened?: number };
+/** T7 web view or T8 VNC view of a session (for a VNC view `url` is its host:port). T9: a PortConnection's view
+ *  carries its own stand-in shortcut (`conn`), never saved in shortcuts.json. */
+type ViewEntry = { kind?: "web" | "vnc"; shortcutId: string; url: string; port?: number; opened?: number; shortcut?: Shortcut; conn?: boolean };
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
 export const PHONE_QUERY = "(max-width: 820px)";
@@ -127,6 +132,15 @@ export function Shell() {
   const [control, setControl] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [staleSince, setStaleSince] = useState<string | null>(null);
+  // T9: Open port (desktop: main scans and checks; dev browser with ?fake / ?fakeVpn=1: the real scanner over a fake
+  // net), the saved ports, each session's PortConnections, the dialogs, the scans (latest per node, first scan first).
+  const [portsBackend, setPortsBackend] = useState<PortsBackend | null>(null);
+  const [savedPorts, setSavedPorts] = useState<SavedPorts>(loadSavedPorts);
+  const [portConns, setPortConns] = useState<Record<string, PortConnection[]>>({});
+  const [portDialog, setPortDialog] = useState<"open-port" | "new-vnc" | null>(null);
+  const [scanned, setScanned] = useState<ScannedNode[]>([]);
+  const [scanning, setScanning] = useState<string[]>([]);
+  const [lastSession, setLastSession] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -138,6 +152,26 @@ export function Shell() {
         if (!live) return o.close();
         setOpener(o);
         stop = o.onStalled(setStalled);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stop();
+      loaded?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    let stop = () => undefined as void;
+    let loaded: PortsBackend | null = null;
+    loadPortsBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b.close();
+        setPortsBackend(b);
+        // `shatter open-port`: main checked the node and kept it for the session in front.
+        stop = b.onOpen((e) => void cliOpen.current(e));
       })
       .catch(() => undefined);
     return () => {
@@ -371,7 +405,7 @@ export function Shell() {
   // T7: the web view of the session in front; Control is never remembered (another tab, or a new open, is View only).
   const frontShortcuts = useMemo(() => (frontId ? (shortcutsBy[frontId] ?? []) : []), [shortcutsBy, frontId]);
   const frontViewRaw = frontId ? views[frontId] : undefined;
-  const frontViewShortcut = frontViewRaw ? (frontShortcuts.find((x) => x.id === frontViewRaw.shortcutId) ?? null) : null;
+  const frontViewShortcut = frontViewRaw ? (frontViewRaw.shortcut ?? frontShortcuts.find((x) => x.id === frontViewRaw.shortcutId) ?? null) : null;
   const frontView = frontViewRaw && frontViewShortcut ? { ...frontViewRaw, shortcut: frontViewShortcut } : null;
   const stale = !!frontView && (stalled || vpn.state === "dropped");
   useEffect(() => {
@@ -385,7 +419,7 @@ export function Shell() {
       setStaleSince(new Date().toISOString());
     } else setStaleSince(null);
   }, [stale, frontId, frontView?.url]);
-  const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.shortcutId, stale, staleSince: stale ? staleSince : null } : VIEWER_NONE;
+  const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.conn ? null : frontView.shortcutId, stale, staleSince: stale ? staleSince : null } : VIEWER_NONE;
   const frontVnc = frontView?.kind === "vnc" ? frontView : null;
   const vncKey = frontVnc ? `${frontId}:${frontVnc.opened ?? 0}` : null;
   useEffect(() => {
@@ -554,6 +588,9 @@ export function Shell() {
     shortcuts: frontShortcuts,
     viewer,
     vnc: vncHook,
+    savedPorts,
+    portConnections: frontId ? (portConns[frontId] ?? []) : [],
+    openPort: { open: portDialog === "open-port", scanning: scanning.length ? scanning[scanning.length - 1] : null, scanned },
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -641,6 +678,94 @@ export function Shell() {
     setRemote(next);
     saveRemotePrefs(next);
     setNotice({ tone: "success", text: "Settings saved" });
+  };
+
+  // T9: the session a port opens in: the one in front, else (Settings in front) the last one that was, while its tab
+  // is open. The mesh as the window shows it (connected only).
+  useEffect(() => {
+    if (frontId) setLastSession(frontId);
+  }, [frontId]);
+  const portSessionId = frontId ?? (lastSession && tabs.tabs.some((t) => t.kind === "session" && t.sessionId === lastSession) ? lastSession : null);
+  const meshNodes = useMemo(() => (vpn.state === "connected" ? vpn.nodes : []), [vpn]);
+
+  /** Open node:port in a session (D23): checked against the mesh, kept once per session, shown in its viewing area
+   *  (web: T7's web view; vnc: T8's viewer, View only). Resolves with the reason when refused, else null. */
+  const openPortIn = async (sessionId: string, node: string, port: number): Promise<string | null> => {
+    const s = sessionList.find((x) => x.id === sessionId);
+    if (!s) return "That session is not there any more.";
+    if (!portsBackend) return "Open port is not ready yet. Try again in a moment.";
+    let t: { node: string; port: number };
+    try {
+      t = await portsBackend.connect(sessionId, node, port, meshNodes);
+    } catch (e) {
+      return message(e);
+    }
+    const c = connectionFor(t.node, t.port, remote.vncPorts);
+    setPortConns((m) => {
+      const l = m[sessionId] ?? [];
+      return l.some((x) => x.node === c.node && x.port === c.port) ? m : { ...m, [sessionId]: [...l, c] };
+    });
+    openSession(s);
+    const id = portShortcutId(c.node, c.port);
+    // The same node:port again reuses the view that shows it.
+    if (views[sessionId]?.shortcutId !== id) {
+      const shortcut = portShortcut(c);
+      if (c.kind === "web") setViews((v) => ({ ...v, [sessionId]: { kind: "web", shortcutId: id, url: c.target, shortcut, conn: true } }));
+      else {
+        vncOpens.current += 1;
+        const opened = vncOpens.current;
+        setViews((v) => ({ ...v, [sessionId]: { kind: "vnc", shortcutId: id, url: c.target, port: c.port, opened, shortcut, conn: true } }));
+        setFit(true);
+      }
+      setControl(false);
+      setStalled(false);
+    }
+    return null;
+  };
+  const cliOpen = useRef<(e: { sessionId: string; node: string; port: number }) => Promise<unknown>>(async () => undefined);
+  cliOpen.current = async (e) => {
+    const why = await openPortIn(e.sessionId, e.node, e.port);
+    if (why) fail(new Error(why));
+  };
+  const openPortFromDialog = async (node: string, port: number): Promise<string | null> => {
+    if (!portSessionId) return "Open a session first: a port opens in the session in front.";
+    const why = await openPortIn(portSessionId, node, port);
+    if (!why) setPortDialog(null);
+    return why;
+  };
+  const savePort = (node: string, port: number) => {
+    const next = addSavedPort(savedPorts, node, port);
+    setSavedPorts(next);
+    saveSavedPorts(next);
+    setNotice({ tone: "success", text: `Saved ${node}:${port}` });
+  };
+  const scanNode = (node: string) => {
+    if (!portsBackend) return;
+    setScanning((l) => [...l.filter((x) => x !== node), node]);
+    portsBackend
+      .scan(node, meshNodes)
+      .then(
+        (r) =>
+          setScanned((l) => {
+            const e = { node: r.node, ports: [...r.open] };
+            return l.some((x) => x.node === r.node) ? l.map((x) => (x.node === r.node ? e : x)) : [...l, e];
+          }),
+        fail,
+      )
+      .finally(() => setScanning((l) => l.filter((x) => x !== node)));
+  };
+  const pickVncNode = (node: string) => {
+    setPortDialog(null);
+    if (!portSessionId) return;
+    void openPortIn(portSessionId, node, defaultVncPort(remote.vncPorts)).then((why) => why && fail(new Error(why)));
+  };
+  // A port dialog may open a VNC view: load noVNC now, so the view connects as soon as it shows.
+  useEffect(() => {
+    if (portDialog) void import("@novnc/novnc").catch(() => undefined);
+  }, [portDialog]);
+  const closePortDialog = () => {
+    setPortDialog(null);
+    if (isPhone()) setPanels((p) => ({ ...p, left: false }));
   };
 
   const newSession = async () => {
@@ -764,6 +889,8 @@ export function Shell() {
             resumable={resumable}
             onResume={resume}
             onCopyMarkdown={(id) => void copyMarkdown(id)}
+            onOpenPort={portSessionId ? () => setPortDialog("open-port") : undefined}
+            onNewVnc={portSessionId ? () => setPortDialog("new-vnc") : undefined}
           />
         )}
         <main className={`view${front?.kind !== "settings" && frontSession && frontView ? " hasweb" : ""}`}>
@@ -789,6 +916,12 @@ export function Shell() {
               onSaveHandoff={saveHandoff}
               remote={remote}
               onSaveRemote={saveRemote}
+              savedPorts={savedPorts}
+              onSaveSavedPorts={(p) => {
+                setSavedPorts(p);
+                saveSavedPorts(p);
+                setNotice({ tone: "success", text: "Settings saved" });
+              }}
             />
           ) : frontSession ? (
             <>
@@ -828,6 +961,8 @@ export function Shell() {
                   onBlocked={() => {
                     const sc = frontView.shortcut;
                     closeView(frontSession.id);
+                    // T9: a PortConnection has no saved shortcut for a window of its own.
+                    if (frontView.conn) return fail(new Error(`${sc.label} does not allow embedding: open it in a browser.`));
                     opener?.openWindow(frontSession.id, sc).then(
                       () => setNotice({ tone: "success", text: `${sc.label} does not allow embedding: opened in its own window` }),
                       (e: unknown) => fail(e),
@@ -890,6 +1025,10 @@ export function Shell() {
         {host?.mode === "host" && settings.mode === "host" && <span data-testid="status-server">{host.server === "listening" ? `Host server on port ${host.port}` : host.server === "no-password" ? "Host server off: no access password" : "Host server not running"}</span>}
         <span>{front?.kind === "settings" ? "Settings" : frontSession ? frontSession.name : "No session open"}</span>
       </footer>
+      {portDialog === "open-port" && (
+        <OpenPortDialog nodes={meshNodes} saved={savedPorts} scanned={scanned} scanning={scanning} vncPorts={remote.vncPorts} onScan={scanNode} onOpen={openPortFromDialog} onSavePort={savePort} onClose={closePortDialog} />
+      )}
+      {portDialog === "new-vnc" && <NewVncDialog nodes={meshNodes} port={defaultVncPort(remote.vncPorts)} onPick={pickVncNode} onClose={closePortDialog} />}
       <Toasts notice={notice} />
     </div>
   );

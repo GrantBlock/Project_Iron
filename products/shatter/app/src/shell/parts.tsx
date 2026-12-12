@@ -7,6 +7,7 @@ import type { CollideFoldersState, RuntimeStatus } from "../native/bridge";
 import type { Session } from "../native/session";
 import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_HANDOFF_PREFS, DEFAULT_PORT, DEFAULT_REMOTE_PREFS, THEMES, validPort, type AuraGround, type ClipPrefs, type HandoffPrefs, type RemotePrefs, type Settings, type Theme } from "./prefs";
 import { DEFAULT_VNC_PORT, parsePorts } from "../native/vnc/target";
+import { formatSavedPorts, parseSavedPorts } from "../native/ports/parse";
 import type { Tab, TabKind } from "./tabs";
 
 const TAB_ICON: Record<TabKind, string> = { session: "folder", settings: "settings" };
@@ -131,6 +132,9 @@ export interface SettingsTabProps {
   /** T8: Settings → Remote viewing (VNC ports, Control rule), saved with the same Save. */
   remote?: RemotePrefs;
   onSaveRemote?: (p: RemotePrefs) => void;
+  /** T9: Settings → Open port → Saved ports (node:port tokens), saved with the same Save. */
+  savedPorts?: Record<string, number[]>;
+  onSaveSavedPorts?: (p: Record<string, number[]>) => void;
 }
 
 /** T5: the Clipboard card's fields, checked: whole numbers, the count 5–15 and the limit at least 1 MB. */
@@ -213,8 +217,15 @@ export function serverText(h: RuntimeStatus): string {
   return h.error ?? "The Shatter host server is not running.";
 }
 
+const NO_SAVED_PORTS: Record<string, number[]> = {};
+
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff, remote = DEFAULT_REMOTE_PREFS, onSaveRemote }: SettingsTabProps) {
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff, remote = DEFAULT_REMOTE_PREFS, onSaveRemote, savedPorts = NO_SAVED_PORTS, onSaveSavedPorts }: SettingsTabProps) {
+  const savedStart = formatSavedPorts(savedPorts);
+  const [savedText, setSavedText] = useState(savedStart);
+  useEffect(() => setSavedText(savedStart), [savedStart]);
+  const parsedSaved = parseSavedPorts(savedText);
+  const savedDirty = !!onSaveSavedPorts && (parsedSaved === null || formatSavedPorts(parsedSaved) !== savedStart);
   const portsStart = remote.vncPorts.join(", ");
   const [vncPorts, setVncPorts] = useState(portsStart);
   const [controlRule, setControlRule] = useState(remote.controlRule);
@@ -272,13 +283,15 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
         <button
           type="button"
           className="btn primary"
-          disabled={(!dirty && !clipDirty && !handoffDirty && !remoteDirty) || !!error || !clipCheck.value}
+          disabled={(!dirty && !clipDirty && !handoffDirty && !remoteDirty && !savedDirty) || !!error || !clipCheck.value}
           onClick={() => {
             if (dirty && "settings" in checked) onSave(checked.settings);
             if (clipDirty && clipCheck.value) onSaveClipPrefs?.(clipCheck.value);
             if (handoffDirty) onSaveHandoff?.(handoffDraft);
             // A bad VNC ports field is not saved (its alert says why); the rest of the card waits for it.
             if (remoteDirty && parsedPorts) onSaveRemote?.({ vncPorts: parsedPorts, controlRule: controlRule.trim(), ultravncSettings: uvncFile.trim() });
+            // T9: the same for Saved ports.
+            if (savedDirty && parsedSaved) onSaveSavedPorts?.(parsedSaved);
           }}
         >
           Save
@@ -435,6 +448,23 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
               <span className="hint">UltraVNC settings file (Windows): the ultravnc.ini that sets UltraVNC's port, password and allowed hosts. Empty = Shatter does not start UltraVNC</span>
               <input type="text" aria-label="UltraVNC settings file" value={uvncFile} placeholder="[UltraVNC settings file]" onChange={(e) => setUvncFile(e.target.value)} />
             </label>
+          </section>
+        )}
+        {onSaveSavedPorts && (
+          <section className="card" data-section="ports" aria-labelledby="set-ports">
+            <h3 id="set-ports">
+              <Icon name="globe" size={14} />
+              Open port
+            </h3>
+            <label className="field">
+              <span className="hint">Saved ports: node:port, separated by commas or spaces (listed under their node in Open port)</span>
+              <input type="text" aria-label="Saved ports" aria-invalid={parsedSaved === null} value={savedText} placeholder="[Saved ports]" onChange={(e) => setSavedText(e.target.value)} />
+            </label>
+            {parsedSaved === null && (
+              <span className="hint" role="alert">
+                Saved ports must be node:port, like pc-2:8080: a node of letters, digits, &apos;.&apos; and &apos;-&apos;, and a port from 1 to 65535.
+              </span>
+            )}
           </section>
         )}
         <section className="card" data-section="appearance" aria-labelledby="set-appearance">

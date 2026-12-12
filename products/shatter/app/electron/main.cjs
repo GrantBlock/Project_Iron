@@ -93,6 +93,7 @@ let clipboardService = null;
 let handoff = null;
 let foreground = null;
 let vncService = null;
+let portsService = null;
 
 // T3: runs the Tailscale CLI without a shell. ENOENT (not installed) rejects; any exit code resolves with the output.
 const runCli = (cmd, args) =>
@@ -368,6 +369,19 @@ app.whenReady().then(() => {
   } catch {
     /* another app holds the shortcut: Pin in the sidebar still works */
   }
+  // T9: Open port. Scans only when the window asks, only a node of the mesh as it is now (R8). Tests only
+  // (SHATTER_E2E=1): SHATTER_SCAN_HOSTS / SHATTER_SCAN_PORTS (where to connect, which ports) and SHATTER_LOCAL_PORT.
+  const scanEnv = testHook ? native.readScanEnv(process.env) : {};
+  portsService = native.createPortsService({
+    vpn: () => vpn.current(),
+    net: { createConnection: (o) => nodeNet.createConnection({ host: o.host, port: o.port }) },
+    scanHosts: scanEnv.scanHosts,
+    scanPorts: scanEnv.scanPorts,
+    onOpen: (e) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.portOpen, e);
+    },
+  });
+  const localPortEnv = testHook ? Number(process.env.SHATTER_LOCAL_PORT) : NaN;
   // T6: the Claude Code hand-off: the inbox <home>/Shatter/inbox (the `shatter` command and the SessionEnd hook drop
   // summaries and clips there) and the local-only port 127.0.0.1:3601 for `shatter sessions`.
   handoff = native.createHandoffService({
@@ -379,6 +393,8 @@ app.whenReady().then(() => {
     clips: runtime.clips,
     summaries: runtime.summaries,
     sourcePC,
+    localPort: Number.isInteger(localPortEnv) && localPortEnv >= 1 && localPortEnv <= 65535 ? localPortEnv : undefined,
+    openPort: (t) => portsService.openPort(t),
     onUnsorted: (rows) => {
       if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.unsorted, rows);
     },
@@ -406,7 +422,8 @@ app.whenReady().then(() => {
     },
   });
   vncService = native.createVncService({
-    shortcuts: (sessionId) => runtime.shortcuts.list(sessionId),
+    // T9: a session's vnc PortConnections are found by id like its saved shortcuts (and checked the same way).
+    shortcuts: async (sessionId) => [...(await runtime.shortcuts.list(sessionId)), ...portsService.shortcuts(sessionId)],
     allShortcuts: async () => {
       const all = await runtime.sessions.list();
       const lists = await Promise.all(all.map((s) => runtime.shortcuts.list(s.id).catch(() => [])));
@@ -428,6 +445,7 @@ app.whenReady().then(() => {
   native.registerBridge({
     ipcMain,
     vnc: vncService,
+    ports: portsService,
     isTrusted: isAppUrl,
     settings,
     runtime,
