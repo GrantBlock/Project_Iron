@@ -14,6 +14,6 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | T6 | Claude Code hand-off | Must | Done 2026-12-12 (night 2), squash-merged from `shatter/T6-claude-code` (3de20af) |
 | T7 | Source shortcuts + Resume + web view | If usage remains | Done 2026-12-12 (night 2), squash-merged from `shatter/T7-shortcuts` (dd041fd) |
 | T8 | Embedded VNC | If usage remains | Done 2026-12-12 (night 2), squash-merged from `shatter/T8-vnc` (5bb71f2); UltraVNC setup waits on Grant |
-| T9 | Open port + New VNC session | If usage remains | Queued |
+| T9 | Open port + New VNC session | If usage remains | Done 2026-12-12 (night 2), squash-merged from `shatter/T9-open-port` (0af5073) |
 | T10 | Saved chat list | If usage remains | Queued |
 | T11 | Test build (offline installer) | Must | Done 2026-12-12 (night 2), squash-merged from `shatter/T11-test-build`; build artifacts only (no upload target) |

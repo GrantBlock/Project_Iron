@@ -145,3 +145,20 @@ Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on P
 - Browser dev stand-in (`?fake` only, never in a production build): noVNC connects to `ws://<page host>/vnc?target=<host>:<port>`; the e2e answers it with `page.routeWebSocket` (a fake RFB server behind it). In Electron the same URL is the Shatter host's own port (the bridge, `src/native/vnc/bridge.ts`), asked for through the preload bridge.
 - Main process (`SHATTER_E2E=1` only): env `SHATTER_VNC_BIN` (the program the helper starts instead of UltraVNC: `tests/fixtures/fake-rfb.mjs` through a wrapper script; arguments `--bind <addr> --port <port>`, password in env `SHATTER_VNC_PASSWORD`) and `SHATTER_FAKE_CREDENTIALS` (a JSON file standing in for Credential Manager). The helper is asked to start only for a `vnc` shortcut whose host is this PC (127.0.0.1, localhost, this PC's node name or mesh address, A) and whose port does not answer yet; a port that already answers is only connected to and is never stopped by Disconnect.
 - Contracts (units): `src/native/vnc/{bridge,target}.ts`, `src/native/helper/{index,adapter}.ts` and `src/native/adapters/credentials.ts`; read the headers of their `*.test.ts` files. Fake servers: `tests/fixtures/fake-rfb.mjs`.
+
+## Fields added in T9 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `savedPorts` | `Record<string, number[]>` | `{}` | Saved ports per node (Settings → Open port → Saved ports, and the dialog's Save port), in saved order; kept in `localStorage["shatter.settings"].savedPorts`. |
+| `portConnections` | `{ node: string, port: number, kind: "web" \| "vnc", target: string }[]` | `[]` | The PortConnections opened in the active session (D23), in opening order; the same node:port is never listed twice; `[]` when no session is in front. `target` is `http://node:port` (80 and 443 without the port, 443 as `https`) for web and `node:port` for vnc. |
+| `openPort` | `{ open: boolean, scanning: string \| null, scanned: { node: string, ports: number[] }[] }` | `{ open: false, scanning: null, scanned: [] }` | `open` while the Open port dialog shows; `scanning` the node being scanned; `scanned` the latest scan per node (first scan first), open ports ascending. Nothing is ever scanned without a click (R8). |
+| `viewer` / `vnc` (T7, T8) | as before | | A web PortConnection fills `viewer` with `shortcut: null`; a vnc one fills `vnc` with `target: "node:port"`. |
+
+### T9 selectors, Settings field and test-only doors
+
+- Left panel: buttons `Open port` and `New VNC session` (disabled with no session in front). Dialog `Open port`: textbox `Node and port`, buttons `Open`, `Save port`, `Close`, list `Port nodes` (a listitem per node, button `Scan <node>`, list `Ports of <node>` of buttons `<node>:<port>` with `data-saved` / `data-open`, text `No open ports`), `role="alert"` for bad input. Dialog `New VNC session`: list `VNC nodes` of buttons named by node.
+- Settings (card `Open port`, same `Save`): textbox `Saved ports` (placeholder `[Saved ports]`, `node:port` tokens separated by commas or spaces, saved as `savedPorts`; a bad token shows a `role="alert"` and saves nothing).
+- `window.__shatterFake.ports` (dev, `?fake` or `?fakeVpn=1`): `open` (ports that answer, by node address), `set(open)`, `attempts` (every connection the real scanner tried). The `?fake` and `?fakeVpn=1` doors share one `__shatterFake` object.
+- Main process (`SHATTER_E2E=1` only): env `SHATTER_SCAN_HOSTS` (node → address to connect to), `SHATTER_SCAN_PORTS` (ports to try instead of the common list), `SHATTER_LOCAL_PORT` (the T6 local port).
+- Contracts (units): `src/native/ports/{parse,scanner}.ts`; headers of `src/native/ports/*.test.ts`, `e2e/t9-open-port.spec.ts`, `e2e-electron/t9-open-port.spec.ts`.

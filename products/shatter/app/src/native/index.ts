@@ -20,3 +20,4 @@ export { connectWs } from "./vnc/ws";
 export { createVncHelper } from "./helper";
 export { createVncServerAdapter, probe, ultravncArgs, ULTRAVNC_BIN } from "./helper/adapter";
 export { createCredentialStore } from "./adapters/credentials";
+export { createPortsService, readScanEnv } from "./ports/service";

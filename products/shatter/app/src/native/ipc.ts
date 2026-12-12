@@ -13,6 +13,7 @@ import type { OpenResult } from "./shortcuts/opener";
 import { checkTarget, isWebUrl, type TargetPlatform } from "./shortcuts/paths";
 import { needsConfirm, stampSave, type TrustRecord } from "./shortcuts/trust";
 import type { VncService } from "./vnc/service";
+import type { PortsService } from "./ports/service";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -58,6 +59,8 @@ export interface BridgeDeps {
   setGuestInput?: (webContentsId: number, control: boolean) => void;
   /** T8: embedded VNC (vnc/service.ts: target checks, the Shatter helper, the byte pipe). */
   vnc?: VncService;
+  /** T9: Open port (ports/service.ts: the scan, the mesh check, the session's PortConnections). */
+  ports?: Pick<PortsService, "scan" | "connect" | "setActive">;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -136,6 +139,7 @@ export function registerBridge(deps: BridgeDeps): string[] {
     const sid = typeof id === "string" && id ? id : null;
     deps.clipboard?.setActive(sid);
     deps.handoff?.setActive(sid);
+    deps.ports?.setActive(sid);
     collide().setActive(sid);
   });
   const clipboard = () => {
@@ -227,5 +231,12 @@ export function registerBridge(deps: BridgeDeps): string[] {
     if (!deps.openWebWindow) throw new Error(NOT_READY);
     await deps.openWebWindow(sc.target.trim());
   });
+  // T9: the page sends a node name (and a port); main checks it against the mesh as it is now.
+  const ports = () => {
+    if (!deps.ports) throw new Error(NOT_READY);
+    return deps.ports;
+  };
+  handle("ports.scan", (node) => ports().scan(text(node, "node")));
+  handle("ports.connect", (sid, node, port, kind) => ports().connect(text(sid, "session"), text(node, "node"), typeof port === "number" ? port : Number.NaN, kind === "vnc" || kind === "web" ? kind : undefined));
   return registered;
 }

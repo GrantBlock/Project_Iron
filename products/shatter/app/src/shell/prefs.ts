@@ -3,6 +3,7 @@
 // localStorage may be missing or blocked, so nothing here is ever required. No password is ever stored here.
 
 import { DEFAULT_SETTINGS, readSettings, type ShatterSettings } from "../native/settings";
+import { readSavedPorts } from "../native/ports/parse";
 
 export const THEMES = ["system", "light", "dark", "aura"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -154,14 +155,31 @@ export function saveRemotePrefs(value: RemotePrefs, store: Store | null = storag
   }
 }
 
+/** T9: Grant's saved ports per node (Settings → Open port → Saved ports, and the dialog's Save port; Grant
+ *  2026-12-11 input as a Settings field), kept in shatter.settings as savedPorts (node → ports in saved order). */
+export type SavedPorts = Record<string, number[]>;
+const PORT_KEYS = ["savedPorts"] as const;
+
+export const loadSavedPorts = (store: Store | null = storage()): SavedPorts => readSavedPorts(readStored(store).savedPorts);
+
+export function saveSavedPorts(value: SavedPorts, store: Store | null = storage()): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(KEYS.settings, JSON.stringify({ ...readStored(store), savedPorts: readSavedPorts(value) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Remember one choice. Returns false when it could not be stored (it still applies this session). */
 export function savePref<K extends keyof Prefs>(key: K, value: Prefs[K], store: Store | null = storage()): boolean {
   try {
     if (!store) return false;
     if (key === "settings") {
-      // T5: the clip fields saved beside the settings stay (T6: and the hand-off fields; T8: and remote viewing's).
+      // T5: the clip fields saved beside the settings stay (T6: and the hand-off fields; T8: and remote viewing's; T9: saved ports).
       const old = readStored(store);
-      const kept = Object.fromEntries([...CLIP_KEYS, ...HANDOFF_KEYS, ...REMOTE_KEYS].filter((k) => k in old).map((k) => [k, old[k]]));
+      const kept = Object.fromEntries([...CLIP_KEYS, ...HANDOFF_KEYS, ...REMOTE_KEYS, ...PORT_KEYS].filter((k) => k in old).map((k) => [k, old[k]]));
       store.setItem(KEYS.settings, JSON.stringify({ ...(value as object), ...kept }));
     } else store.setItem(KEYS[key], String(value));
     return true;

@@ -132,4 +132,14 @@ contextBridge.exposeInMainWorld("shatter", {
       return () => ipcRenderer.removeListener("shatter:vnc-closed", wrapped);
     },
   },
+  // T9: Open port. Main scans and checks the node against the mesh; `shatter open-port` arrives as onOpen.
+  ports: {
+    scan: (node) => call("shatter:ports-scan", node),
+    connect: (sessionId, node, port, kind) => call("shatter:ports-connect", sessionId, node, port, kind),
+    onOpen: (listener) => {
+      const wrapped = (_event, e) => listener(e);
+      ipcRenderer.on("shatter:port-open", wrapped);
+      return () => ipcRenderer.removeListener("shatter:port-open", wrapped);
+    },
+  },
 });
