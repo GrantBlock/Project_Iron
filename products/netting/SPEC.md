@@ -1,573 +1,608 @@
 # Netting — Feature Spec (core, Agent, desktop app)
 
-2026-12-12 · Grant (plan chat). **Status: planning draft.** Grant's decisions are marked *(Grant 2026-12-12)* and repeat `HANDOFF.md` "Decided". Everything else is `Draft (not yet approved by Grant):` or (A). Where the app handoffs disagree with each other or with Netting, the disagreement is listed in §9 as **C1–C28**; this spec does not pick a side. Open decisions are **N1–N26**. Tickets are cut only after Grant answers both lists.
+2026-12-12 · Grant (plan chat). **Status: approved for Run 1.** Grant's decisions are marked *(Grant 2026-12-12)*. Grant answered every conflict (C1–C28) and open decision (N1–N26) with **"use defaults"** *(Grant 2026-12-12)*; the answers are in §9 and are written into the sections below. Lines marked (A) are engineering assumptions the run may refine; any change to a number or decision goes back to Grant.
 
-Placeholders: host `[netting-host]`, core port `[core-port]`, Agent loopback port `[agent-port]`, Headscale URL `[headscale-url]`, PCs `[pc-1]`, `[pc-2]`, `[pc-3]`. No real names, addresses or keys go in this public repository.
+**Netting OS is the priority** *(Grant 2026-12-12)*: this spec fixes the contracts first. The queue order is unchanged. The apps that are built or queued keep their own contracts and fakes for now. Each app is changed to fit Netting in a later run, after Grant's feedback on the built apps (§10).
 
-Sources read for this spec: `README.md` and `VOICE.md` (this folder), `desktop/README.md`; `../collide/SPEC.md`, `HANDOFF.md`; `../shatter/SPEC.md`, `HANDOFF.md` (`shatter/run`); `../frag/SPEC.md`, `HANDOFF.md` (`frag/run`); `../../docs/LOCAL-SHARED.md` (`frag/run`); `../jolt/SPEC.md`, `HANDOFF.md`, `README.md`; `../distill/SPEC.md`; `../burst/SPEC.md`, `HANDOFF.md`; `../hoard/SPEC.md`, `HANDOFF.md`; `../../design/app-icons/App_Icon_Design_Tokens.md` rev 3; `../../docs/agentic-dev-plan.md`, `app-roadmap.md`, `run-queue.md`, `unified-app-plan.md`.
+Placeholders: host `[netting-host]` (tailnet name), public control name `[headscale-url]`, PCs `[pc-1]`, `[pc-2]`, `[pc-3]`. No real names, addresses or keys go in this public repository.
+
+Sources read: `README.md`, `VOICE.md`, `desktop/README.md` (this folder); `../collide/SPEC.md`, `HANDOFF.md`; `../shatter/SPEC.md`, `HANDOFF.md`, `RUN2.md`; `../frag/SPEC.md`, `HANDOFF.md`, `../../docs/LOCAL-SHARED.md` (`frag/run`); `../jolt/SPEC.md`, `HANDOFF.md`, `README.md`; `../distill/SPEC.md`; `../burst/SPEC.md`, `HANDOFF.md`; `../hoard/SPEC.md`, `HANDOFF.md`; `../../design/app-icons/App_Icon_Design_Tokens.md` rev 3; `../../docs/agentic-dev-plan.md`, `app-roadmap.md`, `run-queue.md`, `unified-app-plan.md`.
 
 ## Goal
 
 Netting is an always-on, self-hosted private server and AI orchestrator. It connects the apps and unifies the PCs *(Grant 2026-12-12)*. Its audience is people who want off Google, Apple and Microsoft. Everything is self-owned, and data lives only on the user's own server.
 
-**Success criteria (Run 1)**: see `HANDOFF.md` NA1–NA16. In short:
+**Names (C14):** **Netting OS** is the whole system: core, the Agents, the desktop app and the clients. **Netting core** is the server on the host. The **Netting hub** is the Netting app inside the desktop app (devices, services, users, AI, storage). Hoard's "Netting dashboard" is the hub.
 
-- Every app reaches every Netting service through one documented contract (`packages/netting-api`).
-- Core can be reached only over the tailnet. A revoked device is locked out within 5 s.
-- A Shared change reaches the other PCs within 5 s, and a pin within 2 s. A secret-looking clip never leaves the PC.
+**Success criteria (Run 1)**: `HANDOFF.md` NA1–NA16. In short:
+
+- Every app reaches every Netting service through one contract, `packages/netting-api`.
+- Core is reachable only over the tailnet. A revoked device is locked out within 5 s.
+- A Shared change reaches the other PCs within 5 s, and a pin within 2 s. A secret-looking clip never leaves its PC.
 - All AI goes through core's router to the user's configured service. Voice runs only on the host.
 - A PC's VNC server runs only while a session needs it.
 
 ## 1. Architecture
 
 ```
-                         Internet (only what N5 decides to expose)
-                                     │
-                     ┌───────────────┴────────────────┐
-                     │  public listener (N5)           │  fail2ban on 443 (Grant)
-                     │  Headscale control + DERP/STUN  │
-                     └───────────────┬────────────────┘
- ┌───────────────────────────────────┼────────────────────────────────────────────────┐
- │ NETTING HOST (Linux, dedicated or partly dedicated PC; about 2 TB)  [netting-host] │
- │                                   │                                                │
- │  headscale ──(local API)── NETTING CORE (tailnet address + loopback only)          │
- │  (embedded DERP)              ├─ identity & auth      ├─ AI service router ──────────┼──▶ configured AI
- │                               ├─ device registry      ├─ voice (→ speech service)   │    service (per user)
- │  speech service (Python, GPU) ├─ session store        ├─ Burst schedule store       │
- │    Parakeet STT, VAD, TTS(N11)├─ Shared file store    ├─ remote connections         │
- │  websockify (spawned by core) ├─ pinned clips         │    (VNC broker, port proxy) │
- │  Radicale CalDAV (Burst O4)   ├─ event feed (SSE)     └─ desktop app + Hoard PWA     │
- │  private CA                   └─ store: DB [N3] + files on the 2 TB volume (N14)    │
- └───────────────────────────────────┬────────────────────────────────────────────────┘
-                       WireGuard tailnet (Tailscale clients signed in to Headscale)
-                       direct, or relayed by DERP on the host; peer relays later (Grant)
-          ┌──────────────────────────┼───────────────────────────┬────────────────────────┐
- ┌────────┴─────────┐     ┌──────────┴─────────┐      ┌──────────┴─────────┐    ┌─────────┴────────┐
- │ PC (Windows)      │     │ PC (Linux)          │      │ Phone / iPad        │    │ Desktop browser   │
- │ NETTING AGENT     │     │ NETTING AGENT       │      │ Hoard PWA            │    │ (any PC on the    │
- │  enrol, heartbeat │     │  same as Windows    │      │  (+ Distill web      │    │  tailnet)         │
- │  metrics, roots   │     │                     │      │   build, voice)      │    │ Netting desktop   │
- │  clip capture +   │     │                     │      └──────────────────────┘    │ app UI served by  │
- │   clip filter     │     │                     │                                  │ core              │
- │  VNC on request   │     │                     │                                  └───────────────────┘
- │  app launch,      │     │                     │
- │   window stream   │     │                     │
- │  AI workloads     │     │                     │
- │  local API ◀──────┼─ 127.0.0.1:[agent-port] ── apps: Shatter, Collide, Frag, Jolt, Distill, Burst
- │ Netting desktop   │     │                     │        (Electron, React)
- │ app (taskbar)     │     │                     │
- └──────────────────┘     └─────────────────────┘
+                                   Internet
+                                      │  router forwards 443/TCP and 3478/UDP to the host's LAN address (N5)
+             ┌────────────────────────┴──────────────────────────┐
+             │ PUBLIC LISTENER  (host LAN IP :443, :3478)         │  fail2ban on 443 (Grant)
+             │ Headscale control + embedded DERP relay + STUN     │  public name [headscale-url], Let's Encrypt cert (N5)
+             └────────────────────────┬──────────────────────────┘
+ ┌────────────────────────────────────┼────────────────────────────────────────────────────┐
+ │ NETTING HOST — the Boxx booted into Linux (Grant), Ubuntu Server 24.04 LTS (N4), 2 TB data disk │
+ │                                    │ local API                                           │
+ │  NETTING CORE  (binds the host's tailnet IP :443 + 127.0.0.1 only; private-CA HTTPS)       │
+ │   identity & auth · device registry · session store · Shared file store · pinned clips     │
+ │   event feed (SSE) · AI service router ─────────────────────────────────────────────────────┼─▶ the user's AI service
+ │   voice (→ speech service) · Burst schedule store · remote connections (VNC broker,         │    (Claude, OpenAI or a
+ │   websockify per session, port proxy *.ports.[netting-host]) · agent link · hub UI · Hoard  │     local model; N10)
+ │  netting-speech (Python, GPU): Parakeet STT, Silero VAD, Kokoro TTS, Pipecat (VOICE)        │
+ │  radicale (CalDAV, Burst O4) · private CA (in core) · fail2ban · SQLite + files on /srv/netting │
+ └────────────────────────────────────┬────────────────────────────────────────────────────┘
+                     WireGuard tailnet — Tailscale clients signed in to Headscale
+                     direct, or relayed by DERP on the host; peer relays later (Grant)
+        ┌─────────────────────────────┼──────────────────────────────┬─────────────────────────┐
+ ┌──────┴──────────────┐   ┌──────────┴───────────┐      ┌───────────┴─────────┐   ┌───────────┴──────────┐
+ │ PC (Windows)          │   │ PC (Linux)            │      │ Phone / iPad          │   │ Desktop browser       │
+ │ NETTING AGENT         │   │ NETTING AGENT         │      │ Hoard PWA (+ Distill   │   │ hub + app web builds  │
+ │  agent link ═════════════▶ core (outbound WebSocket; core sends commands down it)  │   │ served by core        │
+ │  enrol, heartbeat,    │   │                       │      │  web build, voice)     │   │ (device kind browser) │
+ │  metrics, roots       │   │                       │      └────────────────────────┘   └──────────────────────┘
+ │  clip capture+filter  │   │                       │
+ │  VNC on request       │   │                       │
+ │  local API 127.0.0.1:3800 ◀── Shatter, Collide, Frag, Jolt, Distill, Burst, Netting desktop app
+ └──────────────────────┘   └───────────────────────┘
 ```
 
-- **Netting core** *(Grant)*: the server. It runs every core service in §2. Language and runtime: Node 22 + TypeScript (A, the same as the apps' main processes), with a separate Python speech service (VOICE). N3 confirms.
-- **Netting Agent** *(Grant)*: a lightweight background service on each PC (Windows and Linux first, macOS later). It is the only Netting process on a PC. It is Apache-2.0 *(Grant)*.
-- **Relays** *(Grant)*: Headscale's built-in DERP on the host; peer relays are planned. Off-site devices can reach Headscale and DERP only if something is exposed to the internet, which is in tension with tailnet-only exposure. N5 decides what is exposed.
-- **Access clients** *(Grant)*: the desktop browser, iPad and phone through Hoard, and the Netting desktop app (§5).
-- **What is not drawn:** backups (later phase, Grant); the second-location peer relay (no device yet).
+- **Netting core** *(Grant)*: Node 22 + TypeScript, one process, SQLite for metadata, files on disk (N3). The Python speech service is separate (VOICE).
+- **Netting Agent** *(Grant)*: the only Netting process on a PC (Windows and Linux in Run 1, macOS later). It holds the PC's device token. PC apps talk only to their Agent (C2). The Agent keeps one outbound **agent link** (WebSocket) to core, so core never needs to reach into a PC: VNC start/stop, peer pulls and remote folder reads arrive as commands on it (A).
+- **Relays** *(Grant)*: Headscale's embedded DERP on the host. Peer relays come when a second-location device exists (N25).
+- **Exposure** (N5): only Headscale's control endpoint, DERP and STUN face the internet, on the host's LAN address. Core binds only the tailnet address, so it and Headscale can both use port 443 without a proxy.
+- **Not in Run 1:** backups (later phase, Grant), peer relays, window streaming, Agent AI workloads, 3D apps on the host (§9c).
 
 ## 2. Core services
 
-Each service lists its job, what it stores, who calls it and the open items. API spellings are in §3.
-
 ### 2.1 Identity and auth
 
-- **Users** *(Grant: the AI service is configurable per user)*: `User { id, name, role: admin | member }`. Whether Run 1 has more than one user is **N13**. The app specs assume one (C18).
-- **Devices** get a **device token** at pairing. It is scoped, revocable and stored only in the device's OS credential store (Windows Credential Manager, libsecret on Linux, the phone's PWA storage per Hoard (A)).
-- **Pairing**: a short-lived, single-use code shown in the Netting desktop app or dashboard (C14). A phone also gets a single-use Headscale pre-auth key by QR (Hoard OPEN-5).
-- **App tokens**: a PC app registers once with its own Agent and gets an app token (Jolt `POST /v1/apps/register`). The Agent attaches the device token to calls it forwards. Whether PC apps call core directly or only through the Agent is **C2**.
-- **Scopes (Draft):** `status`, `files:read`, `files:write`, `clips`, `sessions`, `ai`, `voice`, `schedules`, `remote`, `ports`, `admin`. Hoard's set (`status`, `jolt:read`, `jolt:write`, `frag`, `ports`) maps onto these (C3).
-- **Revoke**: one action in the desktop app. Every call with that token gets 401 within 5 s, and the device's tailnet node is expired in Headscale (A).
-- **Today's per-app schemes** (access password with scrypt hash and `x-<app>-key` header in Frag, Shatter and Collide Server mode) conflict with this (**C3**).
+- **Users** (C18, N13): every record carries `userId`. Run 1 has roles `admin` and `member`. The admin adds users in the hub. Each user has their own AI service setting *(Grant)* and a Shared quota. The apps' own Run 1 builds stay single-user until their Netting change runs.
+- **Devices** (C3): every device is paired with a single-use **pairing code** (10 min) shown in the hub. Pairing returns a **device token** with scopes. The token lives only in the device's OS credential store (Windows Credential Manager, Linux libsecret; PWA storage on phones per Hoard).
+- **Phones and tablets** also get a single-use Headscale pre-auth key by QR, tagged `tag:phone` (Hoard OPEN-5).
+- **PC apps** (C2): each app registers once with its Agent (`POST /api/v1/agent/apps/register`, approved in the Agent's prompt) and gets an **app token**. The Agent forwards core calls with the device token. Apps never hold a core credential.
+- **Scopes:** `status`, `files:read`, `files:write`, `clips`, `sessions`, `ai`, `voice`, `schedules`, `remote`, `ports`, `admin`. Hoard's `jolt:read` = `files:read`, `jolt:write` = `files:write`, `frag` = `sessions` + `ai`.
+- **Revoke:** one action in the hub. Every call with that token gets 401 within 5 s, the agent link is closed, and the device's Headscale node is expired.
+- **Retired** in each app's Netting change run: per-app access passwords and `x-<app>-key` headers (Frag, Shatter, Collide Server mode).
 
 ### 2.2 Device registry
 
-- **Source of truth for presence**: the Headscale node list (online, last seen, tags) through Headscale's local API. For path, `direct` or `relayed` comes from the Agent's own `tailscale status` (A).
-- **Agent heartbeat** *(Grant: online status, CPU/GPU/RAM/storage reporting)*: every [interval] (N16), it reports `{ cpu%, ram used/total, gpu[] { name, util%, vram used/total }, disks[] { mount, used/total }, appsRunning[] }`. History is kept [N16].
-- **Authorized drives/folders** *(Grant)*: per device, a list of roots the Agent will serve to other devices, each `read` or `read-write`. How this relates to Jolt J1 ("Local = the whole PC minus protected folders") is **C28**.
-- **Capabilities**: what the device offers, such as `vnc`, `window-stream`, `ai-workload` (with models), `clip-capture`.
-- **Device kinds**: `host | pc | phone | tablet | browser`.
+- **Presence:** Headscale's node list (online, last seen, tags) through its local API. Path (`direct` or `relayed`) comes from each Agent's `tailscale status` report.
+- **Heartbeat and figures** *(Grant: online status, CPU/GPU/RAM/storage)* (N16): `{ cpuPct, ram, gpus[], disks[], appsRunning[] }` every **10 s while a client is watching that device, else every 60 s**. History is kept **7 days**. GPU figures are **NVIDIA only** in Run 1 (`nvidia-smi`).
+- **Authorized drives and folders** *(Grant)* (C28): what **other devices** may browse on this PC through its Agent. The default is **none** until the user grants a root (`read` or `read-write`). On the PC itself, Jolt's This PC still shows the whole PC minus protected folders (J1).
+- **Capabilities:** `vnc`, `clip-capture`, `app-launch`; `window-stream` and `ai-workload` come later.
+- **Kinds:** `host | pc | phone | tablet | browser`.
 
 ### 2.3 Session store
 
-`Draft (not yet approved by Grant):` one store for the session kinds other apps define. Core stores, versions and syncs them. The owning app defines each kind's schema and UI (`HANDOFF.md`, Components).
+Core stores, versions and syncs the session kinds that other apps define (C9, C10, N21). The owning app defines each kind's schema and UI.
 
-| Kind | Owner | What it is | Today |
+| Kind | Owner | What it is | Moves here in |
 | --- | --- | --- | --- |
-| `shatter` | Shatter | A workspace: nodes, connections, shortcuts, tags, Shatter file, pinned clips (Shatter `Session`) | Shatter host `%USERPROFILE%\Shatter\sessions\<slug>\` (C10) |
-| `frag` | Frag | A contextual-AI thread: messages, shots, summary, document threads; .jolt `ownerApp: "frag"` | Local by default; Shared on a Frag host on port 3700 (C9) |
-| `voice` | Netting core | A talk-through record, saved as a Frag session (VOICE) | Not built |
+| `shatter` | Shatter | Workspace: nodes, connections, shortcuts, tags, summaries, Shatter file | Shatter's Netting change run (replaces `%USERPROFILE%\Shatter\sessions\`) |
+| `frag` | Frag | Contextual-AI thread: messages, shots, summary, document threads (.jolt `ownerApp: "frag"`) | Frag's Netting change run (replaces the Frag host on 3700) |
+| `voice` | Netting core | A talk-through record, saved as a Frag `.jolt` session (N26) | Netting Run 1b |
 
-- Each record is `{ id, kind, ownerApp, scope: local | shared, ownerDevice, version, createdAt, modifiedAt, body }`. `body` is validated by the owner app's zod schema, which is published in `packages/netting-api` (A).
-- Local sessions never reach core. Shared ones follow `docs/LOCAL-SHARED.md` rules 4–8 (append-only messages, owner PC kept, later change wins for single fields) (A: adopt LOCAL-SHARED for core).
-- Retention: Frag shots keep Frag's 7-day default (Frag T9). Anything else is **N21**.
+- Record: `{ id, kind, ownerApp, userId, scope: local | shared, ownerDevice, sharedId?, version, createdAt, modifiedAt, body }`. `body` is validated by the owner app's zod schema, published in `packages/netting-api`.
+- Local sessions never reach core. Shared sessions follow `docs/LOCAL-SHARED.md` §4–8: messages are append-only, the owner PC is kept, and for a single field the later change wins.
+- **Retention** (N21): sessions are kept until deleted. Frag shots follow Frag's "Keep shots (days)" setting (default 7, Frag T9). Voice audio is kept with its session.
 
 ### 2.4 Jolt shared store and pinned clips
 
-Decided *(Grant 2026-12-11)*: Jolt owns all clipboard history and sync. The Agent captures clips and applies the filter. Core stores pinned clips.
+Decided *(Grant 2026-12-11)*: Jolt owns clipboard history and sync. The Agent captures clips and applies the filter. Core stores pinned clips.
 
-- **Unpinned clips** stay in each PC's Agent history: 5–15 per PC, default 10, 250 MB per PC, no age limit (J5). Core never holds their content.
-- **Pinned clips** live on core and never expire (J5). They are visible to every device of the user.
-- **Peer pull** (J4): core relays a request from one device to the owning PC's Agent. The Agent answers only for clean clips. Content passes through core and is not stored there (A).
-- **Masked or blocked clips**: only the stub is stored, and only on the Agent (J7). Core refuses a pin of anything not `clean`.
-- **Filter**: `@netting/clip-filter` (Apache-2.0, Jolt T5), run in the Agent before anything is stored, including locally.
-- Shatter Run 1 has its own capture, filter and communal clip store on its host (port 3600). It moves to Jolt in Shatter's next run (J11; **C7**). The three clip objects differ (**C8**).
+- **Unpinned clips** stay in each PC's Agent: 5–15 per PC (default 10), 250 MB per PC, no age limit (J5). Core never stores their content.
+- **Listing another PC's clips** (J4): core relays the list request over the agent link. Metadata only.
+- **Pull:** the content is fetched once, through core, and is not stored on core.
+- **Pinned clips** live on core and never expire (J5).
+- **Masked or blocked clips** keep only a stub, only on their Agent (J7). Core refuses to pin anything that is not `clean`.
+- **Filter:** `@netting/clip-filter` (Apache-2.0, Jolt T5), run in the Agent before anything is stored, even locally (C26). On Linux there is no private-clip flag, so the denylist and the filter are the only guards (N18).
+- **Clip object** (C8): Jolt's `Clip` / `PinnedClip` are the model (§4). Hoard's `pinned` and `masked` are derived fields. Shatter's own clip store stays until its next run (C7, J11).
 
 ### 2.5 Shared file storage
 
-- **Volume:** about 2 TB at the start *(Grant)*. Layout and disk encryption are **N14** (J6 relies on host disk encryption).
-- **Model:** Jolt `Item` (§4) with `scope: "shared"`. Folders and files are addressed by Netting path (`/Projects/x.png`) and by id (Hoard) (**C5**).
-- **Writes:** optimistic concurrency. A stale write is refused, then the client takes one of the conflict paths (C12).
-- **Versions** *(Grant 2026-12-12)*: core keeps version history for .jolt files. Plain files are Netting OPEN 4 (**N22**).
-- **Trash:** deleted items go to Trash and can be restored. Retention is **N22**. Distill keeps its own `.distill/trash/` inside libraries (C12).
-- **Uploads:** resumable, chunked, with SHA-256 on completion (Hoard, A: 5 MB parts).
-- **Quota:** used/limit per user (N13, N14).
-- **Exports:** core runs `export(itemId, target, purpose)` for Hoard (Netting README). Renderers stay stubs until J-F3.
-- **Distill libraries:** any Shared folder can be a library; Distill stores nothing outside its files and `.distill/`.
+- **Volume** (N14): a dedicated 2 TB data disk in the Boxx, LUKS-encrypted, ext4, mounted at `/srv/netting`. Shared root: `/srv/netting/shared/<userId>/`. Quota per user, set by the admin.
+- **Addressing** (C5): every item has an `id` and a `path`. Reads work by either (`GET /files/{id}`, `GET /files/by-path?path=`). Writes are by id.
+- **Writes** (C5): `If-Match: <etag>`, where the etag is the item's `version`. A stale write gets **412**. Then:
+  - On a **PC**, the app calls Jolt's conflict window through the Agent.
+  - On a **phone**, Hoard saves a conflict copy (Hoard's rule).
+- **Conflict choices** (C12): plain files show **Save as a copy / Merge / Overwrite** *(Grant)*; the overwritten version goes to Trash *(Grant)*. `.jolt` files show **Update / Merge** *(Grant)*; the replaced version goes to version history.
+- **Version history** (N22): kept for `.jolt` files *(Grant)* and for plain files. The last **10 versions** per item.
+- **Trash** (N22): deleted and overwritten items, kept **30 days**. Distill uses core Trash for Shared libraries and `.distill/trash/` only for Local libraries.
+- **Uploads:** resumable, 5 MB parts, with SHA-256 checked at completion (Hoard).
+- **Exports:** `POST /files/{id}/export`, run by core for Hoard. Offline, PC apps export locally with `@netting/jolt-format`, and Hoard hides Copy and Save for .jolt items (N26). Renderers stay stubs until J-F3.
 
 ### 2.6 AI service router
 
 Decided *(Grant 2026-12-12)*: Netting core does all AI processing for every app. The service is configurable per user. Offline (no Netting host), apps show no AI actions unless they are connected to Claude.
 
-- **One entry point:** every app sends `{ action, input, stream }` (README Draft `POST /v1/ai/run`). The router adds the user's configured service, its limits and a request id, then streams text back.
-- **Configured service** per user: `{ kind, model, endpoint?, credentialRef }`. Which kinds are allowed is **N10**. Today's docs name Claude, ChatGPT or a local model.
-- **Actions** (from the app specs): `frag.ask`, `distill.summarize`, `distill.extract-actions`, `distill.condense-frag`, `distill.suggest-title-tags`, `distill.selection`, `voice.extract-issues`, `voice.turn`. The `action` list needs approval (Netting README OPEN 8; **N26**).
-- **Queue:** per user, [N] at a time (unified plan Q6 assumed 2).
-- **Agent-hosted workloads** *(Grant: AI workload hosting on the Agent)*: the router can send an action to a PC that offers `ai-workload` with the model. Which PCs and models is **N10**. Draft: Run 2.
-- **Logging:** request id, action, user, service, tokens, timing. Never prompt or response bodies (A).
-- **Offline:** clients decide. With core unreachable and no direct Claude connection, AI actions are hidden. Frag's direct route is the Claude Code CLI (Frag D1); Distill's is the user's own Claude connection.
+- **One entry point:** `POST /api/v1/ai/run { action, input, stream: true }` → streamed text (N26 approves this). The router adds the user's configured service, the queue and a request id.
+- **Allowed service kinds** (N10): `claude` (Anthropic API), `openai` (OpenAI API), and `local` (an OpenAI-compatible endpoint on the host, such as the planned Nemotron model). Set per user in the hub's AI tab, with a Test button.
+- **Actions:** `frag.ask`, `distill.summarize`, `distill.extract-actions`, `distill.condense-frag`, `distill.suggest-title-tags`, `distill.selection`, `voice.extract-issues`, `voice.turn`. A new action needs Grant's approval and a line in this list.
+- **Queue:** 2 requests at a time per user (unified plan Q6).
+- **Images sent to a cloud service** (Hoard OPEN-15, N10): this follows Frag's own Local/Shared and share rules; Netting adds none of its own. The hub's AI tab shows where the text and images go.
+- **Logging:** request id, user, device, app, action, service, timing, token counts. Never prompt or response bodies.
+- **Offline route** (C24): each PC app's direct route is the **Claude Code CLI on that PC** (Frag D1, already built). Distill adopts it in its Netting change run. Phones have no offline AI.
+- **Agent-hosted workloads** *(Grant: an Agent job)*: Run 2 (N10).
 
 ### 2.7 Voice
 
-Decided *(Grant 2026-12-12)*: voice is built into core, self-hosted only, with Parakeet on the host. It is used to talk through open issues from Hoard. There is no ElevenLabs and no other provider until the stack is chosen.
+Decided *(Grant 2026-12-12)*: voice is built into core, self-hosted only, with Parakeet on the host, and is used to talk through open issues from Hoard. There is no ElevenLabs and no other provider.
 
-- **Spec:** `VOICE.md` (draft v2) is the voice part of this brief, unchanged. Tasks V1–V9 are on this board.
-- **Decided:** Parakeet TDT 0.6B v3 for speech-to-text. **Draft in VOICE.md:** Silero VAD, Kokoro-82M text-to-speech, Pipecat, WebRTC. Whether text-to-speech (and so Call mode) is in Run 1 is **N11**.
-- **Transcription jobs** serve Distill T16 and Hoard audio notes.
-- **Talk-through records** are saved as Frag sessions (§2.3, `voice` kind).
+- `VOICE.md` (draft v2) is the voice part of this brief, **as written** (N11). It runs in **Run 1b** (N1). The Kokoro, Silero and Pipecat picks are self-hosted, so they are not providers; they stay in.
+- Endpoints move under `/api/v1` (§3.2). Speech status is `GET /api/v1/speech/status` (C13).
+- Talk-through records are saved as Frag `.jolt` sessions (N26): `content/` holds `transcript.md`, `summary.md`, `issues.json` and `decisions.json`; `assets/` holds `audio.opus`.
 
 ### 2.8 Burst schedule store
 
-From Burst SPEC (Burst O1–O14 answered with defaults, 2026-12-12): core owns schedules, runs and logs. Burst only views them in its Run 1.
+From Burst SPEC (O1–O14 defaults, 2026-12-12). Core owns schedules, runs and logs. Burst only views them in its Run 1.
 
-- **Objects:** `Device`, `Agent` (Burst's sense: an Iron agent or job, not the Netting Agent; naming is in §4), `Schedule`, `Run`, `RunEvent`, `OutputRef`, `Conflict`.
-- **Occurrences** are expanded server-side (cron + RRULE + IANA tz), so Burst and Hoard agree.
-- **Ingest:** `run-events`, idempotent on `(runId, seq)`. Sources: the Iron manifest `agents/schedule.yaml` plus a public-repo poller (O2 a); Claude Code hooks through the Netting Agent, for opted-in projects only (O3 c); systemd timers on the host; Frag session events. Shatter T6 already built a Claude Code hook path into Shatter's inbox (**C22**).
-- **Conflict rules:** all 5 from Burst; 1 heavy run per device; 75% per Claude account window; business hours 9:00 AM – 9:00 PM Central (O7). The rules engine is Burst B09's shared module, used by core.
+- **Objects:** `RunAgent` (Burst's "Agent", renamed so it doesn't clash with the Netting Agent), `Schedule`, `Run`, `RunEvent`, `OutputRef`, `Conflict` (§4).
+- **Occurrences** are expanded server-side (cron + RRULE + IANA tz).
+- **Ingest:** `POST /api/v1/run-events`, idempotent on `(runId, seq)`. Sources:
+  - the Iron manifest `agents/schedule.yaml` plus a public-repo poller (O2 a);
+  - one **Netting hook script** for Claude Code in opted-in projects (O3 c). It calls the Agent, which forwards to core. The session summary is attached to the run, and to the Shatter session if the run has a `sessionRef` (C22). Shatter's own inbox hook is retired in its Netting change run;
+  - systemd timers on the host;
+  - Frag session events.
+- **Rules:** all 5; 1 heavy run per device; 75% per Claude account window; business hours 9:00 AM – 9:00 PM Central (O7). The rules engine is Burst B09's shared module.
 - **Retention:** 90 days of runs, 30 days of full logs; outputs stay in Jolt (O12).
-- **Personal events:** Radicale CalDAV on the host, read-only in Burst Run 1 (O4 a).
-- **Later:** Netting becomes the scheduler (O2 c); `.ics` feed (O5 b).
+- **Personal events:** Radicale (CalDAV) on the host at `/dav/`, read-only in Burst Run 1 (O4 a).
 
 ### 2.9 Remote connection management
 
-Decided *(Grant 2026-12-12)*: VNC servers on each PC run only on request and are viewed through noVNC. The websockify bridge runs on core.
+Decided *(Grant 2026-12-12)*: VNC servers on each PC run only on request and are viewed through noVNC; the websockify bridge runs on core.
 
-**VNC session lifecycle (Draft):**
-1. A client (Shatter) asks core for a session to a device: `{ deviceId, mode: view-only | control }`.
-2. Core asks that device's Agent to start its VNC server bound to the PC's tailnet address, with a one-time password (A).
-3. Core starts a websockify bridge for that session only, on a per-session path, behind core's HTTPS with a single-use ticket.
-4. The client opens noVNC on that path. View only is the default; Control is a deliberate switch (Shatter improvement 4).
-5. On disconnect, or after [idle timeout] (N9), core stops the bridge and the Agent stops the VNC server.
+**VNC session** (C11):
+1. A client asks `POST /api/v1/remote/sessions { deviceId, mode }`. View only is the default.
+2. Core sends `vnc.start` down that PC's agent link. The Agent starts the VNC server bound to the PC's tailnet address, with a one-time password.
+3. Core starts websockify for this session only, at `/api/v1/remote/sessions/{id}/ws`, opened with a single-use ticket.
+4. The client opens noVNC there. Switching to Control is a deliberate action, allowed only to the device's owner or an admin, and shown with a red frame (Shatter improvement 4) (N9).
+5. On disconnect, or after **30 minutes idle** (N9), core stops websockify and the Agent stops the VNC server.
 
-- **Per-OS server:** UltraVNC on Windows was Shatter T8's pick, x11vnc in tests; Linux is **N9**.
-- **Shatter today:** Shatter T8 built noVNC plus a VNC bridge in the Shatter host, and starts UltraVNC from a Grant-provided `ultravnc.ini` (**C11**).
-- **Ports:** a registry of web ports on PCs (Shatter `PortConnection` with `protocol: web`). Ports marked "Show on phones" are proxied at `https://<port-id>.ports.[netting-host]/` with WebSockets (Hoard). Core probes each port every 15 s (A) (**C11**, **C23**).
-- **App launch and window streaming** *(Grant: Agent job)*: Run 2 (Draft). The technology is **N8**.
-- **3D on the host** *(Grant: parametric modeling plus mesh files only)*: which apps, and how they are reached, is **N12**.
+- **Servers** (N9): UltraVNC on Windows (Shatter T8, with its `.ini`). On Linux, x11vnc for X11 and wayvnc for Wayland (A).
+- **Ports** (C11, C23): one `Port` registry on core. Shatter creates ports (Hoard OPEN-20). Those marked **Show on phones** are proxied at `https://<port-id>.ports.[netting-host]/`, with WebSockets. Core probes each port every 15 s. Shatter's own host bridge is retired in its Netting change run.
+- **App launch and window streaming** *(Grant: an Agent job)*: Run 2. The technology is picked then (N8).
+- **3D on the host** *(Grant: parametric modeling plus mesh files only)* (N12): Run 2. FreeCAD (parametric) and MeshLab (mesh) run on the host and are opened through the same VNC-on-request path. The speech service has GPU priority.
 
-## 3. API contracts per app
+## 3. API contract
 
-### 3.1 What every app already agrees on
+### 3.1 Conventions (`packages/netting-api`, OpenAPI 3.1 + zod)
 
-All of the app specs that draft a Netting call already share these points, so this spec adopts them:
+- **Base** (C1): `https://[netting-host]/api/v1` on port 443, from phones, browsers and the Agent. On a PC, apps call their Agent at `http://127.0.0.1:3800/api/v1` (N17). The Agent serves `/agent/*` itself and forwards every other path to core unchanged, adding the device token (C2).
+- **Transport** (C4): HTTPS with the private CA on the tailnet. Plain HTTP only on loopback (app → Agent).
+- **Auth:** `Authorization: Bearer <token>`: the device token to core, the app token to the Agent.
+- **Bodies:** JSON, validated with zod on both sides. Errors are `{ code, message }`.
+- **Status codes:** 400 validation · 401 bad or revoked token (never retried) · 403 missing scope · 404 · 409 state clash (name exists, not empty) · **412 stale `If-Match`** · 413 too large · 421 wrong Host · 429 slow down.
+- **Writes:** `If-Match: <etag>` on every update. `Idempotency-Key` on every POST that creates something.
+- **Lists:** cursors (`?cursor=&limit=`) and an `ETag` on the list.
+- **Push** (C6): one SSE stream, `GET /api/v1/events?topics=a,b`, resumed with `Last-Event-ID`. Burst's WebSocket and LOCAL-SHARED's polling are retired in those apps' change runs.
+- **Backoff:** network errors back off with jitter, from 1 s up to 60 s. 401 and 403 are never retried.
+- **Spelling** (C21): Jolt's Agent calls, under `/agent/jolt/*`.
 
-- JSON bodies, validated with zod on both sides.
-- Tailnet only, with no request to any non-Netting host except the configured AI service (Hoard H1, Burst A12, Jolt).
-- Optimistic concurrency on writes, with a version or etag; a stale write is refused, never merged silently.
-- A server push channel for live updates, with resume after a reconnect.
-- `Idempotency-Key` on every POST that creates something (Hoard; Burst's `(runId, seq)` is the same idea).
-- 401 and 403 are never retried; network errors back off up to 60 s (Hoard, LOCAL-SHARED).
-- Logs hold ids, never content.
-- Contract first: Run 1 of each app builds against a fake; the real core implements the same contract later.
+### 3.2 Endpoints
 
-### 3.2 What they don't agree on (see §9)
+**Identity and devices**
 
-Base path and port (C1). Whether PC apps call core or only the Agent (C2). Auth scheme (C3). HTTP or HTTPS (C4). File API shape and conflict status (C5). Event feed (C6). Clip owner and object (C7, C8). Where Frag and Shatter sessions live (C9, C10). VNC and port bridge location (C11). Conflict choices and trash (C12). Speech status path (C13).
+| Call | Scope | Notes |
+| --- | --- | --- |
+| `POST /devices/pair { code, name, kind, os }` → `{ deviceId, token, scopes }` | none (code) | Single use, 10 min |
+| `GET /me` · `GET /devices` · `PATCH /devices/{id}` · `DELETE /devices/{id}` (revoke) | `status` / `admin` | |
+| `POST /pairing-codes { kind, userId }` · `GET /users` · `POST /users` · `PATCH /users/{id}` | `admin` | Hub only |
+| `GET /health` | none | Version, uptime, disk free, relay, the caller's path |
+| `GET /admin/services` | `admin` | Core, Headscale, DERP, speech, CalDAV, CA, fail2ban, disk |
 
-**Notation below.** `{base}` is the unified base path once C1 is answered. Each row shows the call **as drafted in that app's spec**, unchanged, so nothing is picked. The core service and the conflicts are listed beside it. "Agent" means the PC's `127.0.0.1:[agent-port]`.
+**Devices, figures, roots**
 
-### 3.3 Shatter (proprietary; Run 1 built, Run 2 next)
+| Call | Scope | Notes |
+| --- | --- | --- |
+| `GET /nodes` · `GET /nodes/{id}` | `status` | Online, last seen, path, apps running, capabilities |
+| `GET /nodes/{id}/reports?from&to` | `status` | 7-day history |
+| `GET /nodes/{id}/roots` · `PUT /nodes/{id}/roots` | `status` / owner | Authorized drives and folders (C28) |
+| `GET /nodes/{id}/fs/list?path` · `GET /nodes/{id}/fs/file?path` | `files:read` | Relayed to that Agent; only inside its authorized roots |
+| `GET /agent-link` (WebSocket) | device token | Agent only: heartbeat up, commands down (`vnc.start`, `vnc.stop`, `clips.list`, `clips.pull`, `fs.list`, `fs.read`) |
 
-Shatter Run 1 talks to its own host on port 3600 and makes no Netting call. Netting needs these from Shatter's next runs (from Shatter, Hoard and Jolt specs):
+**Events**: `GET /events?topics=` (SSE). Topics and types:
 
-| Need | As drafted | Core service | Auth | Events | Conflicts |
-| --- | --- | --- | --- | --- | --- |
-| Sessions | Shatter host files `session.json`, `shortcuts.json`, `summaries/`, `clips/` | 2.3 session store, kind `shatter` | Device token (C3) | `session.changed` (A) | C10 |
-| Nodes, mesh state | Tailscale CLI `status --json`, `up`, `down`; Headscale `--login-server [headscale-url]` (Run 2) | 2.2 registry | — | `device.online/offline` (Jolt) / `node.status` (Hoard) | C6 |
-| Clipboard sidebar | Jolt `list({type:"pinned", sessionRef})`, `list({type:"clip", deviceId})` + Pull, via Agent | 2.4 | App token via Agent | `clip.*` | C7, C8 |
-| Remote view | T8 noVNC + Shatter host bridge; UltraVNC | 2.9 VNC broker | Device token | `remote.session.*` (A) | C11 |
-| Open port / mobile ports | T9 Open port; Hoard `POST /ports` with `showOnPhones` | 2.9 port registry | Device token | `port.added/status/removed` (Hoard) | C11, C23 |
-| Claude Code summaries | T6 hook → `shatter` command → inbox | 2.8 run events and 2.3 | Agent | `run.*` | C22 |
-| Frag panel | `packages/frag` Host API 1.0 (T8b) | 2.6 via Frag | — | — | C17 |
+| Topic | Types |
+| --- | --- |
+| `devices` | `device.status` (online, offline, path, revoked) |
+| `files` | `file.changed`, `file.deleted`, `file.restored` |
+| `clips` | `clip.pinned`, `clip.unpinned` (core); `clip.captured`, `clip.deleted` (Agent-local stream) |
+| `sessions` | `session.updated`, `frag.note.added`, `frag.delta`, `frag.done` |
+| `ports` | `port.added`, `port.status`, `port.removed` |
+| `runs` | `run.updated`, `conflict.updated` |
+| `speech` | `transcript.done` |
+| `remote` | `remote.session.updated` |
+| `core` | `core.status` (Agent-local stream only) |
 
-### 3.4 Collide (AGPLv3; Run 4b built)
+**Files** (Jolt store)
 
-| Need | As drafted | Core service | Auth | Events | Conflicts |
-| --- | --- | --- | --- | --- | --- |
-| AI | Collide SPEC "AI route": all AI through Netting core; hidden unless the PC is connected to Claude | 2.6 `{base}/ai/run` | Device or app token (C2) | Stream | C1, C2 |
-| Recent | Jolt `list({sourceApp:"collide", limit:20})` + `subscribe` via Agent | 2.5 | App token | `item.*` | — |
-| Save to Shared | Jolt `save` / `put` via Agent | 2.5 | App token | `item.changed` | C5 |
-| .jolt markups | `@netting/jolt-format` | 2.5 versions | — | — | C12 |
-| Server storage | T36 Server mode, port 3500, no network server yet | Moves to 2.5 (A) | Access password today | — | C3, C4 |
-| Frag panel | `packages/frag` Host API (T8a) | via Frag | — | — | — |
-| Open from Distill | Distill `POST /apps/open { app:"collide", path }` via Agent | Agent | App token | — | — |
+| Call | Scope | Notes |
+| --- | --- | --- |
+| `GET /files?path=&q=&cursor=` | `files:read` | List a folder or search names |
+| `GET /files/by-path?path=` · `GET /files/{id}` (Range) · `GET /files/{id}/meta` · `GET /files/{id}/thumb?size=` | `files:read` | |
+| `POST /files { path, uploadId? | body? }` | `files:write` | New file or folder; 409 on a name clash |
+| `PUT /files/{id}` (`If-Match`) | `files:write` | 412 → conflict path (§2.5) |
+| `POST /files/{id}/move { path }` · `POST /files/{id}/copy { path }` | `files:write` | A move takes the note's `.assets/` with it if `withAssets` (Distill) |
+| `DELETE /files/{id}` | `files:write` | To Trash |
+| `GET /trash` · `POST /trash/{id}/restore` · `DELETE /trash/{id}` | `files:write` | 30 days |
+| `GET /files/{id}/versions` · `POST /files/{id}/versions/{v}/restore` | `files:write` | 10 versions |
+| `POST /files/{id}/export { target, purpose }` | `files:read` | Hoard; renderers stubbed (J-F3) |
+| `GET /quota` | `files:read` | Used and limit for the caller's user |
+| `POST /uploads` · `PUT /uploads/{id}/parts/{n}` · `POST /uploads/{id}/complete { sha256 }` | `files:write` | 5 MB parts |
 
-### 3.5 Frag (AGPLv3; Run 1 built)
+**Clips**
 
-| Need | As drafted | Core service | Auth | Events | Conflicts |
-| --- | --- | --- | --- | --- | --- |
-| Health | `GET /v1/health` at Settings `nettingHost` | core | none (A) | — | C1 |
-| Ask | `POST /v1/ai/run { action:"frag.ask", input:{prompt, images[]}, stream:true }` | 2.6 | Device or app token | Stream | C1, C2 |
-| Shared threads | `packages/scope` host on 3700, `x-frag-key`, `/events thread-changed`, 500 ms poll | 2.3 kind `frag` | Access password today | `session.changed` (A) | C3, C4, C6, C9 |
-| Sessions for phone and voice | Hoard `/frag/sessions*`; VOICE "Frag record" | 2.3 | Device token | `frag.note.added`, `frag.delta`, `frag.done`, `frag.session.updated` | C9 |
-| Add photo | Jolt `pick({accept:["image/*"], ...})` via Agent | 2.5 | App token | — | — |
-| Run events | Frag posts session start and end (Burst) | 2.8 | Agent | `run.*` | — |
+| Call | Scope | Notes |
+| --- | --- | --- |
+| `GET /pins` · `POST /pins { clipId, deviceId, label?, sessionRef? }` · `DELETE /pins/{id}` · `GET /pins/{id}/blob` | `clips` | A pin of a non-clean clip → 403 |
+| `GET /nodes/{id}/clips?since&limit&type` | `clips` | Another PC's unpinned clips, metadata only, relayed |
+| `POST /nodes/{id}/clips/{clipId}/pull` | `clips` | Content once, not stored on core |
+| `POST /pins/text { text }` | `clips` | Hoard H9 "send a text clip": goes straight to Pinned after the filter (A) |
 
-### 3.6 Jolt (AGPLv3; Run 1 next)
+**Sessions**
 
-Jolt's SPEC drafts the most complete Netting contract. It is reproduced here by reference, not copied: `../jolt/SPEC.md` "Netting core and Agent APIs Jolt needs".
+| Call | Scope | Notes |
+| --- | --- | --- |
+| `GET /sessions?kind=&app=&cursor=` · `GET /sessions/{id}` | `sessions` | |
+| `POST /sessions` · `PUT /sessions/{id}` (`If-Match`) · `DELETE /sessions/{id}` | `sessions` | |
+| `POST /sessions/{id}/items` | `sessions` | Append a message, note or shot (append-only) |
+| `POST /sessions/{id}/notes` · `POST /sessions/{id}/messages` | `sessions`, `ai` | Hoard's Frag calls; a message streams `frag.delta` and `frag.done` |
 
-| Need | As drafted | Core service | Auth | Events | Conflicts |
-| --- | --- | --- | --- | --- | --- |
-| Devices | `GET /v1/devices` | 2.2 | Device key | `device.online/offline` | C6 |
-| Shared files | `GET /v1/fs/list|stat|file`, `PUT /v1/fs/file?path&ifVersion` (409), `POST /v1/fs/mkdir|move|copy|trash|restore`, `DELETE /v1/fs/trash/:id`, `GET /v1/fs/search`, `GET /v1/quota` | 2.5 | Device key | `fs.changed` | C5, C6 |
-| Pins | `GET/POST /v1/pins`, `DELETE /v1/pins/:id`, `GET /v1/pins/:id/blob` | 2.4 | Device key | `pin.added/removed` | C8 |
-| Peer pull | `POST /v1/peer/pull` | 2.4 | Device key | — | — |
-| Agent API (loopback) | `/v1/apps/register`, `/v1/status`, `/v1/clips*`, `/v1/events`, `/v1/local/*`, `/v1/jolt/pick|save|put|list|open`, `/v1/settings/filter` | Agent | App token | `clip.captured/deleted`, `item.changed`, `core.status` | C2, C28 |
-| Conflict window | `jolt.resolveConflict({path, mine, theirs, baseRev})` → `copy | merge | overwrite`, via Agent | Agent + 2.5 | App token | — | C12 |
-| Enrolment | One-time code in Jolt Settings → device key | 2.1 | — | — | C3 |
+Hoard's `/frag/sessions*` become `/sessions?kind=frag` and `/sessions/{id}/…`.
 
-### 3.7 Distill (AGPLv3; Run 1 after Jolt)
+**AI**: `POST /ai/run` (streamed) · `GET /ai/config` · `PUT /ai/config` · `POST /ai/config/test` · `GET /ai/actions`.
 
-| Need | As drafted (base `https://[netting-host]:[netting-port]/v1`) | Core service | Auth | Events | Conflicts |
-| --- | --- | --- | --- | --- | --- |
-| Files | `GET /files?scope=shared&path=`, `GET /files/{path}` (+ `rev`), `PUT /files/{path}` with `If-Match` (409), `POST /files/move`, `DELETE /files/{path}` | 2.5 | Device token | — | C5 |
-| Change feed | `GET /changes?paths=&since=<cursor>` (SSE) | 2.5 | Device token | `file.changed` (A) | C6 |
-| Clips | `GET /jolt/clips?limit=50` | 2.4 | Device token | — | C2, C8 |
-| Jolt on the PC | `jolt.pick`, `jolt.reveal`, `jolt.resolveConflict` via Agent | Agent | App token | — | C12 |
-| Frag | `GET /frag/sessions`, `GET /frag/sessions/{id}` | 2.3 | Device token | — | C9 |
-| Transcription | `GET /transcribe/status`, `POST /transcribe {path}`, `GET /jobs/{id}`; event `transcript.done` | 2.7 | Device token | `transcript.done` | C13 |
-| AI | `POST /ai/run { action, noteId, selection?, input }` | 2.6 | Device token | Stream | — |
-| Open in Collide | `POST /apps/open` via Agent | Agent | App token | — | — |
+**Voice** (`VOICE.md`, now under `/api/v1`): `GET /speech/status` · `POST /transcribe { path, language? }` · `GET /jobs/{id}` · `POST /voice/sessions` · `POST /voice/sessions/{id}/answer` · `POST /voice/sessions/{id}/mode` · `POST /voice/sessions/{id}/end` · `GET /voice/sessions/{id}`; WebRTC data channel for captions.
 
-### 3.8 Burst (AGPLv3; Run 1 last in the queue)
+**Schedules** (Burst): `GET /run-agents` · `GET /schedules` · `GET /schedules/{id}` · `GET /occurrences?from&to&agent&device` · `GET /runs?from&to&agent&device&status&since` · `GET /runs/{id}` · `GET /runs/{id}/log?tail=` · `POST /run-events` · `GET /conflicts?from&to`; CalDAV at `https://[netting-host]/dav/`.
 
-| Need | As drafted (prefix `/api`, port `[burst-port]` / "[Netting core port]") | Core service | Auth | Events | Conflicts |
-| --- | --- | --- | --- | --- | --- |
-| Devices, agents | `GET /api/devices`, `GET /api/agents` | 2.2, 2.8 | Device token | — | C1, C20 |
-| Schedules | `GET /api/schedules`, `/:id`; Run 2: `POST`, `PATCH`, pause, resume, `DELETE` | 2.8 | Device token | — | — |
-| Occurrences | `GET /api/occurrences?from&to&agent&device` | 2.8 | Device token | — | — |
-| Runs, logs | `GET /api/runs?...`, `/:id`, `/:id/log?tail=200` | 2.8 | Device token | — | — |
-| Ingest | `POST /api/run-events` (idempotent on `(runId, seq)`) | 2.8 | Agent / poller | — | C22 |
-| Live | `WS /api/live` topics `runs`, `devices`, `conflicts` | event feed | Device token | `runs`, `devices`, `conflicts` | C6 |
-| Conflicts | `GET /api/conflicts?from&to` | 2.8 | Device token | — | — |
-| Personal events | `/dav/` (Radicale proxied) | Radicale | CalDAV auth (A) | — | — |
-| Outputs | Jolt API | 2.5 | — | — | — |
+**Remote and ports**: `POST /remote/sessions { deviceId, mode }` · `GET /remote/sessions` · `POST /remote/sessions/{id}/mode { mode }` · `DELETE /remote/sessions/{id}` · `GET /remote/sessions/{id}/ws?ticket=` (WebSocket) · `GET /ports?mobile=` · `POST /ports` · `PATCH /ports/{id}` · `DELETE /ports/{id}` · `POST /ports/{id}/open` (proxy cookie).
 
-### 3.9 Hoard (licence OPEN-10 (A); Run 1 after Distill)
+**Agent-local only** (`http://127.0.0.1:3800/api/v1/agent/…`, app token)
 
-Hoard drafts its contract as `packages/netting-api` (OpenAPI 3.1 + zod) and says the other runs should review it rather than invent their own. Base `https://[netting-host]/api/v1`, `Authorization: Bearer <device token>`, cursors and ETag, `Idempotency-Key`, errors `{ code, message }`.
+| Call | Who uses it |
+| --- | --- |
+| `POST /agent/apps/register` · `GET /agent/status` | Every PC app |
+| `GET /agent/clips?since&limit&type` · `GET /agent/clips/{id}` · `GET /agent/clips/{id}/blob` · `DELETE /agent/clips/{id}` · `DELETE /agent/clips` · `GET /agent/events` | Jolt, Shatter |
+| `GET /agent/local/roots` · `GET /agent/local/list?path` · `GET /agent/local/file?path` · `POST /agent/local/write` · `POST /agent/local/rename` · `POST /agent/local/trash` | Jolt, Distill |
+| `POST /agent/jolt/pick` · `POST /agent/jolt/save` · `POST /agent/jolt/put` · `GET /agent/jolt/list` · `POST /agent/jolt/open` · `POST /agent/jolt/reveal` · `POST /agent/jolt/resolve-conflict` | Collide, Shatter, Frag, Distill |
+| `POST /agent/apps/open { app, path }` | Distill → Collide, Burst → Shatter |
+| `GET /agent/settings/filter` · `PUT /agent/settings/filter` | Jolt Settings |
 
-| Need | As drafted | Core service | Events | Conflicts |
-| --- | --- | --- | --- | --- |
-| Devices | `POST /devices/pair`, `GET /me`, `GET /devices`, `DELETE /devices/{id}` | 2.1 | — | C3 |
-| Health | `GET /health` (version, uptime, disk free, relay, this device's path) | core | — | — |
-| Computers | `GET /nodes`, `GET /nodes/{id}` | 2.2 | `node.status` | C6 |
-| Events | `GET /events` (SSE, `Last-Event-ID`) | feed | `node.status`, `clip.added`, `clip.pinned`, `file.changed`, `frag.*`, `port.*` | C6 |
-| Files | `GET /jolt/shared?path=&q=`, `GET /jolt/files/{id}` (Range), `/thumb`, `PUT /jolt/files/{id}` (`If-Match` etag; 412 → conflict copy), `POST /jolt/files` | 2.5 | `file.changed` | C5, C12 |
-| Clips | `GET /jolt/clips?scope=shared`, `POST /jolt/clips` | 2.4 | `clip.*` | C8 |
-| Frag | `GET /frag/sessions`, `/{id}`, `POST .../notes`, `POST .../messages` (streams `frag.delta`/`frag.done`) | 2.3, 2.6 | `frag.*` | C9 |
-| Uploads | `POST /uploads`, `PUT /uploads/{id}/parts/{n}`, `POST /uploads/{id}/complete` | 2.5 | — | — |
-| Ports | `GET /ports?mobile=true`, `POST /ports/{id}/open` (proxy cookie) | 2.9 | `port.*` | C11 |
-| Voice | VOICE `/voice/sessions*`, WebRTC, captions data channel (V8 contract) | 2.7 | — | — |
+### 3.3 Per-app map
 
-### 3.10 Netting desktop app
+The "Was" column is each app's own draft. It stays as built until that app's Netting change run (§10). The "Now" column is the contract above.
 
-The desktop app is a client of the same contract, with `admin` scope for the hub screens: devices, pairing, users (N13), services health, AI service, storage, remote sessions. It needs no endpoint of its own beyond `{base}/admin/*` for service health and settings (Draft).
-
-### 3.11 Event names (as drafted, to unify after C6)
-
-| Meaning | Jolt | Hoard | Distill | Burst | LOCAL-SHARED |
-| --- | --- | --- | --- | --- | --- |
-| Device came online or went offline | `device.online`, `device.offline` | `node.status` | — | topic `devices` | — |
-| Shared file changed | `fs.changed` | `file.changed` | change feed entry | — | — |
-| Pin added or removed | `pin.added`, `pin.removed` | `clip.pinned` | — | — | — |
-| Clip captured | `clip.captured` (Agent) | `clip.added` | — | — | — |
-| Frag thread changed | — | `frag.session.updated`, `frag.note.added` | — | — | `thread-changed` |
-| AI stream | — | `frag.delta`, `frag.done` | stream body | — | — |
-| Run changed | — | — | — | topic `runs` | — |
-| Transcript done | — | — | `transcript.done` | — | — |
+| App | Was | Now |
+| --- | --- | --- |
+| **Shatter** (proprietary) | Own host on 3600 (HTTP, access password): sessions, communal clips, VNC bridge, Open port; Tailscale CLI; T6 inbox hook | Sessions → `/sessions?kind=shatter`; clips → `/agent/clips`, `/pins` (Jolt client); VNC → `/remote/sessions`; ports → `/ports` with `showOnPhones`; hook → Netting hook script → `/run-events`; Headscale `--login-server` (Run 2 S1) |
+| **Collide** (AGPL) | Server mode on 3500 (no network server); AI "through Netting core" | Recent and Save → `/agent/jolt/*`; markups as `.jolt` (`@netting/jolt-format`); AI → `/ai/run` through the Agent |
+| **Frag** (AGPL) | `GET /v1/health`, `POST /v1/ai/run`; Shared threads on a Frag host on 3700 (`x-frag-key`, polling) | `/health`, `/ai/run` through the Agent; Shared threads → `/sessions?kind=frag`, `session.updated` events; offline → Claude Code CLI (unchanged) |
+| **Jolt** (AGPL) | `/v1/fs/*` (`ifVersion`, 409), `/v1/pins`, `/v1/peer/pull`, `/v1/devices`, SSE `fs.changed`; Agent `/v1/*` | `/files/*` (`If-Match`, 412), `/pins`, `/nodes/{id}/clips/{clipId}/pull`, `/nodes`, `file.changed`; Agent `/agent/*` |
+| **Distill** (AGPL) | `/v1/files/{path}` (`rev`, 409), `/v1/changes`, `/v1/jolt/clips`, `/v1/frag/sessions`, `/v1/transcribe/status` | `/files/*` (`If-Match`, 412), `/events?topics=files`, `/agent/clips` and `/pins`, `/sessions?kind=frag`, `/speech/status`; offline AI → Claude Code CLI |
+| **Burst** (AGPL) | `/api/*` on `[burst-port]`, `WS /api/live` | `/api/v1/*` as above, `/events?topics=runs,devices`; `/agents` → `/run-agents` |
+| **Hoard** (AGPL) | `/api/v1/*` (its `packages/netting-api` draft) | The same base; `/jolt/*` → `/files/*`, `/pins`; `/frag/sessions*` → `/sessions*`; `node.status` → `device.status`; `clip.added` → `clip.pinned` |
+| **Netting desktop app** | — | Same contract, with `admin` scope in the hub |
 
 ## 4. Data model
 
-Core owns these objects. Schemas live in `packages/netting-api` (zod, exported as OpenAPI 3.1) (A, Hoard's choice). Where app specs define the same thing differently, both are noted.
+The schemas live in `packages/netting-api` (zod, exported as OpenAPI 3.1, Apache-2.0).
 
 ```ts
-User          { id, name, role: "admin" | "member", aiService: AiServiceConfig, quotaBytes?, createdAt }   // N13
+User            { id, name, role: "admin" | "member", quotaBytes, aiService: AiServiceConfig, createdAt }
 
-Device        { id, userId, name, kind: "host" | "pc" | "phone" | "tablet" | "browser",
-                os: "windows" | "linux" | "macos" | "ios" | "android",
-                headscaleNodeId, tags: string[],                 // e.g. tag:pc, tag:phone (N24)
-                online, lastSeen, path?: "direct" | "relayed",
-                agentVersion?, capabilities: Capability[],
-                scopes: Scope[], pairedAt, revokedAt? }
-Capability    "vnc" | "window-stream" | "ai-workload" | "clip-capture" | "app-launch"
-DeviceReport  { deviceId, at, cpuPct, ram: {used, total}, gpus: {name, utilPct, vramUsed, vramTotal}[],
-                disks: {mount, used, total}[], appsRunning: {app, version, running}[] }   // N16 interval, retention
-AuthorizedRoot{ deviceId, path, access: "read" | "read-write", label }                   // C28 vs Jolt J1
-DeviceToken   { id, deviceId, scopes, createdAt, lastUsedAt, revokedAt? }                // value never stored in clear (A: hash)
-AppToken      { id, deviceId, app: SourceApp, createdAt, revokedAt? }                    // issued by the Agent
-PairingCode   { id, userId, expiresAt, usedAt?, kind: "pc" | "phone" }                    // single use, 10 min (Hoard A)
+Device          { id, userId, name, kind: "host" | "pc" | "phone" | "tablet" | "browser",
+                  os: "windows" | "linux" | "macos" | "ios" | "android",
+                  headscaleNodeId, tags: ("tag:host" | "tag:pc" | "tag:phone")[],
+                  online, lastSeen, path?: "direct" | "relayed", agentVersion?,
+                  capabilities: ("vnc" | "clip-capture" | "app-launch" | "window-stream" | "ai-workload")[],
+                  scopes: Scope[], pairedAt, revokedAt? }
+DeviceReport    { deviceId, at, cpuPct, ram: { used, total },
+                  gpus: { name, utilPct, vramUsed, vramTotal }[], disks: { mount, used, total }[],
+                  appsRunning: { app, version, running }[] }                 // 10 s watched / 60 s, 7 days
+AuthorizedRoot  { deviceId, path, access: "read" | "read-write", label }    // default none
+DeviceToken     { id, deviceId, scopes, tokenHash, createdAt, lastUsedAt, revokedAt? }
+AppToken        { id, deviceId, app: SourceApp, tokenHash, createdAt, revokedAt? }   // on the Agent
+PairingCode     { id, userId, kind: "pc" | "phone" | "browser", codeHash, expiresAt, usedAt? }
 
-SourceApp     "shatter" | "collide" | "frag" | "jolt" | "distill" | "burst" | "hoard" | "netting"
-              | "claude-app" | "chatgpt-app" | "claude-code" | "other-app"           // Jolt list + distill, burst, netting
+SourceApp       "shatter" | "collide" | "frag" | "jolt" | "distill" | "burst" | "hoard" | "netting"
+                | "claude-app" | "chatgpt-app" | "claude-code" | "other-app"
 
-Item          { id, scope: "local" | "shared", name, kind: "file" | "folder", mime, size, sha256,
-                path, sourceDevice, sourceApp, createdAt, modifiedAt,
-                version,                 // Jolt; Distill calls it rev, Hoard etag (C5)
-                format: "jolt" | "plain", ownerApp?: "collide" | "frag",
-                trashed, tags: string[], sessionRef? }                                // Jolt SPEC
-ItemVersion   { itemId, version, sha256, size, savedAt, savedBy, reason: "update" | "overwrite" | "merge" }   // .jolt now; plain per N22
-TrashEntry    { id, itemId, path, trashedAt, trashedBy, expiresAt? }                   // C12, N22
-Upload        { id, path | folderId, size, sha256, parts, state }                      // Hoard
+Item            { id, userId, scope: "local" | "shared", name, kind: "file" | "folder", mime, size, sha256,
+                  path, sourceDevice, sourceApp, createdAt, modifiedAt,
+                  version,                    // also the etag; Distill "rev" and Hoard "etag" are this
+                  format: "jolt" | "plain", ownerApp?: "collide" | "frag",
+                  trashed, tags: string[], sessionRef? }
+ItemVersion     { itemId, version, sha256, size, savedAt, savedBy, reason: "update" | "merge" }   // last 10
+TrashEntry      { id, itemId, path, trashedAt, trashedBy, reason: "delete" | "overwrite", expiresAt }   // 30 days
+Upload          { id, userId, targetPath, size, sha256, partSize: 5242880, partsDone, state }
 
-Clip          // three shapes today (C8):
-              //  Shatter:  { id, sessionId, type, origin, content|fileRef, sourcePC, createdAt, scope: local|communal, pinnedBy, flagged }
-              //  Jolt:     { id, deviceId, sourceApp, capturedAt, type, content?, blobRef?, preview, size, sha256,
-              //              filter: { status: clean|masked|blocked, reason?, rule? } }
-              //  Hoard:    { id, type, origin, sourcePC, createdAt, pinned, masked, preview }
-PinnedClip    { id, clipId, type, content? | blobRef, sourceDevice, sourceApp, capturedAt,
-                pinnedBy, pinnedAt, label?, sessionRef? }                              // Jolt SPEC; stored on core
+Clip            { id, deviceId, sourceApp, capturedAt, type: "text" | "markdown" | "image" | "file" | "snip",
+                  content?, blobRef?, preview, size, sha256,
+                  filter: { status: "clean" | "masked" | "blocked",
+                            reason?: "os-private" | "app-denylist" | "secret-pattern" | "size-limit", rule? } }
+                  // lives on the Agent; masked = filter.status != "clean"
+PinnedClip      { id, clipId, userId, type, content? | blobRef, sourceDevice, sourceApp, capturedAt,
+                  pinnedBy, pinnedAt, label?, sessionRef? }                  // on core, never expires
 
-SessionRecord { id, kind: "shatter" | "frag" | "voice", ownerApp, scope, ownerDevice,
-                sharedId?, version, createdAt, modifiedAt, body }                        // 2.3; body per owner schema
+SessionRecord   { id, kind: "shatter" | "frag" | "voice", ownerApp, userId, scope, ownerDevice,
+                  sharedId?, version, createdAt, modifiedAt, body }
 
-AiServiceConfig { kind: [N10], model, endpoint?, credentialRef }                        // credential in the host secret store (N15)
-AiRequest     { id, userId, deviceId, app, action, service, startedAt, endedAt, tokensIn?, tokensOut?, status }   // no bodies
+AiServiceConfig { kind: "claude" | "openai" | "local", model, endpoint?, credentialRef }   // key in the host secret store
+AiRequest       { id, userId, deviceId, app, action, service, startedAt, endedAt?,
+                  tokensIn?, tokensOut?, status }                            // no bodies
 
-VoiceSession, IssueEntry, Turn, PendingWrite, TranscribeJob                              // VOICE.md "Data model", unchanged
+VoiceSession, IssueEntry, Turn, PendingWrite, TranscribeJob                  // VOICE.md, unchanged
+RunAgent, Schedule, Run, RunEvent, OutputRef, Conflict, Event                // Burst SPEC; its "Agent" is RunAgent here
 
-BurstAgent, Schedule, Run, RunEvent, OutputRef, Conflict, Event                          // Burst SPEC "Data model", unchanged
-                                                                                         // "Agent" is renamed BurstAgent here only,
-                                                                                         // to avoid a clash with the Netting Agent (A)
+RemoteSession   { id, deviceId, requestedBy, protocol: "vnc", mode: "view-only" | "control",
+                  state: "starting" | "live" | "ended" | "failed", ticketHash, ticketExpiresAt,
+                  startedAt, lastActivityAt, endedAt?, endReason?: "user" | "idle" | "revoked" | "error" }
+Port            { id, userId, label, project, deviceId, port, scheme: "http" | "https", path,
+                  protocol: "vnc" | "web" | "custom", showOnPhones, createdBy: "shatter" | "cli",
+                  status: "up" | "down" | "unknown", lastChecked, proxyUrl? }   // Shatter PortConnection + Hoard MobilePort
 
-RemoteSession { id, deviceId, requestedBy: deviceId, protocol: "vnc", mode: "view-only" | "control",
-                state: "starting" | "live" | "ended" | "failed", bridgePath, ticketExpiresAt,
-                startedAt, endedAt?, endReason?: "user" | "idle" | "revoked" | "error" }
-Port          { id, label, project, deviceId, port, scheme: "http" | "https", path,
-                protocol: "vnc" | "web" | "custom", showOnPhones, createdBy: "shatter" | "hoard" | "cli",
-                status: "up" | "down" | "unknown", lastChecked, proxyUrl? }              // Shatter PortConnection + Hoard MobilePort (C23)
-
-FeedEvent     { id (monotonic), type, at, userId, scope?, subject: { kind, id }, payload }   // C6 decides names and transport
+FeedEvent       { id (monotonic), topic, type, at, userId, subject: { kind, id }, payload }
 ```
 
 **Rules**
 
-- Times are stored in UTC and shown in the viewer's zone (America/Chicago for Grant, Burst O6).
-- Every id that crosses PCs is unique across PCs (LOCAL-SHARED §2).
-- Settings are always Local and never Shared (LOCAL-SHARED §3; Frag D16).
-- Every write is all-or-nothing: a temp file, then a rename (LOCAL-SHARED §2).
+- Times are stored in UTC and shown in the viewer's zone.
+- Ids that cross PCs are unique across PCs (LOCAL-SHARED §2).
+- Settings are always Local and never Shared.
+- Writes are all-or-nothing: a temp file, then a rename.
+- Tokens, codes and tickets are stored as hashes only.
 
 ## 5. Netting desktop app screens
 
 Decided *(Grant 2026-12-12)*: a copy of the Shatter design, with a Windows-style lower taskbar for the applications and the upper tab bar kept for each app's own tabs. React (the same as Collide), not Next.js.
 
-`Draft (not yet approved by Grant):` one window. The upper tab bar holds the **active app's** tabs (Shatter's session tabs, Jolt's folder tabs, Distill's note tabs). The viewing area shows the active app with its own left and right sidebars. The lower taskbar switches apps. The prototype (`desktop/`) instead uses floating windows with title bars; that difference is **C15**. Whether the shell is Electron or the browser build served by core is **N19**.
+- **One window** (C15): the upper tab bar holds the **active app's** tabs. The viewing area shows the active app with its own sidebars. The lower taskbar switches apps. The `desktop/` prototype (floating windows) stays the prototype base, not the layout.
+- **Shell** (N19): one React app with two builds. The Electron shell on PCs, which runs next to the Agent; and the browser build, served by core at `https://[netting-host]/`.
+- **Licence** (C17): AGPLv3 with dual licensing, like core. Grant owns the Shatter design it reuses.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ [app mark] Tabs of the ACTIVE app:  Conveyor HMI ×  Server PC ×  +       ● Host  ⚙    │  ← upper tab bar (Shatter header)
+│ [mark] Tabs of the ACTIVE app:  Conveyor HMI ×  Server PC ×  +            ● Host  ⚙   │  ← upper tab bar (Shatter header)
 ├──────────────┬─────────────────────────────────────────────────────┬───────────────────┤
-│ App's left   │                                                     │ App's right       │
-│ sidebar      │          Active app's viewing area                   │ sidebar           │
-│ (as in that  │          (Shatter: live view; Jolt: files;           │ (Shatter: Clip-   │
-│ app's spec)  │           Distill: editor; Burst: week grid …)       │ board, Copies,    │
-│              │                                                     │ Frag)             │
+│ App's left   │            Active app's viewing area                 │ App's right       │
+│ sidebar      │  (Shatter live view · Jolt files · Distill editor ·  │ sidebar           │
+│              │   Burst week grid · Netting hub …)                    │                   │
 ├──────────────┴─────────────────────────────────────────────────────┴───────────────────┤
-│ App status bar (the active app's own)                                                  │
+│ App status bar                                                                         │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ [NETTING] [N][S][C][F][J][D][B]  …                  [netting-host · tailnet] [pc-1] 12:41│  ← lower taskbar
-│           ▔▔▔    ▔▔▔ ▔▔▔ (open marks; the active app has a long bar)          Sat Dec 12 │
+│ [NETTING]  [N][S][C][F][J][D][B]                    [netting-host · tailnet] [pc-1] 12:41│  ← lower taskbar
+│             ▔▔▔   ▔  ▔  (short bar = open, long bar = active)                Sat Dec 12 │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-| # | Screen | What it shows | Source |
-| --- | --- | --- | --- |
-| D1 | Desktop (taskbar + active app) | Above. Taskbar: NETTING launcher button; one tile per app with the app's icon on its ground; a short bar under open apps, a long bar under the active one; right side: host and tailnet status, this PC's name, clock and date | Distill canvas "Netting OS taskbar"; Shatter canvas board 5 |
-| D2 | Launcher | NETTING opens it: search apps and screens, recent items, tile or close all, sign out | `desktop/README.md` launcher |
-| D3 | Netting hub (the Netting app itself) | Tabs: **Devices** (online, path, figures, authorized folders, capabilities, revoke), **Services** (core, Headscale, DERP, speech, CalDAV, CA, fail2ban, disk: green/amber/red), **Storage** (used / about 2 TB, quota), **AI** (the user's service, test, queue), **Remote** (live VNC sessions, end), **Users** (N13) | Draft |
-| D4 | Add device | Choose PC or phone → pairing code (and, for phones, the Headscale pre-auth QR and the CA profile) → waits for the device → name it | Hoard S0; Jolt enrolment |
-| D5 | First-run setup (host) | Runs once on the host: admin user, host name, CA, Headscale, storage volume, AI service, speech models download, fail2ban; ends on D4 | §7.1; N6 |
-| D6 | Host unreachable | Taskbar tray turns amber or red; apps follow their own offline rules (Jolt J2, Distill O5, Frag "waiting for host"); AI actions hidden unless the PC is connected to Claude | AI rule |
-| D7 | Conflict window | Jolt's window, shown over any app | Jolt; C12 |
-| D8 | Settings | This PC: Agent status, clip capture on/off, denylist (Jolt T9), authorized folders, VNC on request allowed, AI workloads offered; appearance | Draft |
+**Taskbar order** (C16, N20): Netting, Shatter, Collide, Frag, Jolt, Distill, Burst (the token rev 3 order, then Burst at the end). Hoard is the mobile app and is not on the desktop taskbar.
 
-- **Taskbar order:** the icon tokens rev 3 order is Netting, Shatter, Collide, Frag, Jolt, Distill. Burst and Hoard are not in that list (**C16**, **N20**).
-- **Icons:** the coloured icon goes outside the app (window, taskbar tile, installer); inside the app, the mark is drawn in `currentColor` (icon rules, 2026-12-10). The Netting icon is black ink `#0B0B0A`, draft.
-- **Design tokens:** Collide's `design-system/`, read-only, like Shatter, Jolt and Burst. Theme Aura Lichen (A, the same as Shatter and Jolt).
+| # | Screen | What it shows |
+| --- | --- | --- |
+| D1 | Desktop | Above. Taskbar: NETTING launcher button; one tile per app (icon on its ground); open and active bars; right side: host and tailnet state (green, amber relayed, red unreachable), this PC's name, clock and date |
+| D2 | Launcher | Search apps and screens, recent items, tile or close all, sign out |
+| D3 | Netting hub | Tabs: **Devices** (online, path, figures, authorized folders, capabilities, Revoke) · **Services** (core, Headscale, DERP, speech, CalDAV, CA, fail2ban, data disk: green/amber/red) · **Storage** (used of 2 TB, per-user quotas, Trash) · **AI** (this user's service, model, Test, queue, where data goes) · **Remote** (live VNC sessions, End) · **Users** (admin: add, role, quota) |
+| D4 | Add device | PC, phone or browser → pairing code; phones also get the Headscale QR and the CA profile → waits → name it |
+| D5 | First-run setup | On the host only (§7.1 step 6): admin user, names, CA, Headscale, data disk, AI service, speech models, fail2ban; ends on D4 |
+| D6 | Host unreachable | Tray turns red; each app follows its own offline rule (Jolt J2, Distill O5, Frag "waiting for host"); AI actions hidden unless the PC has the Claude Code CLI signed in |
+| D7 | Conflict window | Jolt's window over any app (§2.5) |
+| D8 | This PC | Agent status, clip capture on/off, denylist, authorized folders, "Allow VNC on request", appearance |
+
+- **Icons:** the coloured icon outside the app (window, taskbar tile, installer); the mark in `currentColor` inside the app (icon rules, 2026-12-10). The Netting icon is black ink `#0B0B0A` (draft).
+- **Design tokens:** Collide's `design-system/`, read-only. Theme Aura Lichen, as Shatter and Jolt.
 
 ## 6. Security model
 
 **Exposure**
 
-- Core binds only to the host's tailnet address and to loopback (LOCAL-SHARED §5 rule, applied to core). It never binds `0.0.0.0` or `::`. It answers only requests whose Host header is its own name, else 421.
-- Headscale and its DERP relay are the only things that may face the internet, and only if N5 says so. fail2ban guards 443 *(Grant)*. If core and Headscale share 443, a reverse proxy routes by hostname (N5).
-- Headscale ACL (Draft, N24): `tag:pc` may reach the host and other PCs' VNC ports only during a RemoteSession (A); `tag:phone` may reach `[netting-host]:443` only (Hoard); `tag:host` may reach Agents' `ai-workload` ports.
-- HTTPS everywhere on the tailnet with the private CA (Hoard, Distill, Burst, VOICE). The plain-HTTP app hosts (3500, 3600, 3700) are **C4**.
+- Core binds only the host's tailnet address (port 443) and 127.0.0.1. It never binds `0.0.0.0` or `::`, and it answers 421 to a wrong Host header.
+- Headscale binds the host's LAN address on 443 (control and DERP) and 3478/UDP (STUN). These are the only ports forwarded from the router (N5).
+- fail2ban guards the public 443 *(Grant)*: Headscale auth failures and a TLS-handshake flood jail (A). Core has its own limit: after 5 wrong credentials from one address, each try waits 1 s.
+- **Headscale ACL** (N24):
+  - `tag:pc` reaches `tag:host:443`, and other PCs' VNC ports only while a RemoteSession is live (core updates the rule).
+  - `tag:phone` reaches `tag:host:443` only.
+  - `tag:host` reaches every PC (the agent link is outbound, so this is only for VNC and probes).
+- **Certificates** (N7): the private CA is built into core. Root valid 10 years; host and `*.ports.[netting-host]` certificates valid 90 days, renewed automatically. The Agent installer adds the root to the PC's trust store after the user agrees. Phones install the CA profile (Hoard S0). The public Headscale name uses a Let's Encrypt certificate, so Tailscale clients trust it without the CA (N5).
 
 **Secrets**
 
-- Where secrets live: device tokens in each device's OS credential store. App tokens in the Agent's store (Windows Credential Manager, A). AI service keys, the CA key and the Headscale API key in the host secret store (**N15**). VNC one-time passwords exist only in memory for one session.
-- Never stored in plain text: passwords (scrypt hash only, LOCAL-SHARED §5), tokens (hash only, A).
-- Never in: the repository (public), logs, settings files, Shared, events, URLs or query strings.
+- Where they live (N15): host secrets (CA key, AI service keys, Headscale API key, session-signing key) are files with mode 0600 under `/etc/netting/secrets/`, on the encrypted system disk, and passed to services with systemd `LoadCredential`. TPM sealing comes later. Device tokens are in each device's OS credential store. App tokens are in the Agent's store.
+- Stored as hashes only: passwords, tokens, pairing codes, tickets.
+- Never in: the repository (it's public), logs, settings files, Shared, events, URLs or query strings.
 
-**Clip filter** (Jolt SPEC "Security", unchanged)
+**Clip filter** (Jolt SPEC "Security", unchanged): private-flag clips, denylisted apps and Netting's own secrets are never captured. Masked or blocked clips keep only a stub on the Agent. `@netting/clip-filter` with synthetic fixtures.
 
-- Never captured: clips Windows marks private, clips from denylisted apps, and Netting's own secrets.
-- Masked or blocked clips keep only a stub on the Agent, can never be pinned, pulled, listed or saved, and never reach core.
-- `@netting/clip-filter` rules and synthetic fixtures (Jolt T5).
+**Never syncs** (to core or to another device)
 
-**What never syncs** (to core or to another device)
-
-1. Settings (every app; LOCAL-SHARED §3).
+1. Settings, in every app.
 2. Device keys, app tokens, Headscale pre-auth keys, the CA key, AI service keys, VNC passwords.
-3. Masked or blocked clip content, and unpinned clip content (except one peer pull on request).
-4. Local items, unless the user shares them (Jolt, Distill, Frag).
+3. Masked or blocked clip content, and unpinned clip content (except one Pull on request).
+4. Local items, unless the user shares them.
 5. Picture data in a Frag "Text only" share (Frag D18).
-6. Protected folders: `~/.ssh`, `%APPDATA%\Microsoft\Credentials`, the Agent's own data folder (Jolt).
-7. Per-PC caches, queues and indexes (Distill `%APPDATA%/Distill/`, LOCAL-SHARED read cache).
-8. Prompt and response bodies in AI logs; audio outside the host (VOICE).
+6. Protected folders (`~/.ssh`, `%APPDATA%\Microsoft\Credentials`, the Agent's data folder), and anything outside a PC's authorized roots.
+7. Per-PC caches, queues and indexes.
+8. Prompt and response bodies in AI logs. Audio never leaves the host (VOICE).
 
-**Abuse limits:** 5 wrong credentials from one address, then 1 s per try (LOCAL-SHARED §5); request bodies capped (6 MB outside uploads, LOCAL-SHARED §5) (A); uploads chunked.
+**Licence boundaries** (C17): proprietary Shatter calls Netting through the Apache-2.0 packages (`netting-api`, `netting-client`, `@netting/jolt-client`). Shatter's existing AGPL parts (the Collide shell, `packages/frag`) are fine while Grant holds every copyright. All agent-written code is Grant's, and a contributor licence agreement is needed before any outside contribution.
 
-**Licence boundaries:** apps under other licences call Netting through the Apache-2.0 SDK and API (`@netting/jolt-client`, `packages/netting-client` (A)), so proprietary Shatter never links AGPL code. Shatter's existing AGPL parts are **C17**.
+## 7. Install and setup guide
 
-## 7. Install and setup
+Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-12-12). These steps are the guide until the installer exists; the installer (NT14 task) automates them. Commands follow each tool's docs at the time of writing; check versions on the day (A).
 
-### 7.1 Host (Linux)
+### 7.1 Host (the Boxx, Linux)
 
-`Draft (not yet approved by Grant):` the steps; the distro and packaging are **N4**, first-run access is **N6**.
-
-1. **Hardware.** A dedicated PC (the isolated setup) or a partly dedicated one *(Grant)*; a GPU for Parakeet (VOICE assumes a 16 GB card, C19); about 2 TB of storage *(Grant)*. A Linux VM under Windows is for testing only *(Grant)*.
-2. **OS.** Install [distro] (N4). Turn on full-disk encryption (J6 relies on it; N14).
-3. **Netting installer.** It installs and enables these services: `netting-core`, `headscale` (with embedded DERP), `netting-speech`, `fail2ban` (with the 443 jail), `radicale` (if Burst O4 = a), and the private CA. websockify is started by core on demand.
-4. **First-run setup (D5).** Admin user; host name; generate the CA; Headscale server URL `[headscale-url]` and its public reachability (N5); storage volume and Shared root; AI service for the admin user (N10); download the speech models (weights are fetched at install, never stored in the repo, VOICE).
-5. **Join the host to its own tailnet** as `tag:host`.
-6. **Check.** The hub's Services tab shows every service green (NA1). Reboot and check again.
+1. **Disks.** Keep Windows on its own disk (the Boxx is partly dedicated). Install **Ubuntu Server 24.04 LTS** on a separate disk with LUKS full-disk encryption (the installer's "encrypt" option). Put the 2 TB data disk on LUKS too, as ext4, mounted at `/srv/netting`.
+2. **Boot.** Set the BIOS boot order to Linux by default. Set it to power on after power loss (always-on).
+3. **GPU.** `sudo ubuntu-drivers install`, reboot, then check `nvidia-smi` shows the card.
+4. **Network.**
+   - Give the host a fixed LAN address in the router (a DHCP reservation).
+   - Forward 443/TCP and 3478/UDP to it.
+   - Create the public DNS name `[headscale-url]` pointing at your public IP (a dynamic-DNS name if the IP changes).
+5. **Headscale.**
+   - Install the `.deb` from Headscale's GitHub releases: `sudo apt install ./headscale_<version>_linux_amd64.deb`.
+   - In `/etc/headscale/config.yaml`:
+     - `server_url: https://[headscale-url]`
+     - `listen_addr: <LAN IP>:443`
+     - `tls_letsencrypt_hostname: [headscale-url]`
+     - the embedded DERP on: `derp.server.enabled: true`, `stun_listen_addr: 0.0.0.0:3478`
+     - the ACL file from §6
+   - Start it: `sudo systemctl enable --now headscale`.
+   - Create the user: `headscale users create <name>`.
+6. **Join the host to its own tailnet.**
+   - Install the Tailscale client: `curl -fsSL https://tailscale.com/install.sh | sh`.
+   - Make a single-use key: `headscale preauthkeys create --user <user-id> --expiration 1h`.
+   - Join: `sudo tailscale up --login-server https://[headscale-url] --authkey <key> --advertise-tags tag:host`.
+7. **Netting core and services** (Run 1 installer):
+   - Installs `netting-core`, `netting-speech`, `radicale` and `fail2ban` (`sudo apt install fail2ban`, with the Netting jail file), each as a systemd unit.
+   - Core binds the tailnet IP on 443 and starts the first-run page on `https://127.0.0.1/setup`.
+8. **First-run setup (D5)** (N6): open it on the host's own screen, or from a PC with `ssh -L 8443:127.0.0.1:443 <host>`, then browse to `https://localhost:8443/setup`.
+   - Create the admin user.
+   - Generate the CA.
+   - Confirm the data disk.
+   - Set the AI service (Claude, OpenAI or local) and paste its key. It goes to the secret store, not a settings file.
+   - Download the speech models.
+   - Turn on the fail2ban jail.
+9. **Check.** The hub's Services tab shows everything green. Reboot, and check again.
 
 ### 7.2 Each PC (Agent)
 
-1. Download the Agent installer from the host (over the LAN at first setup, then the tailnet; N6). Windows: offline installer by the resedit route (no Wine), as Shatter T11. Linux: [package] (N4).
-2. The installer installs the Tailscale client if missing and signs in to Headscale with `--login-server [headscale-url]` and a single-use pre-auth key from D4 (Shatter Run 2 field; Hoard OPEN-5).
-3. **Enrol** with the one-time pairing code from D4 (Jolt T9). The Agent gets its device token and stores it in the OS credential store.
-4. **Choose** the authorized drives and folders (C28), whether clip capture is on, whether VNC on request is allowed, and whether this PC offers AI workloads (Run 2).
-5. **Apps register** with the Agent on first run and get app tokens (Jolt T8).
-6. **Check.** The device is online in D3 within 5 s, with its figures (NA3).
+1. In the hub: **Add device → PC**. It shows a pairing code and a single-use Headscale key.
+2. Install the Tailscale client and join:
+   - Windows: install from tailscale.com, then `tailscale up --login-server https://[headscale-url] --authkey <key> --advertise-tags tag:pc`.
+   - Linux: as in §7.1 step 6, with `tag:pc`.
+3. Download the Agent installer from `https://[netting-host]/install` (tailnet only). Windows: an offline installer built by the resedit route, no Wine. Linux: a `.deb` (N4).
+4. The installer asks to trust the Netting CA, then asks for the pairing code. The Agent stores its device token in Credential Manager or libsecret.
+5. In the Agent's settings (D8):
+   - Clip capture: on by default.
+   - Authorized folders: none by default.
+   - Allow VNC on request: off by default (A).
+6. Open each app once. It registers with the Agent (one prompt per app).
+7. **Check.** The PC shows online in the hub within 5 s, with its figures.
 
 ### 7.3 Phone and iPad (Hoard)
 
-Hoard S0, unchanged: Tailscale app signed in to Headscale (QR pre-auth key) → install and trust the Netting CA → scan the Hoard pairing code → name the phone.
+Hoard S0, unchanged:
+1. Install the Tailscale app and set a custom control server, `https://[headscale-url]`.
+2. Scan the hub's QR (pre-auth key, `tag:phone`).
+3. Install and fully trust the Netting CA profile.
+4. Open `https://[netting-host]/hoard/` and scan the pairing code.
+5. Name the phone.
 
 ### 7.4 Desktop browser
 
-Any PC on the tailnet opens `https://[netting-host]/` (with the CA trusted) and signs in with a pairing code. It gets the `browser` device kind and no Agent features (A).
+A PC on the tailnet with the CA trusted opens `https://[netting-host]/` and pairs with a code as a `browser` device. It gets the hub and the apps' web builds, without Agent features.
 
 ## 8. Test plan
 
-Same loop as Collide, Shatter and Frag: Lydia writes the acceptance tests first, Hrongar builds, Farengar reviews, Lydia retests. Windows, GPU and real-network pieces sit behind adapters with fakes; they also go in `TESTER-NOTES.md`.
+Same loop as the other apps: Lydia writes the tests first → Hrongar builds → Farengar reviews → Lydia retests. Windows, GPU and real-network pieces sit behind adapters with fakes, and are also listed in `TESTER-NOTES.md`.
 
-| Layer | What | Where it runs |
+| Layer | What | Where |
 | --- | --- | --- |
-| Unit | Each core service with fakes (Headscale API, OS metrics, VNC server, websockify, AI service, speech models); clip filter; occurrence expansion; conflict rules | Cloud (Vitest; pytest for the speech service) |
-| Contract | `packages/netting-api` schemas; every app's recorded fake calls replayed against real core (NA9); event names and resume | Cloud |
-| Integration | Core + Headscale (binary from its GitHub release, A) + 3 Agents on one machine on different ports and data folders, as Shatter's "3 PCs" | Cloud |
-| e2e | Desktop app (Playwright); pairing; three-instance Shared sync and conflicts; pins and peer pull; VNC via x11vnc through websockify (as Shatter T8); revoke | Cloud |
-| Security | Bind addresses; Host header 421; 401 never retried; brute-force delay; body caps; egress allowlist (NA12); never-sync list §6 (each item has a test); secrets scan of repo, logs, settings and events (NA14); fail2ban jail filter matches synthetic log lines | Cloud |
-| Voice | `VOICE.md` V1–V9 checks with a scripted client | Cloud with fake models; host for real models |
-| Perf | Event latency (feed ≤ 1 s, Shared ≤ 5 s, pins ≤ 2 s); 5,000 files listed; Burst A11 against real core | Cloud |
-| Host checks | Install, reboot, GPU, DERP from cellular, fail2ban ban and unban, disk-full behaviour | Grant, real host |
-| Windows checks | Agent install, Credential Manager, clipboard private flags, UltraVNC on request, metrics, uninstall | Grant, Windows PCs |
-| Linux PC checks | Agent install, clipboard (X11 and Wayland, N18), VNC server (N9) | Grant |
+| Unit | Each service with fakes (Headscale API, OS metrics, VNC server, websockify, AI service, speech models); clip filter; occurrences; conflict rules; CA issue and renew | Cloud (Vitest; pytest for speech) |
+| Contract | `packages/netting-api` schemas; one recorded-call suite per app (its "Now" column in §3.3), run against core. App fakes switch to the same suite in their change runs | Cloud |
+| Integration | Core + Headscale (release binary) + 3 Agents on one machine (separate ports and data folders), as Shatter's "3 PCs" | Cloud |
+| e2e | Desktop app and hub (Playwright); pairing; Shared sync and both conflict paths; pins and Pull; VNC through websockify against x11vnc; revoke within 5 s | Cloud |
+| Security | Bind addresses; 421; 401 never retried; brute-force delay; body caps; egress allowlist (NA12); one test per never-sync item (§6); secrets scan of repo, logs, settings and events; fail2ban filter against synthetic log lines | Cloud |
+| Voice | `VOICE.md` checks with a scripted client and fake models | Cloud; real models on the host |
+| Perf | Feed ≤ 1 s; Shared ≤ 5 s; pins ≤ 2 s; 5,000 files listed; Burst A11 against core | Cloud |
+| Host checks | §7.1 on the Boxx; reboot; GPU; DERP from a phone on cellular; fail2ban ban and unban; disk full | Grant |
+| Windows checks | Agent install, CA trust, Credential Manager, clipboard private flags, UltraVNC on request, figures, uninstall | Grant |
+| Linux PC checks | Agent install, X11 and Wayland clips, x11vnc or wayvnc | Grant |
 
-Rules: no real keys, tailnet names, device names or customer data in fixtures (the repo is public). Tests never call a real AI service; they use a fake. Model weights are downloaded only in host checks.
+Fixtures are synthetic: no real keys, tailnet names, device names or customer data. Tests never call a real AI service.
 
-## 9. OPEN decisions (for Grant, before tickets are cut)
+## 9. Decisions (Grant 2026-12-12: "use defaults")
 
-### 9a. Conflicts between the app handoffs, or with this brief
+### 9a. Conflicts
 
-Each conflict is listed, not resolved.
-
-| # | Conflict | Side A | Side B (and C) |
-| --- | --- | --- | --- |
-| C1 | Base path and port | `/v1` on `[core-port]` / `[netting-port]` (Jolt, Distill, Frag, VOICE, Netting README) | `/api/v1` on 443 (Hoard); `/api` on `[burst-port]` (Burst) |
-| C2 | Who PC apps call | Only the PC's Agent over loopback; apps never call core directly (Jolt) | Apps call core directly with a device token or a Settings host (Distill, Frag, Burst); Grant: the Agent does "registration/auth" |
-| C3 | Auth scheme | Per-app access password, scrypt hash, `x-<app>-key` header (LOCAL-SHARED, Frag, Shatter, Collide Server mode) | Agent enrolment code → device key (Jolt); pairing code → scoped bearer device token (Hoard); access code → device token (unified plan) |
-| C4 | Transport | Plain HTTP on 3500, 3600, 3700 (Collide, Shatter, LOCAL-SHARED `http://<host>:<port>`) | HTTPS with the private CA (Hoard, Distill, Burst, VOICE); fail2ban on 443 |
-| C5 | Shared file API | Path-addressed `/fs/*`, `ifVersion`, 409 → conflict window (Jolt) | `/files/{path}`, `If-Match: rev`, 409 → conflict window (Distill); id-addressed `/jolt/files/{id}`, `If-Match: etag`, **412 → automatic conflict copy** (Hoard) |
-| C6 | Event feed | SSE `/events` with `fs.changed`, `pin.*`, `device.*` (Jolt) | SSE `/events` with `Last-Event-ID`, `file.changed`, `node.status`, `clip.*`, `frag.*`, `port.*` (Hoard); SSE `/changes?since=cursor` (Distill); `WS /api/live` topics (Burst); 500 ms polling + `/events thread-changed` (LOCAL-SHARED) |
-| C7 | Clipboard owner now | Shatter Run 1 captures, filters and stores communal clips on its host (3600) until its next run (J11) | Jolt owns history; the Agent captures and filters; core stores pins (Grant 2026-12-11) |
-| C8 | Clip object | Shatter `Clip` (scope `local` / `communal`, `pinnedBy`, `flagged`) | Jolt `Clip` / `PinnedClip` (`deviceId`, `filter.status`); Hoard `Clip` (`pinned`, `masked`) |
-| C9 | Where Shared Frag sessions live | Frag's own host on 3700 with `packages/scope` (Frag Run 1) | Core, so Hoard can add notes and Ask (Hoard) and voice can save talk-throughs (VOICE) |
-| C10 | Where Shatter sessions live | Shatter host `%USERPROFILE%\Shatter\sessions\` on a Windows PC (Shatter D19) | Netting core session store on the Linux host (this brief, Draft) |
-| C11 | VNC and port bridge | Shatter T8: noVNC + a bridge in the Shatter host, UltraVNC from an `.ini`; T9 Open port through the Shatter host | Grant: VNC on request, websockify on core; Hoard: port proxy `*.ports.[netting-host]` on core |
-| C12 | Conflict choices and trash | Jolt window: Save as a copy / Merge / Overwrite (overwritten version to Trash) | .jolt: Update / Merge (replaced version to history) (Netting OPEN 3); Hoard: automatic conflict copy on 412; Distill: overwritten version to `.distill/trash/` (30 days, A) |
-| C13 | Speech status path | `GET /speech/status` (VOICE) | `GET /transcribe/status` (Distill) |
-| C14 | Admin surface name | "Netting dashboard" holds pairing, users, VPN and AI settings (Hoard) | The Netting desktop app (Grant 2026-12-12); "Netting core" vs "Netting OS" (Netting README OPEN 1) |
-| C15 | Desktop layout | Grant: Shatter design, one window, lower taskbar, upper tab bar per app | The prototype `desktop/`: floating windows with title bars and a launcher |
-| C16 | App order | Icon tokens rev 3: Netting, Shatter, Collide, Frag, Jolt, Distill | Burst and Hoard not in it; `desktop/os/apps.js` "core" group stops at Jolt |
-| C17 | Licences | Grant: core, Collide, Frag, Jolt AGPL; Agent/SDK/API Apache; Shatter, DEAI proprietary | Shatter is built from the AGPL Collide shell and mounts AGPL `packages/frag` (Frag T8b); Burst says AGPL; Distill AGPL (A); Hoard AGPL (A, OPEN-10); `packages/scope`, `netting-api`, `netting-client` not set; the desktop app copies the proprietary Shatter design |
-| C18 | Users | Grant: AI service configurable per user | One user in Distill, Jolt ("multiple users" later) and the unified plan |
-| C19 | Host GPU and machine | VOICE: the host GPU is a 16 GB RTX A4000 | Grant: a dedicated or partly dedicated Linux PC (which machine not named) |
-| C20 | Core port in Burst | `[burst-port]` (Burst HANDOFF O11) | "[Netting core port]" (Burst SPEC) |
-| C21 | Agent API spelling | Jolt Agent `/v1/jolt/pick` etc. | Distill `jolt.pick({ types })`, `jolt.reveal`, `POST /apps/open` |
-| C22 | Claude Code session hook | Shatter T6: hook → `shatter` command → Shatter inbox (summaries) | Burst: hook → Netting Agent → `POST /api/run-events` |
-| C23 | Port object | Shatter `PortConnection` on the Shatter host | Hoard `MobilePort` on core (`showOnPhones`, `proxyUrl`) |
-| C24 | Offline AI route | Frag: direct Claude through the Claude Code CLI on the PC | Distill: the user's own Claude connection in Settings (the same request shape as core) |
-| C25 | Where `@netting/jolt-format` lives | `products/jolt/format/` (Jolt A) | Netting core's folder (Netting README OPEN 5) |
-| C26 | Agent vs app capture | Shatter T5 reads the clipboard in the Shatter app | The Agent captures for Jolt (Grant) |
-| C27 | Run 1 targets | Jolt Run 1 is Windows only (J12) | Grant: the Agent targets Windows and Linux first |
-| C28 | Local scope on a PC | Jolt J1: Local = the whole PC minus protected folders | Grant: the Agent serves "authorized drives/folders" |
-
-### 9b. Other open decisions
-
-| # | Decision | Notes |
+| # | Conflict | Answer |
 | --- | --- | --- |
-| N1 | Run 1 size: one run (about 25 tasks with V1–V9), or Run 1a (core + Agent) and 1b (voice)? Must vs stretch on the Draft board | `HANDOFF.md` board |
-| N2 | Write `packages/netting-api` as a contract-only task **before Jolt Run 1**, so every fake shares one contract? | Changes the queue order |
-| N3 | Core runtime and database: Node 22 + TypeScript (A), and which DB (SQLite, Postgres, other)? | §1 |
-| N4 | Host Linux distro and packaging (packages + systemd, or containers); Linux Agent package format | §7 |
-| N5 | Public reachability for Headscale and DERP: hostname, DNS, router ports (443/TCP, 3478/UDP), and whether core and Headscale share 443 behind a proxy | §6 |
-| N6 | First-run access: how setup is reached before the tailnet exists (host console, LAN-only page, other) | §7.1 |
-| N7 | Private CA: built into core or a separate CA service; certificate lifetimes; does the Agent installer trust the CA on PCs? | §6 |
-| N8 | Window streaming technology for "app launch and window streaming", and is it Run 1 or later? | §2.9 |
-| N9 | VNC server per OS (Windows: UltraVNC as Shatter T8? Linux: which?), idle timeout, who may request Control | §2.9 |
-| N10 | AI router: which service kinds are allowed; per-user setting UI; Agent-hosted models (which PCs, which models, Run 1 or 2); photos and files sent to a cloud service (Hoard OPEN-15) | §2.6 |
-| N11 | Voice in Run 1: STT only (Parakeet, decided), or also the Draft picks Kokoro TTS, Silero VAD and Pipecat (needed for Call mode)? | §2.7, VOICE |
-| N12 | 3D on the host: which parametric and mesh apps, how they are reached (VNC on the host, web viewer), and the GPU budget next to Parakeet | §2.9 |
-| N13 | Users in Run 1: one admin, or several users with roles? Quotas per user? | §2.1 |
-| N14 | Storage: which disk and filesystem for the 2 TB, disk encryption method, Shared root path | §2.5 |
-| N15 | Host secret store (systemd credentials, TPM, encrypted file, other) | §6 |
-| N16 | Agent report interval and history retention; GPU vendors supported for metrics | §2.2 |
-| N17 | Agent local port `[agent-port]` and core port `[core-port]` values | C1, C20 |
-| N18 | Linux clip capture scope (X11, Wayland) and the Linux private-clip rule | §6 |
-| N19 | Desktop app shell: Electron (like Collide) or the browser build served by core, or both from one React app; its licence | §5, C17 |
-| N20 | Which apps go on the taskbar and in what order (Burst? Hoard is mobile) | §5, C16 |
-| N21 | Session store: approve kinds `shatter`, `frag`, `voice`; retention per kind | §2.3 |
-| N22 | Version history for plain files, number of versions, Trash retention on core | §2.5, Netting OPEN 4 |
-| N23 | When backups come in (before the first outside user or hardware sale?) | Deferred by Grant |
-| N24 | Headscale ACL tags and rules | §6 |
-| N25 | Peer relays: when, and on which device | §1 |
-| N26 | Netting README OPEN 1–8 (name; talk-through as .jolt; conflict choices; version scope; `jolt-client` location; shared-package licences; offline exports; AI endpoint and `action` list) | `README.md` |
+| C1 | Base path and port | `https://[netting-host]/api/v1` on 443 (Hoard's) |
+| C2 | Who PC apps call | Only their Agent (`127.0.0.1:3800`), which forwards to core; phones and browsers call core |
+| C3 | Auth | Pairing code → scoped device token; Agent app tokens; per-app passwords retired |
+| C4 | Transport | HTTPS with the private CA; HTTP only on loopback |
+| C5 | File API | `/files`, id and path; `If-Match` etag; 412; PCs → Jolt conflict window, phones → conflict copy |
+| C6 | Event feed | One SSE `/events?topics=` with `Last-Event-ID`; names in §3.2 |
+| C7 | Clipboard now | Shatter keeps its own until its next run (J11); then the Agent and Jolt |
+| C8 | Clip object | Jolt's `Clip` / `PinnedClip`; Hoard's fields derived |
+| C9 | Frag Shared sessions | Core session store, kind `frag`; the 3700 host is retired in Frag's change run |
+| C10 | Shatter sessions | Core session store, kind `shatter`, in Shatter's change run |
+| C11 | VNC and ports | websockify and the port proxy on core; UltraVNC stays the Windows server, started by the Agent |
+| C12 | Conflict choices | Plain files: Save as a copy / Merge / Overwrite (to Trash); .jolt: Update / Merge (to history); phones: conflict copy; Distill Shared → core Trash |
+| C13 | Speech status | `GET /speech/status` |
+| C14 | Names | Netting OS = the system; Netting core = the server; Netting hub = the admin screens ("dashboard") |
+| C15 | Desktop layout | Grant's: one window, taskbar, tab bar per app; the prototype stays a prototype |
+| C16 | App order | Netting, Shatter, Collide, Frag, Jolt, Distill, Burst; Hoard not on the desktop |
+| C17 | Licences | As decided; Burst, Distill, Hoard AGPLv3 + dual; `scope`, `netting-api`, `netting-client` Apache-2.0; desktop app AGPLv3 + dual; CLA before outside contributions |
+| C18 | Users | Multi-user data model; admin and member roles in Run 1 |
+| C19 | Host machine | The Boxx booted into Linux (Grant 2026-12-12); NVIDIA GPU as VOICE assumes |
+| C20 | Burst port | Gone: Burst uses the common base |
+| C21 | Agent API spelling | Jolt's names under `/agent/jolt/*`; `reveal` and `apps/open` added |
+| C22 | Claude Code hook | One Netting hook → Agent → `/run-events`; the summary is attached to the run and the Shatter session |
+| C23 | Port object | One `Port` on core (§4) |
+| C24 | Offline AI route | Claude Code CLI on the PC (Frag's); Distill adopts it |
+| C25 | `@netting/jolt-format` | `products/jolt/format/` (Jolt builds it first) |
+| C26 | Clip capture | The Agent; Shatter stops in its change run |
+| C27 | Platforms | Jolt app Windows only (J12); Agent Windows and Linux |
+| C28 | Local vs authorized | J1 for the PC itself; authorized roots (default none) for other devices |
 
-### 9c. Out of scope (Run 1, Draft)
+### 9b. Open decisions
 
-Window streaming, Agent AI workloads, peer relays, backups, macOS Agent, multi-tenant enterprise, per-file encryption, Netting as the scheduler, CalDAV editing, notifications, 3D apps on the host, Netting hardware image.
+| # | Decision | Answer |
+| --- | --- | --- |
+| N1 | Run 1 size | **Run 1a** = core, Agent, desktop app, install (NT01–NT16); **Run 1b** = voice V1–V9; both in queue slot 6 |
+| N2 | Contract before Jolt | **No** (Grant 2026-12-12: queue order unchanged; apps change after Grant's feedback) |
+| N3 | Runtime, DB | Node 22 + TypeScript; SQLite (the library is a Planner line in `PLAN.md`) |
+| N4 | Distro, packaging | Ubuntu Server 24.04 LTS; `.deb` + systemd; no containers; Linux Agent `.deb` |
+| N5 | Public exposure | Headscale on the LAN IP 443 + 3478/UDP; router forwards those two; Let's Encrypt for `[headscale-url]`; core on the tailnet IP 443 |
+| N6 | First-run access | Loopback-only setup page, on the host's screen or through an SSH tunnel |
+| N7 | CA | Built into core; root 10 years, leaves 90 days auto-renew; the Agent installer adds the root after consent |
+| N8 | Window streaming | Run 2; technology picked then |
+| N9 | VNC | UltraVNC (Windows); x11vnc / wayvnc (Linux); 30 min idle; Control by the owner or an admin |
+| N10 | AI services | `claude`, `openai`, `local`; per user in the hub; Agent workloads Run 2; images follow Frag's rules (Hoard OPEN-15) |
+| N11 | Voice scope | `VOICE.md` as written (STT, VAD, TTS, Pipecat), in Run 1b |
+| N12 | 3D on the host | Run 2: FreeCAD and MeshLab on the host through VNC on request; speech has GPU priority |
+| N13 | Users | See C18; quota per user |
+| N14 | Storage | 2 TB data disk, LUKS, ext4, `/srv/netting` |
+| N15 | Host secrets | 0600 files in `/etc/netting/secrets/` + systemd `LoadCredential`; TPM later |
+| N16 | Figures | 10 s watched / 60 s; 7 days; NVIDIA only |
+| N17 | Ports | Core 443 (tailnet IP); Agent `127.0.0.1:3800` |
+| N18 | Linux clips | X11 and Wayland (`wl-clipboard`); denylist + filter only |
+| N19 | Desktop shell | One React app: Electron on PCs + browser build from core |
+| N20 | Taskbar apps | See C16 |
+| N21 | Session kinds | `shatter`, `frag`, `voice`; kept until deleted; Frag shots per Frag Settings |
+| N22 | Versions, Trash | 10 versions for every file; Trash 30 days |
+| N23 | Backups | Netting Run 2, before the first outside user or hardware sale |
+| N24 | ACL | Tags `tag:host`, `tag:pc`, `tag:phone`; rules in §6 |
+| N25 | Peer relays | When a second-location device exists (Run 2 or later) |
+| N26 | README OPEN 1–8 | 1: C14 · 2: talk-throughs are Frag `.jolt` (§2.7) · 3: C12 · 4: N22 · 5: C25, `@netting/jolt-client` in `products/jolt/client/` · 6: shared packages Apache-2.0, core AGPLv3 · 7: offline exports run locally on PCs; Hoard hides them · 8: `POST /api/v1/ai/run` and the §2.6 action list approved |
+
+### 9c. Out of scope (Run 1)
+
+Window streaming, Agent AI workloads, 3D apps on the host, peer relays, backups, macOS Agent, multi-tenant enterprise, per-file encryption, Netting as the scheduler, CalDAV editing, notifications, the Netting hardware image, and the app changes in §10.
+
+## 10. App changes for Netting (later runs, after Grant's feedback)
+
+`Draft (not yet approved by Grant):` these are listed now so that nothing is lost. Each goes into that app's next run, together with Grant's feedback on the built app. Netting Run 1 does not edit any other product's folder.
+
+| App | Netting changes | Where it goes |
+| --- | --- | --- |
+| Shatter | Sessions → core; clipboard → Agent/Jolt (S5); VNC → `/remote/sessions`; ports → `/ports` (S4); hook → Netting hook; drop the 3600 host, the access password and the HTTP server; AI rule (S6) | Shatter Run 2 (`RUN2.md`) or the run after it |
+| Collide | Recent and Save through the Agent; `.jolt` markups; AI through the Agent; drop Server mode on 3500 | Collide's next run (Grant is working on it himself) |
+| Frag | Shared threads → core sessions; `/health` and `/ai/run` through the Agent; drop the 3700 host and polling | Frag Run 2 |
+| Jolt | `/v1/fs/*` → `/files/*` (412); `/v1/peer/pull` → `/nodes/{id}/clips/{id}/pull`; `fs.changed` → `file.changed`; Agent paths → `/agent/*` | Jolt Run 2 (Run 1 runs as approved) |
+| Distill | `/files/*` (412), `/events`, `/speech/status`, `/sessions?kind=frag`; offline AI → Claude Code CLI; core Trash for Shared | Distill Run 2 |
+| Hoard | `/jolt/*` → `/files/*`, `/pins`; `/frag/sessions*` → `/sessions*`; event renames | Hoard Run 2 |
+| Burst | `/api/*` → `/api/v1/*`; WebSocket → SSE; `/agents` → `/run-agents` | Burst Run 2 |
