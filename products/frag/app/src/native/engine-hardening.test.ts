@@ -386,7 +386,8 @@ describe("the shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const chat = within(screen.getByRole("complementary", { name: "Chat" }));
     await chat.findByText("fine");
-    expect(ask).toHaveBeenCalledWith({ prompt: "What is it?" });
+    expect(Object.keys(ask.mock.calls[0][0] as object)).toEqual(["prompt"]); // no imagePath for a photo (T5: the prompt is buildPrompt output, the question last)
+    expect((ask.mock.calls[0][0] as { prompt: string }).prompt.trimEnd().endsWith("What is it?")).toBe(true);
     expect(chat.getByTestId("msg-note").textContent).toBe(PHOTO_NOT_SENT);
   });
 });
