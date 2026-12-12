@@ -41,11 +41,12 @@ export function CharacterPicker({ value, onChange }: CharacterPickerProps) {
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: PointerEvent | MouseEvent) => {
+    // pointerdown covers mouse, pen and touch.
+    const onDown = (e: PointerEvent) => {
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
   const onKey = (e: KeyboardEvent) => {

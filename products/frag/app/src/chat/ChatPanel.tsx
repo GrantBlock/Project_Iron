@@ -69,8 +69,7 @@ export function ChatPanel({
   const [asking, setAsking] = useState(false);
   // T10: the character of this chat. Switching changes the voice of the next answers only; the thread stays.
   const [character, setCharacter] = useState<ChatCharacter>(() => {
-    if (initialCharacter) return initialCharacter;
-    const p = packById(loadCharacterId());
+    const p = packById(initialCharacter ? choosableId(initialCharacter.id) : loadCharacterId());
     return p ? { id: p.id, name: p.name } : DEFAULT_CHARACTER;
   });
   const list = useRef<HTMLDivElement>(null);
