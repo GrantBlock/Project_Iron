@@ -38,7 +38,8 @@ describe("electron/preload.cjs", () => {
     const { exposed, frag, required } = loadPreload();
     expect(Object.keys(exposed)).toEqual(["frag"]);
     expect(Object.keys(frag).sort()).toEqual([...BRIDGE_KEYS]);
-    expect([...BRIDGE_KEYS]).toEqual(["engine", "settings", "snap"]); // T4
+    expect([...BRIDGE_KEYS]).toEqual(["engine", "settings", "snap", "threads"]); // T4, T6 (UPDATED: threads added)
+    expect(Object.keys(frag.threads).sort()).toEqual(["list", "save"]); // T6
     expect(Object.keys(frag.settings).sort()).toEqual(["get", "save"]);
     expect(Object.keys(frag.engine).sort()).toEqual(["ask", "status"]); // T4
     expect(Object.keys(frag.snap).sort()).toEqual(["onTaken", "take"]);
@@ -83,5 +84,20 @@ describe("electron/preload.cjs", () => {
   it("a failure rejects with the main process's message, or a fix when there is no answer", async () => {
     await expect(loadPreload(() => ({ ok: false, error: "cause and fix" })).frag.settings.get()).rejects.toThrow("cause and fix");
     await expect(loadPreload(() => undefined).frag.settings.get()).rejects.toThrow(/Restart Frag/);
+  });
+
+  it("T6: window.frag.threads.save and .list call frag:threads-save (with the thread) and frag:threads-list", async () => {
+    const { frag, invoked } = loadPreload((channel) => ({ ok: true, value: `value of ${channel}` }));
+    expect(INVOKE_CHANNELS["threads.save"]).toBe("frag:threads-save");
+    expect(INVOKE_CHANNELS["threads.list"]).toBe("frag:threads-list");
+    const thread = { id: "session-1", title: "Session 1", scope: "local" as const, ownerPc: "", updatedAt: "", current: null, shots: [], messages: [] };
+    expect(await frag.threads.save(thread)).toBe("value of frag:threads-save");
+    expect(await frag.threads.list()).toBe("value of frag:threads-list");
+    expect(invoked).toEqual([["frag:threads-save", thread], ["frag:threads-list"]]);
+  });
+
+  it("T6: a thread save that fails rejects with the main process's message", async () => {
+    const { frag } = loadPreload((channel) => (channel === "frag:threads-save" ? { ok: false, error: "could not save thread.json" } : { ok: true, value: undefined }));
+    await expect(frag.threads.save({ id: "a" } as never)).rejects.toThrow("could not save thread.json");
   });
 });

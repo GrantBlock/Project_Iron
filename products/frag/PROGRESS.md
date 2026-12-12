@@ -7,7 +7,7 @@
 | T3 Shots in the viewing area: the session | Done 2026-12-11 | Take shot button, circle only while minimized, one tab, strip, Add photo, New session. |
 | T4 Engine adapter (Netting core stub + direct Claude) | Done 2026-12-12 | Squash of `frag/T4-engine`: Vitest 195, e2e 11, Electron 11, lint/build clean; review 1 round (7 fixes + nits); ISSUES 3–5 |
 | T5 Prompt builder and packs | Done 2026-12-12 | Squash of `frag/T5-prompt-packs`: Vitest 242, e2e 11, Electron 11, lint/build clean; review 1 round; ISSUES 6–8 |
-| T6 Ask panel | Todo | |
+| T6 Ask panel | Done 2026-12-12 | Squash of `frag/T6-ask-panel`: Vitest 333, e2e 15, Electron 14, lint/build clean; review 1 round; ISSUES 9–10 |
 | T7 Standalone viewing area + Shared host sync | Todo | |
 | T8 Host API, Collide and Shatter adapters | Todo | |
 | T9 Threads per document, retention | Todo | |

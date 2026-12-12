@@ -1,6 +1,9 @@
 // The session (Grant 2026-12-11): every shot and photo since the last New session, and the one shown in the viewing
 // area. Shots come from Take shot (or the Frag circle); photos are added for context. Pure functions, unit-tested.
-// Kept in memory: closing Frag or New session starts over (A). Shots are also saved as files in Local/captures.
+// Shots are saved as files in Local/captures; T6 saves each session as a thread (src/native/threads.ts) and restores the
+// open ones on start (restoreSessions).
+import type { Message } from "../chat/chat";
+import type { Thread } from "../native/threads";
 
 export type ItemKind = "shot" | "photo";
 
@@ -53,9 +56,20 @@ export const currentItem = (s: Session): SessionItem | null => s.items.find((i) 
 /** The header tabs are sessions (Grant 2026-12-11): "Session 1", "Session 2", …; each keeps its shots and its chat. */
 export interface SessionTab {
   id: string;
-  /** Its number in this run of Frag: "Session n". */
+  /** T6: React key of its chat (stays when a live session is renumbered; restored threads get their own). */
+  key: string;
+  /** Its number: "Session n". */
   n: number;
   session: Session;
+  /** T6: Local (default) or Shared; `includeShots` is the answer to "Include shots?" when Shared. */
+  scope: "local" | "shared";
+  includeShots: boolean;
+  /** T6: the chat's latest messages (ChatPanel onMessages), for the thread. */
+  messages: Message[];
+  /** T6: a restored thread's messages, read by its ChatPanel at mount. */
+  initial?: Message[];
+  /** T6: a restored thread's title, when it is not "Session n". */
+  title?: string;
 }
 
 export interface Sessions {
@@ -65,12 +79,72 @@ export interface Sessions {
   last: number;
 }
 
-const tabOf = (n: number): SessionTab => ({ id: `session-${n}`, n, session: emptySession });
+const tabOf = (n: number): SessionTab => ({ id: `session-${n}`, key: `session-${n}`, n, session: emptySession, scope: "local", includeShots: false, messages: [] });
 
 /** Frag opens with one empty session. */
 export const firstSessions = (): Sessions => ({ tabs: [tabOf(1)], active: "session-1", last: 1 });
 
-export const sessionTitle = (t: SessionTab) => `Session ${t.n}`;
+export const sessionTitle = (t: SessionTab) => t.title ?? `Session ${t.n}`;
+
+/** True when nothing happened in the session yet (no item, no message). */
+export const isEmptySession = (t: SessionTab) => t.session.items.length === 0 && t.messages.length === 0;
+
+/** T6: the saved threads as sessions (oldest first); the last is in front (A) and + continues after the highest number (A). */
+export function restoreSessions(threads: readonly Thread[]): Sessions | null {
+  const tabs: SessionTab[] = [];
+  let last = 0;
+  for (const t of threads) {
+    if (!t || typeof t.id !== "string" || tabs.some((x) => x.id === t.id)) continue;
+    const m = /^Session (\d+)$/.exec(t.title ?? "") ?? /^session-(\d+)$/.exec(t.id);
+    const n = m ? Number(m[1]) : 0;
+    last = Math.max(last, n);
+    // A Shared text-only thread keeps this PC's shots in localShots (and messages' localImagePath).
+    const textOnly = t.scope === "shared" && Array.isArray(t.localShots);
+    const items: SessionItem[] = (textOnly ? t.localShots! : (t.shots ?? [])).filter((s) => s.dataUrl).map((s) => ({ id: s.id, kind: "shot", name: s.name, dataUrl: s.dataUrl!, path: s.path, takenAt: s.takenAt }));
+    const current = items.some((i) => i.id === t.current) ? t.current : (items[items.length - 1]?.id ?? null);
+    const messages = (t.messages ?? []).map(({ localImagePath, ...m }) => (localImagePath && !m.imagePath ? { ...m, imagePath: localImagePath } : m)) as Message[];
+    const shared = t.scope === "shared";
+    tabs.push({
+      id: t.id,
+      key: `${t.id}:restored`,
+      n,
+      session: { items, current },
+      scope: shared ? "shared" : "local",
+      includeShots: shared && !textOnly && (items.length > 0 || messages.some((x) => x.imagePath)),
+      messages,
+      initial: messages,
+      ...(m && t.title === `Session ${n}` ? {} : { title: t.title || t.id }),
+    });
+  }
+  if (!tabs.length) return null;
+  return { tabs, active: tabs[tabs.length - 1].id, last };
+}
+
+/** T6: the restored threads joined with sessions already open (the list answered late). A live session whose id a
+ *  restored thread has gets a fresh number after the highest one, so no thread is dropped or overwritten. */
+export function mergeRestored(cur: Sessions, restored: Sessions): Sessions {
+  if (cur.tabs.every(isEmptySession)) return restored;
+  let last = Math.max(cur.last, restored.last);
+  const taken = new Set(restored.tabs.map((t) => t.id));
+  let active = cur.active;
+  const live = cur.tabs
+    .filter((t) => !isEmptySession(t) || !taken.has(t.id))
+    .map((t) => {
+      if (!taken.has(t.id)) return t;
+      let n = ++last;
+      while (taken.has(`session-${n}`)) n = ++last;
+      const id = `session-${n}`;
+      if (active === t.id) active = id;
+      return { ...t, id, n, title: undefined };
+    });
+  if (!live.some((t) => t.id === active)) active = live[live.length - 1]?.id ?? restored.active;
+  return { tabs: [...restored.tabs, ...live], active, last };
+}
+
+/** Change one session by id. */
+export function updateTab(s: Sessions, id: string, f: (t: SessionTab) => SessionTab): Sessions {
+  return { ...s, tabs: s.tabs.map((t) => (t.id === id ? f(t) : t)) };
+}
 
 /** + in the tab bar: a new empty session, in front. */
 export function newSession(s: Sessions): Sessions {

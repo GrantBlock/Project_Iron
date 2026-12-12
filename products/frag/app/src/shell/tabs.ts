@@ -13,6 +13,8 @@ export interface Tab {
   title: string;
   /** Unsaved changes: the amber dot. */
   dirty: boolean;
+  /** T6: a session's Local / Shared badge after the title. */
+  badge?: { label: string; title: string; shared: boolean };
 }
 
 export interface TabsState {

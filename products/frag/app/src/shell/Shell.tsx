@@ -10,13 +10,15 @@ import { BROWSER_OFF_DETAIL, PROMPT_CAP } from "../native/engine";
 import type { Attachment, Engine as ChatEngine } from "../chat/chat";
 import { bundledPacks } from "../frag/bundledPacks";
 import { buildPrompt, type HistoryLine } from "../frag/prompt";
-import { DEFAULT_SUBJECT_ID, getSubject } from "../frag/subjects";
+import { getSubject } from "../frag/subjects";
+import { discard, makeLocal } from "../../../../../packages/scope";
 import { SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
 import { installHook, type ShellSnapshot } from "./refState";
-import { ChatBubble, ChatPanel } from "../chat/ChatPanel";
+import { ChatBubble, ChatPanel, isFocusKey } from "../chat/ChatPanel";
 import { SessionView } from "../session/SessionView";
-import { activateSession, activeSession, addPhoto, addShot, closeSession, currentItem, firstSessions, newSession, select, sessionTitle, updateActive, type Sessions } from "../session/session";
+import { activateSession, activeSession, addPhoto, addShot, closeSession, currentItem, firstSessions, mergeRestored, newSession, restoreSessions, select, sessionTitle, updateActive, updateTab, type Sessions } from "../session/session";
+import { canSave, threadOf } from "../session/thread";
 import type { Tab } from "./tabs";
 import { activateTab, activeTab, closeTab, noTabs, openTab, type TabsState } from "./tabs";
 
@@ -41,7 +43,7 @@ const ENGINE_NAME = { netting: "Engine: Netting core", claude: "Engine: Claude (
 export const PHOTO_NOT_SENT = "(the photo was not sent: only shots go to the engine yet)";
 const photoNote = (a: { kind: string; path?: string }) => (a.kind === "shot" && a.path ? undefined : PHOTO_NOT_SENT);
 
-/** The pack and subject of every question until the pickers come (T6/T10): Frag (standard), General. */
+/** The standard pack: Frag answers until the character picker (T10). */
 const DEFAULT_PACK = (() => {
   const p = bundledPacks.find((x) => x.id === "frag");
   if (!p) throw new Error('The standard Frag pack (packs/frag) is missing or broken: Frag cannot build its prompts. Restore packs/frag and rebuild.');
@@ -55,22 +57,28 @@ export function viewingContext(a: Attachment | undefined): string {
   return `${a.name}, a photo; it does not come with this question (only shots are sent yet).`;
 }
 
-/** The chat's engine in the desktop app: buildPrompt (T5) to window.frag.engine.ask, with the shown shot's path (photos have
- *  no path, A). The oldest history is dropped first when the prompt would pass the engine's cap (A). */
+/** T6: a Shared thread waits in the queue until a Frag host is connected (T7); Run 1 has none (A). */
+export const SHARED_TITLE = "Shared: waiting for host (no Frag host is connected yet)";
+export const LOCAL_TITLE = "Local: kept on this PC";
+
+/** The chat's engine in the desktop app: buildPrompt (T5) with the chosen subject and pack (T6) to window.frag.engine.ask,
+ *  with the shown shot's path (photos have no path, A). The oldest history is dropped first when the prompt would pass the
+ *  engine's cap (A). Answers the engine's whole { answer, seen, assumed }. */
 const bridgeEngine =
   (b: FragBridge): ChatEngine =>
-  async (question, history, attachment) => {
+  async (question, history, attachment, options) => {
+    const pack = bundledPacks.find((x) => x.id === options?.characterId) ?? DEFAULT_PACK;
+    const subject = getSubject(options?.subjectId ?? "general");
     const imagePath = attachment?.kind === "shot" && attachment.path ? attachment.path : undefined;
     const lines: HistoryLine[] = history.filter((m) => !m.pending && !m.error && m.text).map((m) => ({ role: m.role, text: m.text }));
     const make = (h: HistoryLine[]) =>
-      buildPrompt({ pack: DEFAULT_PACK, subject: getSubject(DEFAULT_SUBJECT_ID), context: viewingContext(attachment), question, history: h });
+      buildPrompt({ pack, subject, context: viewingContext(attachment), question, history: h });
     let prompt = make(lines);
     while (prompt.length > PROMPT_CAP && lines.length) {
       lines.shift();
       prompt = make(lines);
     }
-    const r = await b.engine.ask(imagePath ? { prompt, imagePath } : { prompt });
-    return r.answer;
+    return b.engine.ask(imagePath ? { prompt, imagePath } : { prompt });
   };
 
 /** window.frag in the desktop app; undefined in a browser. */
@@ -88,6 +96,101 @@ export function Shell() {
   // Sessions are the header tabs (Grant 2026-12-11): each keeps its shots, photos and chat until it is closed.
   const [sessions, setSessions] = useState<Sessions>(firstSessions);
   const [shooting, setShooting] = useState(false);
+  // T6: threads. `restored` once list() has answered (no session is saved before that). `saved` holds, per session, the last
+  // payload the main process confirmed; `inFlight` the one being written (one save per session at a time); `saveTick`
+  // re-runs the save pass when a write succeeded, so a change made meanwhile is saved too. A failed save is not marked
+  // saved, so the next change tries again.
+  const [restored, setRestored] = useState(false);
+  const saved = useRef(new Map<string, string>());
+  const inFlight = useRef(new Map<string, string>());
+  const ended = useRef(new Set<string>());
+  const [saveTick, setSaveTick] = useState(0);
+  useEffect(() => {
+    const th = bridge()?.threads;
+    if (!th) return;
+    let live = true;
+    let p: Promise<unknown>;
+    try {
+      p = th.list();
+    } catch (e) {
+      p = Promise.reject(e);
+    }
+    p.then(
+      (list) => {
+        if (!live) return;
+        const r = restoreSessions(Array.isArray(list) ? list : []);
+        if (!r) return;
+        // What is on disk counts as saved (no write on start).
+        for (const t of r.tabs) if (canSave(t)) saved.current.set(t.id, JSON.stringify(threadOf(t)));
+        setSessions((cur) => mergeRestored(cur, r));
+      },
+      () => undefined, // no folder or no answer: start as new
+    ).finally(() => {
+      if (live) setRestored(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  // Ctrl+Shift+F while the chat is collapsed: open it, then focus its message box (the open chat handles the key itself).
+  const [focusSignal, setFocusSignal] = useState(0);
+  useEffect(() => {
+    if (panels.right) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isFocusKey(e)) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      setPanels({ right: true });
+      setFocusSignal((n) => n + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panels.right]);
+  const saveFailed = useCallback((e: unknown) => setNotice({ tone: "error", text: e instanceof Error ? e.message : String(e) }), []);
+  // Save every session that changed and has something in it, once nothing is pending (threads.ts adds ownerPc, updatedAt).
+  useEffect(() => {
+    const th = bridge()?.threads;
+    if (!th || !restored) return;
+    for (const t of sessions.tabs) {
+      if (!canSave(t) || inFlight.current.has(t.id)) continue;
+      const payload = threadOf(t);
+      const json = JSON.stringify(payload);
+      if (saved.current.get(t.id) === json) continue;
+      inFlight.current.set(t.id, json);
+      const id = t.id;
+      let p: Promise<unknown>;
+      try {
+        p = th.save(payload);
+      } catch (e) {
+        p = Promise.reject(e);
+      }
+      p.then(
+        () => {
+          inFlight.current.delete(id);
+          if (ended.current.has(id)) return;
+          saved.current.set(id, json);
+          setSaveTick((n) => n + 1); // a change made while this was written is saved now
+        },
+        (e: unknown) => {
+          inFlight.current.delete(id); // not marked saved: the next change tries again
+          saveFailed(e);
+        },
+      );
+    }
+  }, [sessions, restored, saveTick, saveFailed]);
+  /** Closing a session tab ends it (Grant 2026-12-11): a saved thread is kept on disk, marked closed, and not restored (A);
+   *  it leaves the host queue (packages/scope discard). */
+  const endSession = (id: string) => {
+    const t = sessions.tabs.find((x) => x.id === id);
+    const th = bridge()?.threads;
+    if (t && th && (saved.current.has(id) || inFlight.current.has(id))) {
+      ended.current.add(id);
+      saved.current.delete(id);
+      th.save({ ...threadOf(t), closed: true }).catch(saveFailed);
+    }
+    discard(id);
+    setSessions((s) => closeSession(s, id));
+  };
   // T4: the engine's route; "checking" until the first answer (the chat keeps Send then). No bridge = the browser build.
   const [engine, setEngine] = useState<EngineStatus | "checking">(() => (bridge()?.engine ? "checking" : { route: "off", detail: BROWSER_OFF_DETAIL }));
   const engineLive = useRef(true);
@@ -171,7 +274,14 @@ export function Shell() {
 
   const front = activeSession(sessions);
   const shown = currentItem(front.session);
-  const sessionTabs: Tab[] = sessions.tabs.map((t) => ({ id: t.id, key: t.id, kind: "session", title: sessionTitle(t), dirty: false }));
+  const sessionTabs: Tab[] = sessions.tabs.map((t) => ({
+    id: t.id,
+    key: t.id,
+    kind: "session",
+    title: sessionTitle(t),
+    dirty: false,
+    badge: t.scope === "shared" ? { label: "Shared", title: SHARED_TITLE, shared: true } : { label: "Local", title: LOCAL_TITLE, shared: false },
+  }));
   const isSession = (id: string) => sessions.tabs.some((t) => t.id === id);
 
   // The theme on <html>, remembered; "system" follows the computer while it is on.
@@ -252,7 +362,7 @@ export function Shell() {
               setTabs((s) => ({ ...s, active: null }));
             } else setTabs((s) => activateTab(s, id));
           }}
-          onClose={(id) => (isSession(id) ? setSessions((s) => closeSession(s, id)) : setTabs((s) => closeTab(s, id)))}
+          onClose={(id) => (isSession(id) ? endSession(id) : setTabs((s) => closeTab(s, id)))}
           onNew={() => {
             setSessions(newSession);
             setTabs((s) => ({ ...s, active: null }));
@@ -310,13 +420,26 @@ export function Shell() {
           const item = t.id === front.id ? shown : currentItem(t.session);
           return (
             <ChatPanel
-              key={t.id}
+              key={t.key}
               hidden={!panels.right || t.id !== front.id}
               onCollapse={() => setPanels({ right: false })}
               viewing={item ? { dataUrl: item.dataUrl, name: item.name, kind: item.kind, path: item.path } : null}
               engine={chatEngine}
               aiOff={engine !== "checking" && engine.route === "off"}
               attachmentNote={chatEngine ? photoNote : undefined}
+              initialMessages={t.initial}
+              focusSignal={focusSignal}
+              onMessages={(ms) => setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, messages: [...ms] })))}
+              scope={t.scope}
+              onShare={({ includeShots }) => {
+                // Queued for the host now (packages/scope share inside threadOf), also without a desktop bridge.
+                threadOf({ ...t, scope: "shared", includeShots });
+                setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, scope: "shared", includeShots })));
+              }}
+              onMakeLocal={() => {
+                makeLocal({ id: t.id });
+                setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, scope: "local", includeShots: false })));
+              }}
             />
           );
         })}

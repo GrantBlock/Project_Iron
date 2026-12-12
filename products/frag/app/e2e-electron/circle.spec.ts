@@ -50,7 +50,8 @@ test("Take shot in the viewing area: shown in Session 1, Frag back, circle hidde
     await main.getByRole("button", { name: "Take shot" }).click();
     await expect(main.getByTestId("status-view")).toHaveText(/^Session 1 · Shot 1 · /);
     await expect(main.getByTestId("stage").locator("img")).toBeVisible();
-    await expect(main.getByRole("tab")).toHaveText(["Session 1"]);
+    // T6 (UPDATED): the tab also holds the Local badge.
+    await expect(main.getByRole("tab")).toHaveText([/^Session 1/]);
     await expect(main.getByTestId("sees")).toHaveText(/^Frag sees: Shot 1 · /);
     expect(await state(run)).toMatchObject({ mainMin: false, circle: false });
     await main.getByRole("button", { name: "Take shot" }).click();

@@ -11,6 +11,7 @@
 const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, net, protocol, screen } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -201,6 +202,22 @@ function spawnChild(command, args, options) {
   };
 }
 
+/** T6: a shot of a saved thread as a data: URL for the page: only a regular .png of at most 20 MB inside Local/captures
+ *  (both paths through realpath), else null. Read on list(), all at once (lazy loading: ISSUES 10). */
+const MAX_SHOT_BYTES = 20 * 1024 * 1024;
+function readDataUrl(file) {
+  try {
+    const captures = fs.realpathSync.native(path.join(app.getPath("userData"), "Local", "captures"));
+    const real = fs.realpathSync.native(String(file));
+    if (!real.startsWith(captures + path.sep) || path.extname(real).toLowerCase() !== ".png") return null;
+    const st = fs.statSync(real);
+    if (!st.isFile() || st.size > MAX_SHOT_BYTES) return null;
+    return `data:image/png;base64,${fs.readFileSync(real).toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
 /** Windows: end a timed-out child and everything it started. */
 function killTree(pid) {
   try {
@@ -246,7 +263,9 @@ app.whenReady().then(() => {
     killTree,
     now: () => Date.now(),
   });
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, snap, engine });
+  // T6: thread.json per session in <user data>/Local/threads (src/native/threads.ts).
+  const threads = native.createThreads({ fs, path, userData: () => app.getPath("userData"), ownerPc: () => os.hostname(), now: () => new Date(), readDataUrl });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, snap, engine, threads });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();

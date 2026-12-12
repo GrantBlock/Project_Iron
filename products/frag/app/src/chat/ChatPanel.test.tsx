@@ -39,7 +39,8 @@ describe("ChatPanel", () => {
     fireEvent.click(send());
     expect(box().value).toBe("");
     await screen.findByText("first answer");
-    expect(engine).toHaveBeenCalledWith("What is open?", [], undefined);
+    // T6 (UPDATED): the engine gets a 4th argument, the options { subjectId, characterId } (t6-ask.test.tsx).
+    expect(engine.mock.calls[0].slice(0, 3)).toEqual(["What is open?", [], undefined]);
     fireEvent.change(box(), { target: { value: "And then?" } });
     fireEvent.keyDown(box(), { key: "Enter" });
     await screen.findByText("second answer");

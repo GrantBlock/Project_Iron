@@ -4,9 +4,11 @@
 import type { FragSettings } from "./settings";
 import type { Snapshot } from "./snap";
 import type { Answer, AskRequest, EngineStatus } from "./engine";
+import type { Thread } from "./threads";
 export type { Answer, AskRequest, EngineStatus } from "./engine";
 export type { FragSettings } from "./settings";
 export type { Snapshot } from "./snap";
+export type { Thread, ThreadMessage, ThreadShot } from "./threads";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
 export const INVOKE_CHANNELS = {
@@ -15,6 +17,8 @@ export const INVOKE_CHANNELS = {
   "snap.take": "frag:snap-take",
   "engine.status": "frag:engine-status",
   "engine.ask": "frag:engine-ask",
+  "threads.save": "frag:threads-save",
+  "threads.list": "frag:threads-list",
 } as const;
 
 /** Main-to-page events (`ipcRenderer.on`). */
@@ -46,7 +50,14 @@ export interface FragBridge {
     /** Frag's window hears about each snapshot here; returns a function that stops listening. */
     onTaken(listener: (snapshot: Snapshot) => void): () => void;
   };
+  /** T6: the threads in <user data>/Local/threads (threads.ts). The shell treats a bridge without it (older test fakes) as memory only. */
+  threads: {
+    /** Checks and writes thread.json; resolves with the thread as written (no pictures). */
+    save(thread: unknown): Promise<Thread>;
+    /** Every thread that is not closed, oldest first, with the pictures put back (dataUrl, image). */
+    list(): Promise<Thread[]>;
+  };
 }
 
 /** The top-level keys of `window.frag`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["engine", "settings", "snap"] as const;
+export const BRIDGE_KEYS = ["engine", "settings", "snap", "threads"] as const;

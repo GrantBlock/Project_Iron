@@ -13,7 +13,8 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    // The design tokens are Collide's, imported read-only from ../../collide/design-system (SPEC.md).
-    fs: { allow: ["../.."] },
+    // The design tokens are Collide's, imported read-only from ../../collide/design-system (SPEC.md); T6: packages/scope
+    // at the repo root is imported relatively from src/ (app/CLAUDE.md).
+    fs: { allow: ["../..", "../../../packages"] },
   },
 });

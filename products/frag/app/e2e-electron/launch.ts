@@ -29,6 +29,9 @@ export interface LaunchOptions {
   defaultUserData?: boolean;
   /** Extra environment for the app (T4: FRAG_CLAUDE_BIN, FAKE_CLAUDE_*). The inherited ones listed in SCRUBBED are removed first. */
   env?: Record<string, string>;
+  /** T6 (Lydia): start again in the temporary home of an earlier launch (`first.home`, closed with `close({ keep: true })`), so
+   *  its user-data folder (settings, captures, threads) is the same. close() of this launch deletes the home as before. */
+  home?: string;
 }
 
 /** Never inherited from the test runner's shell, so a launch is the same on every machine. */
@@ -40,7 +43,8 @@ export interface Launched {
   home: string;
   /** The config folder the default user-data folder sits in (only with defaultUserData). */
   configHome: string;
-  close(): Promise<void>;
+  /** Close the app; the temporary home is deleted unless `keep` (T6: to launch again on the same user-data folder). */
+  close(options?: { keep?: boolean }): Promise<void>;
 }
 
 export async function launch(options: LaunchOptions = {}): Promise<Launched> {
@@ -52,7 +56,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Launched> {
   env.FRAG_E2E = "1";
   if (options.devUrl) env.FRAG_DEV_URL = options.devUrl;
 
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "frag-e2e-")));
+  const home = options.home ?? realpathSync(mkdtempSync(join(tmpdir(), "frag-e2e-")));
   const configHome = join(home, "config");
   const args = [appDir];
   if (options.defaultUserData) {
@@ -70,9 +74,9 @@ export async function launch(options: LaunchOptions = {}): Promise<Launched> {
     app,
     home,
     configHome,
-    close: async () => {
+    close: async (closeOptions = {}) => {
       await app.close().catch(() => undefined);
-      rmSync(home, { recursive: true, force: true });
+      if (!closeOptions.keep) rmSync(home, { recursive: true, force: true });
     },
   };
 }

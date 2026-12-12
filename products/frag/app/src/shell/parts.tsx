@@ -33,6 +33,11 @@ export function TabBar({ tabs, active, onActivate, onClose, onNew }: { tabs: rea
         >
           <Icon name={TAB_ICON[t.kind]} size={14} />
           <span className="tn">{t.title}</span>
+          {t.badge && (
+            <span className={`tbadge${t.badge.shared ? " shared" : ""}`} data-testid="tab-badge" title={t.badge.title}>
+              {t.badge.label}
+            </span>
+          )}
           <button
             type="button"
             className="tx"
