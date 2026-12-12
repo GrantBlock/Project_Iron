@@ -178,6 +178,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: Distill Run 1 board (`products/distill/SPEC.md` T1–T16) approved; it runs after Jolt under the queue rules (Grant).
 - [stated] 2026-12-12: Burst icon set (Draft) added in `design/app-icons/Burst/`; Burst accent mauve-gray `#8F8793` (O13) (Grant).
 - [stated] 2026-12-12: Distill icon set (Draft) added in `design/app-icons/Distill/` (white on slate `#5C7474`), with the icon spec `design/app-icons/App_Icon_Design_Tokens.md` rev 3 (Grant).
+- [stated] 2026-12-12: Hoard brief added: `products/hoard/SPEC.md` (spec + Run 1 Planner brief, 2026-12-11; PWA, contract + fake Netting server) and `HANDOFF.md` (board H1–H10; OPEN-12, 15, 16, 18 still open). The Hoard icon set Grant sent matches `design/app-icons/Hoard/` (Grant).
 
 ## Roles
 
