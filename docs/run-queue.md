@@ -20,7 +20,7 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 | 4a | after Jolt | **Distill Run 1** (Grant 2026-12-12: after Jolt, before Hoard) | **Yes** (Grant 2026-12-12: board T1–T16 approved; `SPEC.md` draft v5); design in `products/netting/desktop/apps/distill/` |
 | 4 | after Distill | **Hoard Run 1** | Not yet: `SPEC.md` + `HANDOFF.md` (board H1–H10) are in; waits on Grant's answers to OPEN-12, 15, 16, 18 and on folding in the 2026-12-12 decisions (`products/hoard/README.md`) |
 | 5 | when 3–4 are not ready | **Shatter Run 2** (START.md "Run 2": Frag in Shatter, Collide as a tab type, Live/Mark) | Needs Frag T8 |
-| 6 | after Hoard | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | No brief; stub and `VOICE.md` in `products/netting/`; desktop prototype in `products/netting/desktop/` |
+| 6 | after Hoard | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | Not yet: brief drafted (`products/netting/HANDOFF.md`, `SPEC.md`, 2026-12-12); waits on Grant's answers to C1–C28 and N1–N26 |
 | 7 | last (new apps go on the end, Grant 2026-12-12) | **Burst Run 1** | **Yes** (Grant 2026-12-12: O1–O14 recommended defaults, board approved; icon and `#8F8793` received) |
 
 Not in the queue: Collide (Grant is using it and working on it himself), Designer (DEAI, parked), Lite (parked), Team A routines (paused).
