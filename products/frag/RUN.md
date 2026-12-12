@@ -23,6 +23,8 @@ Every open decision in `START.md` section B takes its **bold** recommended defau
 
 Shatter's brief leaves two decisions for this run (Grant 2026-12-11, recommended defaults): **Shatter D31 a)** Frag is allowed under Shatter's "no API" rule, since it uses the Claude Code CLI with no key; **Shatter D32** web pages and VNC frames, Local by default, Pause capture, no capture while the VNC stream is stale.
 
+**D1 changed (Grant 2026-12-12):** all AI goes through Netting core; with no Netting host reachable, Frag calls Claude directly only if this device is connected to Claude, otherwise AI actions are hidden. Netting core is not built yet, so Run 1 builds T4 as in `START.md` D1 (A): a Netting core route stub plus the direct-Claude route through the Claude Code CLI (same fake `claude` script in tests).
+
 Brief fixes the run applies (A): `Capture.app` is `frag | collide | shatter` (the brief lists shatter twice); "chat history (bottom to top)" means newest message just above the message box.
 
 ## Depends on Shatter Run 1

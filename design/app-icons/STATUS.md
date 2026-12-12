@@ -9,6 +9,6 @@ Grant's icon pack, Rev 2 (2026-12-11), five apps, plus Hoard (added the same day
 | Frag | Draft (not yet complete) | white-on-umber `#5B3A29` | yes |
 | Jolt | Draft (not yet complete) | white-on-flame `#E25822` | yes |
 | Hoard | Draft (added 2026-12-11; `gen_hoard.py` is the generator script, not run here) | white-on-gold `#9A7420` | yes |
-| Netting (OS) | Draft. The app Netting became Shatter; the name now goes to **Netting OS**, which connects all the apps (Grant 2026-12-11) | white-on-black `#0B0B0A` | yes |
+| Netting (OS) | Draft. The app Netting became Shatter; the name now goes to **Netting OS**, which connects all the apps (Grant 2026-12-11) | white-on-black `#0B0B0A`, black ink (Grant 2026-12-12: stays black ink; slate `#5C7474` now belongs to Distill) | yes |
 
 Rules (Grant 2026-12-10): the coloured icon is used outside the app (app icon, installer, taskbar, tray, shortcuts, browser favicon); inside the app the mark matches the text colour (draw the black-on-transparent pixels in `currentColor`). Apps use a draft icon only until Grant marks it complete; Shatter Run 1 keeps the icon in `products/shatter/design/icons/` until then.

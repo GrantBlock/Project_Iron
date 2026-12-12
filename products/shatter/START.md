@@ -17,7 +17,7 @@ Proposed home: `products/shatter/` in `project_iron`. Design reference: the "Sha
 ## Use case (Grant, 2026-12-10) — this sets the scope
 
 - **3 PCs** on one tailnet, each running **Claude Code sessions** (3 in total).
-- **No GitHub hosting** for Shatter's data and **no Claude or OpenAI API calls**. Shatter's transfer core has no AI; everything moves PC to PC over the mesh VPN. The only AI will be **Frag** in the right sidebar (later run, not the initial build), which will use the Claude Code CLI on the PC that asks, with no API key (Frag D1; see D31).
+- **No GitHub hosting** for Shatter's data and **no Claude or OpenAI API calls**. Shatter's transfer core has no AI; everything moves PC to PC over the mesh VPN. The only AI will be **Frag** in the right sidebar (later run, not the initial build), which goes through Netting core; with no Netting host reachable, it calls Claude directly only if this PC is connected to Claude, otherwise its AI actions are hidden (Grant 2026-12-12; Frag D1; see D31).
 - **Shatter's core job is transfer:**
   1. **Snips from Collide**: the image plus its callouts.
   2. **Markdown files from Collide sessions.**
@@ -169,7 +169,7 @@ Summary
 | D12 | Session states beyond wip/usable | blocked, waiting on customer, archived |
 | D13 | Summary template | Fixed headings (Status / Changed / Next / Blockers / Shortcuts) or free Markdown |
 | D15 | Phone / browser access | View-only page at `http://shatter-host:3600` |
-| D31 | Frag vs the "no AI / no API" rule | Decide before the Frag run. Options: a) allowed, since Frag uses the Claude Code CLI on the asking PC with no API key · b) Frag off until a local model exists. Recommended **a** |
+| D31 | Frag vs the "no AI / no API" rule | Decide before the Frag run. Options: a) allowed, since Frag uses the Claude Code CLI on the asking PC with no API key · b) Frag off until a local model exists. Recommended **a**. Grant 2026-12-12: all AI goes through Netting core (`products/netting/README.md`); direct Claude only with no Netting host and only if the PC is connected to Claude |
 | D32 | What Frag may capture in Shatter | Decide before the Frag run. Options: web pages and VNC frames · web pages only · VNC only in View only. Recommended **web pages and VNC frames**, captures Local by default, Pause capture toggle, no capture while the VNC stream is stale |
 | D16 | Merge with Collide later? | Replaced by D34 (Frag D-A7 says Shatter includes Collide) |
 

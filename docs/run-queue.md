@@ -16,9 +16,10 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 | 1 | Sat 12-12 9:00 PM → Sun 9:00 AM | **Frag Run 1**, continue from `frag/run` (T1–T3 done in Grant's session on 12-11), T4 onward | Yes: `START.md`, defaults D1–D25, design in `products/frag/design/` |
 | 2 | Sun 12-13 9:00 PM → Mon 9:00 AM | Finish Frag Run 1, then the first ready item below | Frag yes |
 | 3 | after Frag | **Jolt Run 1** | No `START.md` yet. Prototype in `products/jolt/design/prototype/` |
-| 4 | after Jolt | **Hoard Run 1** | No `START.md` yet. Design canvas in `products/hoard/design/screens/` |
+| 4a | after Jolt | **Distill Run 1** (Grant 2026-12-12: after Jolt, before Hoard) | No `START.md` yet (Distill planning chat) |
+| 4 | after Distill | **Hoard Run 1** | No `START.md` yet. Design canvas in `products/hoard/design/screens/` |
 | 5 | when 3–4 are not ready | **Shatter Run 2** (START.md "Run 2": Frag in Shatter, Collide as a tab type, Live/Mark) | Needs Frag T8 |
-| 6 | last | Netting OS | Not scoped |
+| 6 | last | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | No brief; stub and `VOICE.md` in `products/netting/` |
 
 Not in the queue: Collide (Grant is using it and working on it himself), Designer (DEAI, parked), Lite (parked), Team A routines (paused).
 
