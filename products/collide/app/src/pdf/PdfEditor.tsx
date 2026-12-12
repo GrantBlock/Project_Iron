@@ -2,7 +2,7 @@
 // other formats). Each page is drawn by pdf.js under the T32 markup engine (the Canvas's `underlay`), one page at
 // a time, with page arrows in the header (PageUp / PageDown too). The same tools, colours, bubbles, cards and list
 // as Snip and the Markdown page. Items are stored per page in PDF points (coords.ts), so they stay on the same
-// spot at any zoom. Ctrl + wheel zooms around the cursor, a plain wheel scrolls, Ctrl+0 fits.
+// spot at any zoom. Ctrl + wheel zooms around the cursor, a plain wheel scrolls, Ctrl+0 or F fits.
 // Save (and Ctrl+S) is Save as .collide: the original PDF plus every page's items. Export writes a PDF with the
 // markup drawn on each page (pdf-lib, exportPdf.ts); Copy PNG gives the page in front with its markup.
 // No PDF text editing, forms or OCR.
@@ -24,13 +24,13 @@ import { isCallout, printArea } from "../editor/engine";
 import { panBy, type Size, type View } from "../editor/viewport";
 import type { PdfRefInput } from "../editor/refState";
 import type { Pen } from "../editor/EditorShell";
-import { copyPngToClipboard, dataUrlToBlob, flattenArea, type Flattened } from "../io/flatten";
-import { MarkupError } from "../io";
-import { saveAsFormats, saveAsName, savePicture, type SaveFormat } from "../io/saveAs";
+import { dataUrlToBlob, flattenArea, type Flattened } from "../io/flatten";
+import { copyFileToClipboard, pictureBytes, saveAsFormats, saveAsName, saveToDownloads, saveWithDialog, SAVE_FORMATS, type SaveFormat } from "../io/saveAs";
 import { zoomPage } from "../markdown/page";
 import { fitPdfPage } from "./coords";
-import { EXPORT_FAILED, exportPdf, pdfExportName, type PdfPaint } from "./exportPdf";
+import { exportPdf, type PdfPaint } from "./exportPdf";
 import { drawPage, openPdfDoc, pageSizes, type PageSize } from "./pdfjs";
+import { isFitKey } from "../editor/fitKey";
 import "../markdown/markdown.css";
 import "./pdf.css";
 
@@ -122,8 +122,10 @@ interface Props {
   /** The header, given Save, the pages, Copy and Save as (T45). */
   head: (h: { onSave: () => void; canSave: boolean; extra: ReactNode; tail: ReactNode; onCopy: () => void; saveAs: { formats: SaveFormat[]; onSave: (f: SaveFormat) => void } }) => ReactNode;
   themeKey: string;
-  /** Save as .collide (the header's Save, Ctrl+S and the toolbar's button). */
+  /** Save as .collide (the header's Save source). */
   onSaveCollide: () => void;
+  /** Grant 2026-12-12: the file now has this name (Save as, or Save under a free name): the tab takes it. */
+  onRename: (fileName: string) => void;
 }
 
 /** The bubble colours for Export, from design-system tokens (a print look on any theme). */
@@ -135,18 +137,6 @@ const exportPaint = (): PdfPaint => ({
   badgeText: cssVar("--ink-50"),
   ring: cssVar("--ink-950"),
 });
-
-/** A browser has no folder to write to: the file is downloaded. */
-function download(bytes: Uint8Array, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 
@@ -330,58 +320,52 @@ function PdfPageEditor(p: Props & { index: number; setPage: (n: number) => void 
     return flattenArea(stage, { x: area.x, y: area.y, width: area.w, height: area.h }, cssVar("--bg-canvas"), { under: { image: under, width: pageImage.width, height: pageImage.height }, pixelRatio: COPY_SCALE });
   }, [doc, index, pageImage, stateRef]);
 
-  const onCopy = useCallback(() => {
-    pRef.current.notify(null);
-    void renderPage()
-      .then(async (f) => {
-        await copyPngToClipboard(f.dataUrl);
-        pRef.current.hint(`Copied page ${index + 1} and its callouts as a PNG · ${f.width} × ${f.height}`);
-      })
-      .catch((e: unknown) => pRef.current.notify({ tone: "error", title: "Copy failed", description: e instanceof Error ? e.message : String(e) }));
-  }, [index, renderPage]);
-
-  // ---------- Export: a PDF with the markup drawn on each page ----------
+  // ---------- Export: a PDF with the markup drawn on each page (Save, Save as and Copy) ----------
   const exportBytes = useCallback(() => exportPdf(session.pdf, session.pages.map(shapesOf), exportPaint()), [session]);
-  const onExport = useCallback(() => {
+  // ---------- Grant 2026-12-12: Save, Save as and Copy give the PDF file itself ----------
+  /** The PDF as it is now: the original byte for byte with no markup, else the export with the markup drawn on. */
+  const currentPdf = useCallback(
+    async () => (session.pages.some((pg) => shapesOf(pg).length > 0) ? exportBytes() : session.pdf),
+    [exportBytes, session],
+  );
+  const fileName = () => (/\.pdf$/i.test(session.name) ? session.name : `${session.name}.pdf`);
+
+  // Copy: the PDF file on the clipboard, ready to paste into a chat (no picture of the page).
+  const onCopy = useCallback(() => {
     const q = pRef.current;
     q.notify(null);
-    void (async () => {
-      const bytes = await exportBytes();
-      const name = pdfExportName(session.name);
-      const marked = session.pages.filter((pg) => shapesOf(pg).length > 0).length;
-      const what = `${count} page${count === 1 ? "" : "s"}, markup on ${marked}`;
-      const files = window.collide?.collideFiles;
-      if (files) {
-        let saved: string;
-        try {
-          saved = await files.exportPdf(name, bytes);
-        } catch (e) {
-          throw new MarkupError(EXPORT_FAILED, e instanceof Error ? e.message : String(e));
-        }
-        q.hint(`Exported ${saved.split(/[\\/]/).pop()} · ${what} · Documents/Collide/Markups/`);
-      } else {
-        download(bytes, name, "application/pdf");
-        q.hint(`Exported ${name} · ${what} · downloaded`);
-      }
-    })().catch((e: unknown) => q.notify({ tone: "error", title: e instanceof MarkupError ? e.title : EXPORT_FAILED, description: e instanceof Error ? e.message : String(e) }));
-  }, [count, exportBytes, session]);
+    const name = fileName();
+    currentPdf()
+      .then((bytes) => copyFileToClipboard(bytes, name))
+      .then(
+        () => pRef.current.hint(`Copied ${name} · paste it into a chat`),
+        (e: unknown) => pRef.current.notify({ tone: "error", title: "Copy failed", description: e instanceof Error ? e.message : String(e) }),
+      );
+  }, [currentPdf, session]);
 
-  // T45 (6.4): Save as PDF is the export above (the smallest one, ISSUES 43 stays open); PNG and JPEG are what Copy gives.
+  // T45 (6.4): Save as PDF (the PDF with its markup), PNG or JPEG (the page in front, as Copy gave before).
   // (A) This tab shows one page at a time (T38), so the page nearest the centre of the view (6.3) is the page in front.
+  // Grant 2026-12-12: the save dialog, in Downloads; the tab takes the name chosen.
   const onSaveAs = useCallback(
     (f: SaveFormat) => {
-      if (f === "pdf") return onExport();
-      if (f !== "png" && f !== "jpeg") return;
+      if (f !== "pdf" && f !== "png" && f !== "jpeg") return;
       const q = pRef.current;
       q.notify(null);
-      renderPage()
-        .then((pic) => savePicture(pic.dataUrl, f, saveAsName(session.name, f)))
+      const name = saveAsName(session.name, f);
+      const bytes = f === "pdf" ? currentPdf() : renderPage().then((pic) => pictureBytes(pic.dataUrl, f));
+      bytes
+        .then((data) => saveWithDialog(data, name, SAVE_FORMATS[f].mime))
         .then(
-          (where) => q.hint(`Saved page ${index + 1} · ${where}`),
-          (e: unknown) => q.notify({ tone: "error", title: "Save as failed", description: e instanceof Error ? e.message : String(e) }),
+          (r) => {
+            if (!r) return;
+            const next = `${r.name.replace(/\.[^.]+$/, "")}.pdf`;
+            if (next !== session.name) pRef.current.onRename(next);
+            pRef.current.hint(f === "pdf" ? `Saved ${r.where}` : `Saved page ${index + 1} · ${r.where}`);
+          },
+          (e: unknown) => pRef.current.notify({ tone: "error", title: "Save as failed", description: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [index, onExport, renderPage, session],
+    [currentPdf, index, renderPage, session],
   );
   // T45 (6.6, A): on a PDF the main image is the page in front: Add border puts a rectangle callout on its edge.
   const onAddBorder = useCallback(() => {
@@ -404,7 +388,21 @@ function PdfPageEditor(p: Props & { index: number; setPage: (n: number) => void 
     for (const pg of session.pages) pg.baseDoc = pg.history.present.doc;
     setSavedTick((n) => n + 1);
   }, [session]);
-  const save = useCallback(() => pRef.current.onSaveCollide(), []);
+  // Grant 2026-12-12: Save (the header and Ctrl+S) writes the PDF as it is into Downloads, no dialog.
+  const save = useCallback(() => {
+    const q = pRef.current;
+    q.notify(null);
+    currentPdf()
+      .then((bytes) => saveToDownloads(bytes, fileName(), SAVE_FORMATS.pdf.mime))
+      .then(
+        (r) => {
+          markSaved();
+          if (r.name !== session.name) pRef.current.onRename(r.name);
+          pRef.current.hint(`Saved ${r.where}`);
+        },
+        (e: unknown) => pRef.current.notify({ tone: "error", title: "Save failed", description: e instanceof Error ? e.message : String(e) }),
+      );
+  }, [currentPdf, markSaved, session]);
 
   // ---------- Keys ----------
   useEffect(() => {
@@ -417,6 +415,12 @@ function PdfPageEditor(p: Props & { index: number; setPage: (n: number) => void 
         return;
       }
       if (isTyping(e.target) || e.altKey) return;
+      // T48: the plain F key fits, like Ctrl+0 (never while typing: fitKey.ts).
+      if (isFitKey(e)) {
+        e.preventDefault();
+        fit();
+        return;
+      }
       if (e.key === "PageDown" || e.key === "PageUp") {
         e.preventDefault();
         setPage(index + (e.key === "PageDown" ? 1 : -1));
@@ -571,7 +575,7 @@ function PdfPageEditor(p: Props & { index: number; setPage: (n: number) => void 
         <span>{session.name}</span>
         <span>{`Page ${index + 1} of ${count} · ${Math.round(pageState.width)} × ${Math.round(pageState.height)} pt`}</span>
         <span>{`${callouts} callout${callouts === 1 ? "" : "s"} on this page`}</span>
-        <span style={{ marginLeft: "auto" }} title="Ctrl + mouse wheel zooms; Ctrl+0 fits">{`${Math.round(view.scale * 100)}%${fittedRef.current ? " · fit" : ""}`}</span>
+        <span style={{ marginLeft: "auto" }} title="Ctrl + mouse wheel zooms; Ctrl+0 or F fits">{`${Math.round(view.scale * 100)}%${fittedRef.current ? " · fit" : ""}`}</span>
       </div>
     </div>
   );

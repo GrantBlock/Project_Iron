@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thud Favicon Colors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link rel="icon" href="/_blob/76cf7e1a2c037af7e77cbd7a021026ab" type="image/svg+xml"><style>body{margin:0;background:#09090B}a{color:#74A4D6}a:hover{color:#FF6A4F}</style></helmet>
+<div style="width:1200px;min-height:780px;padding:48px;box-sizing:border-box;background:#09090B;font-family:system-ui,sans-serif;color:#F3F2EF;display:flex;flex-direction:column;gap:32px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="font:500 11px/1 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#98989F">Thud · Favicon · Colors</div>
+    <h1 style="margin:0;font:600 40px/1 system-ui,sans-serif;letter-spacing:-0.04em">Pixel cat</h1>
+    <div style="font-size:14px;color:#C4C3C8;max-width:900px">{{ label }}</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <sc-for list="{{ swatches }}" as="s" hint-placeholder-count="2">
+      <button onClick="{{ s.pick }}" style="{{ s.style }}"><span style="{{ s.dot }}"></span>{{ s.name }}</button>
+    </sc-for>
+  </div>
+  <div style="{{ stage }}">
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src512 }}" alt="Thud icon, 512 px" style="width:256px;height:256px;display:block"><span style="{{ cap }}">512 · PWA</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src180 }}" alt="Thud icon, 180 px" style="width:180px;height:180px;display:block"><span style="{{ cap }}">180 · Apple touch</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src48 }}" alt="Thud icon, 48 px" style="width:48px;height:48px;display:block;image-rendering:pixelated"><span style="{{ cap }}">48</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src32 }}" alt="Thud icon, 32 px" style="width:32px;height:32px;display:block;image-rendering:pixelated"><span style="{{ cap }}">32</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src16 }}" alt="Thud icon, 16 px" style="width:16px;height:16px;display:block;image-rendering:pixelated"><span style="{{ cap }}">16</span></div>
+  </div>
+  <div style="{{ tabBar }}">
+    <div style="{{ tabOn }}"><img src="{{ src32 }}" alt="" style="width:16px;height:16px;display:block">Thud</div>
+    <div style="{{ tabOff }}">New tab</div>
+  </div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;font:12px/1.7 ui-monospace,monospace;color:#98989F">
+    <a href="{{ svgHi }}" download="">Download SVG (high detail)</a>
+    <a href="{{ svgFav }}" download="">Download favicon.svg</a>
+    <a href="{{ ico }}" download="">Download favicon.ico</a>
+    <span>{{ folder }}</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"color":{"editor":"enum","options":["olive","black"],"default":"olive","tsType":"&#39;olive&#39; | &#39;black&#39;"},"$preview":{"width":1200,"height":780}}'>
+const COLORS = {
+  olive: { name: 'White on Olive', hex: '#F3F2EF', ground: '#6C7464', dir: 'thud/favicon/olive', light: false },
+  black: { name: 'Black on Transparent', hex: '#000000', ground: null, dir: 'thud/favicon/black', light: true },
+};
+const B = (s) => s.split(' ').map((id) => '/_blob/' + id);
+const ASSETS = {
+  olive: B('0027298fbe16ecc4b8494c3fc4c5874d 54837cc89c53c76cd6f81a2eb9729426 ec6a03587223a2dc423afa6ad0649e65 113ad1a418cff0a20337800ea9da0a05 7b80a7d65f268b2f8eec29e85248b700 f367be84380a7866390e32ee1fe48b84 76cf7e1a2c037af7e77cbd7a021026ab f6c9042bf72be400365310ad29bdb3a5'),
+  black: B('898a930dd93874cf346ba59821f40199 335c1ed37b3d8c2c608a13ebc2c47c63 c26e50978621e56e944501e128174c7a b1ec2651c4ef31f05de041ddd159500d cc0411569b9684bb7bf9690c070b6521 40b917d518c2d66f45e461f56adaf76c eedc5104ca8ecadb411d60bf68f39e2d 9005d87bd9e07557c95db816d2950304'),
+};
+class Component extends DCLogic {
+  state = { pick: null };
+  renderVals() {
+    const key = this.state.pick ?? this.props.color ?? 'olive';
+    const c = COLORS[key] ?? COLORS.olive;
+    const A = ASSETS[key] ?? ASSETS.olive;
+    const L = c.light;
+    const swatches = Object.entries(COLORS).map(([k, v]) => ({
+      name: v.ground ? `${v.name} ${v.hex} / ${v.ground}` : `${v.name} ${v.hex}`,
+      pick: () => this.setState({ pick: k }),
+      style: { display: 'flex', alignItems: 'center', gap: 8, height: 44, padding: '0 14px', borderRadius: 8, cursor: 'pointer', font: '500 13px system-ui,sans-serif', color: '#F3F2EF', background: k === key ? '#26262E' : 'transparent', border: `1px solid ${k === key ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.10)'}` },
+      dot: { width: 12, height: 12, borderRadius: 3, display: 'block', background: v.ground ? `linear-gradient(135deg, ${v.hex} 50%, ${v.ground} 50%)` : `linear-gradient(135deg, ${v.hex} 50%, #FFFFFF 50%)`, border: '1px solid rgba(255,255,255,0.3)' },
+    }));
+    return {
+      swatches,
+      label: `${c.name}: ${c.ground ? 'white ' + c.hex + ' on a rounded olive ' + c.ground + ' tile' : 'solid black with no background, so it sits on any light surface'}. The icon is a sitting cat: pointed ears, whiskers, square eyes, small nose and a curled tail. 16 and 48 px use a simplified 16-grid drawing; 32 px and up use the full 32-grid drawing.`,
+      stage: { display: 'flex', gap: 32, alignItems: 'flex-end', flexWrap: 'wrap', padding: L ? 24 : 0, borderRadius: 12, background: L ? '#F3F2EF' : 'transparent' },
+      cap: { font: '11px ui-monospace,monospace', color: L ? '#55555C' : '#98989F' },
+      tabBar: { display: 'flex', gap: 2, background: L ? '#DEDDE3' : '#18181D', padding: '8px 8px 0', borderRadius: '10px 10px 0 0', maxWidth: 520 },
+      tabOn: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', background: L ? '#FFFFFF' : '#26262E', color: L ? '#18181D' : '#F3F2EF', borderRadius: '8px 8px 0 0', fontSize: 13 },
+      tabOff: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', fontSize: 13, color: L ? '#55555C' : '#98989F' },
+      src512: A[0], src180: A[1], src48: A[2], src32: A[3], src16: A[4],
+      svgHi: A[5], svgFav: A[6], ico: A[7],
+      folder: `Files in /${c.dir}: favicon.ico, favicon.svg, thud-icon-512.svg, PNG 16–512`,
+    };
+  }
+}
+</script>
+</body>
+</html>

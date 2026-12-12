@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Frag Favicon Colors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link rel="icon" href="/_blob/c4d807da5eb7229f025d399559501d79" type="image/svg+xml"><style>body{margin:0;background:#09090B}a{color:#74A4D6}a:hover{color:#FF6A4F}</style></helmet>
+<div style="width:1200px;min-height:780px;padding:48px;box-sizing:border-box;background:#09090B;font-family:system-ui,sans-serif;color:#F3F2EF;display:flex;flex-direction:column;gap:32px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="font:500 11px/1 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#98989F">Frag · Favicon · Colors</div>
+    <h1 style="margin:0;font:600 40px/1 system-ui,sans-serif;letter-spacing:-0.04em">Pixel frog</h1>
+    <div style="font-size:14px;color:#C4C3C8;max-width:900px">{{ label }}</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <sc-for list="{{ swatches }}" as="s" hint-placeholder-count="2">
+      <button onClick="{{ s.pick }}" style="{{ s.style }}"><span style="{{ s.dot }}"></span>{{ s.name }}</button>
+    </sc-for>
+  </div>
+  <div style="{{ stage }}">
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src512 }}" alt="Frag icon, 512 px" style="width:256px;height:256px;display:block"><span style="{{ cap }}">512 · PWA</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src180 }}" alt="Frag icon, 180 px" style="width:180px;height:180px;display:block"><span style="{{ cap }}">180 · Apple touch</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src48 }}" alt="Frag icon, 48 px" style="width:48px;height:48px;display:block;image-rendering:pixelated"><span style="{{ cap }}">48</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src32 }}" alt="Frag icon, 32 px" style="width:32px;height:32px;display:block;image-rendering:pixelated"><span style="{{ cap }}">32</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><img src="{{ src16 }}" alt="Frag icon, 16 px" style="width:16px;height:16px;display:block;image-rendering:pixelated"><span style="{{ cap }}">16</span></div>
+  </div>
+  <div style="{{ tabBar }}">
+    <div style="{{ tabOn }}"><img src="{{ src32 }}" alt="" style="width:16px;height:16px;display:block">Frag</div>
+    <div style="{{ tabOff }}">New tab</div>
+  </div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;font:12px/1.7 ui-monospace,monospace;color:#98989F">
+    <a href="{{ svgHi }}" download="">Download SVG (high detail)</a>
+    <a href="{{ svgFav }}" download="">Download favicon.svg</a>
+    <a href="{{ ico }}" download="">Download favicon.ico</a>
+    <span>{{ folder }}</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"color":{"editor":"enum","options":["olive","black"],"default":"olive","tsType":"&#39;olive&#39; | &#39;black&#39;"},"$preview":{"width":1200,"height":780}}'>
+const COLORS = {
+  olive: { name: 'White on Olive', hex: '#F3F2EF', ground: '#6C7464', dir: 'frag/favicon/olive', light: false },
+  black: { name: 'Black on Transparent', hex: '#000000', ground: null, dir: 'frag/favicon/black', light: true },
+};
+const B = (s) => s.split(' ').map((id) => '/_blob/' + id);
+const ASSETS = {
+  olive: B('87ee2965eaaf98364696eaff4be42abe eab8a9d1fe9951a6806d21888d688023 0b1fd30a550de5b185bf20d7150ad123 b9667dcff3e5662dae80c3b8b3e99280 4b6838097aca2b3c908c0e1b0cc93079 418c79680836618e2ac46df890a34172 c4d807da5eb7229f025d399559501d79 23a4218c38b98fa1b26c9726de417b7b'),
+  black: B('51d47de1916f9a0663b1f5ec427de618 d350784fe7112cdeaf97c2b206a14364 fd03d29f9cee8806a473eb23847cc2ac f7481bd4d861ff8db60eb3b5d7daf56e 72082cddc86dc071efe8a5080b0ce339 49d5e9e9bf6b9779452dc49941a305be 318e1556a0787ab03b5f3ad7d4096fb8 45bf299571fb344002a037ecc47aa672'),
+};
+class Component extends DCLogic {
+  state = { pick: null };
+  renderVals() {
+    const key = this.state.pick ?? this.props.color ?? 'olive';
+    const c = COLORS[key] ?? COLORS.olive;
+    const A = ASSETS[key] ?? ASSETS.olive;
+    const L = c.light;
+    const swatches = Object.entries(COLORS).map(([k, v]) => ({
+      name: v.ground ? `${v.name} ${v.hex} / ${v.ground}` : `${v.name} ${v.hex}`,
+      pick: () => this.setState({ pick: k }),
+      style: { display: 'flex', alignItems: 'center', gap: 8, height: 44, padding: '0 14px', borderRadius: 8, cursor: 'pointer', font: '500 13px system-ui,sans-serif', color: '#F3F2EF', background: k === key ? '#26262E' : 'transparent', border: `1px solid ${k === key ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.10)'}` },
+      dot: { width: 12, height: 12, borderRadius: 3, display: 'block', background: v.ground ? `linear-gradient(135deg, ${v.hex} 50%, ${v.ground} 50%)` : `linear-gradient(135deg, ${v.hex} 50%, #FFFFFF 50%)`, border: '1px solid rgba(255,255,255,0.3)' },
+    }));
+    return {
+      swatches,
+      label: `${c.name}: ${c.ground ? 'white ' + c.hex + ' on a rounded olive ' + c.ground + ' tile' : 'solid black with no background, so it sits on any light surface'}. The icon is a front-facing frog: bulging eyes, nostrils and a wide grin cut out of the body. 16 and 48 px use a simplified 16-grid drawing; 32 px and up use the full 32-grid drawing.`,
+      stage: { display: 'flex', gap: 32, alignItems: 'flex-end', flexWrap: 'wrap', padding: L ? 24 : 0, borderRadius: 12, background: L ? '#F3F2EF' : 'transparent' },
+      cap: { font: '11px ui-monospace,monospace', color: L ? '#55555C' : '#98989F' },
+      tabBar: { display: 'flex', gap: 2, background: L ? '#DEDDE3' : '#18181D', padding: '8px 8px 0', borderRadius: '10px 10px 0 0', maxWidth: 520 },
+      tabOn: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', background: L ? '#FFFFFF' : '#26262E', color: L ? '#18181D' : '#F3F2EF', borderRadius: '8px 8px 0 0', fontSize: 13 },
+      tabOff: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', fontSize: 13, color: L ? '#55555C' : '#98989F' },
+      src512: A[0], src180: A[1], src48: A[2], src32: A[3], src16: A[4],
+      svgHi: A[5], svgFav: A[6], ico: A[7],
+      folder: `Files in /${c.dir}: favicon.ico, favicon.svg, frag-icon-512.svg, PNG 16–512`,
+    };
+  }
+}
+</script>
+</body>
+</html>

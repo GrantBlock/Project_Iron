@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hoard — S4a Port view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Overpass';src:url("/_blob/f0568e615af799de03897e617d1a43d6") format('woff2');font-weight:300 800;font-display:swap}
+@font-face{font-family:'Overpass Mono';src:url("/_blob/2397ef4ff1c2765d5f84c8677e1b48c0") format('woff2');font-weight:400 500;font-display:swap}
+body{margin:0;background:#141416}
+*{box-sizing:border-box}
+a{color:#d6b25e;text-decoration:none}a:hover{color:#ececed}
+a:focus-visible,button:focus-visible{outline:2px solid #d6b25e;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:402px;height:874px;overflow:hidden;background:#1e1e20;color:#ececed;font-family:'Overpass','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <div aria-hidden="true" style="position:absolute;top:11px;left:50%;width:124px;height:36px;margin-left:-62px;border-radius:20px;background:#000;z-index:3"></div>
+
+  <div style="display:flex;align-items:center;gap:4px;height:44px;margin-top:54px;padding:0 6px">
+    <a href="Ports.dc.html" aria-label="Back to Scatter" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;color:#ececed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px">
+      <span style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Builder web (dev) · BOXX :5173</span>
+      <span style="font-family:'Overpass Mono',monospace;font-size:10px;color:#9d9da3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">p-7f3a.ports.[netting-host]</span>
+    </div>
+    <button onClick="{{ reload }}" aria-label="Reload" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:none;background:none;color:#ececed;cursor:pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg></button>
+    <button aria-label="Open in browser" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:none;background:none;color:#ececed;cursor:pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"></path></svg></button>
+  </div>
+
+  <sc-if value="{{ framed }}" hint-placeholder-val="{{ true }}">
+    <div style="position:absolute;left:0;right:0;top:98px;bottom:0;background:#fafaf8;color:#222226">
+      <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;left:0;top:0;height:3px;width:60%;background:#9a7420"></div>
+      </sc-if>
+      <div style="display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 16px;border-bottom:1px solid #e4e4e0;font-size:15px;font-weight:700">App under test<span style="font-family:'Overpass Mono',monospace;font-size:11px;font-weight:500;color:#6b6b70">live reload on</span></div>
+      <div style="display:flex;flex-direction:column;gap:12px;padding:20px 16px">
+        <div style="height:22px;width:70%;border-radius:6px;background:#e4e4e0"></div>
+        <div style="height:14px;width:90%;border-radius:4px;background:#ececea"></div>
+        <div style="height:14px;width:80%;border-radius:4px;background:#ececea"></div>
+        <div style="height:180px;border-radius:12px;background:#ececea"></div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+          <div style="height:96px;border-radius:12px;background:#ececea"></div>
+          <div style="height:96px;border-radius:12px;background:#ececea"></div>
+        </div>
+        <div style="margin-top:8px;font-family:'Overpass Mono',monospace;font-size:12px;line-height:1.5;color:#6b6b70">This area is the project's own page, full screen in Hoard. The same URL loads in Shatter's viewing area.</div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ refused }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:14px;margin:40px 20px 0;padding:20px;border-radius:20px;background:#29292c;border:1px solid rgba(255,255,255,0.06)">
+      <div style="font-size:24px;font-weight:800;line-height:1.05;text-transform:uppercase">This app won't open inside Hoard</div>
+      <p style="margin:0;font-size:15px;line-height:1.45;color:#9d9da3">It refuses to be framed. It still goes through Netting's proxy in your browser.</p>
+      <button style="height:56px;border:none;border-radius:16px;background:#9a7420;color:#ffffff;font:inherit;font-size:16px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;cursor:pointer">Open in browser</button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"refusesFrame":{"editor":"boolean","default":false,"tsType":"boolean"},"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  state = { loading: false };
+  componentWillUnmount() { clearTimeout(this._t); }
+  renderVals() {
+    const refused = this.props.refusesFrame ?? false;
+    return {
+      framed: !refused, refused, loading: this.state.loading,
+      reload: () => { this.setState({ loading: true }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ loading: false }), 900); }
+    };
+  }
+}
+</script>
+</body>
+</html>

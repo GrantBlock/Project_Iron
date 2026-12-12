@@ -115,15 +115,63 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-11-20: One combined morning report; Lydia is the spokesperson and reports for both teams on issue #2 (Grant).
 - [stated] 2026-11-20: Lanes are not fixed: the planner assigns each run's issues to `team-a` or `team-b` and names each team's folders in the run brief (Grant).
 - [stated] 2026-11-20: Role files approved: `agents/teams.md`, `planner.md`, `tester.md`, `coder.md`, `reviewer.md` (one file per role, shared by both teams). Tester branch prefixes `tests/` and `tests-b/`; Belethor posts Team B's input for Lydia on issue #2 by 6:15am (Grant).
+- [stated] 2026-11-20: Team A runs as five scheduled tasks on the main account from the night of 2026-11-20 (Central): Lydia 5:44pm and 4:44am, Hrongar 7:44pm and 2:44am, Farengar 12:47am; one-line prompts per `agents/teams.md`; models as in Roles: Lydia Sonnet 5.5, Hrongar Fable 5.2, Farengar Opus 5.5 (Grant).
+- [stated] 2026-11-20: Test pull requests are merged by Grant in the evening (about 6:30pm to 7:40pm) so the testers can label issues `ready` before the coders start (Grant).
 - [stated] 2026-11-20: Grant asked to merge the unmerged remote branches. All of them are already contained in `claude/hopeful-rubin-82u2jg` (Collide runs 1 to 4, Lite run, Grant's sessions); the `task/*` branches were squash-integrated through `collide/run` and `lite/run`. `task/T48-fit-key-compact` (WIP, stopped by Grant) is left out (Grant).
+- [stated] 2026-12-10: Collide icon replaced with Grant's new navy/blue mark: `collide-icon-512.svg` and `favicon.svg` in the design system, Electron `icon.png` (512) and `icon.ico` (16–256) regenerated from it (Grant).
+- [stated] 2026-12-09: Designer run: build the P08 3D designer as a mesh viewer with a chat editor, in `products/designer/` (brief `products/designer/RUN.md`, prototype copy in `products/designer/prototype/`). Next.js + TypeScript only, no Java; Meshy for mesh generation behind an adapter; Opus 5.5 for the Planner session, Coder and Reviewer; run at 1:00 AM Central on 2026-12-10 (Grant). Assumed (A): Tester on Sonnet 5.5; fake mesh provider and recorded Claude replies tonight, no paid calls; session 2 at 6:00 AM.
+- [stated] 2026-12-09: Opus 5.5 is the standard model for every agent role (Planner, Coder, Reviewer, Tester) on both teams and in scheduled runs, including tonight's Designer run; it replaces the Fable 5.2 Coder and Sonnet 5.5 Tester in the 2026-11-15 line (Grant). Assumed (A): read-only file searches stay on Haiku 5.5; the Designer app's chat editor also uses Opus 5.5.
+- [stated] 2026-12-09: The Designer app uses placeholders for the Meshy and Anthropic API keys (`MESHY_API_KEY`, `ANTHROPIC_API_KEY`, `.env.example`); with a placeholder it runs on the fake mesh provider and recorded Claude replies (Grant). Assumed (A): the Meshy client is written from the public v2 Text to 3D API and marked unverified until a real key is added.
+- [stated] 2026-12-09: Designer is built standalone first, then integrated into the website as the Design page at `/design`. Tonight's run lays it out as a package (`products/designer/packages/designer/`, the feature) and a thin standalone shell (`products/designer/app/`); the shell passes in storage, sign-in and keys, so the website can pass in Vault, Clerk and the wallet later (Grant).
+- [stated] 2026-12-10: Netting is renamed **Shatter** and uses Grant's new shatter icon (`products/shatter/design/icons/`): the coloured white-on-olive icon outside the app, and inside the app a plain mark that always matches the text colour (white on dark themes). Shatter Run 1 (brief `products/shatter/START.md`, setup `products/shatter/RUN.md`, design copy `products/shatter/design/screens/`) runs at 10:00 PM Central on 2026-12-10, session 2 at 3:00 AM, all roles on Opus 5.5, integration branch `shatter/run` (Grant). Assumed (A): D9 and D27 to D29 use the brief's recommended defaults; placeholders for the PCs, tailnet names and folders.
+- [stated] 2026-12-10: Shatter brief v9 replaces v6 (`products/shatter/START.md`). D30: the right sidebar holds, top to bottom, Frag header, Clipboard, Copies, Frag chat history and a fixed message box. D33: Frag is built in a later run; Run 1's right sidebar has Clipboard and Copies only (Grant). Assumed (A): D34 option a (Collide only through its save folders in Run 1).
+- [stated] 2026-12-10: Shatter's tray icon is the coloured white-on-olive logo. The Frag brief and run wait until Grant has designed the Frag prototype (Grant).
+- [stated] 2026-12-10: Shatter open decisions take the recommended defaults: D9 screens 1–3 (with 1b–1e) plus improvements 1, 2, 4, 5, 6 and the D30 right sidebar; D27 session-end hook into the inbox folder plus the copy field; D28 watch Collide's save folders; D29 capture what Grant copies, tagged by app; D34 Collide only through its save folders in Run 1 (Grant).
+- [stated] 2026-12-11: Shatter Run 1 continues tonight (2026-12-11, 10:00 PM Central) with usage stretched: Tester and Reviewer on Sonnet 5.5, Planner and Coder on Opus 5.5, hourly wakes that resume the run after a usage-limit stop; Frag Run 1 moves to the night of 2026-12-12 (Grant). Assumed (A): leaner loop and task order in `products/shatter/RUN.md` "Night 2".
+- [stated] 2026-12-11: Collide logo split: the blue icon is for use outside the app (Electron `icon.png`/`icon.ico`, `collide-icon-512.svg`, `favicon.svg`); inside the app UI (sidebar, blank canvas, splash) the logo is the black `collide-mark-app.svg` (Grant).
+- [stated] 2026-12-11: The in-app Collide mark always matches the font colour (`--t1`): black in light themes, white in dark. White copy added as `collide-mark-app-white.svg` (Grant).
+- [stated] 2026-12-11: The next Collide release is 0.1.2 (new icon and in-app mark); `package.json` bumped. T51's proposed 0.2.0 is superseded (Grant).
+- [stated] 2026-12-11: The out-of-app Collide icon is now blue `#4C87C4` with off-white `#F3F2EF` scatter: `collide-icon-512.svg`, `favicon.svg`, Electron `icon.png` and `icon.ico` regenerated (Grant).
+- [stated] 2026-12-10: Frag brief v8 added as `products/frag/START.md`; run setup `products/frag/RUN.md`. Frag Run 1 runs the night of 2026-12-11 (Central), once Grant's Frag design is done during the day (Grant). Assumed (A): prep check 8:30 PM, session 1 10:00 PM, session 2 3:00 AM; integration branch `frag/run`; open decisions D1–D25 and Shatter D31–D32 take the recommended defaults unless Grant answers; Shatter half of T8 only if Shatter Run 1 built the right sidebar and a viewing area.
+- [stated] 2026-12-11: Frag Run 1 moves one night later, to the night of 2026-12-12 (prep 8:30 PM, start 10:00 PM, session 2 3:00 AM 2026-12-13), so Shatter Run 1 can finish first; the start also checks that Shatter Run 1 has finished. The design gate stays (Grant, relayed by the Shatter planning session).
+- [stated] 2026-12-11: Morning report format (`docs/morning-report.md`) approved; no 6:30am phone notification; business hours 7am to 6pm Central confirmed; Claude Code runs on a Claude Pro subscription (Grant).
+- [stated] 2026-12-11: Grant does not use Agent Chat; no pull request for `claude/intelligent-brown-2hlzyu` (Grant).
+- [stated] 2026-12-11: Windows builds may set the exe icon and version without Wine, using the `resedit` dev dependency in an `afterPack` step (`win.signAndEditExecutable: false`), for Shatter T11 and for Collide's test build (Collide ISSUES 63) (Grant).
+- [stated] 2026-12-11: Shatter's "What Grant still needs to provide" items (host PC, tailnet names, Collide save folders, Claude Code project folders, sessions, ports, summary wording, Control rule) are Settings fields in the app, filled automatically where Shatter can find them (Tailscale status, Collide's settings); placeholders until Grant fills them in (Grant). Shatter Run 1's (A) rows in `products/shatter/ISSUES.md` are approved as built (Grant).
+- [stated] 2026-12-11: Frag design: the "Frag prototype" artifact and the newest "Frag app favicon design" canvas; Frag D1–D25 and Shatter D31–D32 use the brief's recommended defaults (Grant).
+- [stated] 2026-12-11: Designer: yes to PR #11 / issue #2 questions 1–6; Meshy (domains, key, Pro plan) is held until it is really needed (Grant).
+- [stated] 2026-12-11: Collide 0.1.2 is marked "build 0.1.2 on Windows" (Grant). Collide Run 4 decisions (ISSUES 50, 52–54), the other owed Collide decisions and the 3D viewer Ollama question are delayed (Grant).
+- [stated] 2026-12-11: Team A's Farengar 12:47 AM and Lydia 4:44 AM scheduled tasks are paused for the Shatter night of 2026-12-11; Team A's schedule is to be corrected (Grant).
+- [stated] 2026-12-11: New app **Hoard**: the mobile app for working with Shatter (formerly Netting) from phones and tablets. Logo: speckled Celtic stater (beaded rim, triskele), white on antique gold `#9A7420`, in `design/app-icons/Hoard/` (Grant). Brief stub `products/hoard/README.md`; scope not yet set.
+- [stated] 2026-12-11: App priorities: Collide, Shatter, Frag, Jolt, Hoard (Grant). Lite and Designer are parked. Roadmap draft `docs/app-roadmap.md`; Collide's test build (T51 with `resedit`) goes first on the night of 2026-12-11, before Shatter.
+- [stated] 2026-12-11: **Netting OS** comes last, after Hoard: it connects all the prototypes (Collide, Shatter, Frag, Jolt, Hoard) together (Grant). The Netting name, retired for the app now called Shatter, goes to Netting OS (A); its logo is the Netting web icon (draft) (A).
+- [stated] 2026-12-11: Designer is left out of the app roadmap: it belongs to Design Engineering AI (DEAI) and was a fill-in run (Grant).
+- [stated] 2026-12-11: Grant upgraded to the Max plan. Shatter Run 1 night 2 (Collide test build first) started at 9:16 PM Central instead of 10:00 PM (session_01EJCU4F5MfagQ2JhbYAKJyE); hourly resume checks stay (Grant). Assumed (A): the night 2 model mix (Tester and Reviewer on Sonnet 5.5) stays for this night.
+- [stated] 2026-12-11: The plan is Claude **Max 5x** ($100/month) (Grant). One product run a night, as in `docs/app-roadmap.md`; no parallel runs.
+- [stated] 2026-12-11: Tester and Reviewer stay on Sonnet 5.5 (Coder and Planner on Opus 5.5) for the app runs on Max 5x (Grant). Hoard targets Android, iOS and iPadOS (Grant). The Jolt and Hoard briefs are being written in other chats (Grant).
+- [stated] 2026-12-12: Collide Save, Save as and Copy (Grant): Copy on a Markdown or PDF tab puts the file itself on the clipboard, to paste into a chat (no PNG of the page; a snip still copies its picture). Save on every tab writes the file as it is straight into Downloads, no dialog. Save as shows the save dialog in Downloads and the tab takes the name chosen. An untitled file is named after its first heading, else its first words, on Save and Save as.
+- [stated] 2026-12-12: **Netting core** is the AI of the ecosystem (part of Netting OS (A)). Its speech services and talk-through voice agent are specified in `products/netting/VOICE.md` (draft v2); tasks V1–V9 go on Netting core's Run 1 board. Netting core has no brief yet; stub `products/netting/README.md` (Grant).
+- [stated] 2026-12-12: Voice is self-hosted only: no ElevenLabs or other voice vendor, and no provider options until Grant picks the tech stack. Speech-to-text is NVIDIA Parakeet TDT 0.6B v3 on the Netting host GPU. Draft picks: Kokoro-82M (text-to-speech), Pipecat (orchestration), WebRTC over the tailnet. Transcription jobs (`POST /transcribe`) serve recordings from Hoard and Distill (Grant).
+- [stated] 2026-12-12: Talk-through: any pasted issues file (no set format); Netting core extracts the issue list, confirms it, walks each issue and writes an answer only after a spoken or explicit yes, into an appended dated Answers section; the pasted text is never changed. Modes Push to talk (text replies) and Call (hands-free, spoken, interruptible), switchable mid-session (Grant).
+- [stated] 2026-12-12: Roles: Netting core is the AI; Frag is the use case and storage for contextual AI (each talk-through is a Frag session: audio, timed transcript, summary, `issues.json`, `decisions.json`); Distill edits context; Hoard is the voice client; Jolt stores files (Grant).
+- [stated] 2026-12-12: **AI rule for every app** (Collide, Shatter, Frag, Jolt, Hoard, Distill): Netting core does all AI processing. With no Netting host reachable, an app shows AI actions only if that device is connected to Claude directly; otherwise they are hidden. Voice and transcription need the host. Replaces Frag D1 (Claude Code CLI on the PC that asks), Shatter D31's wording and Collide's per-PC Ollama / Claude API picker (Grant). Draft (not yet approved by Grant): `POST /v1/ai/run { action, input, ... }` → streamed text on the host's configured AI service. Assumed (A): Frag Run 1 builds T4 with a Netting core stub plus the direct-Claude route through the Claude Code CLI.
+- [stated] 2026-12-12: Jolt owns the conflict window other apps use: both versions shown, buttons Save as a copy, Merge, Overwrite (overwritten version to trash). Draft contract `jolt.resolveConflict({ path, mine, theirs, baseRev })` → `copy | merge | overwrite`, through the Netting Agent on the PC. Other apps insert Jolt files as links to the Jolt path, not copies (Grant). Recorded in `products/jolt/README.md` for the brief.
+- [stated] 2026-12-12: Hoard: Distill runs inside Hoard on phone and iPad (full app on both), mounted as a Hoard screen from Distill's web build; Hoard records audio into notes and sends it to Netting core for Parakeet transcription; Hoard gets a Talk through screen (Push to talk + Call), contract in `VOICE.md` V8 (Grant).
+- [stated] 2026-12-12: Distill → Collide is one way: nothing returns, no callouts in Distill. Collide's markup is pasted into a Frag session, which advises on it (Grant).
+- [stated] 2026-12-12: Netting's icon is black ink (white on black `#0B0B0A`, as in `design/app-icons/Netting/`); slate `#5C7474` belongs to Distill (Grant).
+- [stated] 2026-12-12: App order: Distill goes after Jolt and before Hoard (`docs/app-roadmap.md`, `docs/run-queue.md`). Netting core's Run 1 includes the voice work (Grant).
+- [stated] 2026-12-12: **.jolt file format** (Jolt SPEC ".jolt file format rev 3"): Netting's zip format, generic or app session (`ownerApp` `collide` or `frag`), layout `manifest.json`, `content/`, `assets/`, `preview/thumb.png`; only multi-part work is .jolt. Netting core's part (recorded in `products/netting/README.md`): new package `@netting/jolt-format` (Apache-2.0) used by Collide, Frag, the Netting Agent and Netting core; Netting core keeps .jolt version history (for Update) and runs exports for Hoard; item model adds `format: "jolt" | "plain"` and `ownerApp`; MIME `application/vnd.netting.jolt+zip`; export default formats deferred (J-F3) (Grant). Each app's own .jolt changes go in that app's plan.
+- [stated] 2026-12-12: The mesh VPN is **self-hosted Headscale with its DERP relay**; devices run the Tailscale client signed in to Headscale. Replaces Tailscale (hosted) in Shatter D17 and R4, Shatter `RUN.md`, Hoard Q2, `docs/unified-app-plan.md` and `tools/project-chat/README.md` (Grant). Earlier lines that say Tailscale stay as written.
+- [stated] 2026-12-12: Shatter gets a Settings field for the Headscale server address `[headscale-url]`; connect passes it to the Tailscale client (`--login-server`) so a PC not yet signed in can join. A Shatter Run 2 task (Grant).
+- [stated] 2026-12-12: Frag Run 1 continues in the daytime from 12:45 PM Central (T4 onward), on Grant's go-ahead before his 1:40 PM usage reset (Grant).
 
 ## Roles
 
 | Role | Who | Model (A) | Job | Hands off with |
 | --- | --- | --- | --- | --- |
 | Planner: Irileth | Grant, with planning chats | Claude Opus 5.5 | Turns each feature note into GitHub issues with acceptance criteria; answers questions; merges | Label `ready-for-tests` |
-| Tester: Lydia | Scheduled cloud session | Claude Sonnet 5.5 | Writes acceptance tests from the spec before any code (Playwright, replaying the prototype flow); later checks the preview and posts screenshots | Tests merged, label `ready` |
-| Coder: Hrongar | Scheduled cloud session | Claude Fable 5.2 (`claude-fable-5-2`), high effort | Builds the next `ready` issue on its own branch until the tests pass; one pull request into `development` | Label `needs-review` |
+| Tester: Lydia | Scheduled cloud session | Claude Opus 5.5 (standard since 2026-12-09) | Writes acceptance tests from the spec before any code (Playwright, replaying the prototype flow); later checks the preview and posts screenshots | Tests merged, label `ready` |
+| Coder: Hrongar | Scheduled cloud session | Claude Opus 5.5 (`claude-opus-5-5`), high effort (standard since 2026-12-09) | Builds the next `ready` issue on its own branch until the tests pass; one pull request into `development` | Label `needs-review` |
 | Reviewer: Farengar | Scheduled cloud session | Claude Opus 5.5 | Checks the pull request against the spec, `design/DESIGN-SYSTEM.md` and the plan's rules (pricing, levels, numbers, source-of-truth order) | Label `review-passed` or `changes-requested` |
 
 ### Two teams (decided 2026-11-20)
@@ -143,7 +191,7 @@ Draft (not yet approved by Grant): Team B on Grant's PC uses a CLI alias `claude
 
 Why tests first: the coder cannot weaken them. The acceptance-test folder needs Grant's approval for any change (CODEOWNERS plus branch protection).
 
-Why a different reviewer model: a second model catches different mistakes, and Opus 5.5 costs half of Fable 5.2 ($4 / $20 against $8 / $40 per million input / output tokens).
+Models: Opus 5.5 is the standard for every role since 2026-12-09 ($4 / $20 per million input / output tokens, half of Fable 5.2). Earlier the Coder ran on Fable 5.2 and the Reviewer on a different model to catch different mistakes.
 
 ## Agent identities
 
@@ -167,7 +215,7 @@ Draft (not yet approved by Grant), 2026-11-13. Each identity becomes the top of 
 - **Goal:** Every issue has acceptance tests that prove it works the way the prototype shows, written before any code; every pull request is checked on its preview.
 - **Reason:** Tests written first, by a different agent, are the definition of done the coder cannot bend. Preview checks catch what passing tests miss, such as layout on a phone.
 - **Action:**
-  1. Runs at 6pm (writing) and 5am (checking), Sonnet 5.5.
+  1. Runs at 6pm (writing) and 5am (checking), Opus 5.5.
   2. 6pm: for each `ready-for-tests` issue, read the issue, the spec and the prototype page, and write Playwright acceptance tests that replay the prototype flow on desktop and phone. Open a pull request with only the tests; when Grant merges it, label the issue `ready`.
   3. 5am: for each open pull request, run the tests against its preview URL, take desktop and phone screenshots, and post the results and screenshots on the pull request.
   4. Then write the morning report: ready to merge, blocked, changes requested, and the night's usage. Post it as a comment on issue #2 "Nightly report" in the format in `docs/morning-report.md` ([stated] 2026-11-13).
@@ -176,9 +224,9 @@ Draft (not yet approved by Grant), 2026-11-13. Each identity becomes the top of 
 ### Hrongar, Coder (`coder`)
 
 - **Goal:** Turn one `ready` issue at a time into working code that passes its acceptance tests and CI, in one pull request into `development`.
-- **Reason:** Fable 5.2 is the most capable model for long build tasks. One issue per branch keeps every change small enough for Grant to try on a preview and merge with confidence.
+- **Reason:** Opus 5.5 is the standard model (2026-12-09). One issue per branch keeps every change small enough for Grant to try on a preview and merge with confidence.
 - **Action:**
-  1. Runs at 8pm (build) and 3am (fixes), Fable 5.2 at high effort.
+  1. Runs at 8pm (build) and 3am (fixes), Opus 5.5 at high effort.
   2. 8pm: take the highest-ordered `ready` issue, label it `in-progress`, branch `coder/<issue number>-<short name>` from `development`.
   3. Build it to the spec and the design system, with unit tests, until the acceptance tests and CI pass.
   4. Open a pull request into `development` that links the issue and says what changed and how to try it; label `needs-review`. Take the next issue, until the night's usage reaches 75% (see Usage limit).
@@ -272,9 +320,9 @@ Each session is the Planner and runs the SPEC.md task loop (Coder → Reviewer �
 | Role | Model | Why |
 | --- | --- | --- |
 | Planner (Irileth), the session itself | Opus 5.5 | Planning and unblocking; long session at half Fable's price |
-| Coder (Hrongar) | Fable 5.2, high effort | The hardest work (port, markup engine, PDF); fewer retries |
+| Coder (Hrongar) | Opus 5.5, high effort (was Fable 5.2 until 2026-12-09) | The hardest work (port, markup engine, PDF); fewer retries |
 | Reviewer (Farengar) | Opus 5.5 | Careful diff review without Fable's price |
-| Tester (Lydia) | Sonnet 5.5 | Writing and running Playwright specs |
+| Tester (Lydia) | Opus 5.5 (was Sonnet 5.5 until 2026-12-09) | Writing and running Playwright specs |
 | File searches | Haiku 5.5 | Read-only searches |
 
 If the board is still not done after session 2, Grant decides the next session.
@@ -378,3 +426,5 @@ I am the Planner. Help me work through the "Setup steps for Grant" in docs/agent
 For each step: tell me what I do and what you will draft, propose before editing, and end with the questions you need from me.
 Do not create the role files, labels or scheduled tasks until I approve them. Log each approval as a dated [stated] line in this file.
 ```
+- [stated] 2026-12-12: Grant's working hours are 9:00 AM – 9:00 PM Central. Agents run 9:00 PM – 9:00 AM; during working hours only when Grant says so that day.
+- [stated] 2026-12-12: Queue the runs to use the whole weekly limit (resets Monday 7:00 AM Central); whatever is next moves up to the next open window. Queue in docs/run-queue.md.

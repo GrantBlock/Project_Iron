@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jolt concept prototype</title>
+<meta name="claude:search" content="A clickable concept prototype of Jolt, a desktop file explorer with Local and Shared tabs, a synced clipboard history with pinned and recent items, a file preview and details pane, and a picker that other desktop apps open to choose a file. Warm stone grey app shell with a flame orange accent and a pixel speckle icon. Like a OneDrive or Finder style explorer mock-up with a cross-device clipboard manager.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#b9b4ad,#1b1a18);--panel:light-dark(#c6c1ba,#24221f);--raised:light-dark(#d3cec7,#302d29);--sunk:light-dark(#aea9a2,#141311);--line:light-dark(#a29d96,#3b3833);--dot:light-dark(#a19c95,#2c2a26);--t1:light-dark(#0d0c0b,#ece8e2);--t3:light-dark(#3b3834,#b5b0a9);--t4:light-dark(#57534d,#8e8982);--acc:#E25822;--accs:light-dark(#f3c6b2,#4a2416);--onacc:#fff;--ui:'Helvetica Neue',Helvetica,Arimo,Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+:root{--sb-thumb:color-mix(in srgb,var(--t1) 24%,transparent);--sb-thumb-hover:color-mix(in srgb,var(--t1) 42%,transparent)}
+*{scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent}::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-thumb{background:var(--sb-thumb);background-clip:padding-box;border:2px solid transparent;border-radius:999px}::-webkit-scrollbar-thumb:hover{background:var(--sb-thumb-hover);background-clip:padding-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--t1);font:400 13.5px/1.45 var(--ui);overflow:hidden;display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.mark{display:block;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 14px;border-radius:999px;border:0;background:var(--raised);color:var(--t1);font-weight:500;white-space:nowrap}
+.btn:hover{filter:brightness(1.05)}.btn.primary{background:var(--acc);color:var(--onacc);font-weight:600}.btn.ghost{background:transparent}.btn.ghost:hover{background:var(--raised)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{height:28px;padding:0 11px;font-size:12.5px}
+.ico{width:28px;height:28px;display:inline-grid;place-items:center;padding:0;border:0;border-radius:999px;background:transparent;color:var(--t1);flex:none}.ico:hover{background:var(--raised)}
+.seg{display:inline-flex;padding:3px;gap:2px;border-radius:999px;background:var(--sunk)}
+.seg button{height:26px;padding:0 13px;border:0;border-radius:999px;background:transparent;color:var(--t3);font-weight:600;font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--t1)}.seg button small{font-weight:500;color:var(--t4)}
+.sec{position:absolute;z-index:4;top:6px;left:8px;padding:3px 8px;border-radius:6px;background:var(--acc);color:#fff;font:700 10.5px/1.2 var(--ui);pointer-events:none;white-space:nowrap;box-shadow:0 1px 4px rgb(0 0 0/.2)}
+body.nolabels .sec{display:none}
+</style>
+</head>
+<body class="nolabels">
+
+<style>
+.ribbon{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--t1);color:var(--bg);flex-wrap:wrap}
+.ribbon b{font-size:13px}.ribbon .note{font-size:11.5px;opacity:.7}
+.ribbon nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.ribbon nav button{height:30px;padding:0 12px;border-radius:999px;border:1px solid color-mix(in srgb,var(--bg) 30%,transparent);background:transparent;color:var(--bg);font-size:12.5px}
+.ribbon nav button[aria-current=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.ribbon label{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+</style>
+<header class="ribbon">
+  <b>Jolt concept prototype</b>
+  <span class="note">Design reference for Project Iron, not production code · all data is sample data</span>
+  <nav id="screens" aria-label="Screens"></nav>
+</header>
+
+<style>
+.stage{flex:1;min-height:0;padding:12px;display:flex;flex-direction:column;gap:10px}
+.win{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 10px 30px rgb(0 0 0/.18);overflow:hidden;position:relative}
+.topbar{display:flex;align-items:center;gap:10px;height:46px;padding:0 6px 0 12px;flex:none}
+.brand{display:inline-flex;align-items:center;gap:9px}.brand b{font-weight:700;letter-spacing:-.03em;font-size:17px}
+.appicon{display:grid;place-items:center;border-radius:22%;background:var(--acc);color:#fff;flex:none}
+.search{flex:1;max-width:360px;margin-left:auto;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;background:var(--raised);color:var(--t4)}
+.search input{flex:1;border:0;background:transparent;outline:0;font-size:13px;color:var(--t1)}
+.host{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--raised);font:700 12px/1 var(--ui);white-space:nowrap}
+.host i{width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.wc{display:inline-flex;margin-left:4px}.wc span{width:38px;height:30px;display:grid;place-items:center;color:var(--t4);font-size:13px}
+.body{flex:1;min-height:0;display:flex;position:relative}
+</style>
+<main class="stage">
+<div class="win" id="explorer">
+<style>
+.tbar{display:flex;align-items:flex-end;height:42px;padding:0 0 0 8px;flex:none;background:var(--sunk)}
+.tabs{display:flex;align-items:flex-end;gap:2px;flex:1;min-width:0;overflow-x:auto}
+.wtab{display:flex;align-items:center;gap:8px;height:34px;width:190px;flex:none;padding:0 6px 0 12px;border:0;border-radius:9px 9px 0 0;background:transparent;color:var(--t3);font-size:12.5px;text-align:left}
+.wtab:hover{background:color-mix(in srgb,var(--bg) 50%,transparent)}.wtab[aria-selected=true]{background:var(--bg);color:var(--t1);font-weight:600}
+.wtab span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wtab small{color:var(--t4);font-weight:400}
+.wtab{cursor:pointer}.wtab .tx{width:22px;height:22px;display:grid;place-items:center;border:0;padding:0;border-radius:5px;background:transparent;color:var(--t4);font-size:11px}.wtab .tx:hover{background:var(--raised);color:var(--t1)}
+.wtab .ti{width:16px;height:16px;display:grid;place-items:center;flex:none}
+.tbar .plus{width:30px;height:30px;margin:0 0 2px 4px;border:0;border-radius:6px;background:transparent;font-size:18px;color:var(--t3)}
+.wc{display:inline-flex;align-self:stretch}.wc span{width:46px;display:grid;place-items:center;color:var(--t3);font-size:13px}
+.addr{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;flex:none;background:var(--panel)}
+.addr .ico{width:32px;height:32px;border-radius:999px;background:var(--raised)}.addr .ico:hover:not(:disabled){filter:brightness(1.05)}.addr .ico:disabled{opacity:.4;cursor:default}
+.atile{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:var(--sunk);color:var(--acc);flex:none;margin-left:6px}
+.astack{display:grid;min-width:0}.astack b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apath{display:flex;align-items:center;font:11.5px var(--mono);color:var(--t3);white-space:nowrap;overflow:hidden}
+.apath button{border:0;padding:0;background:transparent;font:inherit;color:inherit;border-radius:3px}.apath button:hover:not(:disabled){color:var(--t1);text-decoration:underline}.apath button:disabled{cursor:default}.apath i{font-style:normal;color:var(--t4)}
+.srch{width:260px;flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;background:var(--raised);color:var(--t4)}
+.srch input{flex:1;border:0;background:transparent;outline:0;font-size:13px;color:var(--t1)}
+.cmd{display:flex;align-items:center;gap:2px;height:46px;padding:0 12px;flex:none;border-bottom:1px solid var(--line);overflow-x:auto}
+.cmd .c{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 10px;border:0;border-radius:6px;background:transparent;font-size:13px;white-space:nowrap;flex:none}
+.cmd .c:hover:not(:disabled){background:var(--raised)}.cmd .c:disabled{opacity:.35;cursor:default}
+.cmd .c.i{width:38px;padding:0;justify-content:center}.cmd .c[aria-pressed=true]{background:var(--raised)}
+.cmd .dv{width:1px;height:26px;background:var(--line);margin:0 6px;flex:none}.cmd .g{flex:1;min-width:8px}
+.host{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;background:var(--panel);font:600 11.5px/1 var(--ui);white-space:nowrap;flex:none;margin-right:4px}
+.host i{width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.body{flex:1;min-height:0;display:flex;position:relative}
+</style>
+  <div class="tbar">
+    <span class="brand" style="margin:0 12px 7px 4px"><span class="appicon" data-icon="22"></span><b>Jolt</b></span>
+    <div class="tabs" role="tablist" aria-label="Open folders" id="ftabs"></div>
+    <span class="wc" aria-hidden="true"><span>—</span><span>▢</span><span>✕</span></span>
+  </div>
+  <div class="addr">
+    <button class="ico" id="back" aria-label="Back" title="Back"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <button class="ico" id="fwd" aria-label="Forward" title="Forward"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <button class="ico" id="up" aria-label="Up one level" title="Up one level"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    <button class="ico" id="refresh" aria-label="Refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.6M20 3v5.6h-5.6"/></svg></button>
+    <span class="atile" id="aIcon"></span>
+    <div class="astack"><b id="aTitle"></b><span class="apath" id="crumb"></span></div>
+    <span style="flex:1"></span>
+    <label class="srch"><input id="q" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></label>
+  </div>
+<style>
+.side{width:260px;flex:none;display:flex;flex-direction:column;padding:8px 6px 12px;overflow:auto;position:relative;border-right:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 8px 0 calc(6px + var(--d,0) * 18px);border:0;border-radius:5px;background:transparent;text-align:left;font-size:13px;flex:none}
+.nav:hover{background:var(--raised)}.nav[aria-current=true]{background:var(--raised);font-weight:600}
+.nav span{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nav small{color:var(--t4);font-size:11.5px;flex:0 100 auto;margin-left:auto;padding-left:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav .chev,.nav .fi{flex:none!important}.nav .chev{width:14px;color:var(--t4);font-size:10px;text-align:center}
+.nav .fi{color:var(--acc);display:grid}
+.shd{display:flex;align-items:center;gap:2px;height:28px;margin-top:8px;flex:none}.shd:first-child{margin-top:0}
+.shc{width:22px;height:22px;display:grid;place-items:center;line-height:1;border:0;padding:0;border-radius:5px;background:transparent;color:var(--t4);font-size:10px;flex:none}.shc:hover{background:var(--raised)}
+.shl{display:inline-flex;align-items:center;border:0;padding:0 4px;background:transparent;font:700 11.5px/1 var(--ui);color:var(--t4);text-align:left;height:22px;border-radius:5px}button.shl:hover{color:var(--t1);background:var(--raised)}
+.nav .pinb{margin-left:auto}.nav small+.pinb{margin-left:0}.pinb{display:grid;place-items:center;width:22px;height:22px;border-radius:5px;flex:none;color:var(--t4);opacity:0}.nav:hover .pinb,.pinb:focus-visible{opacity:1}.pinb:hover{background:var(--bg);color:var(--t1)}.pinb.on{opacity:1;color:var(--acc)}
+.side hr{border:0;border-top:1px solid var(--line);margin:8px 6px;width:calc(100% - 12px)}
+.dev{width:8px;height:8px;border-radius:50%;flex:none;background:#3a9b4f}.dev.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--t4)}
+.meter{margin:auto 8px 0;padding-top:14px;font-size:11.5px;color:var(--t4)}.meter div{height:5px;border-radius:9px;background:var(--sunk);margin-top:5px;overflow:hidden}.meter div i{display:block;height:100%;background:var(--acc)}
+</style>
+  <div class="body">
+    <aside class="pane opane" id="pane" aria-label="Open">
+      
+      <div class="phead"><b class="ptl">Open</b><button class="ico pcol" data-col="pv" aria-expanded="true" aria-label="Collapse Open" title="Collapse Open"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button></div>
+      <div class="pbody" id="pbody"></div>
+    </aside>
+    <aside class="side" id="side" aria-label="Navigation"></aside>
+
+<style>
+.main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+body:not(.nolabels) .main{padding-top:26px}
+.list{flex:1;min-height:0;overflow:auto;padding:4px 8px 12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;font:400 12.5px/1 var(--ui);color:var(--t3);padding:9px 10px;border-right:1px solid var(--line);cursor:pointer;white-space:nowrap}
+th:last-child{border-right:0}th:hover{background:var(--raised)}th .so{font-size:9px;margin-left:6px;color:var(--t4)}
+td{padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px;color:var(--t3)}
+td:first-child{color:var(--t1)}
+tbody tr{cursor:default}tbody tr:hover td{background:color-mix(in srgb,var(--raised) 55%,transparent)}
+tbody tr[aria-selected=true] td{background:var(--accs)}
+.nm{display:flex;align-items:center;gap:9px}.nm svg{flex:none;color:var(--t3)}.nm b{font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.from{color:var(--t3)}.muted{color:var(--t4)}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--t3)}
+.st i{width:8px;height:8px;border-radius:50%;flex:none}
+.st.local i{box-shadow:inset 0 0 0 1.5px var(--t4)}.st.here i{background:var(--acc)}.st.net i{box-shadow:inset 0 0 0 2px var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:8px 4px}
+.card{border:0;padding:6px;border-radius:8px;background:transparent;text-align:left;font-size:12px;color:var(--t3)}
+.card:hover{background:var(--raised)}
+.card .th{height:96px;border-radius:6px;background:var(--panel);overflow:hidden;display:grid;place-items:center}
+.card .th img{width:100%;height:100%;object-fit:cover}.card .th pre{margin:0;padding:8px;font:10px/1.35 var(--mono);color:var(--t3);white-space:pre-wrap;align-self:start;justify-self:start}
+.card[aria-selected=true]{background:var(--accs)}.card b{display:block;margin-top:5px;color:var(--t1);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{padding:40px 20px;text-align:center;color:var(--t4)}
+.ctool{display:flex;align-items:center;gap:4px;padding:10px 10px 6px;flex:none;flex-wrap:nowrap;overflow-x:auto}
+.ctool .c{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 14px;border:0;border-radius:999px;background:var(--raised);font-size:13px;font-weight:500;white-space:nowrap}
+.ctool .c:hover:not(:disabled){filter:brightness(1.05)}.ctool .c:disabled{opacity:.4;cursor:default}
+.ctool .c.i{width:32px;padding:0}.ctool #newf{background:var(--acc);color:#fff;font-weight:600}
+.ctool>*{flex:none}.ctool .dv{width:1px;height:22px;background:var(--line);margin:0 2px}.ctool .seg button{height:26px}
+
+.lsv{display:flex;flex-direction:column;gap:10px;height:100%}
+.lsh b{display:block;font-size:14px;overflow-wrap:anywhere}.lsh span{font-size:12px;color:var(--t4)}
+.lsb{flex:1;min-height:200px;overflow:auto;border-radius:10px;background:var(--bg)}
+.lsb img{display:block;width:100%;height:100%;object-fit:contain;background:#111}.lsb .md{max-height:none}
+.lsf{display:flex;align-items:center;gap:8px}.lsf .g{flex:1}
+.ro{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--raised);font:600 11px/1 var(--ui);color:var(--t3);margin-right:6px}
+</style>
+    <section class="main" id="mainSec" aria-label="Files">
+      <span class="sec" id="secMain"></span>
+      <div class="ctool" role="toolbar" aria-label="File commands">
+    <button class="c" id="newf"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>New ▾</button>
+    <button class="c i" id="addFiles" title="Add files" aria-label="Add files"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></button>
+    <span class="dv"></span>
+    <button class="c i" data-cmd="Cut" title="Cut" aria-label="Cut"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16 17 3M16 16 7 3"/></svg></button>
+    <button class="c i" data-cmd="Copy" title="Copy" aria-label="Copy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+    <button class="c i" data-cmd="Paste" title="Paste" aria-label="Paste"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/></svg></button>
+    <button class="c i" data-cmd="Rename" title="Rename" aria-label="Rename"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h11M4 17h7M17 4v16M14 4h6M14 20h6"/></svg></button>
+    <button class="c i" data-cmd="Share" title="Share to Netting" aria-label="Share to Netting"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></button>
+    <button class="c i" data-cmd="Delete" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></svg></button>
+    <span class="dv"></span>
+    <button class="c i" id="sortB" title="Sort" aria-label="Sort"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>
+    <span class="dv"></span>
+    <div class="seg" role="group" aria-label="View"><button id="vList" aria-pressed="true">List</button><button id="vGrid" aria-pressed="false">Grid</button></div>
+    <button class="c i" id="more" title="See more (Appearance, Settings)" aria-label="See more">•••</button>
+      </div>
+      <div class="list" id="list"></div>
+    </section>
+
+<style>
+.pane{width:320px;flex:none;background:var(--panel);display:flex;flex-direction:column;min-height:0;position:relative}
+.phead{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}body:not(.nolabels) .phead{padding-top:34px}
+.cpane{width:270px;background:var(--bg);border-left:1px solid var(--line)}.ptl{font-weight:700;font-size:13.5px;letter-spacing:-.01em}
+.opane{flex:1;width:auto;min-width:300px;background:var(--panel);border-right:1px solid var(--line)}.opane .lsb{background-color:var(--sunk);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:16px 16px;padding:18px}.opane .lsb .md{background:var(--bg);border-radius:10px;max-width:680px;margin:0 auto}.opane .lsb img{background:transparent;border-radius:8px}
+body:has(.opane:not(.col)) .main{flex:none;width:530px}.opane.col{flex:none}
+.pcol{margin-left:auto}.pane.col{width:44px}.pane.col .pbody{display:none}.pane.col .phead{flex-direction:column;gap:10px;padding:10px 0}.pane.col .pcol{margin:0}.pane.col .ptl{writing-mode:vertical-rl;font-size:12.5px;color:var(--t3);order:2}
+.pbody{flex:1;min-height:0;overflow:auto;padding:4px 14px 14px}
+.prev{border-radius:12px;background:var(--raised);overflow:hidden;margin-bottom:12px}
+.prev img{display:block;width:100%;max-height:220px;object-fit:contain;background:#111}
+.md{padding:12px 14px;max-height:250px;overflow:auto;font-size:12.5px}
+.md h3{margin:0 0 6px;font-size:16px}.md h4{margin:10px 0 4px;font-size:13px}.md p{margin:4px 0}.md ul{margin:2px 0;padding-left:18px}.md pre{margin:6px 0;padding:7px 9px;border-radius:7px;background:var(--sunk);font:11.5px/1.4 var(--mono);white-space:pre-wrap}
+.pt{font-weight:700;font-size:15px;overflow-wrap:anywhere}.ps{color:var(--t4);font-size:12px;margin:2px 0 10px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 10px;margin:0 0 14px;font-size:12.5px}dt{color:var(--t4)}dd{margin:0;overflow-wrap:anywhere}
+.ph{font:700 11.5px/1 var(--ui);color:var(--t4);margin:14px 0 7px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--raised);font-size:12px}
+.vers{margin:0;padding:0;list-style:none;font-size:12.5px}.vers li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}.vers li:last-child{border:0}
+.clipf{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.clipf button{height:26px;padding:0 11px;border-radius:999px;border:0;background:var(--raised);font-size:12px;color:var(--t3)}.clipf button[aria-pressed=true]{background:var(--t1);color:var(--bg)}
+.ci{display:block;width:100%;text-align:left;border:0;padding:9px 11px;margin-bottom:6px;border-radius:12px;background:var(--raised)}
+.ci:hover{filter:brightness(1.04)}.ci[aria-selected=true]{box-shadow:inset 0 0 0 2px var(--acc)}
+.ci .tx{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;overflow-wrap:anywhere}
+.ci .tx.code{font:11.5px/1.4 var(--mono)}
+.ci img{display:block;width:100%;height:84px;object-fit:cover;border-radius:8px;margin-bottom:5px}
+.ci .meta{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11.5px;color:var(--t4)}.ci .meta .g{flex:1}
+.ci .pin{color:var(--acc)}
+.cia{display:flex;gap:6px;margin-top:8px}
+.sync{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--t3);margin-bottom:10px}
+.sw{width:34px;height:20px;border-radius:99px;background:var(--acc);position:relative;flex:none;border:0;padding:0}.sw::after{content:"";position:absolute;top:3px;left:17px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}.sw[aria-pressed=false]{background:var(--t4)}.sw[aria-pressed=false]::after{left:3px}
+@media (max-width:1180px){.side{display:none}}
+@media (max-width:1100px){.cpane{display:none}}
+@media (max-width:760px){.pane{position:absolute;right:0;top:0;bottom:0;z-index:6;width:min(330px,90vw);box-shadow:-8px 0 20px rgb(0 0 0/.2)}.srch,.host,.explorer-wc{display:none}.wtab{width:130px}}
+</style>
+    <aside class="pane cpane" id="cpane" aria-label="Clipboard">
+      <div class="phead"><b class="ptl">Clipboard</b><button class="ico pcol" data-col="cb" aria-expanded="true" aria-label="Collapse clipboard" title="Collapse clipboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button></div>
+      <div class="pbody" id="cbody"></div>
+    </aside>
+  </div>
+
+<style>
+.status{height:30px;display:flex;align-items:center;gap:14px;padding:0 6px 0 14px;flex:none;font-size:12px;color:var(--t3);white-space:nowrap;overflow:hidden;border-top:1px solid var(--line)}.status .g{flex:1}.status .net{font:11px var(--mono);color:var(--t4)}
+</style>
+  <footer class="status"><span id="sCount"></span><span id="sSel"></span><span class="g"></span><span class="net">Netting host grantsboxx · tailnet 100.64.0.1 · shop-pc offline</span></footer>
+</div>
+
+<style>
+.hosts{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hosts > span{font-weight:600;font-size:12.5px;color:var(--t3)}
+.hwin>.topbar{color:#fff}
+.hwin{--hc:#2F6FB3}
+.hwin>.topbar{background:var(--hc)}
+.hwin>.topbar .appicon{background:#fff;color:var(--hc)}
+.hbody{flex:1;min-height:0;display:flex;position:relative}
+.hview{flex:1;min-height:0;display:flex;flex-direction:column;background-color:var(--sunk);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:16px 16px;position:relative}
+.hview .vb{display:flex;gap:8px;padding:10px 12px;background:var(--bg)}
+.hview .canvas{flex:1;display:grid;place-items:center;padding:20px;color:var(--t4);text-align:center;min-height:0;overflow:auto}
+.hview .canvas img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 4px 16px rgb(0 0 0/.25)}
+.hview .canvas .doc{background:var(--panel);border-radius:10px;max-width:520px;width:100%;text-align:left;color:var(--t1)}
+.hside{width:250px;flex:none;background:var(--panel);padding:14px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.hside h4{margin:4px 0 2px;font-size:12px;color:var(--t4)}
+.hitem{padding:8px 10px;border-radius:10px;background:var(--raised);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hitem.new{box-shadow:inset 0 0 0 2px var(--acc)}
+.trig{box-shadow:0 0 0 3px var(--accs)}
+.ovl{position:absolute;inset:0;z-index:8;background:rgb(0 0 0/.35);display:grid;place-items:center;padding:16px}
+</style>
+<div class="hosts" id="hostsRow" hidden><span>Launched from:</span><div class="seg" role="group" aria-label="Host app" id="hostSeg"></div><span class="muted" style="font-weight:400">Click the host's highlighted button to open the picker again.</span></div>
+<div class="win hwin" id="hostWin" hidden>
+  <header class="topbar"><span class="brand"><span class="appicon" id="hIcon" style="width:26px;height:26px"></span><b id="hName">Frag</b></span><span style="margin-left:auto;font-size:12px;opacity:.85" id="hHint"></span><span class="wc" aria-hidden="true"><span style="color:#fff">—</span><span style="color:#fff">▢</span><span style="color:#fff">✕</span></span></header>
+  <div class="hbody" id="hBody"></div>
+
+<style>
+.pk{width:min(820px,100%);height:min(560px,100%);display:flex;flex-direction:column;background:var(--bg);border-radius:14px;box-shadow:0 20px 50px rgb(0 0 0/.35);overflow:hidden;position:relative}
+.pk .topbar{color:var(--t1);background:transparent;height:58px;padding-top:24px}
+.pkrow{display:flex;align-items:center;gap:8px;padding:6px 14px 10px;flex-wrap:wrap}
+.acc{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--accs);font-size:12px;font-weight:600}
+.pkgrid{flex:1;min-height:0;overflow:auto;padding:12px 14px;background:var(--sunk);display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;align-content:start}
+.pkfoot{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--panel)}
+.pkfoot span{flex:1;font-size:12px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:99;padding:9px 14px;border-radius:999px;background:var(--t1);color:var(--bg);font-size:12.5px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+</style>
+  <div class="ovl" id="ovl" hidden>
+    <div class="pk" role="dialog" aria-modal="true" aria-labelledby="pkTitle">
+      <span class="sec" id="secPick"></span>
+      <header class="topbar"><span class="brand"><span class="appicon" data-icon="24"></span><b id="pkTitle">Jolt</b></span><span class="muted" id="pkFor"></span><button class="ico" id="pkX" style="margin-left:auto" aria-label="Cancel">✕</button></header>
+      <div class="pkrow">
+        <div class="seg" role="group" aria-label="Source" id="pkSrc"></div>
+        <span class="acc" id="pkAcc"></span>
+      </div>
+      <div class="pkgrid" id="pkGrid"></div>
+      <footer class="pkfoot"><span id="pkSel">Nothing selected</span><button class="btn" id="pkCancel">Cancel</button><button class="btn primary" id="pkOk" disabled></button></footer>
+    </div>
+  </div>
+</div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tt;const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2600)};
+
+/* Jolt mark: speckle pixel art radiating up from the bottom edge (stand-in until the token file is attached) */
+const P=(()=>{let s=20261211;const r=()=>(s=(s*1664525+1013904223)>>>0)/2**32;let d='';
+ for(let y=3;y<46;y++){let run=-1;for(let x=3;x<=45;x++){const dx=x+.5-24,dy=46-(y+.5),R=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+  const ray=.5+.5*Math.cos(a*9),p=R<6?1:R>23?0:(1.08-R/23)*(.5+.5*ray);const on=x<45&&r()<p;
+  if(on&&run<0)run=x;if(!on&&run>=0){d+=`M${run} ${y}h${x-run}v1h-${x-run}z`;run=-1}}}return d})();
+const mark=s=>`<svg class="mark" viewBox="0 0 48 48" width="${s}" height="${s}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="${P}"/></svg>`;
+const appIcon=e=>{const s=+e.dataset.icon;e.style.width=e.style.height=s+'px';e.innerHTML=mark(Math.round(s*.86))};
+document.querySelectorAll('[data-icon]').forEach(appIcon);
+
+/* sample thumbnails */
+const svg=b=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" font-family="Arial">${b}</svg>`);
+const TH={
+ hmi:svg(`<rect width="320" height="180" fill="#1e2328"/><rect width="320" height="20" fill="#2d343b"/><text x="8" y="14" fill="#e9ecef" font-size="10" font-weight="bold">LINE 3 — PACKOUT HMI</text><circle cx="60" cy="62" r="14" fill="#2f9e44"/><circle cx="160" cy="62" r="14" fill="#e8251a"/><circle cx="260" cy="62" r="14" fill="#2f9e44"/><g fill="#3a434b"><rect x="20" y="88" width="80" height="16" rx="4"/><rect x="120" y="88" width="80" height="16" rx="4"/><rect x="220" y="88" width="80" height="16" rx="4"/></g><text x="124" y="124" fill="#ff6b5f" font-size="10" font-weight="bold">FAULT · VFD F0004</text><rect y="146" width="320" height="34" fill="#4a1512"/><text x="10" y="166" fill="#ffb3ad" font-size="9">12:41:07 ALARM M2 DC bus undervoltage</text>`),
+ code:svg(`<rect width="320" height="180" fill="#1f1f1f"/><rect width="60" height="180" fill="#262626"/><g fill="#555"><rect x="8" y="14" width="40" height="5"/><rect x="8" y="26" width="34" height="5"/><rect x="8" y="38" width="44" height="5"/></g><g><rect x="72" y="16" width="70" height="6" fill="#c586c0"/><rect x="148" y="16" width="90" height="6" fill="#9cdcfe"/><rect x="84" y="30" width="110" height="6" fill="#ce9178"/><rect x="84" y="44" width="60" height="6" fill="#4ec9b0"/><rect x="150" y="44" width="80" height="6" fill="#dcdcaa"/><rect x="72" y="58" width="40" height="6" fill="#c586c0"/><rect x="84" y="72" width="140" height="6" fill="#9cdcfe"/><rect x="84" y="86" width="90" height="6" fill="#ce9178"/></g><rect x="236" y="0" width="84" height="180" fill="#E25822" opacity=".9"/><text x="244" y="18" fill="#fff" font-size="9" font-weight="bold">Clipboard</text><g fill="#fff" opacity=".85"><rect x="244" y="28" width="68" height="18" rx="4"/><rect x="244" y="52" width="68" height="18" rx="4"/><rect x="244" y="76" width="68" height="18" rx="4"/></g>`),
+ cad:svg(`<rect width="320" height="180" fill="#e7e9ec"/><g stroke="#2F6FB3" stroke-width="2" fill="none"><rect x="60" y="50" width="200" height="70"/><circle cx="90" cy="85" r="18"/><circle cx="230" cy="85" r="18"/><path d="M90 67h140M90 103h140"/></g><g stroke="#888" stroke-width="1"><path d="M60 140h200M60 136v8M260 136v8"/></g><text x="140" y="156" font-size="10" fill="#555">1200 mm</text><rect width="320" height="16" fill="#cfd3d8"/><text x="6" y="12" font-size="9" fill="#333">Onshape — cobot-cell-layout</text>`),
+ chat:svg(`<rect width="320" height="180" fill="#f4f2ee"/><rect width="70" height="180" fill="#e6e2da"/><rect x="190" y="22" width="114" height="26" rx="10" fill="#dad5cc"/><rect x="86" y="60" width="200" height="10" rx="3" fill="#bbb"/><rect x="86" y="76" width="170" height="10" rx="3" fill="#bbb"/><rect x="86" y="92" width="190" height="10" rx="3" fill="#bbb"/><rect x="86" y="140" width="218" height="26" rx="12" fill="#fff" stroke="#ccc"/><circle cx="20" cy="20" r="8" fill="#d97757"/>`),
+ photo:svg(`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d7680"/><stop offset="1" stop-color="#3b4148"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><path d="M0 120 L320 90 L320 130 L0 165z" fill="#2b2f34"/><g fill="#9aa1a8">${[0,1,2,3,4,5,6,7].map(i=>`<rect x="${12+i*40}" y="${117-i*3.8}" width="26" height="6" rx="2"/>`).join('')}</g><path d="M40 60h110v50H40z" fill="#f2c200" opacity=".9"/><path d="M40 60h110v50H40z" fill="none" stroke="#222" stroke-width="3"/><g stroke="#222" stroke-width="2">${[0,1,2,3,4,5,6,7,8,9].map(i=>`<path d="M${46+i*10} 62v46"/>`).join('')}</g>`),
+ diag:svg(`<rect width="320" height="180" fill="#fbfaf8"/><g stroke="#222" stroke-width="1.6" fill="#fff"><rect x="16" y="70" width="56" height="34" rx="6"/><circle cx="104" cy="87" r="12"/><rect x="136" y="70" width="64" height="34" rx="6"/><rect x="232" y="70" width="64" height="34" rx="6"/></g><g stroke="#222" stroke-width="1.6"><path d="M72 87h20M116 87h20M200 87h32M264 104v30H104v-35"/></g><g font-size="10" text-anchor="middle"><text x="44" y="91">Setpoint</text><text x="168" y="91">PID</text><text x="264" y="91">Plant</text></g><path d="M20 30 C70 30 80 10 120 22 S180 40 300 28" stroke="#E25822" stroke-width="2" fill="none"/>`)
+};
+
+const DEV={boxx:{name:'grantsboxx',role:'Netting host · this PC',on:true},xps:{name:'grant-xps',role:'Laptop',on:true},shop:{name:'shop-pc',role:'Shop floor',on:false,seen:'2 h ago'}};
+const MD={
+ plan:`# Jolt plan\n## Local and Shared\n- Local: files on this PC only\n- Shared: stored on Netting, every PC sees it\n## Clipboard history\n- Pinned items stay until unpinned\n- Recent rolls off after 30 days\n## Picker\n- Collide Recent, Shatter clipboard and Frag Add photo open the same Jolt picker\n\`\`\`\njolt.pick({ accept: ["image/*"], from: "frag" })\n\`\`\``,
+ spec:`# Shatter clipboard spec\n- Right sidebar, under Frag\n- Shows the last 5 Jolt clipboard items\n- "More in Jolt" opens the picker on Clipboard`,
+ head:`# Headscale on grantsboxx\n\`\`\`\nheadscale users create grant\nheadscale preauthkeys create -u grant\n\`\`\`\n- DERP relay on the host\n- fail2ban on 443`,
+ run5:`# Collide run 5 notes\n- Recent list reads from Jolt, not local disk\n- Snips save to Shared/Snips by default\n- Crop handles too small on the shop PC touchscreen`,
+ rules:`# Frag shot rules\n- Take shot: no delay, no crop\n- Add photo opens Jolt filtered to images\n- Shots stay in the session until New session`,
+ scratch:`# Session notes (local)\n- Try picker as a separate window vs modal\n- Ask Project Iron about file watcher on Windows`,
+ gpu:`# BOXX GPU notes\n- Second card for the local model\n- Check PSU headroom before ordering`
+};
+const F=[
+ {id:'f1',name:'jolt-plan.md',kind:'md',scope:'shared',here:true,folder:'Project Iron/Jolt',dev:'boxx',app:'Collide',mod:'Today 8:52 PM',size:'14 KB',md:MD.plan,used:['Collide · Recent','Shatter · Session 4 summary']},
+ {id:'f2',name:'shatter-clipboard-spec.md',kind:'md',scope:'shared',here:true,folder:'Project Iron/Shatter',dev:'xps',app:'Claude Code',mod:'Today 6:10 PM',size:'9 KB',md:MD.spec,used:['Collide · Recent']},
+ {id:'f5',name:'snip-line3-hmi-1412.png',kind:'snip',scope:'shared',here:false,folder:'Snips/Line 3',dev:'shop',app:'Collide',mod:'Today 2:12 PM',size:'412 KB',dims:'1280 × 720',thumb:'hmi',used:['Frag · Session 2 photo']},
+ {id:'f7',name:'Screenshot 2026-12-11 193204.png',kind:'shot',scope:'shared',here:true,folder:'Screenshots/grant-xps',dev:'xps',app:'Frag · Take shot',mod:'Today 7:32 PM',size:'1.1 MB',dims:'2560 × 1440',thumb:'chat',used:[]},
+ {id:'f3',name:'netting-headscale-setup.md',kind:'md',scope:'shared',here:true,folder:'Project Iron/Netting',dev:'boxx',app:'Claude Code',mod:'Today 3:41 PM',size:'6 KB',md:MD.head,used:[]},
+ {id:'f6',name:'snip-shatter-sidebar.png',kind:'snip',scope:'shared',here:true,folder:'Snips/Shatter',dev:'boxx',app:'Collide',mod:'Today 1:05 PM',size:'288 KB',dims:'960 × 540',thumb:'code',used:['Collide · Recent']},
+ {id:'f9',name:'conveyor-guard-photo.jpg',kind:'image',scope:'shared',here:false,folder:'Frag photos',dev:'xps',app:'Frag · Add photo',mod:'Today 11:20 AM',size:'2.4 MB',dims:'4032 × 3024',thumb:'photo',used:['Frag · Session 1 photo']},
+ {id:'f10',name:'frag-shot-rules.md',kind:'md',scope:'shared',here:false,folder:'Project Iron/Frag',dev:'xps',app:'Claude Code',mod:'Yesterday',size:'4 KB',md:MD.rules,used:[]},
+ {id:'f4',name:'collide-run5-notes.md',kind:'md',scope:'shared',here:false,folder:'Project Iron/Collide',dev:'shop',app:'Collide',mod:'Yesterday',size:'5 KB',md:MD.run5,used:['Collide · Recent']},
+ {id:'f8',name:'Screenshot 2026-12-10 150917.png',kind:'shot',scope:'shared',here:true,folder:'Screenshots/grantsboxx',dev:'boxx',app:'Windows',mod:'Dec 10',size:'960 KB',dims:'2560 × 1440',thumb:'cad',used:[]},
+ {id:'l1',name:'scratch-session-notes.md',kind:'md',scope:'local',folder:'Documents/Claude Code',dev:'boxx',app:'Claude Code',mod:'Today 9:05 PM',size:'2 KB',md:MD.scratch,used:[]},
+ {id:'l3',name:'Screenshot 2026-12-11 210112.png',kind:'shot',scope:'local',folder:'Pictures/Screenshots',dev:'boxx',app:'Windows',mod:'Today 9:01 PM',size:'1.3 MB',dims:'2560 × 1440',thumb:'hmi',used:[]},
+ {id:'l2',name:'snip-pid-tuning.png',kind:'snip',scope:'local',folder:'Collide snips',dev:'boxx',app:'Collide',mod:'Today 7:46 PM',size:'190 KB',dims:'800 × 450',thumb:'diag',used:['Collide · Recent']},
+ {id:'l5',name:'cobot-cell-layout.png',kind:'image',scope:'local',folder:'Desktop',dev:'boxx',app:'Onshape export',mod:'Dec 9',size:'640 KB',dims:'1600 × 900',thumb:'cad',used:[]},
+ {id:'l6',name:'site-visit-notes.md',kind:'md',scope:'local',folder:'Documents/Claude Code',dev:'xps',app:'Claude Code',mod:'Today 4:30 PM',size:'3 KB',md:MD.scratch,used:[]},
+ {id:'l8',name:'Screenshot 2026-12-11 162455.png',kind:'shot',scope:'local',folder:'Pictures/Screenshots',dev:'xps',app:'Windows',mod:'Today 4:24 PM',size:'1.0 MB',dims:'1920 × 1200',thumb:'chat',used:[]},
+ {id:'l7',name:'snip-pe301-blocked.png',kind:'snip',scope:'local',folder:'Collide snips',dev:'shop',app:'Collide',mod:'Today 12:58 PM',size:'350 KB',dims:'1280 × 720',thumb:'hmi',used:[]},
+ {id:'l4',name:'boxx-gpu-notes.md',kind:'md',scope:'local',folder:'Documents/Claude Code',dev:'boxx',app:'Claude Code',mod:'Dec 8',size:'3 KB',md:MD.gpu,used:[]}
+];
+const C=[
+ {id:'c1',type:'text',text:'tailscale up --login-server https://netting.home:443',dev:'boxx',app:'Windows Terminal',t:'2 min',pin:true},
+ {id:'c2',type:'md',text:'## Picker rules\n- Collide Recent: md and snips\n- Frag Add photo: images only',dev:'xps',app:'Claude Code',t:'14 min'},
+ {id:'c3',type:'image',thumb:'hmi',text:'snip-line3-hmi-1412.png',dev:'shop',app:'Collide',t:'38 min'},
+ {id:'c4',type:'text',text:'100.64.0.3  shop-pc',dev:'shop',app:'Shatter',t:'1 h',pin:true},
+ {id:'c5',type:'code',text:'const accept = host === "frag" ? ["image/*"] : ["text/markdown", "image/png"];',dev:'xps',app:'VS Code',t:'1 h'},
+ {id:'c6',type:'text',text:'Jolt flame #E25822',dev:'boxx',app:'Collide',t:'2 h',pin:true},
+ {id:'c7',type:'image',thumb:'chat',text:'Screenshot 193204',dev:'xps',app:'Claude',t:'2 h'},
+ {id:'c8',type:'text',text:'Frag Add photo should open Jolt filtered to images, Shared first',dev:'boxx',app:'ChatGPT',t:'3 h'},
+ {id:'c9',type:'text',text:'headscale nodes list',dev:'boxx',app:'Shatter',t:'Yesterday'}
+];
+const SCREENS=[
+ {id:'explorer',n:'1',name:'Main explorer',sec:'Plan § Main explorer · Local / Shared folders'},
+ {id:'clipboard',n:'2',name:'Clipboard history',sec:'Plan § Clipboard history · pinned vs recent'},
+ {id:'picker',n:'3',name:'Picker',sec:'Plan § Picker opened by another app'},
+ {id:'preview',n:'4',name:'Open file',sec:'Plan § Open'}
+];
+const HOSTS={
+ collide:{name:'Collide',trig:'Recent',c:'#2F6FB3',verb:'Open in Collide',src:'recent',acc:'Accepts: Markdown and snips',ok:x=>x.kind==='md'||x.kind==='snip'},
+ shatter:{name:'Shatter',trig:'Clipboard',c:'#6B6A2E',verb:'Paste into Shatter',src:'clipboard',acc:'Accepts: anything on the clipboard',ok:()=>true},
+ frag:{name:'Frag',trig:'Add photo',c:'#5B3A29',verb:'Add to Frag',src:'shared',acc:'Accepts: images (snips, screenshots, photos)',ok:x=>['snip','shot','image'].includes(x.kind)}
+};
+
+const S={screen:'explorer',scope:'shared',nav:'all',sel:null,pane:'details',view:'list',cf:'all',csel:null,host:'frag',pk:{open:false,src:'shared',sel:null},ins:{},q:'',sort:{k:'name',d:1},loc:{r:'shared',p:''},exp:{'sec|history':false,'shared|':true,'shared|Project Iron':true,'dev:boxx|':true},hist:[],fut:[],col:{},freq:{'shared|Project Iron/Shatter':9,'shared|Screenshots/grant-xps':6,'dev:boxx|Pictures/Screenshots':5,'shared|Project Iron/Jolt':12,'shared|Project Iron/Netting':3}};
+
+const I={
+ md:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
+ snip:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>',
+ shot:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+ image:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>',
+ folder:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+ clock:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+ pin:'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg>',
+ clip:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="4" width="10" height="4" rx="1"/><path d="M8 6H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2"/></svg>',
+ all:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'
+};
+const statusOf=f=>f.scope==='local'?['local',f.dev==='boxx'?'Local · this PC':`Local · ${DEV[f.dev].name}${DEV[f.dev].on?'':' (offline)'}`]:f.here?['here','Shared · on this PC']:['net','Shared · on Netting'];
+const st=f=>{const[c,t]=statusOf(f);return `<span class="st ${c}"><i></i>${t}</span>`};
+const fromOf=f=>`${DEV[f.dev].name} · ${f.app}`;
+const pathOf=f=>f.scope==='local'?`C:\\Users\\grant\\${f.folder.replace(/\//g,'\\')}\\${f.name}`:`netting://shared/${f.folder}/${f.name}`;
+function mdHtml(src){let o='',inPre=false,inUl=false;for(const l of src.split('\n')){
+ if(l.startsWith('```')){if(inUl){o+='</ul>';inUl=false}o+=inPre?'</pre>':'<pre>';inPre=!inPre;continue}
+ if(inPre){o+=esc(l)+'\n';continue}
+ if(l.startsWith('- ')){if(!inUl){o+='<ul>';inUl=true}o+=`<li>${esc(l.slice(2))}</li>`;continue}
+ if(inUl){o+='</ul>';inUl=false}
+ if(l.startsWith('## '))o+=`<h4>${esc(l.slice(3))}</h4>`;else if(l.startsWith('# '))o+=`<h3>${esc(l.slice(2))}</h3>`;else if(l.trim())o+=`<p>${esc(l)}</p>`}
+ return o+(inUl?'</ul>':'')+(inPre?'</pre>':'')}
+
+/* ---------- explorer ---------- */
+const extOf=f=>f.name.split('.').pop().toUpperCase();
+const devName=k=>DEV[k].name;
+const isFolderRoot=r=>r==='shared'||r.startsWith('dev:');
+const inRoot=r=>r==='shared'?F.filter(f=>f.scope==='shared'):F.filter(f=>f.scope==='local'&&f.dev===r.slice(4));
+function subOf(r,p){if(!isFolderRoot(r))return[];const pre=p?p+'/':'';return [...new Set(inRoot(r).map(f=>f.folder).filter(x=>x.startsWith(pre)&&x!==p).map(x=>x.slice(pre.length).split('/')[0]))].sort()}
+const rootLabel=r=>r==='recent'?'Recent':r==='pinned'?'Pinned':r==='shared'?'Shared':devName(r.slice(4));
+function visible(){const{r,p}=S.loc;let v;
+ if(r==='recent')v=F.filter(f=>/Today/.test(f.mod));else if(r==='pinned')v=F.filter(f=>f.pin);else v=inRoot(r).filter(f=>f.folder===p);
+ if(S.q)v=(isFolderRoot(r)?inRoot(r):F).filter(f=>f.name.toLowerCase().includes(S.q));return v}
+const scopeOf=r=>r==='shared'?'shared':r.startsWith('dev:')?'local':S.scope;
+function setLoc(l){S.loc=l;S.scope=scopeOf(l.r);S.sel=null;render()}
+const DEFTABS=()=>[{loc:{r:'shared',p:''},hist:[],fut:[]},{loc:{r:'shared',p:'Project Iron/Jolt'},hist:[],fut:[]},{loc:{r:'dev:boxx',p:'Documents/Claude Code'},hist:[],fut:[]}];
+function saveTab(){if(S.tabs)Object.assign(S.tabs[S.ti],{loc:S.loc,hist:S.hist,fut:S.fut})}
+function loadTab(i){S.ti=i;const t=S.tabs[i];S.loc=t.loc;S.hist=t.hist;S.fut=t.fut;S.scope=scopeOf(t.loc.r);
+ let acc='';S.exp[t.loc.r+'|']=true;t.loc.p.split('/').filter(Boolean).forEach(x=>{acc=acc?acc+'/'+x:x;S.exp[t.loc.r+'|'+acc]=true});S.sel=null}
+function resetTabs(i){S.tabs=DEFTABS();loadTab(i)}
+const tabName=l=>l.p?l.p.split('/').pop():rootLabel(l.r)+(l.r==='shared'?' · Netting':'');
+const PINS=[{r:'shared',p:'Project Iron/Jolt'},{r:'shared',p:'Snips'},{r:'dev:boxx',p:'Documents/Claude Code'}];
+const RECENT=[{r:'shared',p:'Project Iron/Shatter'},{r:'dev:xps',p:'Pictures/Screenshots'},{r:'shared',p:'Screenshots/grant-xps'},{r:'shared',p:'Project Iron/Collide'},{r:'shared',p:'Snips/Line 3'},{r:'dev:xps',p:'Documents/Claude Code'},{r:'shared',p:'Frag photos'}];
+const sameLoc=(a,b)=>a.r===b.r&&a.p===b.p;
+const isPinned=l=>PINS.some(x=>sameLoc(x,l));
+function noteRecent(l){if(!l.p)return;const fk=l.r+'|'+l.p;S.freq[fk]=(S.freq[fk]||0)+1;const i=RECENT.findIndex(x=>sameLoc(x,l));if(i>=0)RECENT.splice(i,1);RECENT.unshift({...l});RECENT.length=Math.min(RECENT.length,12)}
+function navTo(r,p=''){noteRecent({r,p});S.hist.push({...S.loc});S.fut=[];S.loc={r,p};if(r==='shared')S.scope='shared';if(r.startsWith('dev:'))S.scope='local';
+ let acc='';S.exp[r+'|']=true;p.split('/').filter(Boolean).slice(0,-1).forEach(x=>{acc=acc?acc+'/'+x:x;S.exp[r+'|'+acc]=true});S.sel=null;render()}
+function renderScope(){
+ const n=k=>F.filter(f=>f.scope===k).length;
+ const{r,p}=S.loc,name=p?p.split('/').pop():rootLabel(r),sub=r==='shared'?'Netting':r.startsWith('dev:')?'Local':'Jolt';
+ saveTab();
+ $('#ftabs').innerHTML=S.tabs.map((t,i)=>`<div class="wtab" role="tab" data-t="${i}" aria-selected="${i===S.ti}" title="${esc(rootLabel(t.loc.r)+(t.loc.p?' / '+t.loc.p:''))}"><span class="ti" style="color:${t.loc.r.startsWith('dev:')?'var(--t3)':'var(--acc)'}">${t.loc.r.startsWith('dev:')?I.shot:I.folder}</span><span>${esc(tabName(t.loc))}</span><button class="tx" data-x="${i}" aria-label="Close tab">✕</button></div>`).join('')+`<button class="plus" id="newTab" aria-label="New tab" title="New tab">+</button>`;
+ $('#ftabs').querySelectorAll('[data-t]').forEach(t=>t.onclick=e=>{const i=+t.dataset.t;if(e.target.closest('[data-x]')){S.tabs.splice(i,1);if(!S.tabs.length)S.tabs=[DEFTABS()[0]];const n=Math.min(i<S.ti?S.ti-1:S.ti,S.tabs.length-1);loadTab(n);render();return}if(i!==S.ti){loadTab(i);render()}});
+ $('#newTab').onclick=()=>{S.tabs.push({loc:{r:'shared',p:''},hist:[],fut:[]});loadTab(S.tabs.length-1);render()}}
+const pinBtn=(r,p,show)=>p?`<span class="pinb${show&&isPinned({r,p})?' on':''}" data-pin="${r}|${esc(p)}" role="button" title="${isPinned({r,p})?'Unpin':'Pin to Frequent'}" aria-label="${isPinned({r,p})?'Unpin':'Pin to Frequent'}">${I.pin}</span>`:'';
+function node(r,p,label,d,icon,extra=''){
+ const key=r+'|'+p,kids=subOf(r,p),open=!!S.exp[key],cur=S.loc.r===r&&S.loc.p===p;
+ let h=`<button class="nav" style="--d:${d}" data-r="${r}" data-p="${esc(p)}" aria-current="${cur}"><span class="chev" data-tog="${esc(key)}">${kids.length?(open?'▾':'›'):''}</span>${icon}<span>${esc(label)}</span>${extra}${pinBtn(r,p,false)}</button>`;
+ if(open)h+=kids.map(k=>node(r,p?p+'/'+k:k,k,d+1,`<span class="fi">${I.folder}</span>`)).join('');return h}
+function frequent(){const auto=Object.entries(S.freq).map(([k,n])=>{const[r,p]=k.split('|');return{r,p,n}}).filter(l=>!isPinned(l)).sort((a,b)=>b.n-a.n).slice(0,3);return[...PINS.map(l=>({...l,pinned:true})),...auto]}
+function renderSide(){
+ const where=l=>l.r==='shared'?'Netting':devName(l.r.slice(4));
+ const flat=l=>`<button class="nav" style="--d:0" data-r="${l.r}" data-p="${esc(l.p)}" aria-current="${sameLoc(l,S.loc)}" title="${esc(rootLabel(l.r)+' / '+l.p)}"><span class="chev"></span><span class="fi">${I.folder}</span><span>${esc(l.p.split('/').pop())}</span><small>${esc(where(l))}</small>${pinBtn(l.r,l.p,true)}</button>`;
+ const sec=(k,label,body,go)=>{const open=S.exp['sec|'+k]!==false;return `<div class="shd"><button class="shc" data-sec="${k}" aria-label="${open?'Collapse':'Expand'} ${label}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate(${open?90:0}deg)"><path d="m9 6 6 6-6 6"/></svg></button>${go?`<button class="shl" data-go="${go}">${label}</button>`:`<span class="shl">${label}</span>`}</div>`+(open?body:'')};
+ const kids=r=>subOf(r,'').map(k=>node(r,k,k,0,`<span class="fi">${I.folder}</span>`)).join('');
+ const dev=k=>{const d=DEV[k];return node('dev:'+k,'',d.name,0,`<i class="dev${d.on?'':' off'}"></i>`,`<small>${d.on?'online':d.seen}</small>`)};
+ let h=sec('freq','Frequent',frequent().map(flat).join(''));
+ const fq=frequent();h=sec('freq','Frequent',fq.map(flat).join(''));
+ h+=sec('history','History',RECENT.map(flat).join(''));
+ h+=sec('shared','Shared · Netting',kids('shared'),'shared');
+ h+=sec('pc','This PC · grantsboxx',kids('dev:boxx'),'dev:boxx');
+ h+=sec('other','Other devices',['xps','shop'].map(dev).join(''));
+ h+=`<div class="meter">Netting storage · 41.2 GB of 2 TB<div><i style="width:2.1%"></i></div></div>`;
+ $('#side').innerHTML=h;
+ $('#side').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{const k='sec|'+b.dataset.sec;S.exp[k]=S.exp[k]===false;render()});
+ $('#side').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>navTo(b.dataset.go,''));
+ $('#side').querySelectorAll('[data-r]').forEach(b=>b.onclick=e=>{
+  const pn=e.target.closest('[data-pin]');if(pn){const[r,p]=pn.dataset.pin.split('|');const i=PINS.findIndex(x=>sameLoc(x,{r,p}));if(i>=0){PINS.splice(i,1);toast('Unpinned '+p.split('/').pop())}else{PINS.push({r,p});toast('Pinned '+p.split('/').pop()+' to Frequent')}render();return}
+  const t=e.target.closest('[data-tog]');if(t&&t.textContent){S.exp[t.dataset.tog]=!S.exp[t.dataset.tog];render();return}navTo(b.dataset.r,b.dataset.p)})}
+function renderList(){
+ let v=visible();const{r,p}=S.loc,k=S.sort.k,d=S.sort.d;
+ const rank=f=>F.indexOf(f),num=f=>parseFloat(f.size)*(/MB/.test(f.size)?1024:1);
+ v=v.slice().sort((a,b)=>d*(k==='name'?a.name.localeCompare(b.name):k==='date'?rank(a)-rank(b):k==='type'?extOf(a).localeCompare(extOf(b)):k==='size'?num(a)-num(b):k==='from'?fromOf(a).localeCompare(fromOf(b)):statusOf(a)[1].localeCompare(statusOf(b)[1])));
+ const subs=S.q?[]:subOf(r,p),segs=p?p.split('/'):[];
+ const parts=[['Jolt',null],[rootLabel(r),''],...segs.map((x,i)=>[x,segs.slice(0,i+1).join('/')])];
+ const scheme=r==='shared'?'netting://shared/':r.startsWith('dev:')?devName(r.slice(4))+':/':'jolt://'+r+'/';
+ const tail=r==='shared'?'Netting':r.startsWith('dev:')?(r==='dev:boxx'?'this PC':DEV[r.slice(4)].on?'Local over VPN':'offline'):'Local and Shared';
+ $('#aIcon').innerHTML=r.startsWith('dev:')?I.shot:r==='recent'?I.clock:r==='pinned'?I.pin:I.folder;
+ $('#aTitle').textContent=p?segs[segs.length-1]:rootLabel(r)+(r==='shared'?' · Netting':'');
+ $('#crumb').innerHTML=`<button data-q="" ${p?'':'disabled'}>${esc(scheme)}</button>`+segs.map((x,i)=>`<button data-q="${esc(segs.slice(0,i+1).join('/'))}" ${i===segs.length-1?'disabled':''}>${esc(x)}</button><i>/</i>`).join('').replace(/<i>\/<\/i>$/,'')+`<i>&nbsp;· ${tail}</i>`;
+ $('#crumb').querySelectorAll('button:not([disabled])').forEach(b=>b.onclick=()=>navTo(r,b.dataset.q));
+ $('#q').placeholder='Search '+parts[parts.length-1][0];
+ $('#vList').setAttribute('aria-pressed',S.view==='list');$('#vGrid').setAttribute('aria-pressed',S.view==='grid');
+ $('#back').disabled=!S.hist.length;$('#fwd').disabled=!S.fut.length;$('#up').disabled=!p;
+ const sel=F.find(x=>x.id===S.sel);
+ document.querySelectorAll('[data-cmd]').forEach(b=>b.disabled=b.dataset.cmd!=='Paste'&&!sel);
+ {const n=v.length+subs.length;$('#sCount').textContent=n+(n===1?' item':' items')}$('#sSel').textContent=sel?`1 item selected  ${sel.size}`:'';
+ const L=$('#list'),off=r.startsWith('dev:')&&!DEV[r.slice(4)].on;
+ if(!v.length&&!subs.length){L.innerHTML='<div class="empty">This folder is empty.</div>';return}
+ const sub=x=>p?p+'/'+x:x,cnt=x=>inRoot(r).filter(f=>f.folder===sub(x)||f.folder.startsWith(sub(x)+'/')).length;
+ if(S.view==='list'){
+  const cols=[['name','Name'],['date','Date modified'],['type','Type'],['size','Size'],['from','From'],['status','Status']];
+  L.innerHTML=(off?`<div class="empty" style="padding:8px 10px;text-align:left">shop-pc is offline · showing its last known file list (${esc(DEV[r.slice(4)].seen)})</div>`:'')+`<table><thead><tr>${cols.map(([c,t])=>`<th data-k="${c}">${t}${k===c?`<span class="so">${d>0?'▲':'▼'}</span>`:''}</th>`).join('')}</tr></thead><tbody>${subs.map(x=>`<tr data-f="${esc(x)}"><td><span class="nm"><span style="color:var(--acc);display:grid">${I.folder}</span><b>${esc(x)}</b></span></td><td></td><td>File folder</td><td>${cnt(x)} item${cnt(x)===1?"":"s"}</td><td></td><td></td></tr>`).join('')}${v.map(f=>`<tr data-id="${f.id}" aria-selected="${S.sel===f.id}"><td><span class="nm">${I[f.kind]}<b>${esc(f.name)}</b></span></td><td>${esc(f.mod)}</td><td>${extOf(f)} File</td><td>${esc(f.size)}</td><td>${esc(fromOf(f))}</td><td>${st(f).replace('Shared · ','')}</td></tr>`).join('')}</tbody></table>`;
+  L.querySelectorAll('th').forEach(h=>h.onclick=()=>{S.sort=S.sort.k===h.dataset.k?{k:h.dataset.k,d:-S.sort.d}:{k:h.dataset.k,d:1};render()});
+ }else{
+  L.innerHTML=`<div class="grid">${subs.map(x=>`<button class="card" data-f="${esc(x)}"><div class="th" style="color:var(--acc)"><svg width="54" height="54" viewBox="0 0 24 24" fill="currentColor" opacity=".85" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><b>${esc(x)}</b><span>${cnt(x)} item${cnt(x)===1?"":"s"}</span></button>`).join('')}${v.map(f=>`<button class="card" data-id="${f.id}" aria-selected="${S.sel===f.id}"><div class="th">${f.thumb?`<img src="${TH[f.thumb]}" alt="">`:`<pre>${esc(f.md.split('\n').slice(0,6).join('\n'))}</pre>`}</div><b>${esc(f.name)}</b>${st(f)}</button>`).join('')}</div>`;
+ }
+ L.querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>{S.sel=x.dataset.id;S.pane='details';render()});
+ L.querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>navTo(r,sub(x.dataset.f)))}
+function detailsHtml(){
+ const f=F.find(x=>x.id===S.sel);
+ if(!f)return `<div class="empty" style="padding:40px 8px">${mark(48).replace('class="mark"','class="mark" style="margin:0 auto 10px;color:var(--acc)"')}<b style="color:var(--t1)">Select a file to open it</b><br>Its last save opens here, read-only.</div>`;
+ return `<div class="lsv"><div class="lsh"><b>${esc(f.name)}</b><span><span class="ro">Read-only</span>Last saved ${esc(f.mod)} on ${esc(devName(f.dev))}</span></div>
+ <div class="lsb">${f.thumb?`<img src="${TH[f.thumb]}" alt="${esc(f.name)}">`:`<div class="md">${mdHtml(f.md)}</div>`}</div>
+ <div class="lsf">${st(f)}<span class="g"></span><button class="btn sm" data-a="open">Open in ${f.kind==='md'||f.kind==='snip'?'Collide':'Frag'} to edit</button></div></div>`}
+function clipHtml(){
+ const ok=c=>S.cf==='all'||(S.cf==='text'&&(c.type==='text'||c.type==='md'))||(S.cf==='images'&&c.type==='image')||(S.cf==='code'&&c.type==='code');
+ const card=c=>`<button class="ci" data-c="${c.id}" aria-selected="${S.csel===c.id}">${c.type==='image'?`<img src="${TH[c.thumb]}" alt="">`:''}<span class="tx${c.type==='code'?' code':''}">${esc(c.text)}</span><span class="meta">${c.pin?`<span class="pin">${I.pin}</span>`:''}<i class="dev${DEV[c.dev].on?'':' off'}"></i>${esc(DEV[c.dev].name)} · ${esc(c.app)}<span class="g"></span>${esc(c.t)}</span>${S.csel===c.id?`<span class="cia"><span class="btn sm primary" data-ca="copy">Copy</span><span class="btn sm" data-ca="pin">${c.pin?'Unpin':'Pin'}</span><span class="btn sm" data-ca="save">Save to Shared</span></span>`:''}</button>`;
+ const pins=C.filter(c=>c.pin&&ok(c)),rec=C.filter(c=>!c.pin&&ok(c));
+ return `<div class="sync"><button class="sw" id="sw" aria-pressed="true" aria-label="Sync clipboard across devices"></button>Clipboard sync across grantsboxx, grant-xps, shop-pc</div>
+ <div class="clipf">${['all','text','images','code'].map(k=>`<button data-cf="${k}" aria-pressed="${S.cf===k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>
+ <div class="ph">Pinned · ${pins.length}</div>${pins.map(card).join('')||'<p class="muted">No pinned items.</p>'}
+ <div class="ph">Recent · ${rec.length}</div>${rec.map(card).join('')||'<p class="muted">Nothing recent.</p>'}
+ <p class="muted" style="font-size:11.5px;margin-top:10px">Recent items roll off after 30 days. Pinned items stay until unpinned.</p>`}
+function renderPane(){
+ for(const [id,k,n] of [['#pane','pv','Open'],['#cpane','cb','clipboard']]){const c=!!S.col[k],el=$(id),b=el.querySelector('.pcol');el.classList.toggle('col',c);b.setAttribute('aria-expanded',!c);b.title=b.ariaLabel=(c?'Expand ':'Collapse ')+n}
+ $('#pbody').innerHTML=detailsHtml();$('#cbody').innerHTML=clipHtml();
+ const b=document.querySelector('.body');
+ const f=F.find(x=>x.id===S.sel);
+ b.querySelectorAll('[data-a]').forEach(x=>x.onclick=()=>{const a=x.dataset.a;
+  if(a==='copy'){C.unshift({id:'c'+Date.now(),type:f.thumb?'image':'md',thumb:f.thumb,text:f.name,dev:'boxx',app:'Jolt',t:'now'});toast(`${f.name} copied · now in clipboard history on all 3 PCs`)}
+  if(a==='open')toast(`Would open ${f.name} in ${f.kind==='md'||f.kind==='snip'?'Collide':'Frag'}`);
+  if(a==='scope'){if(f.scope==='local'){f.scope='shared';f.here=true;f.folder='Inbox';toast(`${f.name} shared to Netting · Inbox`);S.scope='shared'}else toast(`A local copy of ${f.name} would be kept on grantsboxx`)}
+  if(a==='pin'){f.pin=!f.pin}render()});
+ b.querySelectorAll('[data-cf]').forEach(x=>x.onclick=()=>{S.cf=x.dataset.cf;render()});
+ const sw=b.querySelector('#sw');if(sw)sw.onclick=()=>{const on=sw.getAttribute('aria-pressed')!=='true';sw.setAttribute('aria-pressed',on);toast(on?'Clipboard sync on':'Clipboard sync off · copies stay on this PC')};
+ b.querySelectorAll('.ci').forEach(x=>x.onclick=e=>{const c=C.find(y=>y.id===x.dataset.c);const ca=e.target.closest('[data-ca]')?.dataset.ca;
+  if(!ca){S.csel=S.csel===c.id?null:c.id;render();return}
+  if(ca==='copy')toast('Copied to this PC\'s clipboard');if(ca==='pin'){c.pin=!c.pin;render()}if(ca==='save')toast(`Saved to Shared / Inbox from ${DEV[c.dev].name}`)})}
+
+/* ---------- picker hosts ---------- */
+function pickItems(){
+ const h=HOSTS[S.host],src=S.pk.src;let v;
+ if(src==='clipboard')v=C.map(c=>({id:c.id,name:c.type==='image'?c.text:c.text.split('\n')[0],kind:c.type==='image'?'snip':c.type==='code'?'code':'md',thumb:c.thumb,md:c.type==='image'?null:c.text,dev:c.dev,app:c.app,mod:c.t,scope:'clip'}));
+ else if(src==='recent')v=F.filter(f=>/Today/.test(f.mod));else v=F.filter(f=>f.scope===src);
+ return v.filter(x=>S.host==='shatter'||(src==='clipboard'&&S.host==='collide'?x.kind!=='code':h.ok(x)))}
+function renderHost(){
+ const h=HOSTS[S.host],win=$('#hostWin');win.style.setProperty('--hc',h.c);
+ $('#hName').textContent=h.name;$('#hIcon').innerHTML=`<span style="font:800 13px var(--ui)">${h.name[0]}</span>`;
+ $('#hHint').textContent=`Stand-in for the ${h.name} window`;
+ $('#hostSeg').innerHTML=Object.entries(HOSTS).map(([k,x])=>`<button data-h="${k}" aria-pressed="${S.host===k}">${x.name} · ${x.trig}</button>`).join('');
+ $('#hostSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.host=b.dataset.h;openPicker()});
+ const ins=S.ins[S.host];const B=$('#hBody');
+ const trig=t=>`<button class="btn sm trig" id="trig">${t}</button>`;
+ if(S.host==='collide'){
+  const rec=[...(ins?[ins.name]:[]),'jolt-plan.md','snip-shatter-sidebar.png','collide-run5-notes.md'];
+  B.innerHTML=`<aside class="hside" style="width:230px"><h4>Recent</h4>${rec.map((r,i)=>`<div class="hitem${ins&&i===0?' new':''}">${esc(r)}</div>`).join('')}${trig('Browse all in Jolt…')}<h4 style="margin-top:12px">Snip</h4><div class="hitem">New snip</div></aside><div class="hview"><div class="canvas">${ins?(ins.thumb?`<img src="${TH[ins.thumb]}" alt="">`:`<div class="doc md">${mdHtml(ins.md)}</div>`):'Collide canvas · open a Markdown file or snip from Recent'}</div></div>`;
+ }else if(S.host==='shatter'){
+  const clips=[...(ins?[ins]:[]),...C.slice(0,4)];
+  B.innerHTML=`<div class="hview"><div class="vb"><span class="hitem">VNC · grant-xps:5901</span><span class="hitem">Claude Code · session 4</span></div><div class="canvas"><img src="${TH.code}" alt="" style="width:80%"></div></div><aside class="hside"><h4>Frag</h4><div class="hitem">Ask about this session…</div><h4>Clipboard</h4>${clips.map((c,i)=>`<div class="hitem${ins&&i===0?' new':''}">${esc((c.name||c.text).split('\n')[0])}</div>`).join('')}${trig('More in Jolt…')}</aside>`;
+ }else{
+  B.innerHTML=`<div class="hview"><div class="vb"><button class="btn sm primary" style="background:${h.c}">Take shot</button>${trig('Add photo')}</div><div class="canvas">${ins?`<img src="${TH[ins.thumb]}" alt="">`:'No shots yet. Add photo opens Jolt filtered to images.'}</div></div><aside class="hside"><h4>Frag</h4><div class="hitem">${ins?'Frag sees: '+esc(ins.name):'Ask Frag about the shot…'}</div></aside>`;
+ }
+ $('#trig').onclick=openPicker}
+function openPicker(){S.pk={open:true,src:HOSTS[S.host].src,sel:null};render()}
+function renderPicker(){
+ const ov=$('#ovl');ov.hidden=!S.pk.open;if(!S.pk.open)return;
+ const h=HOSTS[S.host];
+ $('#pkFor').textContent=`· pick for ${h.name} (${h.trig})`;$('#secPick').textContent=SCREENS[2].sec;
+ $('#pkAcc').textContent=h.acc;$('#pkOk').textContent=h.verb;
+ $('#pkSrc').innerHTML=[['recent','Recent'],['clipboard','Clipboard'],['local','Local'],['shared','Shared']].map(([k,t])=>`<button data-s="${k}" aria-pressed="${S.pk.src===k}">${t}</button>`).join('');
+ $('#pkSrc').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.pk.src=b.dataset.s;S.pk.sel=null;renderPicker()});
+ const v=pickItems();
+ $('#pkGrid').innerHTML=v.length?v.map(x=>`<button class="card" data-p="${x.id}" aria-selected="${S.pk.sel===x.id}"><div class="th">${x.thumb?`<img src="${TH[x.thumb]}" alt="">`:`<pre>${esc((x.md||'').split('\n').slice(0,6).join('\n'))}</pre>`}</div><b>${esc(x.name)}</b><span>${esc(DEV[x.dev].name)} · ${esc(x.app)} · ${esc(x.mod)}</span></button>`).join(''):`<div class="empty" style="grid-column:1/-1">Nothing ${h.name} accepts here.</div>`;
+ $('#pkGrid').querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>{S.pk.sel=b.dataset.p;renderPicker()};b.ondblclick=pickOk});
+ const sel=v.find(x=>x.id===S.pk.sel);
+ $('#pkSel').textContent=sel?`${sel.name} · ${sel.scope==='clip'?'Clipboard':sel.scope==='local'?'Local':'Shared'} · from ${DEV[sel.dev].name}`:'Nothing selected';
+ $('#pkOk').disabled=!sel}
+function pickOk(){const v=pickItems(),x=v.find(y=>y.id===S.pk.sel);if(!x)return;S.ins[S.host]=x;S.pk.open=false;render();
+ toast(`${HOSTS[S.host].name} got ${x.name} from Jolt ${x.scope==='clip'?'clipboard':x.scope==='local'?'Local':'Shared'} · ${DEV[x.dev].name}`)}
+const closePk=()=>{S.pk.open=false;render()};
+$('#pkX').onclick=$('#pkCancel').onclick=closePk;$('#pkOk').onclick=pickOk;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.pk.open)closePk()});
+
+/* ---------- screens ---------- */
+function go(id,push){S.screen=id;
+ if(id==='explorer'){S.pane='details';S.sel=null;resetTabs(0)}
+ if(id==='clipboard'){S.pane='clip';S.csel='c2'}
+ if(id==='preview'){S.pane='details';resetTabs(1);S.sel='f1'}
+ if(id==='picker'){S.pk={open:true,src:HOSTS[S.host].src,sel:null}}
+ if(push)try{history.replaceState(null,'','#'+id)}catch(e){}
+ render()}
+function render(){
+ $('#screens').innerHTML=SCREENS.map(s=>`<button data-s="${s.id}" aria-current="${S.screen===s.id}">${s.n} · ${esc(s.name)}</button>`).join('');
+ $('#screens').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.s,true));
+ const pk=S.screen==='picker';
+ $('#explorer').hidden=pk;$('#hostWin').hidden=!pk;$('#hostsRow').hidden=!pk;
+ if(pk){renderHost();renderPicker();return}
+ $('#secMain').textContent=SCREENS[0].sec;
+ renderScope();renderSide();renderList();renderPane();
+}
+$('#vList').onclick=()=>{S.view='list';render()};$('#vGrid').onclick=()=>{S.view='grid';render()};
+
+
+document.querySelectorAll('.pcol').forEach(b=>b.onclick=()=>{const k=b.dataset.col;S.col[k]=!S.col[k];render()});
+$('#q').oninput=e=>{S.q=e.target.value.trim().toLowerCase();render()};
+$('#newf').onclick=()=>toast('New ▾: Folder, Markdown file or Snip in '+(S.loc.p||rootLabel(S.loc.r)));
+$('#back').onclick=()=>{const p=S.hist.pop();if(!p)return;S.fut.push({...S.loc});setLoc(p)};
+$('#fwd').onclick=()=>{const p=S.fut.pop();if(!p)return;S.hist.push({...S.loc});setLoc(p)};
+$('#up').onclick=()=>{const p=S.loc.p.split('/');p.pop();navTo(S.loc.r,p.join('/'))};
+$('#refresh').onclick=()=>toast('Refreshed from Netting');
+$('#addFiles').onclick=()=>toast('Add files to '+(S.loc.p||rootLabel(S.loc.r)));
+$('#sortB').onclick=()=>{S.sort={k:'date',d:1};render();toast('Sorted by date modified')};
+$('#more').onclick=()=>toast('See more: Appearance, Settings, Select all, Properties');
+document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>{const f=F.find(x=>x.id===S.sel),c=b.dataset.cmd;
+ if(c==='Copy'&&f){C.unshift({id:'c'+Date.now(),type:f.thumb?'image':'md',thumb:f.thumb,text:f.name,dev:'boxx',app:'Jolt',t:'now'});toast(f.name+' copied · in clipboard history on all 3 PCs');render();return}
+ if(c==='Share'&&f){if(f.scope==='local'){f.scope='shared';f.here=true;f.folder='Inbox';toast(f.name+' shared to Netting · Inbox')}else toast(f.name+' is already shared');render();return}
+ toast(c+(f?' · '+f.name:''))});
+
+const fromHash=()=>{const h=location.hash.slice(1);go(SCREENS.some(s=>s.id===h)?h:'explorer',false)};
+addEventListener('hashchange',fromHash);fromHash();
+}
+</script>
+</body>
+</html>
