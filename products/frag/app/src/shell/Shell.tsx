@@ -42,7 +42,11 @@ export const PHOTO_NOT_SENT = "(the photo was not sent: only shots go to the eng
 const photoNote = (a: { kind: string; path?: string }) => (a.kind === "shot" && a.path ? undefined : PHOTO_NOT_SENT);
 
 /** The pack and subject of every question until the pickers come (T6/T10): Frag (standard), General. */
-const DEFAULT_PACK = bundledPacks.find((p) => p.id === "frag") ?? bundledPacks[0];
+const DEFAULT_PACK = (() => {
+  const p = bundledPacks.find((x) => x.id === "frag");
+  if (!p) throw new Error('The standard Frag pack (packs/frag) is missing or broken: Frag cannot build its prompts. Restore packs/frag and rebuild.');
+  return p;
+})();
 
 /** What the viewing area shows, in words for the prompt. */
 export function viewingContext(a: Attachment | undefined): string {
