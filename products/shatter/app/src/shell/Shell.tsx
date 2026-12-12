@@ -696,7 +696,7 @@ export function Shell() {
     if (!portsBackend) return "Open port is not ready yet. Try again in a moment.";
     let t: { node: string; port: number };
     try {
-      t = await portsBackend.connect(sessionId, node, port, meshNodes);
+      t = await portsBackend.connect(sessionId, node, port, meshNodes, connectionFor(node, port, remote.vncPorts).kind);
     } catch (e) {
       return message(e);
     }
@@ -726,6 +726,7 @@ export function Shell() {
   cliOpen.current = async (e) => {
     const why = await openPortIn(e.sessionId, e.node, e.port);
     if (why) fail(new Error(why));
+    else setNotice({ tone: "success", text: `shatter open-port: opened ${e.node}:${e.port}` });
   };
   const openPortFromDialog = async (node: string, port: number): Promise<string | null> => {
     if (!portSessionId) return "Open a session first: a port opens in the session in front.";

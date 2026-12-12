@@ -12,7 +12,7 @@ export interface PortsBackend {
   /** Scan one node (R8: only on a click). `nodes` is the mesh as the window shows it (the fake checks against it). */
   scan(node: string, nodes: readonly TailnetNode[]): Promise<ScanResult>;
   /** Check node:port (a node of the mesh) and keep it for the session; resolves with the node's mesh name. */
-  connect(sessionId: string, node: string, port: number, nodes: readonly TailnetNode[]): Promise<{ node: string; port: number }>;
+  connect(sessionId: string, node: string, port: number, nodes: readonly TailnetNode[], kind: "web" | "vnc"): Promise<{ node: string; port: number }>;
   /** `shatter open-port` (desktop only). */
   onOpen(listener: (e: { sessionId: string; node: string; port: number }) => void): () => void;
   close(): void;
@@ -41,7 +41,7 @@ export function desktopPorts(api: ShatterBridge["ports"]): PortsBackend {
   return {
     kind: "desktop",
     scan: (node) => api.scan(node),
-    connect: (sid, node, port) => api.connect(sid, node, port),
+    connect: (sid, node, port, _nodes, kind) => api.connect(sid, node, port, kind),
     onOpen: (l) => api.onOpen(l),
     close: () => undefined,
   };

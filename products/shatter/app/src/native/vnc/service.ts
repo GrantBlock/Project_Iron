@@ -155,6 +155,20 @@ export function wsUpstream(ws: WsConnection): Upstream {
 
 const lower = (s: string) => s.trim().toLowerCase();
 
+/** The host's bridge rule on shortcuts: a configured vnc shortcut to host (with this port, or portless on a VNC port). */
+export function shortcutAllows(all: readonly Shortcut[], host: string, port: number): boolean {
+  return all.some((sc) => {
+    if (sc.type !== "vnc") return false;
+    const raw = sc.target.trim();
+    const t = parseVncTarget(raw, port);
+    if (!t || lower(t.host) !== lower(host)) return false;
+    return hasPort(raw) ? t.port === port : portlessPortOk(port);
+  });
+}
+
+/** T9 review (Planner): the bridge stays strict, so a Connected PC refuses up front what the host would refuse. */
+export const notOnHost = (target: string) => `${target} isn't a saved VNC shortcut on the host, so the host will not carry it. Add it as a VNC shortcut first.`;
+
 export function createVncService(deps: VncServiceDeps): VncService {
   const max = deps.maxLinks ?? MAX_LINKS;
   const links = new Map<string, { up: Upstream; helper: boolean; sink: VncSink; passwordGiven: boolean }>();
@@ -206,6 +220,9 @@ export function createVncService(deps: VncServiceDeps): VncService {
       const target = formatVncTarget(t);
       const here = isSelf(t.host);
       if (!here && !isNode(t.host)) throw new Error(`Shatter connects only to this PC or a computer on the mesh VPN, and ${t.host} is neither. Connect the VPN, or check the shortcut.`);
+      // T9 review: on a Connected PC, a view to another node goes through the host's bridge, which carries only the
+      // host's saved vnc shortcuts (a typed PortConnection is not one): say so now rather than meet the bridge's 403.
+      if (!here && deps.mode() === "connected" && !shortcutAllows(await deps.allShortcuts().catch(() => [] as Shortcut[]), t.host, t.port)) throw new Error(notOnHost(target));
       if (links.size + opening >= max) throw new Error(`${max} VNC views are open already. Disconnect one first.`);
       opening += 1;
       let usedHelper = false;
@@ -274,14 +291,7 @@ export function createVncService(deps: VncServiceDeps): VncService {
     async bridgeAllow(host, port) {
       // Only a node of the mesh or this host's own mesh name/address (never loopback or the computer name), on a VNC port.
       if (!vncPort(port) || !(isNode(host) || meshSelf(host))) return false;
-      const all = await deps.allShortcuts().catch(() => [] as Shortcut[]);
-      return all.some((sc) => {
-        if (sc.type !== "vnc") return false;
-        const raw = sc.target.trim();
-        const t = parseVncTarget(raw, port);
-        if (!t || lower(t.host) !== lower(host)) return false;
-        return hasPort(raw) ? t.port === port : portlessPortOk(port);
-      });
+      return shortcutAllows(await deps.allShortcuts().catch(() => [] as Shortcut[]), host, port);
     },
     bridgeResolve(host) {
       const nd = nodeOf(host);

@@ -7,7 +7,7 @@ import { LocalRequestError } from "../local/index";
 import type { Shortcut } from "../shortcut";
 export { portShortcut, portShortcutId } from "./parse";
 import type { VpnSnapshot } from "../vpnWatcher";
-import { portShortcut, validNode } from "./parse";
+import { portKind, portShortcut, validNode, type PortKind } from "./parse";
 import { createScanner, findNode, type ScanResult, type ScannerDeps, type TailnetNode } from "./scanner";
 
 export interface PortsServiceDeps {
@@ -25,11 +25,13 @@ export interface PortTarget {
   node: string;
   port: number;
 }
+/** What main keeps per session: the target and its kind (only vnc ones are VNC-openable by id). */
+type KeptPort = PortTarget & { kind: PortKind };
 
 export interface PortsService {
   scan(node: string): Promise<ScanResult>;
   /** Checks node:port (a node of the mesh) and keeps it for the session; resolves with the node's mesh name. */
-  connect(sessionId: string, node: string, port: number): PortTarget;
+  connect(sessionId: string, node: string, port: number, kind?: PortKind): PortTarget;
   /** The session's vnc PortConnections as shortcuts for T8's VNC service (id `port-<node>-<port>`). */
   shortcuts(sessionId: string): Shortcut[];
   setActive(sessionId: string | null): void;
@@ -57,7 +59,7 @@ export function readScanEnv(env: Record<string, string | undefined>): { scanHost
 
 export function createPortsService(deps: PortsServiceDeps): PortsService {
   let active: string | null = null;
-  const bySession = new Map<string, PortTarget[]>();
+  const bySession = new Map<string, KeptPort[]>();
   /** The mesh's nodes while it is connected (Self first); none otherwise. */
   const nodes = (): TailnetNode[] => {
     const v = deps.vpn();
@@ -80,16 +82,19 @@ export function createPortsService(deps: PortsServiceDeps): PortsService {
     scan(node) {
       return scanner.scan(typeof node === "string" ? node : "");
     },
-    connect(sessionId, node, port) {
+    connect(sessionId, node, port, kind) {
       if (typeof sessionId !== "string" || !sessionId) throw new Error("Open a session first: a port opens in the session in front.");
       if (!validPort(port)) throw new Error("The port is a whole number from 1 to 65535.");
       const n = meshNode(node);
-      const list = bySession.get(sessionId) ?? [];
-      if (!list.some((x) => x.node === n.name && x.port === port)) bySession.set(sessionId, [...list, { node: n.name, port }]);
+      // The window knows Settings → VNC ports and says the kind; without it (the CLI) 5900–5903 are vnc.
+      const k: PortKind = kind === "vnc" || kind === "web" ? kind : portKind(port);
+      const list = (bySession.get(sessionId) ?? []).filter((x) => !(x.node === n.name && x.port === port));
+      bySession.set(sessionId, [...list, { node: n.name, port, kind: k }]);
       return { node: n.name, port };
     },
     shortcuts(sessionId) {
-      return (bySession.get(sessionId) ?? []).map(portShortcut);
+      // Only as vnc (T8 opens them by id); a web PortConnection is never VNC-openable.
+      return (bySession.get(sessionId) ?? []).filter((t) => t.kind === "vnc").map((t) => portShortcut({ node: t.node, port: t.port, kind: "vnc", target: `${t.node}:${t.port}` }));
     },
     setActive(sessionId) {
       active = typeof sessionId === "string" && sessionId ? sessionId : null;

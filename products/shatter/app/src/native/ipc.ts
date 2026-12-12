@@ -237,6 +237,6 @@ export function registerBridge(deps: BridgeDeps): string[] {
     return deps.ports;
   };
   handle("ports.scan", (node) => ports().scan(text(node, "node")));
-  handle("ports.connect", (sid, node, port) => ports().connect(text(sid, "session"), text(node, "node"), typeof port === "number" ? port : Number.NaN));
+  handle("ports.connect", (sid, node, port, kind) => ports().connect(text(sid, "session"), text(node, "node"), typeof port === "number" ? port : Number.NaN, kind === "vnc" || kind === "web" ? kind : undefined));
   return registered;
 }

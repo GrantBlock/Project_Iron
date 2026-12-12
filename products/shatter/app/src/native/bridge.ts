@@ -225,7 +225,7 @@ export interface ShatterBridge {
   ports: {
     scan(node: string): Promise<ScanResult>;
     /** Checks node:port and keeps it for the session (a vnc one is then opened by id `port-<node>-<port>`). */
-    connect(sessionId: string, node: string, port: number): Promise<PortTarget>;
+    connect(sessionId: string, node: string, port: number, kind?: "web" | "vnc"): Promise<PortTarget>;
     onOpen(listener: (e: { sessionId: string; node: string; port: number }) => void): () => void;
   };
 }

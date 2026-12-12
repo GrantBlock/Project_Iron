@@ -20,6 +20,10 @@ export interface PortConnection {
 
 export const validNode = (node: string) => NODE.test(node);
 
+/** Review: node names are user text, so records keyed by node have no prototype ("constructor", "toString", ...). */
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+const emptyRecord = (): Record<string, number[]> => Object.create(null) as Record<string, number[]>;
+
 /** A whole number 1–65535 from its digits, else null. */
 export function portOf(text: string): number | null {
   if (!DIGITS.test(text)) return null;
@@ -58,11 +62,12 @@ export function connectionFor(node: string, port: number, vncPorts: readonly num
 
 /** Settings → Saved ports: `node:port` tokens separated by commas and/or whitespace; null when a token is bad. */
 export function parseSavedPorts(text: string): Record<string, number[]> | null {
-  const out: Record<string, number[]> = {};
+  const out = emptyRecord();
   for (const tok of text.split(/[\s,]+/).filter(Boolean)) {
     const r = validateNodePort(tok);
     if (!r.ok) return null;
-    const list = (out[r.node] ??= []);
+    if (!has(out, r.node)) out[r.node] = [];
+    const list = out[r.node];
     if (!list.includes(r.port)) list.push(r.port);
   }
   return out;
@@ -77,7 +82,7 @@ export function formatSavedPorts(saved: Record<string, number[]>): string {
 /** Saved ports from anything (localStorage): bad nodes or ports dropped. */
 export function readSavedPorts(raw: unknown): Record<string, number[]> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: Record<string, number[]> = {};
+  const out = emptyRecord();
   for (const [node, ports] of Object.entries(raw as Record<string, unknown>)) {
     if (!validNode(node) || !Array.isArray(ports)) continue;
     const ok = [...new Set(ports.filter((p): p is number => Number.isInteger(p) && (p as number) >= 1 && (p as number) <= 65535))];
@@ -88,15 +93,18 @@ export function readSavedPorts(raw: unknown): Record<string, number[]> {
 
 /** One more saved port (kept once, in saved order). */
 export function addSavedPort(saved: Record<string, number[]>, node: string, port: number): Record<string, number[]> {
-  const list = saved[node] ?? [];
-  return list.includes(port) ? saved : { ...saved, [node]: [...list, port] };
+  const list = has(saved, node) && Array.isArray(saved[node]) ? saved[node] : [];
+  if (list.includes(port)) return saved;
+  const out = emptyRecord();
+  for (const [k, v] of Object.entries(saved)) out[k] = v;
+  out[node] = [...list, port];
+  return out;
 }
 
 /** The id of a PortConnection where a shortcut id is expected (T7's web view, T8's VNC service). */
 export const portShortcutId = (node: string, port: number) => `port-${node}-${port}`;
 
 /** A PortConnection as the shortcut T7's web view and T8's VNC view show (never saved in shortcuts.json). */
-export function portShortcut(c: Pick<PortConnection, "node" | "port"> & { kind?: PortKind; target?: string }): Shortcut {
-  const kind = c.kind ?? "vnc";
-  return { id: portShortcutId(c.node, c.port), label: `${c.node}:${c.port}`, type: kind, target: c.target ?? `${c.node}:${c.port}`, opensIn: kind === "web" ? "viewing-area" : "vnc-embedded" };
+export function portShortcut(c: PortConnection): Shortcut {
+  return { id: portShortcutId(c.node, c.port), label: `${c.node}:${c.port}`, type: c.kind, target: c.target, opensIn: c.kind === "web" ? "viewing-area" : "vnc-embedded" };
 }
