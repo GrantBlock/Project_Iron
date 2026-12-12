@@ -6,7 +6,7 @@
 // This file only creates windows and passes Electron's modules on: the logic lives in src/native/ (TypeScript,
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
-/* global fetch, setTimeout, clearTimeout */
+/* global fetch, setTimeout, clearTimeout, setInterval, clearInterval */
 
 const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, nativeImage, net, protocol, safeStorage, screen, session } = require("electron");
 const { spawn } = require("node:child_process");
@@ -71,6 +71,8 @@ let shooting = false;
 let tray = null;
 /** T7: the Shared threads' host server or client (src/native/hostSync.ts). */
 let hostSync = null;
+/** T9: the retention schedule (src/native/retention.ts). */
+let retention = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
 function createMainWindow() {
@@ -327,7 +329,36 @@ app.whenReady().then(() => {
     now: () => Date.now(),
   });
   // T6: thread.json per session in <user data>/Local/threads (src/native/threads.ts).
-  const threads = native.createThreads({ fs, path, userData: () => app.getPath("userData"), ownerPc: () => os.hostname(), now: () => new Date(), readDataUrl });
+  // A shot is "missing" only when its file is gone (ENOENT); one that exists but cannot be read is left out (review round 1).
+  const fileGone = (p) => {
+    try {
+      fs.lstatSync(String(p));
+      return false;
+    } catch (e) {
+      return !!e && e.code === "ENOENT";
+    }
+  };
+  const threads = native.createThreads({ fs, path, userData: () => app.getPath("userData"), ownerPc: () => os.hostname(), now: () => new Date(), readDataUrl, fileGone });
+  // T9 (D6): Local shots older than Settings retentionDays (default 7) are deleted unless a thread pinned them, on start
+  // (before the window lists the threads, so a removed shot shows its placeholder) and every 24 h. Only Frag's own
+  // <user data>/Local/captures; Collide's and Shatter's Frag captures are not pruned in Run 1 (ISSUES). An invalid value prunes nothing.
+  let retentionDays = settings.get().retentionDays;
+  // Kept: pinned shots and every shot of a Shared thread (review round 1). A daily run tells the open window what it deleted.
+  const prune = () => {
+    const deleted = native.pruneCaptures({ fs, path, platform: process.platform, capturesDir: path.join(app.getPath("userData"), "Local", "captures"), now: () => new Date(), retentionDays, pinnedPaths: threads.keptPaths() });
+    if (deleted.length && main && !main.isDestroyed() && !main.webContents.isLoading()) main.webContents.send("frag:retention-pruned", deleted);
+    return deleted;
+  };
+  retention = native.scheduleRetention(prune, { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (h) => clearInterval(h) });
+  // Settings save: the next run uses the saved retentionDays.
+  const settingsBridge = {
+    get: () => settings.get(),
+    save: (value) => {
+      const saved = settings.save(value);
+      retentionDays = saved.retentionDays;
+      return saved;
+    },
+  };
   // T7: Frag sees what its own viewing area shows (src/native/view.ts): an image file as it is, capturePage of the stage's
   // rect in Frag's window (PDF, Markdown), or a hidden page for a web address. Never desktopCapturer.
   const view = native.createViewCapture({
@@ -364,7 +395,7 @@ app.whenReady().then(() => {
     if (main && !main.isDestroyed() && !main.webContents.isLoading()) main.webContents.send("frag:sync-changed");
   });
   void hostSync.apply().catch(() => undefined);
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, snap, engine, threads, view, sync: hostSync });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings: settingsBridge, snap, engine, threads, view, sync: hostSync });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
@@ -389,6 +420,7 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
+  if (retention) retention.stop();
   if (tray && !tray.isDestroyed()) tray.destroy();
   if (hostSync) void hostSync.stop().catch(() => undefined);
 });

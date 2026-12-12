@@ -29,6 +29,12 @@ export interface SessionItem {
   text?: string;
   /** T7, kind "page": the http(s) address. */
   url?: string;
+  /** T9, kind "file": the file's size in bytes (part of its documentRef). */
+  size?: number;
+  /** T9, kind "shot": kept from retention. */
+  pinned?: boolean;
+  /** T9, kind "shot": its file was removed by retention (a placeholder is shown; the thread keeps it). */
+  missing?: boolean;
 }
 
 export interface Session {
@@ -58,7 +64,7 @@ export function addPhoto(s: Session, photo: { dataUrl: string; fileName: string;
 }
 
 /** T7: an opened file goes to the end and is shown: "File · name". */
-export function addFile(s: Session, file: { id?: string; fileName: string; doc: DocType; dataUrl?: string; src?: string; text?: string; takenAt: string }): Session {
+export function addFile(s: Session, file: { id?: string; fileName: string; doc: DocType; dataUrl?: string; src?: string; text?: string; takenAt: string; size?: number }): Session {
   const item: SessionItem = {
     id: file.id ?? newId(),
     kind: "file",
@@ -69,6 +75,7 @@ export function addFile(s: Session, file: { id?: string; fileName: string; doc: 
     takenAt: file.takenAt,
     ...(file.src !== undefined ? { src: file.src } : {}),
     ...(file.text !== undefined ? { text: file.text } : {}),
+    ...(typeof file.size === "number" ? { size: file.size } : {}),
   };
   return { items: [...s.items, item], current: item.id };
 }
@@ -113,6 +120,20 @@ export function setCapture(s: Sessions, itemId: string, capture: { path: string;
   };
 }
 
+/** T9 (A): the document an item is: "file:<file name>:<size in bytes>" for an opened file, "page:<href>" for a web page;
+ *  shots and photos are none. Same name and size, or the same address, is the same document. */
+export function documentRefOf(item: Pick<SessionItem, "kind" | "fileName" | "size" | "url"> | null | undefined): string | null {
+  if (!item) return null;
+  if (item.kind === "file" && item.fileName && typeof item.size === "number") return `file:${item.fileName}:${item.size}`.slice(0, 1024);
+  if (item.kind === "page" && item.url) return `page:${item.url}`.slice(0, 1024);
+  return null;
+}
+
+/** T9: Pin / unpin a shot of the session (a pinned shot's file is never removed by retention). */
+export function togglePin(s: Session, id: string): Session {
+  return { ...s, items: s.items.map((i) => (i.id === id && i.kind === "shot" ? { ...i, pinned: !i.pinned } : i)) };
+}
+
 /** Show another item of the session. */
 export function select(s: Session, id: string): Session {
   return s.current === id || !s.items.some((i) => i.id === id) ? s : { ...s, current: id };
@@ -142,6 +163,8 @@ export interface SessionTab {
   updatedAt?: string;
   /** T7 review round 1: the id of this session's Shared copy on the host, unique across PCs (newSharedId at the first Share). */
   sharedId?: string;
+  /** T9: the document this session's thread belongs to (documentRefOf), set by the first question asked while one is shown. */
+  documentRef?: string;
 }
 
 /** Six random characters of a-z 0-9 (crypto when the page has it). */
@@ -187,7 +210,10 @@ export function restoreSessions(threads: readonly Thread[]): Sessions | null {
     last = Math.max(last, n);
     // A Shared text-only thread keeps this PC's shots in localShots (and messages' localImagePath).
     const textOnly = t.scope === "shared" && Array.isArray(t.localShots);
-    const items: SessionItem[] = (textOnly ? t.localShots! : (t.shots ?? [])).filter((s) => s.dataUrl).map((s) => ({ id: s.id, kind: "shot", name: s.name, dataUrl: s.dataUrl!, path: s.path, takenAt: s.takenAt }));
+    // T9: a shot whose file retention removed stays, as a placeholder (missing), so the thread keeps it.
+    const items: SessionItem[] = (textOnly ? t.localShots! : (t.shots ?? []))
+      .filter((s) => s.dataUrl || s.missing)
+      .map((s) => ({ id: s.id, kind: "shot", name: s.name, dataUrl: s.dataUrl ?? "", path: s.path, takenAt: s.takenAt, ...(s.pinned ? { pinned: true } : {}), ...(s.missing ? { missing: true } : {}) }));
     const current = items.some((i) => i.id === t.current) ? t.current : (items[items.length - 1]?.id ?? null);
     const messages = (t.messages ?? []).map(({ localImagePath, ...m }) => (localImagePath && !m.imagePath ? { ...m, imagePath: localImagePath } : m)) as Message[];
     const shared = t.scope === "shared";
@@ -204,6 +230,7 @@ export function restoreSessions(threads: readonly Thread[]): Sessions | null {
       ...(shared && t.ownerPc ? { ownerPc: t.ownerPc } : {}),
       ...(shared && t.updatedAt ? { updatedAt: t.updatedAt } : {}),
       ...(t.sharedId ? { sharedId: t.sharedId } : {}),
+      ...(typeof t.documentRef === "string" && t.documentRef ? { documentRef: t.documentRef } : {}),
     });
   }
   if (!tabs.length) return null;
@@ -250,6 +277,46 @@ export function mergeSynced(cur: Sessions, threads: readonly Thread[], dismissed
   const fresh = r.tabs.filter((t) => !known(t.id));
   if (!fresh.length && !changed) return cur;
   return { ...cur, tabs: [...tabs, ...fresh.map((t) => ({ ...t, key: `${t.id}:synced` }))], last: Math.max(cur.last, r.last) };
+}
+
+/**
+ * T9 (D7, A): open a file or page (`add` puts it into a session and shows it). When another open tab's thread belongs to the same
+ * document, that tab comes to the front with the document added. The session in front is adopted into it (and its tab removed,
+ * its unsaved files, pages and photos carried over) when it has no message and no shot, so the thread appears once; otherwise
+ * it stays as it is. Closed threads are never tabs, so they are never adopted. No match: the document goes into the session in front.
+ */
+export function openDocument(s: Sessions, ref: string | null, add: (x: Session) => Session): Sessions {
+  const front = activeSession(s);
+  // Review round 1: only this PC's Local threads; never a Shared tab (nor one synced from another PC).
+  const owner = ref ? s.tabs.find((t) => t.documentRef === ref && t.scope !== "shared" && !t.key.endsWith(":synced")) : undefined;
+  if (!owner || owner.id === front.id) return updateActive(s, add);
+  const adopt = front.messages.length === 0 && !front.session.items.some((i) => i.kind === "shot");
+  const carried = adopt ? front.session.items : [];
+  const tabs = s.tabs
+    .filter((t) => !adopt || t.id !== front.id)
+    .map((t) => (t.id === owner.id ? { ...t, session: add({ ...t.session, items: [...t.session.items, ...carried] }) } : t));
+  return { ...s, tabs, active: owner.id };
+}
+
+/** T9 review round 1: retention removed these capture files while Frag runs. A shot among them becomes a placeholder
+ *  (missing, no picture); an opened file or page loses its capture path (its questions go without a picture). */
+export function markRemoved(s: Sessions, paths: readonly string[]): Sessions {
+  const gone = new Set(paths.filter((p) => typeof p === "string" && p));
+  if (!gone.size) return s;
+  let changed = false;
+  const tabs = s.tabs.map((t) => {
+    if (!t.session.items.some((i) => i.path && gone.has(i.path))) return t;
+    changed = true;
+    const items = t.session.items.map((i): SessionItem => {
+      if (!i.path || !gone.has(i.path)) return i;
+      if (i.kind === "shot") return { ...i, dataUrl: "", missing: true };
+      const { path: _p, ...rest } = i;
+      void _p;
+      return rest;
+    });
+    return { ...t, session: { ...t.session, items } };
+  });
+  return changed ? { ...s, tabs } : s;
 }
 
 /** Change one session by id. */

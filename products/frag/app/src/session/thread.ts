@@ -11,13 +11,15 @@ export interface ThreadPayload {
   title: string;
   scope: "local" | "shared";
   current: string | null;
-  shots: { id: string; name: string; path: string; takenAt: string }[];
+  shots: { id: string; name: string; path: string; takenAt: string; pinned?: true }[];
   messages: SavedMessage[];
   /** Shared text only: this PC's shots (not for the host). */
   localShots?: ThreadPayload["shots"];
   closed?: true;
   /** T7 review round 1: the unique id of the thread's Shared copy on the host (given at the first Share). */
   sharedId?: string;
+  /** T9: the document the thread belongs to (session.ts documentRefOf). */
+  documentRef?: string;
 }
 
 export type SavedMessage = Pick<Message, "id" | "role" | "text" | "at" | "imageName" | "imagePath" | "seen" | "assumed" | "characterId" | "subjectId" | "note"> & {
@@ -37,9 +39,19 @@ function savedMessage(m: Message): SavedMessage {
 
 /** The session as a Local thread (before any share). */
 export function localThread(t: SessionTab): ThreadPayload {
-  const shots = t.session.items.filter((i) => i.kind === "shot" && i.path).map((i) => ({ id: i.id, name: i.name, path: i.path!, takenAt: i.takenAt }));
+  // A shot retention removed keeps its entry (never the `missing` flag); a pinned one carries `pinned: true` (T9).
+  const shots = t.session.items.filter((i) => i.kind === "shot" && i.path).map((i) => ({ id: i.id, name: i.name, path: i.path!, takenAt: i.takenAt, ...(i.pinned ? { pinned: true as const } : {}) }));
   const current = shots.some((s) => s.id === t.session.current) ? t.session.current : null;
-  return { id: t.id, title: sessionTitle(t), scope: "local", current, shots, messages: t.messages.filter((m) => !m.pending).map(savedMessage), ...(t.sharedId ? { sharedId: t.sharedId } : {}) };
+  return {
+    id: t.id,
+    title: sessionTitle(t),
+    scope: "local",
+    current,
+    shots,
+    messages: t.messages.filter((m) => !m.pending).map(savedMessage),
+    ...(t.sharedId ? { sharedId: t.sharedId } : {}),
+    ...(t.documentRef ? { documentRef: t.documentRef } : {}),
+  };
 }
 
 /** True when the session has something to save (a message or a shot) and no answer is pending. */

@@ -172,12 +172,13 @@ describe("list", () => {
     expect(files.get(file("session-1"))).not.toContain("data:");
   });
 
-  it("a shot whose file cannot be read is left out, and its messages get no image", () => {
+  it("a shot whose file cannot be read stays in the list with missing: true and no dataUrl (T9: pruned by retention), and its messages get no image", () => {
     const { store } = setup();
     const missing = `${USER}/Local/captures/missing.png`;
     store.save({ id: "session-1", title: "Session 1", scope: "local", current: "s1", shots: [{ id: "s1", name: "Shot 1", path: missing, takenAt: "t" }], messages: [{ id: "m1", role: "grant", text: "q", at: 1, imagePath: missing, imageName: "Shot 1" }] });
     const [t] = store.list();
-    expect(t.shots).toEqual([]);
+    expect(t.shots).toEqual([{ id: "s1", name: "Shot 1", path: missing, takenAt: "t", missing: true }]);
+    expect(t.current).toBe("s1");
     expect(t.messages[0].image).toBeUndefined();
     expect(t.messages[0]).toMatchObject({ imagePath: missing, imageName: "Shot 1" });
   });

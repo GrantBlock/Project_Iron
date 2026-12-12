@@ -1,7 +1,7 @@
 // T1: the type of `window.frag`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
 // and the IPC channel names behind it (the pattern of the snip tool's bridge, renamed). Later tasks add channels.
 
-import type { FragSettings } from "./settings";
+import type { FragSettings, SettingsInput } from "./settings";
 import type { Snapshot } from "./snap";
 import type { Answer, AskRequest, EngineStatus } from "./engine";
 import type { Thread } from "./threads";
@@ -33,6 +33,8 @@ export const INVOKE_CHANNELS = {
 export const EVENT_CHANNELS = {
   "snap.taken": "frag:snap-taken",
   "sync.changed": "frag:sync-changed",
+  /** T9 review round 1: retention deleted these capture files (their full paths) while Frag runs. */
+  "view.pruned": "frag:retention-pruned",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -51,7 +53,7 @@ export interface FragBridge {
     /** settings.json in the user-data folder (%APPDATA%/Frag/), with the defaults for anything missing. */
     get(): Promise<FragSettings>;
     /** Checks and writes settings.json; resolves with what was saved. */
-    save(settings: FragSettings): Promise<FragSettings>;
+    save(settings: SettingsInput): Promise<FragSettings>;
   };
   snap: {
     /** The Frag circle: minimize Frag if open, capture the circle's screen, bring Frag back (snap.ts). */
@@ -71,6 +73,8 @@ export interface FragBridge {
    *  screen, display or window source. Optional in the shell (older test fakes have none). */
   view?: {
     capture(req: ViewCaptureRequest): Promise<ViewCapture>;
+    /** T9 review round 1: the capture files retention deleted (daily run); returns a function that stops listening. Optional. */
+    onPruned?(listener: (paths: string[]) => void): () => void;
   };
   /** T7: the Shared threads' sync with the Frag host (packages/scope/sync.ts behind hostSync.ts). Optional in the shell. */
   sync?: {

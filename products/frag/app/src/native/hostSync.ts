@@ -80,10 +80,12 @@ export interface HostSync {
 /** The id a thread has on the host: its unique Shared id when it has one. */
 export const hostId = (t: Pick<Thread, "id" | "sharedId">) => t.sharedId ?? t.id;
 
-/** The copy that goes to the host: under its Shared id, no localShots, no localImagePath, never closed, and file paths
+/** The copy that goes to the host: under its Shared id, no localShots, no localImagePath, no documentRef, never closed, and file paths
  *  (shots[].path, messages' imagePath) as their last part only. */
 export function hostCopy(t: Thread): Thread {
-  const { localShots: _shots, closed: _closed, sharedId: _sid, ...rest } = t;
+  // T9 review round 1: the document a thread belongs to (a file name, a page address) stays on this PC.
+  const { localShots: _shots, closed: _closed, sharedId: _sid, documentRef: _doc, ...rest } = t;
+  void _doc;
   void _shots;
   void _closed;
   void _sid;

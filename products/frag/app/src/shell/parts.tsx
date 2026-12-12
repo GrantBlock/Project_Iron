@@ -2,7 +2,7 @@
 // Appearance, About) and the toasts.
 import { useEffect, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
-import { AURA_GROUNDS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type Settings, type Theme } from "./prefs";
+import { AURA_GROUNDS, DEFAULT_PORT, THEMES, validPort, validRetentionDays, type AuraGround, type Settings, type SettingsInput, type Theme } from "./prefs";
 import type { Tab, TabKind } from "./tabs";
 
 const TAB_ICON: Record<TabKind, string> = { session: "image", settings: "settings" };
@@ -66,7 +66,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export interface SettingsTabProps {
   saved: Settings;
-  onSave: (s: Settings) => void;
+  onSave: (s: SettingsInput) => void;
   theme: Theme;
   aura: AuraGround;
   onTheme: (t: Theme) => void;
@@ -80,10 +80,13 @@ export interface SettingsTabProps {
 }
 
 /** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
-export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string; nettingHost: string; claudePath: string }): { settings: Settings } | { error: string } {
+// T9: `retentionDays` ("Keep shots (days)") is checked when given; a draft without it leaves it out.
+export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string; nettingHost: string; claudePath: string; retentionDays?: string }): { settings: SettingsInput } | { error: string } {
   const port = validPort(d.port);
   if (port === null) return { error: "The port must be a whole number from 1 to 65535." };
-  return { settings: { mode: d.mode, port, host: d.host.trim(), nettingHost: d.nettingHost.trim(), claudePath: d.claudePath.trim() } };
+  const days = d.retentionDays === undefined ? undefined : validRetentionDays(d.retentionDays);
+  if (days === null) return { error: "Keep shots must be a whole number of days from 1 to 365." };
+  return { settings: { mode: d.mode, port, host: d.host.trim(), nettingHost: d.nettingHost.trim(), claudePath: d.claudePath.trim(), ...(days === undefined ? {} : { retentionDays: days }) } };
 }
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
@@ -95,6 +98,7 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
   const [host, setHost] = useState(saved.host);
   const [nettingHost, setNettingHost] = useState(saved.nettingHost);
   const [claudePath, setClaudePath] = useState(saved.claudePath);
+  const [retentionDays, setRetentionDays] = useState(String(saved.retentionDays));
   // What was saved can change underneath (the desktop app reads settings.json after the tab opened).
   useEffect(() => {
     setMode(saved.mode);
@@ -102,10 +106,12 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
     setHost(saved.host);
     setNettingHost(saved.nettingHost);
     setClaudePath(saved.claudePath);
+    setRetentionDays(String(saved.retentionDays));
   }, [saved]);
-  const checked = checkDraft({ mode, port, host, nettingHost, claudePath });
+  // Keep shots goes with the save only when it changed, so a save of the other fields never resets it (A).
+  const checked = checkDraft({ mode, port, host, nettingHost, claudePath, ...(retentionDays !== String(saved.retentionDays) ? { retentionDays } : {}) });
   const error = "error" in checked ? checked.error : null;
-  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host || nettingHost.trim() !== saved.nettingHost || claudePath.trim() !== saved.claudePath;
+  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host || nettingHost.trim() !== saved.nettingHost || claudePath.trim() !== saved.claudePath || retentionDays !== String(saved.retentionDays);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = focus ? body.current?.querySelector<HTMLElement>(`[data-section="${focus}"]`) : null;
@@ -146,7 +152,12 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
           )}
           <label className="field">
             <span className="hint">Host port (default {DEFAULT_PORT})</span>
-            <input type="text" inputMode="numeric" value={port} aria-invalid={!!error} aria-label="Host port" onChange={(e) => setPort(e.target.value.trim())} />
+            <input type="text" inputMode="numeric" value={port} aria-invalid={validPort(port) === null} aria-label="Host port" onChange={(e) => setPort(e.target.value.trim())} />
+          </label>
+          {/* T9 (D6): Local shots older than this are deleted on start and daily, unless pinned. */}
+          <label className="field">
+            <span className="hint">Keep shots (days; older Local shots are deleted unless pinned, default 7)</span>
+            <input type="number" min={1} max={365} step={1} value={retentionDays} aria-invalid={validRetentionDays(retentionDays) === null} aria-label="Keep shots (days)" onChange={(e) => setRetentionDays(e.target.value.trim())} />
           </label>
           {error && (
             <span className="hint" role="alert">

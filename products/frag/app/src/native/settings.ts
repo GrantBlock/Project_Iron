@@ -4,6 +4,8 @@
 // Nothing here imports Node or Electron: `fs` and `path` are passed in, so the tests run with a temp folder.
 // The renderer uses the same defaults and checks (src/shell/prefs.ts imports them).
 
+import { DEFAULT_RETENTION_DAYS, validRetentionDays } from "./retention";
+
 /** The Frag host port (D5), separate from the snip tool's 3500. */
 export const DEFAULT_PORT = 3700;
 export const MODES = ["host", "connected"] as const;
@@ -20,9 +22,14 @@ export interface FragSettings {
   nettingHost: string;
   /** T4: the Claude Code program ("" = `claude` on PATH). */
   claudePath: string;
+  /** T9: Local shots older than this many days (1-365) are deleted unless pinned (D6). */
+  retentionDays: number;
 }
 
-export const DEFAULT_SETTINGS: FragSettings = { mode: "host", port: DEFAULT_PORT, host: "", nettingHost: "", claudePath: "" };
+/** T9: what the page saves: without `retentionDays` the saved value is kept (a save that does not touch Keep shots). */
+export type SettingsInput = Omit<FragSettings, "retentionDays"> & { retentionDays?: number };
+
+export const DEFAULT_SETTINGS: FragSettings = { mode: "host", port: DEFAULT_PORT, host: "", nettingHost: "", claudePath: "", retentionDays: DEFAULT_RETENTION_DAYS };
 export const FILE_NAME = "settings.json";
 
 /** A port as a whole number 1-65535 (a number or digits), or null. */
@@ -45,6 +52,7 @@ export function readSettings(raw: unknown): FragSettings {
     host: text(r.host, d.host),
     nettingHost: text(r.nettingHost, d.nettingHost),
     claudePath: text(r.claudePath, d.claudePath),
+    retentionDays: validRetentionDays(r.retentionDays) ?? d.retentionDays,
   };
 }
 
@@ -78,7 +86,7 @@ export function createSettings(deps: SettingsDeps): SettingsStore {
     deps.fs.mkdirSync(deps.userData(), { recursive: true });
     deps.fs.writeFileSync(file(), `${JSON.stringify(s, null, 2)}\n`, "utf8");
   };
-  return {
+  const store: SettingsStore = {
     get() {
       if (!deps.fs.existsSync(file())) {
         const d = { ...DEFAULT_SETTINGS };
@@ -98,6 +106,9 @@ export function createSettings(deps: SettingsDeps): SettingsStore {
     save(value) {
       if (!value || typeof value !== "object") throw new Error("Frag could not save its settings: they were not readable. Change a setting and save again.");
       const s = readSettings(value);
+      // T9: a save without retentionDays, or with an invalid one, keeps the one in settings.json (7 when none; ISSUES 19, 21).
+      const r = (value as Record<string, unknown>).retentionDays;
+      if (!("retentionDays" in value) || validRetentionDays(r) === null) s.retentionDays = store.get().retentionDays;
       let failure: unknown = null;
       try {
         write(s);
@@ -111,4 +122,5 @@ export function createSettings(deps: SettingsDeps): SettingsStore {
       return s;
     },
   };
+  return store;
 }

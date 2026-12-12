@@ -20,7 +20,14 @@ export interface SessionViewProps {
   /** T7: Open web page accepted an http(s) address. */
   onOpenPage: (url: string) => void;
   onSelect: (id: string) => void;
+  /** T9: Pin / unpin a shot (kept from retention); no Pin buttons without it. */
+  onPin?: (id: string) => void;
+  /** T9: Settings retentionDays, for the "removed after N days" placeholder. */
+  retentionDays?: number;
 }
+
+/** T9: what a shot whose file retention removed shows instead of its picture. */
+export const removedText = (days: number) => `This shot was removed after ${days} days (Settings → Keep shots). Pin a shot to keep it.`;
 
 /** T7: the address dialog of Open web page. Escape or Cancel closes it; only http: and https: are accepted. */
 function OpenPageDialog({ onOpen, onCancel }: { onOpen: (url: string) => void; onCancel: () => void }) {
@@ -91,7 +98,18 @@ function OpenPageDialog({ onOpen, onCancel }: { onOpen: (url: string) => void; o
 }
 
 /** The shown item on the stage: a picture, a Markdown file's text, a PDF, or a web page in a sandboxed frame. */
-function Stage({ item }: { item: SessionItem }) {
+function Stage({ item, retentionDays }: { item: SessionItem; retentionDays: number }) {
+  if (item.kind === "shot" && item.missing) {
+    return (
+      <div className="stage" data-testid="stage">
+        <div className="removed" data-testid="shot-removed">
+          <Icon name="image-off" size={28} />
+          <b>{item.name}</b>
+          <span>{removedText(retentionDays)}</span>
+        </div>
+      </div>
+    );
+  }
   if (item.kind === "file" && item.doc === "markdown") {
     return (
       <div className="stage" data-testid="stage">
@@ -125,7 +143,7 @@ function Stage({ item }: { item: SessionItem }) {
 
 const THUMB_ICON = { file: "file-text", page: "globe" } as const;
 
-export function SessionView({ session, onTakeShot, shooting = false, onAddPhoto, onOpenFile, onOpenPage, onSelect }: SessionViewProps) {
+export function SessionView({ session, onTakeShot, shooting = false, onAddPhoto, onOpenFile, onOpenPage, onSelect, onPin, retentionDays = 7 }: SessionViewProps) {
   const photo = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const pageButton = useRef<HTMLButtonElement>(null);
@@ -195,7 +213,7 @@ export function SessionView({ session, onTakeShot, shooting = false, onAddPhoto,
         />
       )}
       {cur ? (
-        <Stage item={cur} />
+        <Stage item={cur} retentionDays={retentionDays} />
       ) : (
         <div className="blank" data-testid="empty-area">
           <div className="in">
@@ -210,16 +228,39 @@ export function SessionView({ session, onTakeShot, shooting = false, onAddPhoto,
       {session.items.length > 0 && (
         <div className="strip" role="list" aria-label="Shots in this session">
           {[...session.items].reverse().map((i) => (
-            <button key={i.id} type="button" role="listitem" className="thumb" aria-current={i.id === session.current} title={`Show ${i.name}`} onClick={() => onSelect(i.id)}>
-              {i.dataUrl ? (
-                <img src={i.dataUrl} alt="" />
-              ) : (
-                <span className="thumbicon" aria-hidden="true">
-                  <Icon name={THUMB_ICON[i.kind === "page" ? "page" : "file"]} size={20} />
-                </span>
+            // The entry selects on click (its Show button for the keyboard); T9: a shot also has a Pin toggle.
+            <div key={i.id} role="listitem" aria-label={i.name} className="thumbwrap" onClick={() => onSelect(i.id)}>
+              <button type="button" className="thumb" aria-current={i.id === session.current} aria-label={`Show ${i.name}`} title={`Show ${i.name}`}>
+                {i.kind === "shot" && i.missing ? (
+                  <span className="thumbicon" data-testid="shot-removed" title={removedText(retentionDays)}>
+                    <Icon name="image-off" size={20} />
+                    <span className="removedtxt">{`removed after ${retentionDays} days`}</span>
+                  </span>
+                ) : i.dataUrl ? (
+                  <img src={i.dataUrl} alt="" />
+                ) : (
+                  <span className="thumbicon" aria-hidden="true">
+                    <Icon name={THUMB_ICON[i.kind === "page" ? "page" : "file"]} size={20} />
+                  </span>
+                )}
+                <span>{i.name}</span>
+              </button>
+              {onPin && i.kind === "shot" && i.path && (
+                <button
+                  type="button"
+                  className="pin"
+                  aria-label={`Pin ${i.name}`}
+                  aria-pressed={!!i.pinned}
+                  title={i.pinned ? "Pinned: kept after the retention days. Click to unpin" : "Pin: keep this shot after the retention days"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPin(i.id);
+                  }}
+                >
+                  <Icon name="pin" size={13} />
+                </button>
               )}
-              <span>{i.name}</span>
-            </button>
+            </div>
           ))}
         </div>
       )}
