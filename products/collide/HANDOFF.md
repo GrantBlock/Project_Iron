@@ -1,3 +1,19 @@
+## T51 test build — night 2 (2026-12-12), Irileth (Planner)
+
+**Status:** Done on branch `collide/T51-resedit` (not merged). Collide 0.1.2 built in the cloud without Wine (resedit, approved by Grant 2026-12-11; ISSUES 63).
+
+**Test download links** (folder `windows/test/`, not the live feed):
+- Offline installer: https://pub-91ea11eb33cc4fa19f970cc08c390d6b.r2.dev/windows/test/Collide-Setup-0.1.2-offline.exe (79.0 MB)
+- Portable: https://pub-91ea11eb33cc4fa19f970cc08c390d6b.r2.dev/windows/test/Collide-portable-0.1.2.exe (71.8 MB)
+
+Both answered 200 with the right size from the public address. Bucket `windows/` listed before and after: the 9 live files (`latest.yml`, `Collide-Setup.exe`, `Collide-portable.exe`, 0.1.0 and 0.1.1 files) unchanged (same ETags); only the two test files were added. `pnpm release` not run.
+
+**Tests at build:** Vitest 639/639 (+2: `src/native/afterPack.test.ts`) · `pnpm lint` 11 errors, the same pre-existing ones (`electron/main.cjs`, `reference/compare-shots.mjs`); new files clean. e2e and Electron e2e not re-run (no app code changed).
+
+**Grant to check on Windows:** unsigned, so "Windows protected your PC" → More info → Run anyway. Installer and portable show Collide's icon, name and version 0.1.2 (exe Properties → Details); then `TESTER-NOTES.md` Run 4 items 7, 13, 14, the Markdown live editor, Paper and Match system. The offline copy still knows the 0.1.1 feed (sees nothing newer, so it does not update itself).
+
+**Decide:** the `app-builder-lib` patch (Draft, not yet approved by Grant): without it electron-builder runs Wine to make the NSIS uninstaller. Ticket said 0.2.0; built as 0.1.2 per Grant 2026-12-11, file names follow.
+
 ## Nightly report — Run 4b (2026-11-20), Irileth (Planner)
 
 **Status:** T48, T49, T50, T52 Done and merged into `collide/run-4`; T51 (test build) Blocked: Wine crashes in the cloud container, so no Windows exe could be built and nothing was uploaded (ISSUES 63). Run stopped 09:25Z, before the 11:17Z limit.

@@ -1,0 +1,14 @@
+diff --git a/out/targets/nsis/NsisTarget.js b/out/targets/nsis/NsisTarget.js
+index e79c555c4edf9892362f17c4886fbdea554fc719..edacd5d808c4c7d6687357bddc77d806edf4ee01 100644
+--- a/out/targets/nsis/NsisTarget.js
++++ b/out/targets/nsis/NsisTarget.js
+@@ -327,7 +327,8 @@ class NsisTarget extends core_1.Target {
+         defines.UNINSTALLER_OUT_FILE = isWin ? uninstallerPath : path.win32.join("Z:", uninstallerPath);
+         await this.executeMakensis(defines, commands, sharedHeader + (await this.computeFinalScript(script, false, archs)));
+         // http://forums.winamp.com/showthread.php?p=3078545
+-        if ((0, macosVersion_1.isMacOsCatalina)()) {
++        // Collide T51: read the uninstaller out of the installer in JavaScript on Linux too (no Wine).
++        if ((0, macosVersion_1.isMacOsCatalina)() || process.platform === "linux") {
+             try {
+                 await nsisUtil_1.UninstallerReader.exec(installerPath, uninstallerPath);
+             }
