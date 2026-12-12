@@ -46,6 +46,6 @@ The Collide window runs a browser build of the app in the zip. To refresh it fro
 
 ## Known gaps
 
-- Burst and Hoard have no real icons yet; the ones here are stand-ins drawn with the speckle rules (Burst on Aura graphite #646C6C, Hoard on the gold #9A7420 from its own icon). Distill's icon is also redrawn from its slate ground; its uploaded icon could not be copied out of the canvas.
+- Hoard has no real icon yet; the one here is a stand-in drawn with the speckle rules (on the gold #9A7420 from its own icon). Burst's icon is Grant's (white on mauve-gray #8F8793, `design/app-icons/Burst/`, 2026-12-12). Distill's icon is also redrawn from its slate ground; its uploaded icon could not be copied out of the canvas.
 - Collide's desktop-only features (global hotkey snip, saving to Documents, clipboard files, auto-update) need Electron; in the browser they fall back to what the app's own browser mode does.
 - The design-canvas runtime here is a stand-in for the canvas's own: canvas tweak panels, comments and editing are not part of it.

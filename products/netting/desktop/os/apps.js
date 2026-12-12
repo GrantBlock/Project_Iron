@@ -230,7 +230,7 @@ window.NETTING_APPS = [
  {
   "id": "burst",
   "name": "Burst",
-  "ground": "#646C6C",
+  "ground": "#8F8793",
   "group": "more",
   "about": "Planner for the agents’ nightly runs: a week of grouped hours, an action list, day, month and year views.",
   "source": "Artifact: Burst prototype (design canvas, 6 boards)",

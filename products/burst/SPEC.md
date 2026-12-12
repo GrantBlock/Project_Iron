@@ -207,7 +207,7 @@ Same stack, shell and build as Collide *(Grant 2026-12-12)*: no new framework.
 Use Collide's `design-system/` (tokens, components, glass panels, density) unchanged, with Burst's accent in place of the app accent.
 
 - **Icon** *(Grant 2026-12-12)*: three diagonal speckle streaks (top-left to bottom-right) on a diagonal burst line, white on **mauve-gray**, heavily speckled pixel art like Collide and Netting; plus a black-on-transparent set. Goes in `design/app-icons/Burst/` with `white-on-mauve/` and `black-on-transparent/`; status Draft until Grant marks it complete. The coloured icon is for outside the app; inside the app the mark uses the text colour (icon rules, 2026-12-10).
-- **Accent**: mauve-gray `[hex — tokens not received, O13]`.
+- **Accent**: mauve-gray `#8F8793` (Grant 2026-12-12, from the icon set).
 - **Status colours** (A): succeeded uses steel; failed uses signal red-orange (the one-per-view rule is relaxed for failures (A)); running uses the Burst accent; missed and planned use outline ink.
 - **Prototype**: a clickable Burst prototype from the prototype chat (same process as Jolt, Hoard and Distill) is the build reference. Reference specs are written against it before code, as in the Collide run.
 

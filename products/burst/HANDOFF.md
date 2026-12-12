@@ -1,6 +1,6 @@
 # Burst — Run 1 Starting Handoff (planning, not scheduled)
 
-Updated 2026-12-12 by the plan chat (Grant). **Nothing built yet. O1–O14 answered with the recommended defaults (Grant 2026-12-12), except O13 (icon, hex: placeholder until sent). Board approved; ready for the run queue (item 7).** Proposed home `products/burst/` in `project_iron`; spec in `SPEC.md` (this folder). Board B01 to B12 Not started. Nothing blocked.
+Updated 2026-12-12 by the plan chat (Grant). **Nothing built yet. O1–O14 answered with the recommended defaults (Grant 2026-12-12), with the icon and the mauve-gray `#8F8793` (O13) sent. Board approved; ready for the run queue (item 7).** Proposed home `products/burst/` in `project_iron`; spec in `SPEC.md` (this folder). Board B01 to B12 Not started. Nothing blocked.
 
 ### Board (Draft, not yet approved by Grant)
 
@@ -62,7 +62,7 @@ Run 1 = **view-only** Burst against a Netting API contract + fake Netting server
 | O10 | a) a Send to Distill button per run |
 | O11 | Fake server + contract in Run 1; port stays `[burst-port]` until Grant sets it (no default given; the fake server takes it from config) |
 | O12 | 90 days of runs, 30 days of full logs, on Netting; outputs stay in Jolt until deleted |
-| O13 | **No default:** Grant to send the mauve-gray hex and icon files. Until then the run uses a placeholder token `[burst-accent]` and the desktop's stand-in mark (A, as Distill's placeholder rule) |
+| O13 | Answered (Grant 2026-12-12): mauve-gray `#8F8793`, icon set in `design/app-icons/Burst/` (white-on-mauve, black-on-transparent; Draft until Grant marks it complete) |
 | O14 | After the prototype (now in `products/netting/desktop/apps/burst/`); runs from the queue, last (item 7), off hours |
 
 Run setup above is replaced by the queue rules (`docs/run-queue.md`): branch `burst/run` cut from Grant's newest session branch; Planner and Coder Opus 5.5, Tester and Reviewer Sonnet; 9:00 PM – 9:00 AM Central, no new task after 8:30 AM. The run creates `PLAN.md`, `PROGRESS.md` and `tickets/B01.md`–`B12.md` at its start.
