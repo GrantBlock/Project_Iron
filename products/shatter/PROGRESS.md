@@ -16,4 +16,4 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | T8 | Embedded VNC | If usage remains | Queued |
 | T9 | Open port + New VNC session | If usage remains | Queued |
 | T10 | Saved chat list | If usage remains | Queued |
-| T11 | Test build (offline installer) | Must | Queued |
+| T11 | Test build (offline installer) | Must | Done 2026-12-12 (night 2), squash-merged from `shatter/T11-test-build`; build artifacts only (no upload target) |

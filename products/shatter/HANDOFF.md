@@ -25,7 +25,7 @@
 | T8 | Embedded VNC | Not started |
 | T9 | Open port + New VNC session | Not started |
 | T10 | Saved chat list | Not started |
-| T11 | Test build (offline installer) | Not started |
+| T11 | Test build (offline installer) | Done (night 2, 04:50Z, Planner-built, no review round): no Wine (resedit + JS uninstaller); `Shatter-Setup-0.1.0-offline.exe` 82,159,047 B, SHA-256 `b0d8a1bdf64a8f32ff3dfd0015996e3e9591a33a876d96434ba7bfdd379e9d01`; `Shatter-0.1.0-portable.exe` 81,852,955 B, SHA-256 `263613ac5cb49152923ef6c98ece13a16b794cf05ee6eb8c3bf3c5e634ee31e3`; Shatter.exe icon (7 sizes), name, version 0.1.0 checked. Not uploaded (no target); files not kept (cloud container): rebuild with `pnpm dist:offline`. Vitest 372; ISSUES 11 |
 
 ## Stop note (2026-12-11 16:30Z, Planner)
 

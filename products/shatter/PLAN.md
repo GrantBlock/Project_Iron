@@ -29,7 +29,7 @@ Planner, Tester (Lydia), Coder (Hrongar), Reviewer (Farengar): Opus 5.5 (RUN.md)
 
 Collide's dependency list (`products/collide/app/package.json`) is approved for Shatter as is (RUN.md: same stack). Any other dependency needs a line here before it is added.
 
-- (none yet)
+- `resedit` 2.0.3 (dev only, MIT, pure JavaScript; pulls `pe-library`) — T11 sets Shatter.exe's icon, name and version in an electron-builder `afterPack` step (`app/scripts/after-pack.cjs`) with `win.signAndEditExecutable: false`, so the Windows build needs no Wine. Approved by Grant 2026-12-11 (RUN.md Night 2). Draft (not yet approved by Grant): a `pnpm patch` of `app-builder-lib@25.1.8` (`app/patches/`) so the NSIS uninstaller is read out in JavaScript on Linux (no Wine), as Collide T51.
 
 ## Scope changes
 
