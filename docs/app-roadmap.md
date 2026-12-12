@@ -36,7 +36,7 @@ Night = 10:00 PM to 7:00 AM Central (9 hours, about 2 usage windows). Stretched 
 
 Caveats: Max plans also have a weekly limit that Anthropic does not publish as a number; heavy nightly runs may hit it before the end of a week on Max 5x (A). Usage is shared with Grant's own Claude chats, so the 75% stop rule stays.
 
-**Grant upgraded to Max on 2026-12-11.** Recommendation was Max 5x. It removes usage as the bottleneck for one run a night, which is how the process is built. Max 20x pays off only if two products run side by side each night; the real limit then becomes Grant's decisions, design and Windows checks.
+**Grant upgraded to Max 5x on 2026-12-11.** Recommendation was Max 5x. It removes usage as the bottleneck for one run a night, which is how the process is built. Max 20x pays off only if two products run side by side each night; the real limit then becomes Grant's decisions, design and Windows checks.
 
 ## Plan (with Max 5x) (A)
 

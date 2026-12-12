@@ -147,6 +147,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-11: **Netting OS** comes last, after Hoard: it connects all the prototypes (Collide, Shatter, Frag, Jolt, Hoard) together (Grant). The Netting name, retired for the app now called Shatter, goes to Netting OS (A); its logo is the Netting web icon (draft) (A).
 - [stated] 2026-12-11: Designer is left out of the app roadmap: it belongs to Design Engineering AI (DEAI) and was a fill-in run (Grant).
 - [stated] 2026-12-11: Grant upgraded to the Max plan. Shatter Run 1 night 2 (Collide test build first) started at 9:16 PM Central instead of 10:00 PM (session_01EJCU4F5MfagQ2JhbYAKJyE); hourly resume checks stay (Grant). Assumed (A): the night 2 model mix (Tester and Reviewer on Sonnet 5.5) stays for this night.
+- [stated] 2026-12-11: The plan is Claude **Max 5x** ($100/month) (Grant). One product run a night, as in `docs/app-roadmap.md`; no parallel runs.
 
 ## Roles
 
