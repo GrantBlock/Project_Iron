@@ -18,6 +18,8 @@ export type { Thread, ThreadMessage, ThreadShot } from "./threads";
 export const INVOKE_CHANNELS = {
   "settings.get": "frag:settings-get",
   "settings.save": "frag:settings-save",
+  /** T11: the user data folder and the captures folder, read-only. */
+  "settings.paths": "frag:settings-paths",
   "snap.take": "frag:snap-take",
   "engine.status": "frag:engine-status",
   "engine.ask": "frag:engine-ask",
@@ -41,6 +43,12 @@ export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
 export type IpcReply<T = unknown> = { ok: true; value: T } | { ok: false; error: string };
 
+/** T11: settings.paths(). */
+export interface SettingsPaths {
+  saveLocation: string;
+  capturesDir: string;
+}
+
 /** `window.frag` (electron/preload.cjs). */
 export interface FragBridge {
   engine: {
@@ -54,6 +62,9 @@ export interface FragBridge {
     get(): Promise<FragSettings>;
     /** Checks and writes settings.json; resolves with what was saved. */
     save(settings: SettingsInput): Promise<FragSettings>;
+    /** T11: where Frag keeps its files on this PC (app.getPath("userData")) and its captures folder (<userData>/Local/captures).
+     *  Optional in the shell (older fakes); the Settings page shows them read-only. */
+    paths?(): Promise<SettingsPaths>;
   };
   snap: {
     /** The Frag circle: minimize Frag if open, capture the circle's screen, bring Frag back (snap.ts). */

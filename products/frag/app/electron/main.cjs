@@ -395,7 +395,12 @@ app.whenReady().then(() => {
     if (main && !main.isDestroyed() && !main.webContents.isLoading()) main.webContents.send("frag:sync-changed");
   });
   void hostSync.apply().catch(() => undefined);
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings: settingsBridge, snap, engine, threads, view, sync: hostSync });
+  // T11: Settings shows these read-only (Save location = the user data folder in Run 1, A).
+  const paths = () => {
+    const userData = app.getPath("userData");
+    return { saveLocation: userData, capturesDir: path.join(userData, "Local", "captures") };
+  };
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings: settingsBridge, paths, snap, engine, threads, view, sync: hostSync });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();

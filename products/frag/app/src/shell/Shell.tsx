@@ -5,7 +5,7 @@
 // window.__frag.state() is refState.ts (reference/HOOK.md).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, FragMark } from "../ds";
-import type { EngineStatus, FragBridge, SyncStatus, Thread, ViewCaptureRequest } from "../native/bridge";
+import type { EngineStatus, FragBridge, SettingsPaths, SyncStatus, Thread, ViewCaptureRequest } from "../native/bridge";
 import { BROWSER_OFF_DETAIL, PROMPT_CAP } from "../native/engine";
 import { DEFAULT_RETENTION_DAYS } from "../native/retention";
 import type { Attachment, Engine as ChatEngine } from "../chat/chat";
@@ -542,6 +542,28 @@ export function Shell() {
   snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: false, right: panels.right, mode: settings.mode, port: settings.port };
   useEffect(() => installHook(() => snapshot.current!), []);
 
+  // T11: the folders Settings shows read-only; asked once (desktop only; null in the browser or when the bridge cannot say).
+  const [paths, setPaths] = useState<SettingsPaths | null>(null);
+  useEffect(() => {
+    const st = bridge()?.settings;
+    if (typeof st?.paths !== "function") return;
+    let live = true;
+    let p: Promise<SettingsPaths>;
+    try {
+      p = st.paths();
+    } catch (e) {
+      p = Promise.reject(e);
+    }
+    p.then(
+      (v) => {
+        if (live && v && typeof v.saveLocation === "string" && typeof v.capturesDir === "string") setPaths({ saveLocation: v.saveLocation, capturesDir: v.capturesDir });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   const openSettings = useCallback((section: string | null) => {
     setTabs((s) => openTab(s, { ...SETTINGS_TAB }));
     setFocus(section);
@@ -591,7 +613,7 @@ export function Shell() {
           }}
         />
         <span className="topend">
-          <button type="button" className="mode label" data-testid="mode-pill" title={`This PC is the ${MODE_NAME[settings.mode]} (port ${settings.port}). Open Settings`} onClick={() => openSettings("computer")}>
+          <button type="button" className="mode label" data-testid="mode-pill" title={`This PC is the ${MODE_NAME[settings.mode]} (port ${settings.port}). Open Settings`} onClick={() => openSettings("host")}>
             <span className="dot" />
             {MODE_NAME[settings.mode]}
           </button>
@@ -626,6 +648,9 @@ export function Shell() {
               onAura={setAura}
               onClose={() => setTabs((s) => closeTab(s, SETTINGS_TAB.id))}
               focus={focus}
+              engineStatus={engine === "checking" ? { text: "Engine: checking…", detail: "Checking the engine" } : { text: ENGINE_NAME[engine.route], detail: engine.detail }}
+              onCheckEngine={checkEngine}
+              paths={paths}
               onSetPassword={
                 bridge()?.sync?.setPassword
                   ? async (pw) => {

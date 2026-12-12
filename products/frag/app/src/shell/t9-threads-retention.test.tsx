@@ -342,7 +342,7 @@ describe("Settings: Keep shots (days)", () => {
     const s = await openSettings();
     const field = s.getByRole("spinbutton", { name: "Keep shots (days)" }) as HTMLInputElement;
     expect(field.value).toBe("7");
-    expect(field.closest("[data-section='computer']")).not.toBeNull();
+    expect(field.closest("[data-section='shots']")).not.toBeNull();
   });
 
   it("shows the saved value and saves a new one as a number with the rest of the settings", async () => {
