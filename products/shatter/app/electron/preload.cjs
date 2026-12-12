@@ -51,4 +51,60 @@ contextBridge.exposeInMainWorld("shatter", {
       return () => ipcRenderer.removeListener("shatter:vpn-event", wrapped);
     },
   },
+  // T4: communal clips on the Shatter host, and the watched folders of Settings.
+  clips: {
+    list: (sessionId) => call("shatter:clips-list", sessionId),
+    setActive: (sessionId) => call("shatter:clips-set-active", sessionId),
+    onAdded: (listener) => {
+      const wrapped = (_event, clip) => listener(clip);
+      ipcRenderer.on("shatter:clip-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-added", wrapped);
+    },
+    // T5: a clip unpinned on any PC.
+    onRemoved: (listener) => {
+      const wrapped = (_event, e) => listener(e);
+      ipcRenderer.on("shatter:clip-removed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-removed", wrapped);
+    },
+  },
+  // T5: this PC's Copies (clipboard capture in main), Pin, Unpin, Pull and the clip limits.
+  clipboard: {
+    copies: (sessionId) => call("shatter:clipboard-copies", sessionId),
+    onChanged: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on("shatter:copies-changed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:copies-changed", wrapped);
+    },
+    pin: (clipId) => call("shatter:clipboard-pin", clipId),
+    unpin: (sessionId, clipId) => call("shatter:clipboard-unpin", sessionId, clipId),
+    clipText: (sessionId, clipId) => call("shatter:clipboard-clip-text", sessionId, clipId),
+    open: (sessionId, clipId) => call("shatter:clipboard-open", sessionId, clipId),
+    peerClips: (sessionId) => call("shatter:clipboard-peer-clips", sessionId),
+    pull: (sessionId, pc, clipId) => call("shatter:clipboard-pull", sessionId, pc, clipId),
+    limits: () => call("shatter:clipboard-limits"),
+    setLimits: (limits) => call("shatter:clipboard-set-limits", limits),
+  },
+  collide: {
+    folders: () => call("shatter:collide-folders"),
+    saveFolders: (folders) => call("shatter:collide-save-folders", folders),
+  },
+  // T6: summaries on the Shatter host and this PC's inbox (Unsorted).
+  summaries: {
+    list: (sessionId) => call("shatter:summaries-list", sessionId),
+    body: (sessionId, summaryId) => call("shatter:summaries-body", sessionId, summaryId),
+    add: (sessionId, summary) => call("shatter:summaries-add", sessionId, summary),
+    onAdded: (listener) => {
+      const wrapped = (_event, summary) => listener(summary);
+      ipcRenderer.on("shatter:summary-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:summary-added", wrapped);
+    },
+  },
+  inbox: {
+    unsorted: () => call("shatter:inbox-unsorted"),
+    onUnsorted: (listener) => {
+      const wrapped = (_event, rows) => listener(rows);
+      ipcRenderer.on("shatter:inbox-unsorted-changed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:inbox-unsorted-changed", wrapped);
+    },
+  },
 });

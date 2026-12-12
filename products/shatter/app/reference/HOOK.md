@@ -70,3 +70,47 @@ Selectors: header `role="status"` named `Mesh VPN`, visible text `Off` / `Connec
 Test-only browser fake: in a dev build without `window.shatter`, the URL query `fakeVpn=1` runs the watcher over an in-page fake and sets `window.__shatterFake = { vpn: { backend, connectDelayMs, drop(), set({ backend }) } }` (see `e2e/t3-vpn.spec.ts`). Never present otherwise.
 
 Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on PATH. Tests use `tests/fixtures/fake-tailscale.mjs` with its state file in `SHATTER_FAKE_TAILSCALE_STATE`.
+
+## Fields added in T4 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `transfers` | `{ id: string, kind: "snip" \| "markdown", name: string, from: string, at: string }[]` | `[]` | The last 20 clips that came from Collide (clip `origin: "collide"`, any session), newest first: `id` = clip id, `kind` = clip type, `name` = markup folder or `.md` file name, `from` = the clip's `sourcePC`, `at` = the host's `createdAt` (ISO 8601). Clips of other origins are not in it. |
+
+### T4 selectors and test-only injection
+
+- Right sidebar `<aside aria-label="Clipboard">` holds a list (role `list`) named `Clipboard`: the active session's communal clips, newest first, one `listitem` per clip with the clip's name, the origin label (`Collide` for `collide`) and the source PC as visible text. Switching session tabs switches the list. T5 adds the row actions and Copies.
+- `window.__shatterFake = { clipAdded(clip) }`: dev builds only (`import.meta.env.DEV`) and only with `?fake` in the URL. It delivers a Clip (`src/native/clip.ts`) as the host's `clip-added` event would. Absent in production builds and without `?fake`.
+- Host wire format (main process, not the renderer hook): `POST /sessions/:id/clips` (JSON, files as base64), `GET /sessions/:id/clips`, `GET /sessions/:id/clips/:clipId/files/:name`, SSE `event: clip-added` with the Clip as data; stored as `<save>/<slug>/clips/<clipId>.json` + `<clipId>/<file>`. Full contract in the headers of `src/native/host/clips.test.ts`, `src/native/collide/watcher.test.ts` and `src/native/collide/transfer.test.ts`.
+
+## Fields added in T5 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `clipboard` | `{ id: string, name: string, type: string, origin: string, sourcePC: string, flagged: boolean }[]` | `[]` | The right sidebar's **Clipboard** list: the active session's communal (pinned) clips, newest first; `[]` when no session is in front. |
+| `copies` | same shape | `[]` | The **Copies** list: this PC's local clips of the active session, newest first (the clip count limit applies). `flagged` is `true` for a masked clip. |
+| `rightSidebar` | `{ open: boolean, clipboardCollapsed: boolean, copiesCollapsed: boolean }` | `{ open: true, clipboardCollapsed: false, copiesCollapsed: false }` | `open` equals `sidebar.right`; the two others follow the section toggles. |
+
+### T5 selectors and test-only injection
+
+- `<aside aria-label="Clipboard">` holds exactly two regions, top to bottom `Clipboard` then `Copies` (Run 1: no Frag rows or placeholders, the word "Frag" nowhere in it); Copies reaches the bottom of the sidebar. Each region has a heading named exactly as the region, holding a toggle button of the same name with `aria-expanded` (collapsed hides its list).
+- Clipboard: list `Clipboard` (T4), rows with buttons `Copy`, `Unpin`, `Open`. Copies: list `Copies`, rows with buttons `Pin`, `Copy`; origin labels `Claude`, `ChatGPT`, `Claude Code`, `Other app` (`Collide` from T4); a masked row shows `Masked` and its `Pin` is disabled. Pin moves the row to Clipboard.
+- Copies has a button `Pull` (`aria-expanded`) showing a list `Other PCs` (previews of the active session from the other PCs, masked ones never shown), each row with a `Pull` button; a pulled clip joins Copies with the PC it came from.
+- Both lists show 5 rows, then the list element itself scrolls.
+- Settings card: spinbuttons `Clip count` (min 5, max 15, default 10) and `Storage limit (MB)` (default 250), saved by the card's `Save` into `localStorage["shatter.settings"]` (`clipCount`, `storageLimitMB`); a count outside 5–15 is `aria-invalid="true"` and disables Save.
+- `window.__shatterFake` (dev builds, `?fake` only) adds `copy(localClip)` (a capture on this PC), `clipRemoved({ id, sessionId })` (the host's `clip-removed`) and `peerClips(pc, previews)` (what another PC answers to Pull). In the browser build with `?fake`, Pin and Unpin act on a simulated host.
+- Main process (not the renderer hook): capture, history, Pin and the peer responder in `src/native/clipboard/`; host routes `DELETE /sessions/:id/clips/:clipId`, `GET /peers`, `GET /sessions/:id/peers/:pc/clips[/:clipId]`, `POST /peer-replies/:requestId`, `GET /events?pc=<name>` with SSE `peer-request` and `clip-removed`. Full contract in the headers of `src/native/clipboard/capture.test.ts`, `history.test.ts`, `markdown.test.ts`, `peer.test.ts`, `src/native/host/clips-t5.test.ts`, `src/native/safety-t5.test.ts` and `e2e/t5-clipboard.spec.ts`.
+
+## Fields added in T6 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `summaries` | `{ id: string, source: "hook" \| "pasted" \| "grant", savedTo: string }[]` | `[]` | The active session's summaries, oldest first; `savedTo` is `summaries/<YYYY-MM-DD>-<n>.md` (A). `[]` when no session is in front. |
+| `inbox` | `{ unsorted: { name: string, kind: "summary" \| "clip", session: string \| null }[] }` | `{ unsorted: [] }` | Inbox files that matched no session (R10b), in the inbox's `unsorted/` folder (A). |
+
+### T6 selectors and test-only injection
+
+- Session tab: region `Summary` with textbox `Summary request`, buttons `Copy request` and `Save summary`, textbox `Pasted reply`, list `Summaries` (rows with a source label and `View`), `View` shows an `article` named `Summary text`; button `Disconnect` opens dialog `End session` with `Request summary` and `Not now` (A). Unapproved wording shows `Draft (not yet approved by Grant)`.
+- Settings (same card and Save as T5): textarea `Claude Code project folders`, textbox `Summary request wording` (placeholder `[Summary request wording]`), saved as `claudeCodeFolders` and `summaryRequest` in `localStorage["shatter.settings"]`.
+- `window.__shatterFake` (dev, `?fake`) adds `summaryAdded(summary, body)` and `inboxUnsorted(items)`.
+- Main process: `bin/shatter.mjs`, inbox router `src/native/inbox/`, local port `src/native/local/` (127.0.0.1:3601), host routes `/sessions/:id/summaries`. Contracts in the headers of `src/native/cli/shatter.test.ts`, `src/native/inbox/router.test.ts`, `src/native/local/server.test.ts`, `src/native/host/summaries.test.ts`, `src/t6-hook-doc.test.ts` and `e2e/t6-claude-code.spec.ts`.

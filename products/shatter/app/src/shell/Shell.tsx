@@ -5,14 +5,22 @@
 // window.__shatter.state() is refState.ts (reference/HOOK.md).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
-import type { RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
+import type { CollideFoldersState, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
 import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
-import { applyTheme, loadPrefs, prefersDark, readSettings, savePref, type AuraGround, type Settings, type Theme } from "./prefs";
+import { applyTheme, loadClipPrefs, loadHandoffPrefs, loadPrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, saveHandoffPrefs, savePref, type AuraGround, type ClipPrefs, type HandoffPrefs, type Settings, type Theme } from "./prefs";
+import { capturedReply, loadSummariesBackend, mergeSummaries, sessionSummaries, type SummariesBackend } from "./summaries";
+import { SummaryPanel } from "./SummaryPanel";
+import { DRAFT_SUMMARY_REQUEST, type Summary } from "../native/summary";
+import type { UnsortedRow } from "../native/bridge";
 import { installHook, type ShellSnapshot } from "./refState";
 import { applyEvent, pickBackend } from "./sessions";
 import { Sidebar } from "./Sidebar";
 import { loadVpnBackend, VPN_OFF, type VpnBackend } from "./vpn";
+import { dropClip, hookRow, loadClipsBackend, mergeClips, sessionClips, transfersOf, type ClipsBackend, type PeerClip } from "./clips";
+import { RightSidebar } from "./ClipList";
+import type { Clip } from "../native/clip";
+import type { LocalClip } from "../native/clipboard/types";
 import { activateTab, activeTab, closeTab, noTabs, openTab, patchTab, type Tab, type TabsState } from "./tabs";
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
@@ -70,6 +78,71 @@ export function Shell() {
   const [vpnBackend, setVpnBackend] = useState<VpnBackend | null>(null);
   const [vpn, setVpn] = useState<VpnSnapshot>(VPN_OFF);
   const fail = useCallback((e: unknown) => setNotice({ tone: "error", text: message(e) }), []);
+  // T4: communal clips (desktop: the host's, through main; dev browser with ?fake: the test door).
+  const [clipsBackend, setClipsBackend] = useState<ClipsBackend | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [folders, setFolders] = useState<CollideFoldersState | null>(null);
+  // T5: this PC's Copies of the session in front, the sections' collapse and the Pull panel; the clip limits.
+  const [copies, setCopies] = useState<LocalClip[]>([]);
+  const [copiesTick, setCopiesTick] = useState(0);
+  const [collapsed, setCollapsed] = useState({ clipboard: false, copies: false });
+  // The Pull panel is open for one session; switching sessions closes it.
+  const [pullFor, setPullFor] = useState<string | null>(null);
+  const [peers, setPeers] = useState<PeerClip[]>([]);
+  const [peersLoading, setPeersLoading] = useState(false);
+  const [clipPrefs, setClipPrefs] = useState<ClipPrefs>(loadClipPrefs);
+  // T6: summaries (desktop: the host's, through main; dev browser with ?fake: the test door), the inbox's Unsorted
+  // files and Grant's hand-off inputs.
+  const [summariesBackend, setSummariesBackend] = useState<SummariesBackend | null>(null);
+  const [allSummaries, setAllSummaries] = useState<Summary[]>([]);
+  const [unsorted, setUnsorted] = useState<UnsortedRow[]>([]);
+  const [handoff, setHandoff] = useState<HandoffPrefs>(loadHandoffPrefs);
+
+  useEffect(() => {
+    let live = true;
+    let stop = () => undefined as void;
+    let loaded: SummariesBackend | null = null;
+    loadSummariesBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b.close();
+        setSummariesBackend(b);
+        const stops = [b.onAdded((x) => setAllSummaries((l) => mergeSummaries(l, [x]))), b.onUnsorted(setUnsorted)];
+        stop = () => stops.forEach((f) => f());
+        b.unsorted().then((rows) => live && setUnsorted(rows), () => undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stop();
+      loaded?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    bridge()
+      ?.clipboard?.limits()
+      .then((l) => setClipPrefs(readClipPrefs(l)))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    bridge()
+      ?.collide?.folders()
+      .then(setFolders)
+      .catch(() => undefined);
+  }, []);
+
+  const saveFolders = async (list: string[]) => {
+    const b = bridge();
+    if (!b?.collide) return;
+    try {
+      setFolders(await b.collide.saveFolders(list));
+      setNotice({ tone: "success", text: "Folders saved" });
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   const refreshHost = useCallback(() => {
     bridge()
@@ -112,6 +185,26 @@ export function Shell() {
         return b.status().then((s) => {
           if (live) setVpn(s);
         });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stop();
+      loaded?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    let stop = () => undefined as void;
+    let loaded: ClipsBackend | null = null;
+    loadClipsBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b.close();
+        setClipsBackend(b);
+        const stops = [b.subscribe((c) => setClips((l) => mergeClips(l, [c]))), b.onRemoved((e) => setClips((l) => dropClip(l, e.id))), b.onCopiesChanged(() => setCopiesTick((n) => n + 1))];
+        stop = () => stops.forEach((f) => f());
       })
       .catch(() => undefined);
     return () => {
@@ -171,9 +264,203 @@ export function Shell() {
     return () => clearTimeout(t);
   }, [notice]);
 
+  const front = activeTab(tabs);
+  const frontSession = front?.kind === "session" ? (sessionList.find((x) => x.id === front.sessionId) ?? null) : null;
+  const frontId = frontSession?.id ?? null;
+  const transfers = useMemo(() => transfersOf(clips), [clips]);
+  const frontClips = useMemo(() => sessionClips(clips, frontId), [clips, frontId]);
+
+  // T4: main hears which session is in front (new items from the watched folders go to it); its clips are listed.
+  useEffect(() => {
+    if (!clipsBackend) return;
+    clipsBackend.setActive(frontId);
+    if (!frontId) return;
+    let live = true;
+    clipsBackend
+      .list(frontId)
+      .then((l) => {
+        if (live) setClips((all) => mergeClips(all, l));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [clipsBackend, frontId]);
+
+  // T6: the summaries of the session in front.
+  useEffect(() => {
+    if (!summariesBackend || !frontId) return;
+    let live = true;
+    summariesBackend
+      .list(frontId)
+      .then((l) => {
+        if (live) setAllSummaries((all) => mergeSummaries(all, l));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [summariesBackend, frontId]);
+  const frontSummaries = useMemo(() => sessionSummaries(allSummaries, frontId), [allSummaries, frontId]);
+
+  // T5: this PC's Copies of the session in front, listed again whenever they change.
+  useEffect(() => {
+    if (!clipsBackend || !frontId) {
+      setCopies([]);
+      return;
+    }
+    let live = true;
+    clipsBackend
+      .copies(frontId)
+      .then((l) => {
+        if (live) setCopies(l);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [clipsBackend, frontId, copiesTick]);
+
+  // T5: while the Pull panel is open it lists the other PCs' previews of the session in front.
+  const pullOpen = !!frontId && pullFor === frontId;
+  useEffect(() => {
+    if (!pullOpen || !clipsBackend || !frontId) {
+      setPeers([]);
+      return;
+    }
+    let live = true;
+    setPeersLoading(true);
+    clipsBackend
+      .peerClips(frontId)
+      .then((l) => {
+        if (live) setPeers(l);
+      })
+      .catch((e: unknown) => {
+        if (live) fail(e);
+      })
+      .finally(() => {
+        if (live) setPeersLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [pullOpen, clipsBackend, frontId, fail]);
+
+  const writeText = async (text: string | null) => {
+    if (text === null) {
+      setNotice({ tone: "error", text: "Only text and Markdown clips can be copied from here for now." });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({ tone: "success", text: "Copied" });
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const cb = (): ClipsBackend => {
+    if (!clipsBackend) throw new Error("Shatter's clipboard is not ready yet. Try again in a moment.");
+    return clipsBackend;
+  };
+  const clipAction = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const pin = (c: LocalClip) =>
+    void clipAction(async () => {
+      const pinned = await cb().pin(c.id);
+      setClips((l) => mergeClips(l, [pinned]));
+      setCopiesTick((n) => n + 1);
+    });
+  const unpin = (c: Clip) =>
+    void clipAction(async () => {
+      await cb().unpin(c.sessionId, c.id);
+      setClips((l) => dropClip(l, c.id));
+    });
+  const pull = (r: PeerClip) =>
+    void clipAction(async () => {
+      await cb().pull(r.clip.sessionId, r.pc, r.clip.id);
+      setCopiesTick((n) => n + 1);
+      setNotice({ tone: "success", text: `Pulled from ${r.pc}` });
+    });
+
+  const copyText = async (text: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({ tone: "success", text: "Copied" });
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+  const saveSummary = async (body: string): Promise<boolean> => {
+    if (!frontId) return false;
+    try {
+      if (!summariesBackend) throw new Error("Shatter's summaries are not ready yet. Try again in a moment.");
+      const s = await summariesBackend.add(frontId, { body, source: "pasted" });
+      setAllSummaries((l) => mergeSummaries(l, [s]));
+      setNotice({ tone: "success", text: `Summary saved to ${s.savedTo}` });
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+  const viewSummary = async (s: Summary): Promise<string> => {
+    try {
+      if (!summariesBackend) throw new Error("Shatter's summaries are not ready yet. Try again in a moment.");
+      return await summariesBackend.body(s.sessionId, s.id);
+    } catch (e) {
+      fail(e);
+      throw e;
+    }
+  };
+  const saveHandoff = (next: HandoffPrefs) => {
+    setHandoff(next);
+    saveHandoffPrefs(next);
+    setNotice({ tone: "success", text: "Settings saved" });
+  };
+  const frontCopies = useMemo(() => (frontId ? copies.filter((c) => c.sessionId === frontId) : []), [copies, frontId]);
+  const captured = useMemo(() => {
+    const c = capturedReply(frontCopies);
+    return c && c.text ? { id: c.id, text: c.text, name: c.name } : null;
+  }, [frontCopies]);
+
+  const saveClipLimits = async (next: ClipPrefs) => {
+    setClipPrefs(next);
+    saveClipPrefs(next);
+    try {
+      await clipsBackend?.setLimits(next);
+      setNotice({ tone: "success", text: "Settings saved" });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   // The read-only test hook: always the latest state.
   const snapshot = useRef<ShellSnapshot | null>(null);
-  snapshot.current = { tabs: tabs.tabs, active: tabs.active, theme, aura, left: panels.left, right: panels.right, mode: settings.mode, port: settings.port, sessions, vpn };
+  snapshot.current = {
+    tabs: tabs.tabs,
+    active: tabs.active,
+    theme,
+    aura,
+    left: panels.left,
+    right: panels.right,
+    mode: settings.mode,
+    port: settings.port,
+    sessions,
+    vpn,
+    transfers,
+    clipboard: frontClips.map(hookRow),
+    copies: frontId ? copies.filter((c) => c.sessionId === frontId).map(hookRow) : [],
+    rightSidebar: { clipboardCollapsed: collapsed.clipboard, copiesCollapsed: collapsed.copies },
+    summaries: frontSummaries.map((x) => ({ id: x.id, source: x.source, savedTo: x.savedTo })),
+    inbox: { unsorted },
+  };
   useEffect(() => installHook(() => snapshot.current!), []);
 
   const openSettings = useCallback((section: string | null) => {
@@ -247,8 +534,6 @@ export function Shell() {
     }
   };
 
-  const front = activeTab(tabs);
-  const frontSession = front?.kind === "session" ? (sessionList.find((x) => x.id === front.sessionId) ?? null) : null;
   return (
     <div className="app" data-testid="shell">
       <header className="topbar">
@@ -324,21 +609,50 @@ export function Shell() {
               host={host}
               onChooseFolder={(current) => bridge()?.dialog?.chooseFolder(current) ?? Promise.resolve(null)}
               onPassword={(pw) => void setPassword(pw)}
+              folders={folders}
+              onSaveFolders={(list) => void saveFolders(list)}
+              clipPrefs={clipPrefs}
+              onSaveClipPrefs={(l) => void saveClipLimits(l)}
+              handoff={handoff}
+              onSaveHandoff={saveHandoff}
             />
           ) : frontSession ? (
-            <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)} />
+            <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)}>
+              <SummaryPanel
+                key={frontSession.id}
+                request={handoff.summaryRequest || DRAFT_SUMMARY_REQUEST}
+                draft={!handoff.summaryRequest}
+                captured={captured}
+                summaries={frontSummaries}
+                onCopy={copyText}
+                onSave={saveSummary}
+                onView={viewSummary}
+              />
+            </SessionArea>
           ) : (
             <EmptyArea />
           )}
         </main>
         {panels.right && (
-          <aside className="clip" aria-label="Clipboard" data-testid="clipboard">
-            <div className="head">
-              <span className="label">Clipboard</span>
-              <Icon name="clipboard" size={14} />
-            </div>
-            <p className="empty">Nothing pinned yet. Pinned clips from every PC in the session show here.</p>
-          </aside>
+          <RightSidebar
+            hasSession={!!frontSession}
+            clips={frontClips}
+            copies={frontId ? copies.filter((c) => c.sessionId === frontId) : []}
+            clipboardCollapsed={collapsed.clipboard}
+            copiesCollapsed={collapsed.copies}
+            onToggleClipboard={() => setCollapsed((c) => ({ ...c, clipboard: !c.clipboard }))}
+            onToggleCopies={() => setCollapsed((c) => ({ ...c, copies: !c.copies }))}
+            onCopy={(c) => void clipAction(async () => writeText(await cb().clipText(c)))}
+            onUnpin={unpin}
+            onOpen={(c) => void clipAction(() => cb().open(c))}
+            onPin={pin}
+            onCopyLocal={(c) => void writeText(c.text)}
+            pullOpen={pullOpen}
+            onTogglePull={() => setPullFor((p) => (p === frontId ? null : frontId))}
+            peers={peers}
+            peersLoading={peersLoading}
+            onPull={pull}
+          />
         )}
       </div>
       <footer className="statusbar">

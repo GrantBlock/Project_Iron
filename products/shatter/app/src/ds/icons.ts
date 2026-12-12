@@ -26,6 +26,7 @@ import mousePointer2 from "lucide-static/icons/mouse-pointer-2.svg?url";
 import moveUpRight from "lucide-static/icons/move-up-right.svg?url";
 import redo2 from "lucide-static/icons/redo-2.svg?url";
 import save from "lucide-static/icons/save.svg?url";
+import unplugIcon from "lucide-static/icons/unplug.svg?url";
 import scissors from "lucide-static/icons/scissors.svg?url";
 import search from "lucide-static/icons/search.svg?url";
 import share from "lucide-static/icons/share.svg?url";
@@ -40,6 +41,11 @@ import chevronRightIcon from "lucide-static/icons/chevron-right.svg?url";
 // Shatter T2: the Sessions list (row options, pinned mark).
 import ellipsisIcon from "lucide-static/icons/ellipsis.svg?url";
 import pinIcon from "lucide-static/icons/pin.svg?url";
+// Shatter T5: the right sidebar's row actions (Unpin, Open, Pull) and the masked mark.
+import pinOffIcon from "lucide-static/icons/pin-off.svg?url";
+import externalLinkIcon from "lucide-static/icons/external-link.svg?url";
+import arrowDownToLineIcon from "lucide-static/icons/arrow-down-to-line.svg?url";
+import eyeOffIcon from "lucide-static/icons/eye-off.svg?url";
 // RUN3 T38: the PDF tab and its page arrows.
 import chevronLeftIcon from "lucide-static/icons/chevron-left.svg?url";
 import fileTypeIcon from "lucide-static/icons/file-type.svg?url";
@@ -117,6 +123,7 @@ export const ICON_URLS: Record<string, string> = {
   "move-up-right": moveUpRight,
   "redo-2": redo2,
   "save": save,
+  "unplug": unplugIcon,
   "scissors": scissors,
   "search": search,
   "share": share,
@@ -153,4 +160,8 @@ export const ICON_URLS: Record<string, string> = {
   "square-dashed": squareDashedIcon,
   "ellipsis": ellipsisIcon,
   "pin": pinIcon,
+  "pin-off": pinOffIcon,
+  "external-link": externalLinkIcon,
+  "arrow-down-to-line": arrowDownToLineIcon,
+  "eye-off": eyeOffIcon,
 };

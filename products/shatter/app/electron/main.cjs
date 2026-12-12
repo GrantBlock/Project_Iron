@@ -7,11 +7,12 @@
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, net, protocol, safeStorage } = require("electron");
-const { execFile } = require("node:child_process");
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, net, protocol, safeStorage, shell } = require("electron");
+const { execFile, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
+const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -54,6 +55,12 @@ async function serveDist(request) {
 
 const isAppUrl = (url) => native.sameOrigin(url, startUrl);
 
+/** This PC's node name: Tailscale Self, else the computer's name (T4), cut to the characters peer pull accepts. */
+function sourcePC() {
+  const name = (vpn && vpn.current().self && vpn.current().self.name) || os.hostname();
+  return String(name).replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 128) || "pc";
+}
+
 const webPreferences = {
   preload: path.join(__dirname, "preload.cjs"),
   contextIsolation: true,
@@ -65,6 +72,10 @@ let main = null;
 let tray = null;
 let runtime = null;
 let vpn = null;
+let collide = null;
+let clipboardService = null;
+let handoff = null;
+let foreground = null;
 
 // T3: runs the Tailscale CLI without a shell. ENOENT (not installed) rejects; any exit code resolves with the output.
 const runCli = (cmd, args) =>
@@ -142,6 +153,20 @@ app.whenReady().then(() => {
     onEvent: (e) => {
       if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.sessions, e);
     },
+    // T4: every communal clip the host stored, to the window's Clipboard.
+    onClip: (clip) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.clips, clip);
+    },
+    // T5: an Unpin on any PC; this PC's name for peer pull and its answers from the local clip history.
+    onClipRemoved: (e) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.clipRemoved, e);
+    },
+    // T6: every summary the host stored, to the window's Summaries list.
+    onSummary: (summary) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.summaries, summary);
+    },
+    pcName: () => sourcePC(),
+    answerPeer: (r) => (clipboardService ? clipboardService.answer(r) : Promise.resolve({ ok: false, status: 404 })),
   });
   // T3: the mesh VPN. While connected the host server listens on this PC's tailnet address (host.json), else 127.0.0.1.
   vpn = native.createVpnService({
@@ -157,12 +182,87 @@ app.whenReady().then(() => {
   });
   vpn.start();
   void runtime.apply();
+  // T4: the watched Collide folders (read only); new markups and .md files go to the host as communal clips of the
+  // session in front, stamped with this PC's node name (Tailscale Self, else the computer's name).
+  collide = native.createCollideService({
+    fs,
+    path,
+    userData: () => app.getPath("userData"),
+    documents: () => app.getPath("documents"),
+    appData: () => app.getPath("appData"),
+    clips: runtime.clips,
+    sourcePC,
+    onFlagged: (item) => process.emitWarning(`Shatter: ${item.name} holds a password, key or token (${item.reasons.join(", ")}), so it was not shared.`),
+  });
+  collide.start();
+  // T5: clipboard capture (polled every 500 ms) into this PC's local clip history for the session in front; Pin,
+  // Unpin and Pull through the runtime. Windows pieces (copied files, private clips, the foreground app) are adapters.
+  foreground = native.createForegroundWatcher({ spawn, platform: process.platform });
+  clipboardService = native.createClipboardService({
+    clipboard: native.createClipboardReader({
+      clipboard,
+      platform: process.platform,
+      statSize: (p) => {
+        try {
+          const st = fs.statSync(p);
+          return st.isFile() ? st.size : null;
+        } catch {
+          return null;
+        }
+      },
+    }),
+    foreground,
+    privacy: native.createPrivacyCheck({ clipboard, platform: process.platform }),
+    fs,
+    path,
+    userData: () => app.getPath("userData"),
+    tempDir: () => app.getPath("temp"),
+    openPath: async (p) => {
+      const err = await shell.openPath(p);
+      if (err) throw new Error(`Shatter could not open ${path.basename(p)} (${err}).`);
+    },
+    clips: runtime.clips,
+    sourcePC,
+    onChanged: () => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.copies);
+    },
+  });
+  clipboardService.start();
+  // Improvement 10 (A: a global shortcut): Ctrl+Shift+P pins the newest copy of the session in front.
+  try {
+    globalShortcut.register("CommandOrControl+Shift+P", () => {
+      clipboardService.pinLatest().catch((e) => process.emitWarning(`Shatter: the copy was not pinned (${e instanceof Error ? e.message : String(e)})`));
+    });
+  } catch {
+    /* another app holds the shortcut: Pin in the sidebar still works */
+  }
+  // T6: the Claude Code hand-off: the inbox <home>/Shatter/inbox (the `shatter` command and the SessionEnd hook drop
+  // summaries and clips there) and the local-only port 127.0.0.1:3601 for `shatter sessions`.
+  handoff = native.createHandoffService({
+    fs,
+    path,
+    http,
+    home: () => app.getPath("home"),
+    sessions: runtime.sessions,
+    clips: runtime.clips,
+    summaries: runtime.summaries,
+    sourcePC,
+    onUnsorted: (rows) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.unsorted, rows);
+    },
+    onFlagged: (f) => process.emitWarning(`Shatter: ${f.name} in the inbox holds a password, key or token (${f.reasons.join(", ")}), so it was not shared.`),
+    onError: (e) => process.emitWarning(`Shatter: inbox: ${e instanceof Error ? e.message : String(e)}`),
+  });
+  void handoff.start();
   native.registerBridge({
     ipcMain,
     isTrusted: isAppUrl,
     settings,
     runtime,
     vpn,
+    collide,
+    clipboard: clipboardService,
+    handoff,
     chooseFolder: async (current) => {
       const options = { title: "Save location", properties: ["openDirectory", "createDirectory"], defaultPath: current || undefined };
       const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, options) : await dialog.showOpenDialog(options);
@@ -198,5 +298,10 @@ app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   if (tray && !tray.isDestroyed()) tray.destroy();
   if (vpn) vpn.stop();
+  if (collide) collide.stop();
+  if (clipboardService) clipboardService.stop();
+  if (handoff) void handoff.stop();
+  if (foreground) foreground.stop();
+  globalShortcut.unregisterAll();
   if (runtime) void runtime.close();
 });

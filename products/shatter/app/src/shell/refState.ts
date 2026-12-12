@@ -27,6 +27,47 @@ export interface ShellSnapshot {
   sessions: readonly RefSession[];
   /** T3: the mesh VPN watcher's snapshot (off when absent). */
   vpn?: VpnSnapshot;
+  /** T4: the last 20 clips from Collide (clips.ts transfersOf), newest first. */
+  transfers?: readonly RefTransfer[];
+  /** T5: the right sidebar's lists (the active session's, newest first) and its sections. */
+  clipboard?: readonly RefClipRow[];
+  copies?: readonly RefClipRow[];
+  rightSidebar?: { clipboardCollapsed: boolean; copiesCollapsed: boolean };
+  /** T6: the active session's summaries (oldest first) and the inbox's Unsorted files. */
+  summaries?: readonly RefSummary[];
+  inbox?: { unsorted: readonly RefUnsorted[] };
+}
+
+/** T6: a summary as the hook gives it. */
+export interface RefSummary {
+  id: string;
+  source: "hook" | "pasted" | "grant";
+  savedTo: string;
+}
+/** T6: an inbox file that matched no session. */
+export interface RefUnsorted {
+  name: string;
+  kind: "summary" | "clip";
+  session: string | null;
+}
+
+/** T5: a row of the Clipboard or Copies list as the hook gives it. */
+export interface RefClipRow {
+  id: string;
+  name: string;
+  type: string;
+  origin: string;
+  sourcePC: string;
+  flagged: boolean;
+}
+
+/** T4: a clip that came from Collide, as the hook gives it. */
+export interface RefTransfer {
+  id: string;
+  kind: "snip" | "markdown";
+  name: string;
+  from: string;
+  at: string;
 }
 
 /** T3: a node as the hook gives it (no OS, no login). */
@@ -52,7 +93,18 @@ export interface RefStateV1 {
   activeSession: string | null;
   /** T3 */
   vpn: { state: VpnState; self: RefNode | null; nodes: RefNode[] };
+  /** T4 */
+  transfers: RefTransfer[];
+  /** T5 */
+  clipboard: RefClipRow[];
+  copies: RefClipRow[];
+  rightSidebar: { open: boolean; clipboardCollapsed: boolean; copiesCollapsed: boolean };
+  /** T6 */
+  summaries: RefSummary[];
+  inbox: { unsorted: RefUnsorted[] };
 }
+
+const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
 
 export function refState(s: ShellSnapshot): RefStateV1 {
   const front = s.tabs.find((t) => t.id === s.active);
@@ -68,6 +120,12 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     sessions: (s.sessions ?? []).map((x) => ({ id: x.id, name: x.name, state: x.state, pinned: x.pinned, tags: [...x.tags] })),
     activeSession: front?.kind === "session" ? (front.sessionId ?? null) : null,
     vpn: hookVpn(s.vpn),
+    transfers: (s.transfers ?? []).map((t) => ({ id: t.id, kind: t.kind, name: t.name, from: t.from, at: t.at })),
+    clipboard: (s.clipboard ?? []).map(row),
+    copies: (s.copies ?? []).map(row),
+    rightSidebar: { open: s.right, clipboardCollapsed: s.rightSidebar?.clipboardCollapsed ?? false, copiesCollapsed: s.rightSidebar?.copiesCollapsed ?? false },
+    summaries: (s.summaries ?? []).map((x) => ({ id: x.id, source: x.source, savedTo: x.savedTo })),
+    inbox: { unsorted: (s.inbox?.unsorted ?? []).map((u) => ({ name: u.name, kind: u.kind, session: u.session })) },
   };
 }
 

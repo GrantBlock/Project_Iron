@@ -7,3 +7,7 @@ export { createSettings } from "./settings";
 export { createRuntime, saveLocationOf } from "./runtime";
 export { createTray, WINDOW_ICON_FILE } from "./tray";
 export { createVpnService } from "./vpn";
+export { createCollideService } from "./collide/service";
+export { createClipboardService } from "./clipboard/service";
+export { createClipboardReader, createForegroundWatcher, createPrivacyCheck } from "./adapters/clipboard";
+export { createHandoffService } from "./handoff/service";

@@ -18,9 +18,9 @@
 | T1 | Scaffold from the Collide shell + icons + reference harness | Done (04:22Z): Vitest 65, e2e 8, Electron 4, ref screens 4/4 app 4/4, lint clean; review 1 round; ISSUES 3, 4 |
 | T2 | Sessions + Shatter files + save location + Sessions list | Done (09:18Z): Vitest 98, e2e 17, Electron 6, ref 8/8, lint clean; review 2 rounds; ISSUES 5 |
 | T3 | Mesh VPN control + status light + Nodes list | Done (09:33Z): Vitest 148, e2e 25, Electron 8, ref 8/8, lint clean; review 1 round + 2 nits; ISSUES 6 |
-| T4 | Collide transfer (watch save folders) | Built, not reviewed, not merged: see Stop note |
-| T5 | Clipboard: right sidebar, Clipboard + Copies | Tests written, no code: see Stop note |
-| T6 | Claude Code hand-off: inbox, `shatter` command, hook, summaries | Tests partly written: see Stop note |
+| T4 | Collide transfer (watch save folders) | Done (night 2, 03:55Z): Vitest 207, e2e 29, Electron 8, ref 8/8, lint clean; review 1 round (5 fixes); ISSUES 7; first full e2e run 12 fails under load, all pass alone and on re-run |
+| T5 | Clipboard: right sidebar, Clipboard + Copies | Done (night 2, 04:05Z): Vitest 292, T5 e2e 10/10, lint/build clean; review 1 round (8 fixes); ISSUES 8 |
+| T6 | Claude Code hand-off: inbox, `shatter` command, hook, summaries | Done (night 2, 04:40Z): Vitest 370, e2e 49, Electron 8, ref 8/8, lint/build clean; review 1 round (7 fixes; `~/.claude.json` auto-fill removed, D29); ISSUES 9, 10 |
 | T7 | Source shortcuts + Resume + web view | Not started |
 | T8 | Embedded VNC | Not started |
 | T9 | Open port + New VNC session | Not started |
