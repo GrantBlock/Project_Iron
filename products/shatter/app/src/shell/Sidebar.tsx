@@ -26,6 +26,10 @@ export interface SidebarProps {
   vpn?: VpnSnapshot;
   onConnect?: () => void;
   onDisconnect?: () => void;
+  /** T7: the sessions that have a shortcut (they get a Resume button), Resume and Copy as Markdown. */
+  resumable?: ReadonlySet<string>;
+  onResume?: (id: string) => void;
+  onCopyMarkdown?: (id: string) => void;
 }
 
 /** T3: Connect while off or not installed; Disconnect while connecting, connected or dropped. */
@@ -116,7 +120,7 @@ function RenameBox({ name, onDone }: { name: string; onDone: (name: string | nul
   );
 }
 
-function RowMenu({ s, onClose, onRename, onUpdate, onExport }: { s: Session; onClose: () => void; onRename: () => void; onUpdate: (patch: SessionPatch) => void; onExport?: () => void }) {
+function RowMenu({ s, onClose, onRename, onUpdate, onExport, onCopyMarkdown }: { s: Session; onClose: () => void; onRename: () => void; onUpdate: (patch: SessionPatch) => void; onExport?: () => void; onCopyMarkdown?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
@@ -160,13 +164,14 @@ function RowMenu({ s, onClose, onRename, onUpdate, onExport }: { s: Session; onC
       {item(s.pinned ? "Unpin" : "Pin", () => onUpdate({ pinned: !s.pinned }))}
       {SESSION_STATES.map((st) => item(`Mark ${st}`, () => onUpdate({ state: st }), s.state === st))}
       {onExport && item("Export zip", onExport)}
+      {onCopyMarkdown && item("Copy as Markdown", onCopyMarkdown)}
     </div>
   );
 }
 
 const NO_VPN: VpnSnapshot = { state: "off", self: null, nodes: [] };
 
-export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect }: SidebarProps) {
+export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect, resumable, onResume, onCopyMarkdown }: SidebarProps) {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -229,6 +234,11 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
                     {s.name}
                   </button>
                 )}
+                {onResume && resumable?.has(s.id) && (
+                  <button type="button" className="btn small sresume" aria-label={`Resume ${s.name}`} title="Resume: open the session's first shortcut" onClick={() => onResume(s.id)}>
+                    Resume
+                  </button>
+                )}
                 <span className="smeta">
                   {s.pinned && <Icon name="pin" size={12} title="Pinned" />}
                   {sample && <span className="badge">sample</span>}
@@ -252,6 +262,7 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
                     onRename={() => setRenaming(s.id)}
                     onUpdate={(patch) => onUpdateSession?.(s.id, patch)}
                     onExport={onExportSession ? () => onExportSession(s.id) : undefined}
+                    onCopyMarkdown={onCopyMarkdown ? () => onCopyMarkdown(s.id) : undefined}
                   />
                 )}
               </li>

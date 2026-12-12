@@ -5,6 +5,7 @@
 import type { Clip, ClipEvent } from "../clip";
 import type { SessionEvent } from "../session";
 import type { Summary, SummaryEvent } from "../summary";
+import type { Shortcut } from "../shortcut";
 import type { NewSession, Session, SessionPatch, SessionStorage } from "./storage";
 
 /** Everything the hub tells its listeners. */
@@ -30,6 +31,9 @@ export interface SessionHub {
   addSummary(sessionId: string, input: unknown): Summary | null;
   listSummaries(sessionId: string): Summary[] | null;
   summaryBody(sessionId: string, summaryId: string): string | null;
+  /** T7: shortcuts.json; saving moves lastActivity, so it pushes session-changed. */
+  getShortcuts(sessionId: string): Shortcut[] | null;
+  saveShortcuts(sessionId: string, list: unknown): Shortcut[] | null;
   /** Listen for changes; returns a function that stops listening. */
   subscribe(listener: HubListener): () => void;
 }
@@ -82,6 +86,13 @@ export function createHub(storage: SessionStorage): SessionHub {
       return s;
     },
     listSummaries: (sessionId) => storage.summaries.list(sessionId),
+    getShortcuts: (sessionId) => storage.getShortcuts(sessionId),
+    saveShortcuts(sessionId, list) {
+      const saved = storage.saveShortcuts(sessionId, list);
+      const s = saved ? storage.get(sessionId) : null;
+      if (s) emit({ type: "session-changed", session: s });
+      return saved;
+    },
     summaryBody: (sessionId, summaryId) => storage.summaries.body(sessionId, summaryId),
     listClips: (sessionId) => needClips().list(sessionId),
     clipFile: (sessionId, clipId, name) => needClips().file(sessionId, clipId, name),

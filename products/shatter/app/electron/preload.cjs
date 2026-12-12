@@ -107,4 +107,29 @@ contextBridge.exposeInMainWorld("shatter", {
       return () => ipcRenderer.removeListener("shatter:inbox-unsorted-changed", wrapped);
     },
   },
+  // T7: source shortcuts (shortcuts.json on the host); opening sends ids only, main reads and checks the target.
+  shortcuts: {
+    list: (sessionId) => call("shatter:shortcuts-list", sessionId),
+    save: (sessionId, list) => call("shatter:shortcuts-save", sessionId, list),
+    open: (sessionId, shortcutId) => call("shatter:shortcuts-open", sessionId, shortcutId),
+    openWindow: (sessionId, shortcutId) => call("shatter:shortcuts-open-window", sessionId, shortcutId),
+    setInput: (webContentsId, control) => call("shatter:shortcuts-set-input", webContentsId, control),
+  },
+  // T8: embedded VNC. Ids only for opening (main reads and checks the shortcut); the bytes of a view go both ways.
+  vnc: {
+    open: (sessionId, shortcutId, port, options) => call("shatter:vnc-open", sessionId, shortcutId, port, options),
+    send: (id, data) => call("shatter:vnc-send", id, data),
+    close: (id) => call("shatter:vnc-close", id),
+    password: (id) => call("shatter:vnc-password", id),
+    onData: (listener) => {
+      const wrapped = (_event, id, data) => listener(id, data);
+      ipcRenderer.on("shatter:vnc-data", wrapped);
+      return () => ipcRenderer.removeListener("shatter:vnc-data", wrapped);
+    },
+    onClosed: (listener) => {
+      const wrapped = (_event, id, reason) => listener(id, reason);
+      ipcRenderer.on("shatter:vnc-closed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:vnc-closed", wrapped);
+    },
+  },
 });

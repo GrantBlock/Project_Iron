@@ -27,6 +27,9 @@ import moveUpRight from "lucide-static/icons/move-up-right.svg?url";
 import redo2 from "lucide-static/icons/redo-2.svg?url";
 import save from "lucide-static/icons/save.svg?url";
 import unplugIcon from "lucide-static/icons/unplug.svg?url";
+import monitorIcon from "lucide-static/icons/monitor.svg?url";
+import scanIcon from "lucide-static/icons/scan.svg?url";
+import keyboardIcon from "lucide-static/icons/keyboard.svg?url";
 import scissors from "lucide-static/icons/scissors.svg?url";
 import search from "lucide-static/icons/search.svg?url";
 import share from "lucide-static/icons/share.svg?url";
@@ -164,4 +167,7 @@ export const ICON_URLS: Record<string, string> = {
   "external-link": externalLinkIcon,
   "arrow-down-to-line": arrowDownToLineIcon,
   "eye-off": eyeOffIcon,
+  "monitor": monitorIcon,
+  "scan": scanIcon,
+  "keyboard": keyboardIcon,
 };

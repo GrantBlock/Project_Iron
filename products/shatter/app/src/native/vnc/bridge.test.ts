@@ -167,7 +167,7 @@ describe.skipIf(!(have("x11vnc") && have("Xvfb")))("bridge to a real x11vnc (D3,
     const port = 20000 + Math.floor(Math.random() * 20000);
     const vnc = spawn("x11vnc", ["-display", display, "-rfbport", String(port), "-localhost", "-nopw", "-forever", "-shared", "-noxdamage", "-cursor", "arrow"], { stdio: "ignore" });
     procs.push(vnc);
-    await expect.poll(() => listening(port), { timeout: 20_000, intervals: [300] }).toBe(true);
+    await expect.poll(() => listening(port), { timeout: 20_000, interval: 300 }).toBe(true);
     const f = await rfbFrame(`${base}/vnc?target=127.0.0.1:${port}`);
     expect([f.width, f.height]).toEqual([640, 480]);
     expect(f.pixels.length).toBe(640 * 480 * 4);
