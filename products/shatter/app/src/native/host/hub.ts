@@ -23,6 +23,8 @@ export interface SessionHub {
   addClip(sessionId: string, input: unknown): Clip | null;
   listClips(sessionId: string): Clip[] | null;
   clipFile(sessionId: string, clipId: string, name: string): Uint8Array | null;
+  /** T5 (Unpin): remove a communal clip and push clip-removed; false when there is no such session or clip. */
+  removeClip(sessionId: string, clipId: string): boolean;
   /** Listen for changes; returns a function that stops listening. */
   subscribe(listener: HubListener): () => void;
 }
@@ -63,6 +65,11 @@ export function createHub(storage: SessionStorage): SessionHub {
       const c = needClips().add(sessionId, input);
       if (c) emit({ type: "clip-added", clip: c });
       return c;
+    },
+    removeClip(sessionId, clipId) {
+      const ok = needClips().remove(sessionId, clipId);
+      if (ok) emit({ type: "clip-removed", id: clipId, sessionId });
+      return ok;
     },
     listClips: (sessionId) => needClips().list(sessionId),
     clipFile: (sessionId, clipId, name) => needClips().file(sessionId, clipId, name),

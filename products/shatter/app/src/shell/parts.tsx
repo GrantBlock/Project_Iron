@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus } from "../native/bridge";
 import type { Session } from "../native/session";
-import { AURA_GROUNDS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type Settings, type Theme } from "./prefs";
+import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type ClipPrefs, type Settings, type Theme } from "./prefs";
 import type { Tab, TabKind } from "./tabs";
 
 const TAB_ICON: Record<TabKind, string> = { session: "folder", settings: "settings" };
@@ -119,6 +119,19 @@ export interface SettingsTabProps {
   /** T4: the watched folders (desktop app). */
   folders?: CollideFoldersState | null;
   onSaveFolders?: (folders: string[]) => void;
+  /** T5: Settings → Clipboard (clip count per session, storage limit per PC). */
+  clipPrefs?: ClipPrefs;
+  onSaveClipPrefs?: (p: ClipPrefs) => void;
+}
+
+/** T5: the Clipboard card's fields, checked: whole numbers, the count 5–15 and the limit at least 1 MB. */
+export function checkClipDraft(d: { clipCount: string; storageLimitMB: string }): { countOk: boolean; storageOk: boolean; value: ClipPrefs | null } {
+  const whole = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN);
+  const count = whole(d.clipCount);
+  const mb = whole(d.storageLimitMB);
+  const countOk = count >= CLIP_COUNT_RANGE.min && count <= CLIP_COUNT_RANGE.max;
+  const storageOk = mb >= 1 && mb <= 1024 * 1024;
+  return { countOk, storageOk, value: countOk && storageOk ? { clipCount: count, storageLimitMB: mb } : null };
 }
 
 /** T4: the folder list typed in Settings, one per line; blank lines dropped. */
@@ -192,12 +205,20 @@ export function serverText(h: RuntimeStatus): string {
 }
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders }: SettingsTabProps) {
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs }: SettingsTabProps) {
   const [mode, setMode] = useState(saved.mode);
   const [port, setPort] = useState(String(saved.port));
   const [host, setHost] = useState(saved.host);
   const [saveLocation, setSaveLocation] = useState(saved.saveLocation);
   const [password, setPassword] = useState("");
+  const [clipCount, setClipCount] = useState(String(clipPrefs.clipCount));
+  const [storageMB, setStorageMB] = useState(String(clipPrefs.storageLimitMB));
+  useEffect(() => {
+    setClipCount(String(clipPrefs.clipCount));
+    setStorageMB(String(clipPrefs.storageLimitMB));
+  }, [clipPrefs]);
+  const clipCheck = checkClipDraft({ clipCount, storageLimitMB: storageMB });
+  const clipDirty = !!onSaveClipPrefs && (clipCount.trim() !== String(clipPrefs.clipCount) || storageMB.trim() !== String(clipPrefs.storageLimitMB));
   // What was saved can change underneath (the desktop app reads settings.json after the tab opened).
   useEffect(() => {
     setMode(saved.mode);
@@ -219,7 +240,15 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
         <Icon name="settings" />
         <span className="name">Settings</span>
         <span className="grow" />
-        <button type="button" className="btn primary" disabled={!dirty || !!error} onClick={() => "settings" in checked && onSave(checked.settings)}>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={(!dirty && !clipDirty) || !!error || !clipCheck.value}
+          onClick={() => {
+            if (dirty && "settings" in checked) onSave(checked.settings);
+            if (clipDirty && clipCheck.value) onSaveClipPrefs?.(clipCheck.value);
+          }}
+        >
           Save
         </button>
         <button type="button" className="btn" onClick={onClose}>
@@ -315,6 +344,29 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
           </section>
         )}
         {desktop && folders && onSaveFolders && <FoldersCard folders={folders} onSave={onSaveFolders} onChooseFolder={onChooseFolder} />}
+        {onSaveClipPrefs && (
+          <section className="card" data-section="clipboard" aria-labelledby="set-clipboard">
+            <h3 id="set-clipboard">
+              <Icon name="clipboard" size={14} />
+              Clipboard
+            </h3>
+            <label className="field">
+              <span className="hint">
+                Clip count: copies kept per session on this PC ({CLIP_COUNT_RANGE.min}–{CLIP_COUNT_RANGE.max}, default {DEFAULT_CLIP_PREFS.clipCount}); the oldest drops
+              </span>
+              <input type="number" inputMode="numeric" min={CLIP_COUNT_RANGE.min} max={CLIP_COUNT_RANGE.max} step={1} aria-label="Clip count" aria-invalid={!clipCheck.countOk} value={clipCount} onChange={(e) => setClipCount(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="hint">Storage limit (MB): all copies on this PC together (default {DEFAULT_CLIP_PREFS.storageLimitMB}); the oldest drops</span>
+              <input type="number" inputMode="numeric" min={1} step={1} aria-label="Storage limit (MB)" aria-invalid={!clipCheck.storageOk} value={storageMB} onChange={(e) => setStorageMB(e.target.value)} />
+            </label>
+            {!clipCheck.value && (
+              <span className="hint" role="alert">
+                {!clipCheck.countOk ? `The clip count must be a whole number from ${CLIP_COUNT_RANGE.min} to ${CLIP_COUNT_RANGE.max}.` : "The storage limit must be a whole number of MB, at least 1."}
+              </span>
+            )}
+          </section>
+        )}
         <section className="card" data-section="appearance" aria-labelledby="set-appearance">
           <h3 id="set-appearance">
             <Icon name="palette" size={14} />

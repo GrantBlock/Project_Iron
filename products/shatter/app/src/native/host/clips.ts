@@ -38,6 +38,8 @@ export interface ClipStore {
   list(sessionId: string): Clip[] | null;
   /** A stored file's bytes, or null (no session, clip or file; a pull-only clip). */
   file(sessionId: string, clipId: string, name: string): Uint8Array | null;
+  /** T5 (Unpin): remove a stored clip and its files; false when there is no such session or clip. */
+  remove(sessionId: string, clipId: string): boolean;
 }
 
 export const CLIPS_FOLDER = "clips";
@@ -81,9 +83,11 @@ export function createClipStore(deps: { fs: ClipsFs; path: Pick<typeof nodePath,
       const pullOnly = c.pullOnly === true;
       const order = (n: string) => (c.type === "snip" ? (SNIP_FILES as readonly string[]).indexOf(n) : 0);
       const files = [...c.files].sort((a, b) => order(a.name) - order(b.name)).map((f) => ({ name: f.name, bytes: f.data !== undefined ? fromBase64(f.data) : null, size: f.size ?? 0 }));
-      if (c.type === "markdown" && !pullOnly) {
+      // T5: a masked clip is never pinned (improvement 9).
+      if (c.flagged === true) throw new ClipError(422, "The clip was masked because it holds a password, key or token, so Shatter does not share it.");
+      if ((c.type === "markdown" || c.type === "text") && !pullOnly) {
         const text = new TextDecoder().decode(files[0].bytes!);
-        if (classify(text).flagged) throw new ClipError(422, "The Markdown holds a password, key or token, so Shatter does not share it.");
+        if (classify(text).flagged) throw new ClipError(422, `The ${c.type === "markdown" ? "Markdown" : "text"} holds a password, key or token, so Shatter does not share it.`);
       }
       if (c.type === "snip" && !pullOnly) {
         try {
@@ -142,6 +146,14 @@ export function createClipStore(deps: { fs: ClipsFs; path: Pick<typeof nodePath,
       if (!c || c.pullOnly || !c.files.some((f) => f.name === name)) return null;
       const p = inside(dir, clipId, name);
       return fs.existsSync(p) ? fs.readFileSync(p) : null;
+    },
+    remove(sessionId, clipId) {
+      const dir = typeof sessionId === "string" ? clipsDir(sessionId) : null;
+      if (!dir || typeof clipId !== "string" || !read(dir, clipId)) return false;
+      // The Clip first, so a half-removed clip is never listed; then its files.
+      fs.rmSync(inside(dir, `${clipId}.json`), { recursive: true, force: true });
+      fs.rmSync(inside(dir, clipId), { recursive: true, force: true });
+      return true;
     },
   };
 }

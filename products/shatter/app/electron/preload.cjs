@@ -60,6 +60,29 @@ contextBridge.exposeInMainWorld("shatter", {
       ipcRenderer.on("shatter:clip-added", wrapped);
       return () => ipcRenderer.removeListener("shatter:clip-added", wrapped);
     },
+    // T5: a clip unpinned on any PC.
+    onRemoved: (listener) => {
+      const wrapped = (_event, e) => listener(e);
+      ipcRenderer.on("shatter:clip-removed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-removed", wrapped);
+    },
+  },
+  // T5: this PC's Copies (clipboard capture in main), Pin, Unpin, Pull and the clip limits.
+  clipboard: {
+    copies: (sessionId) => call("shatter:clipboard-copies", sessionId),
+    onChanged: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on("shatter:copies-changed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:copies-changed", wrapped);
+    },
+    pin: (clipId) => call("shatter:clipboard-pin", clipId),
+    unpin: (sessionId, clipId) => call("shatter:clipboard-unpin", sessionId, clipId),
+    clipText: (sessionId, clipId) => call("shatter:clipboard-clip-text", sessionId, clipId),
+    open: (sessionId, clipId) => call("shatter:clipboard-open", sessionId, clipId),
+    peerClips: (sessionId) => call("shatter:clipboard-peer-clips", sessionId),
+    pull: (sessionId, pc, clipId) => call("shatter:clipboard-pull", sessionId, pc, clipId),
+    limits: () => call("shatter:clipboard-limits"),
+    setLimits: (limits) => call("shatter:clipboard-set-limits", limits),
   },
   collide: {
     folders: () => call("shatter:collide-folders"),
