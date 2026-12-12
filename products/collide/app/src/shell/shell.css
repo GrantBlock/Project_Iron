@@ -22,6 +22,8 @@
   --r-ctl: 6px; --r-card: 10px; --r-panel: 14px; --r-btn: 6px;
   --border-w: 1px;
   --side-w: 276px;
+  /* T8a: the Frag dock at the right of the viewing area (Electron app only). */
+  --frag-dock-w: 320px;
   /* Scroll bars follow the theme (Grant 2026-11-15): thin, rounded, tinted from the theme's ink. */
   --sb-thumb: color-mix(in srgb, var(--t1) 24%, transparent); --sb-thumb-hover: color-mix(in srgb, var(--t1) 42%, transparent);
   /* The design-system names the editor inside a Snip tab uses, so it follows the theme too. */
@@ -106,6 +108,11 @@ body.compact-bg { background: color-mix(in srgb, var(--t1) 14%, var(--bg)); }
 .app.compact { display: block; width: var(--side-w); height: auto; }
 .app.compact .side { width: var(--side-w); border-right: 0; }
 .app.compact .ws { display: none; }
+
+/* T8a: the Frag dock (src/frag/FragAdapter.tsx, packages/frag FragPanel): a third column while open; the viewing area keeps the rest. */
+.app.frag-open { grid-template-columns: var(--side-w) minmax(0,1fr) var(--frag-dock-w); }
+.fragdock { min-width: 0; min-height: 0; border-left: var(--border-w) solid var(--line); background: var(--panel); }
+.fragdock[hidden], .app.compact .fragdock { display: none; }
 
 /* The in-app logo takes the font colour in every theme (Grant, 2026-12-11). */
 .logo { background-color: var(--t1); transition: background-color 240ms ease-out; }
@@ -291,6 +298,7 @@ body.compact-bg { background: color-mix(in srgb, var(--t1) 14%, var(--bg)); }
   .app:not(.compact) .ws { display: flex; grid-column: 1; }
   .app:not(.compact) .side { position: fixed; z-index: 35; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); transform: translateX(-102%); transition: transform 200ms ease-out; box-shadow: var(--shadow); border: 0; }
   .app.side-open .side { transform: none; }
+  .app:not(.compact) .fragdock { position: fixed; z-index: 35; top: 0; bottom: 0; right: 0; width: min(var(--frag-dock-w), 86vw); box-shadow: var(--shadow); border: 0; }
   .wsbody { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; }
   .numbered { border-left: 0; border-top: var(--border-w) solid var(--line); max-height: 38vh; }
   .snipbody { flex-direction: column; }

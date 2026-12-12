@@ -9,7 +9,7 @@
 | T5 Prompt builder and packs | Done 2026-12-12 | Squash of `frag/T5-prompt-packs`: Vitest 242, e2e 11, Electron 11, lint/build clean; review 1 round; ISSUES 6–8 |
 | T6 Ask panel | Done 2026-12-12 | Squash of `frag/T6-ask-panel`: Vitest 333, e2e 15, Electron 14, lint/build clean; review 1 round; ISSUES 9–10 |
 | T7 Standalone viewing area + Shared host sync | Done 2026-12-12 | Squash of `frag/T7-standalone-host`: Vitest 433, e2e 15, Electron 16, lint/build clean; review 1 round; ISSUES 11–14 |
-| T8 Host API, Collide and Shatter adapters | Todo | |
+| T8 Host API, Collide and Shatter adapters | T8a done 2026-12-12; T8b (Shatter) next | T8a squash of `frag/T8-host-adapters`: Frag 465/15/16, Collide 701 unit, 119/2 browser e2e (pre-existing headerT50), 36 Electron; review 1 round; ISSUES 15–16 |
 | T9 Threads per document, retention | Todo | |
 | T10 Character picker | Todo | |
 | T11 Settings | Todo | |
