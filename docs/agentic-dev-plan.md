@@ -161,6 +161,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: Netting's icon is black ink (white on black `#0B0B0A`, as in `design/app-icons/Netting/`); slate `#5C7474` belongs to Distill (Grant).
 - [stated] 2026-12-12: App order: Distill goes after Jolt and before Hoard (`docs/app-roadmap.md`, `docs/run-queue.md`). Netting core's Run 1 includes the voice work (Grant).
 - [stated] 2026-12-12: **.jolt file format** (Jolt SPEC ".jolt file format rev 3"): Netting's zip format, generic or app session (`ownerApp` `collide` or `frag`), layout `manifest.json`, `content/`, `assets/`, `preview/thumb.png`; only multi-part work is .jolt. Netting core's part (recorded in `products/netting/README.md`): new package `@netting/jolt-format` (Apache-2.0) used by Collide, Frag, the Netting Agent and Netting core; Netting core keeps .jolt version history (for Update) and runs exports for Hoard; item model adds `format: "jolt" | "plain"` and `ownerApp`; MIME `application/vnd.netting.jolt+zip`; export default formats deferred (J-F3) (Grant). Each app's own .jolt changes go in that app's plan.
+- [stated] 2026-12-12: The mesh VPN is **self-hosted Headscale with its DERP relay**; devices run the Tailscale client signed in to Headscale. Replaces Tailscale (hosted) in Shatter D17 and R4, Shatter `RUN.md`, Hoard Q2, `docs/unified-app-plan.md` and `tools/project-chat/README.md` (Grant). Earlier lines that say Tailscale stay as written.
 
 ## Roles
 

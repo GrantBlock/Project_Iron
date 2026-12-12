@@ -35,13 +35,13 @@ Shatter is a desktop app that ties together every active piece of work Grant has
 
 The session's clipboard and, in a later run, **Frag** share the **right sidebar**: the clipboard shows what moved, and Frag answers questions about what is on screen in the viewing area.
 
-Shatter uses the **same stack and shell as Collide**, with two differences. **Open** opens a **port**, not a file: it connects to a node's port and can start a **new VNC session** to any computer, or reopen one from the **saved chat list** directly on that chat. And the viewing area it shows the live source itself, either a **web page** or an **embedded VNC desktop**, reached over Grant's **mesh VPN (Tailscale)**.
+Shatter uses the **same stack and shell as Collide**, with two differences. **Open** opens a **port**, not a file: it connects to a node's port and can start a **new VNC session** to any computer, or reopen one from the **saved chat list** directly on that chat. And the viewing area it shows the live source itself, either a **web page** or an **embedded VNC desktop**, reached over Grant's **mesh VPN (self-hosted Headscale with its DERP relay; Grant 2026-12-12)**.
 
 ## Terms used in this brief
 
 | Term | Meaning |
 | --- | --- |
-| **Mesh VPN** | A private network where every device connects directly to every other device, encrypted end to end (Tailscale, built on WireGuard). No central VPN gateway. |
+| **Mesh VPN** | A private network where every device connects directly to every other device, encrypted end to end (self-hosted Headscale with its own DERP relay; Tailscale clients on each device, built on WireGuard; Grant 2026-12-12). No central VPN gateway; the DERP relay carries traffic only when two devices cannot connect directly. |
 | **Tailnet** | Grant's own mesh VPN network: all of his PCs, laptops and servers that are signed in to it. |
 | **Node** | One device on the tailnet. Each has a fixed mesh address (100.x.x.x) and a device name (MagicDNS, e.g. `server-pc`). |
 | **Shatter host** | The PC that runs the Shatter server: stores sessions, Shatter files and the communal clipboard. (Collide's "Server" mode.) |
@@ -137,7 +137,7 @@ Summary
 | D6 | Clipboard scope | **All: text, images, files** | Files need a size limit (D20). |
 | D7 | Capture | **Automatic, plus Pin to save to the communal clipboard.** Each connected PC can pull from the others' unsaved clips. | Three layers: local clip history (auto) → peer pull (on demand) → communal clipboard (pinned). |
 | D8 | Summaries | **Requested from the session manually; easy save to the Shatter file and save location** | A "Request summary" action plus a one-click "Save summary". |
-| D17 | Which mesh VPN | **Tailscale** | Shatter drives the installed Tailscale client (connect, disconnect, status, node list). |
+| D17 | Which mesh VPN | ~~Tailscale~~ **Self-hosted Headscale with its DERP relay** (Grant 2026-12-12) | Shatter drives the installed Tailscale client pointed at the Headscale server (connect, disconnect, status, node list) (A). |
 | D18 | VNC server on each remote PC | **Runs only on request, with a main server for private cloud capabilities** | No VNC server is left running. The **Shatter helper** on each remote PC starts the VNC server when Shatter asks and stops it on Disconnect. The **Shatter host is the main server**: Grant's private cloud for storage, the communal clipboard, Shatter files and the VNC bridge. VNC software: UltraVNC (recommended), started on request. |
 | D19 | Shatter file format | **One folder per session, with Export as zip** | `session.json`, `summaries/`, `clips/`, `shortcuts.json` on the Shatter host. |
 | D20 | Pinned file size | **100 MB pin limit; larger files go PC to PC** | Larger files are peer pulls only. |
@@ -332,7 +332,7 @@ Anything not reached in Run 1 rolls to Run 2 in the same order.
 | R1b | RealVNC v7 may refuse noVNC's sign-in | Use UltraVNC (D18); test RealVNC only if a PC must keep it |
 | R2 | Automatic capture picks up passwords and keys | Honor the Windows private-clip flag, safety filter, local history never syncs on its own, masked clips can't be pinned |
 | R3 | Peer pulls expose one PC's clips to another | Pulls only between PCs signed in to the same Shatter host with the access password, and only over the mesh VPN; preview before pull |
-| R4 | Shatter controlling Tailscale needs the client installed and may need admin rights on Windows | Tailscale is installed and signed in once by Grant; Shatter never stores the Tailscale login; T3 checks the rights needed |
+| R4 | Shatter controlling the Tailscale client needs it installed and may need admin rights on Windows | The client is installed and signed in once to the Headscale server by Grant (Grant 2026-12-12); Shatter never stores the login; T3 checks the rights needed |
 | R5 | A stray click moves equipment | View only default; Control is a deliberate switch with a red frame |
 | R6 | Remote web pages block being shown inside another app | Use an Electron web view (not an iframe); fall back to its own window |
 | R7 | Large file clips slow the host | 100 MB pin limit; larger files go PC to PC |

@@ -16,7 +16,7 @@ Seeded with **Lydia · Project Iron · designengineering.ai Development Team**.
 ### Using it on a second computer
 Run the server on one PC only (the one that stays on overnight). On the other computer:
 1. Run the .exe → **Menu → Connect → This computer → Connected** (or tray icon → **Connect to another computer…**)
-2. Enter the server's address, e.g. `100.91.95.74:3500` (Tailscale) → **Test connection** → **Save and restart**.
+2. Enter the server's address, e.g. `100.91.95.74:3500` (tailnet, Headscale) → **Test connection** → **Save and restart**.
 3. The app now opens the main PC's chat in its own window and stores nothing locally. Closing it quits.
 
 To switch back: **Menu → Connect → This computer → Server**, or tray → **Change connection…**. The choice is saved in `%APPDATA%\Project Chat\desktop.json`.
@@ -40,7 +40,7 @@ Project Chat is running
 - Allow the port through Windows Firewall once (PowerShell as admin):
   `New-NetFirewallRule -DisplayName "Project Chat" -Direction Inbound -Protocol TCP -LocalPort 3500 -Action Allow -Profile Private`
 - Set `accessPassword` in `config.json` to require a password (browser login; any username).
-- For access outside your network, use Tailscale or a Cloudflare Tunnel rather than opening a router port.
+- For access outside your network, use the Headscale tailnet or a Cloudflare Tunnel rather than opening a router port.
 
 ## config.json
 | Key | Purpose |
@@ -149,7 +149,7 @@ From the agent's last step (PowerShell):
 $env:PROJECT_CHAT_TOKEN = "<reportToken>"
 .\scripts\send-report.ps1 -Status partial -Title "Feature spec run #42" -Summary "38/40 passed" -Passed 38 -Failed 2 -BodyFile .\run-report.md
 ```
-Linux / WSL / Claude Code cloud runner: `scripts/send-report.sh`. A cloud runner needs a reachable URL (Tailscale or a tunnel), since `localhost` is your PC only.
+Linux / WSL / Claude Code cloud runner: `scripts/send-report.sh`. A cloud runner needs a reachable URL (the Headscale tailnet or a tunnel), since `localhost` is your PC only.
 
 ## Using the chat
 - **Menu → Projects**: switch projects (grouped by team), see unread badges, add a project.

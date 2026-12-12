@@ -15,6 +15,6 @@ Hoard is the mobile app for working with **Shatter** (formerly Netting) from pho
 ## Open questions for Grant
 
 1. First version: view only (sessions, Clipboard, summaries), or also pin and copy clips, open ports and VNC?
-2. How it reaches the Shatter host: over Tailscale on the phone (same tailnet), like the PCs?
+2. How it reaches the Shatter host: over the Tailscale client on the phone, signed in to the self-hosted Headscale tailnet (Grant 2026-12-12), like the PCs?
 3. Is the logo final, or a draft like Shatter, Frag and Jolt?
 4. When should a Hoard run be planned: after Shatter Run 1 and Frag?
