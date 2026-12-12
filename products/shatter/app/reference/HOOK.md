@@ -162,3 +162,17 @@ Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on P
 - `window.__shatterFake.ports` (dev, `?fake` or `?fakeVpn=1`): `open` (ports that answer, by node address), `set(open)`, `attempts` (every connection the real scanner tried). The `?fake` and `?fakeVpn=1` doors share one `__shatterFake` object.
 - Main process (`SHATTER_E2E=1` only): env `SHATTER_SCAN_HOSTS` (node → address to connect to), `SHATTER_SCAN_PORTS` (ports to try instead of the common list), `SHATTER_LOCAL_PORT` (the T6 local port).
 - Contracts (units): `src/native/ports/{parse,scanner}.ts`; headers of `src/native/ports/*.test.ts`, `e2e/t9-open-port.spec.ts`, `e2e-electron/t9-open-port.spec.ts`.
+
+## Fields added in T10 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `savedChats` | `{ id: string, label: string, kind: "claude-code" \| "agent-chat", node: string, port: number, chatRef: string, pinned: boolean }[]` | `[]` | The saved chats of the ACTIVE session in the order the left panel's Saved chats list shows them: pinned first, then newest `createdAt` first; `[]` when no session is in front. Entries whose `chatRef` fails `parseChatRef` may be left out (A). Opening a chat fills `vnc` / `portConnections` as T8/T9 do. |
+
+### T10 selectors and test-only doors
+
+- Left panel (`data-testid="sidebar"`): region `Saved chats` with button `Save chat` (disabled with no session in front) and list `Saved chats` (listitem: button named by the label = Open, `Claude Code` / `Agent Chat`, `node:port`, button `Options for <label>` with menuitems `Rename`, `Pin` / `Unpin`, `Delete`; Rename = textbox `Chat name`, Enter saves). Dialog `Save chat`: textbox `Name`, combobox `Type` (`claude-code`, `agent-chat`), textbox `Node and port`, textbox `Chat reference`, buttons `Save`, `Cancel`, `role="alert"` for a bad value. `role="status"` mentioning "helper" when Open ran without the helper (the VNC desktop opens, R9).
+- chatRef (A): `claude-code` = `https://claude.ai/code/<id>` or `https://claude.ai/chat/<id>` exactly (no port, credentials, query, fragment or trailing slash); `agent-chat` = a plain id of A-Z a-z 0-9 _ - (1..128). Anything else is refused when saving, when reading `saved-chats.json`, and again before the helper request.
+- Browser build: `localStorage["shatter.savedChats"]` = `{ [sessionId]: SavedChat[] }`; desktop: `<save location>/<slug>/saved-chats.json`. Dev door (`?fake` or `?fakeVpn=1`, shared `__shatterFake`): `chatHelper = { available: boolean, requests: { node, kind, chatRef }[] }`.
+- Main process (`SHATTER_E2E=1` only): env `SHATTER_FAKE_CHAT_HELPER` = a log file path (fake helper, one JSON line per request) or `off` (no helper).
+- Contracts (units): `src/native/savedChat.ts`, `src/native/helper/chat.ts`, `getSavedChats` / `saveSavedChats` in `src/native/host/storage.ts`; headers of their `*.test.ts` files.
