@@ -7,6 +7,8 @@
 // T5: DELETE /sessions/:id/clips/:clipId (Unpin, SSE "clip-removed"); peer pull relayed through the host:
 //   GET /events?pc=<name> (that PC is connected while its stream is open; it gets "peer-request" events),
 //   GET /peers, GET /sessions/:id/peers/:pc/clips[/:clipId], POST /peer-replies/:requestId.
+// T8: WebSocket upgrade /vnc?target=<host>:<port> (vnc/bridge.ts) for a Connected PC's VNC view: the same access
+//   password, then `vnc.allow` (a configured vnc shortcut on the mesh), at most MAX_VNC_CONNECTIONS at once.
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { PC_NAME, PEER_PULL_TIMEOUT_MS, PEER_TIMEOUT_MS, PIN_LIMIT_BYTES, PeerReplySchema, type PeerReply, type PeerRequest } from "../clip";
 import { newId } from "../session";
@@ -15,6 +17,7 @@ import { ClipError } from "./clips";
 import { SummaryError } from "./summaries";
 import { createHub, type HubEvent, type SessionHub } from "./hub";
 import type { SessionStorage } from "./storage";
+import { createVncBridge } from "../vnc/bridge";
 
 type Crypto = Parameters<typeof verifyPasswordAsync>[2];
 
@@ -28,6 +31,8 @@ export interface HostServerDeps {
   hub?: SessionHub;
   /** T5: the host PC itself as a peer (its own Copies), answered in process. */
   localPeer?: { name(): string; answer(r: PeerRequest): Promise<PeerReply> };
+  /** T8: the VNC bridge's rule (which targets a Connected PC may reach); without it there is no /vnc. */
+  vnc?: { allow(host: string, port: number): boolean | Promise<boolean>; maxConnections?: number };
 }
 
 /** T5: what the host asks a PC. */
@@ -392,6 +397,9 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     });
   });
 
+  const vncBridge = deps.vnc ? createVncBridge({ allow: deps.vnc.allow, authorize: allowed, maxConnections: deps.vnc.maxConnections }) : null;
+  vncBridge?.attach(server);
+
   let closing: Promise<void> | null = null;
   return {
     peers: peerNames,
@@ -413,6 +421,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
         for (const p of [...pending.values()]) p.done(null, 504);
         for (const res of [...streams]) res.end();
         streams.clear();
+        vncBridge?.close();
         if (!server.listening) return resolve();
         server.close(() => resolve());
         server.closeAllConnections?.();

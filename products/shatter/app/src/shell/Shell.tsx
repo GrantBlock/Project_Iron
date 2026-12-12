@@ -8,7 +8,7 @@ import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
 import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
-import { applyTheme, loadClipPrefs, loadHandoffPrefs, loadPrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, saveHandoffPrefs, savePref, type AuraGround, type ClipPrefs, type HandoffPrefs, type Settings, type Theme } from "./prefs";
+import { applyTheme, loadClipPrefs, loadHandoffPrefs, loadPrefs, loadRemotePrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, saveHandoffPrefs, savePref, saveRemotePrefs, type AuraGround, type ClipPrefs, type HandoffPrefs, type RemotePrefs, type Settings, type Theme } from "./prefs";
 import { capturedReply, loadSummariesBackend, mergeSummaries, sessionSummaries, type SummariesBackend } from "./summaries";
 import { SummaryPanel } from "./SummaryPanel";
 import { DRAFT_SUMMARY_REQUEST, type Summary } from "../native/summary";
@@ -28,7 +28,15 @@ import { sessionMarkdown } from "../native/shortcuts/markdown";
 import { loadOpener, type ShortcutOpener } from "./shortcuts";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 import { ViewingArea } from "./ViewingArea";
-import { VIEWER_NONE, type RefViewer } from "./refState";
+import { VIEWER_NONE, VNC_NONE, type RefViewer, type RefVnc } from "./refState";
+import { VncView, type VncStatus } from "./VncView";
+import { pickVnc } from "./vnc";
+import { defaultVncPort, formatVncTarget, parseVncTarget } from "../native/vnc/target";
+
+/** T8: a VNC view's status before its first frame. */
+const VNC_START: VncStatus = { state: "connecting", frames: 0, fullscreen: false, barHidden: false };
+/** T7 web view or T8 VNC view of a session (for a VNC view `url` is its host:port). */
+type ViewEntry = { kind?: "web" | "vnc"; shortcutId: string; url: string; port?: number; opened?: number };
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
 export const PHONE_QUERY = "(max-width: 820px)";
@@ -108,7 +116,14 @@ export function Shell() {
   const [opener, setOpener] = useState<ShortcutOpener | null>(null);
   const [shortcutsBy, setShortcutsBy] = useState<Record<string, Shortcut[]>>({});
   const loadedShortcuts = useRef(new Map<string, string>());
-  const [views, setViews] = useState<Record<string, { shortcutId: string; url: string }>>({});
+  const [views, setViews] = useState<Record<string, ViewEntry>>({});
+  // T8: embedded VNC (desktop: main's pipe; dev browser with ?fake: noVNC's own WebSocket), Grant's Remote viewing
+  // inputs, the view's status and Fit (default on, every open).
+  const [vncBackend] = useState(() => pickVnc(window.location.search, bridge()));
+  const [remote, setRemote] = useState<RemotePrefs>(loadRemotePrefs);
+  const [vncStatus, setVncStatus] = useState<VncStatus>(VNC_START);
+  const [fit, setFit] = useState(true);
+  const vncOpens = useRef(0);
   const [control, setControl] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [staleSince, setStaleSince] = useState<string | null>(null);
@@ -371,6 +386,12 @@ export function Shell() {
     } else setStaleSince(null);
   }, [stale, frontId, frontView?.url]);
   const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.shortcutId, stale, staleSince: stale ? staleSince : null } : VIEWER_NONE;
+  const frontVnc = frontView?.kind === "vnc" ? frontView : null;
+  const vncKey = frontVnc ? `${frontId}:${frontVnc.opened ?? 0}` : null;
+  useEffect(() => {
+    setVncStatus(VNC_START);
+  }, [vncKey]);
+  const vncHook: RefVnc = frontVnc ? { state: vncStatus.state, target: frontVnc.url, viewOnly: !control, fit, fullscreen: vncStatus.fullscreen, frames: vncStatus.frames, barHidden: vncStatus.barHidden } : VNC_NONE;
   const resumable = useMemo(() => new Set(Object.entries(shortcutsBy).filter(([, l]) => l.length > 0).map(([id]) => id)), [shortcutsBy]);
 
   // T5: this PC's Copies of the session in front, listed again whenever they change.
@@ -532,6 +553,7 @@ export function Shell() {
     inbox: { unsorted },
     shortcuts: frontShortcuts,
     viewer,
+    vnc: vncHook,
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -558,7 +580,13 @@ export function Shell() {
       return;
     }
     if (sc.type === "vnc") {
-      setNotice({ tone: "success", text: `The VNC viewer is not built yet: connect to ${sc.target} with your VNC app.` });
+      // T8: a target without a port takes the first of Settings → VNC ports, else 5900 (A).
+      const t = parseVncTarget(sc.target.trim(), defaultVncPort(remote.vncPorts));
+      if (!t) return fail(new Error(`${sc.label} is not a VNC address (host or host:port).`));
+      vncOpens.current += 1;
+      setViews((v) => ({ ...v, [sessionId]: { kind: "vnc", shortcutId: sc.id, url: formatVncTarget(t), port: t.port, opened: vncOpens.current } }));
+      setControl(false);
+      setFit(true);
       return;
     }
     if (!opener) return fail(new Error("Shatter's shortcuts are not ready yet. Try again in a moment."));
@@ -609,6 +637,11 @@ export function Shell() {
   };
 
   const closeView = (sessionId: string) => setViews((v) => Object.fromEntries(Object.entries(v).filter(([id]) => id !== sessionId)));
+  const saveRemote = (next: RemotePrefs) => {
+    setRemote(next);
+    saveRemotePrefs(next);
+    setNotice({ tone: "success", text: "Settings saved" });
+  };
 
   const newSession = async () => {
     try {
@@ -754,10 +787,32 @@ export function Shell() {
               onSaveClipPrefs={(l) => void saveClipLimits(l)}
               handoff={handoff}
               onSaveHandoff={saveHandoff}
+              remote={remote}
+              onSaveRemote={saveRemote}
             />
           ) : frontSession ? (
             <>
-              {frontView && (
+              {frontVnc && (
+                <VncView
+                  key={vncKey}
+                  sessionId={frontSession.id}
+                  shortcut={frontVnc.shortcut}
+                  target={frontVnc.url}
+                  port={frontVnc.port ?? defaultVncPort(remote.vncPorts)}
+                  backend={vncBackend}
+                  mode={control ? "control" : "view-only"}
+                  fit={fit}
+                  controlRule={remote.controlRule}
+                  stale={stale}
+                  onMode={(m) => setControl(m === "control" && !stale)}
+                  onFit={setFit}
+                  onStatus={(patch) => setVncStatus((st) => ({ ...st, ...patch }))}
+                  onDisconnect={() => closeView(frontSession.id)}
+                  onClose={() => closeView(frontSession.id)}
+                  onError={(text) => setNotice({ tone: "error", text })}
+                />
+              )}
+              {frontView && !frontVnc && (
                 <ViewingArea
                   shortcut={frontView.shortcut}
                   url={frontView.url}

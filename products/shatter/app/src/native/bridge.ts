@@ -12,6 +12,7 @@ import type { NewSummary, Summary } from "./summary";
 import type { UnsortedRow } from "./handoff/service";
 import type { Shortcut } from "./shortcut";
 import type { OpenResult } from "./shortcuts/opener";
+import type { VncOpened } from "./vnc/service";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -23,6 +24,7 @@ export type { NewSummary, Summary } from "./summary";
 export type { UnsortedRow } from "./handoff/service";
 export type { Shortcut, ShortcutType } from "./shortcut";
 export type { OpenResult } from "./shortcuts/opener";
+export type { VncOpened } from "./vnc/service";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -73,6 +75,10 @@ export const INVOKE_CHANNELS = {
   "shortcuts.open": "shatter:shortcuts-open",
   "shortcuts.openWindow": "shatter:shortcuts-open-window",
   "shortcuts.setInput": "shatter:shortcuts-set-input",
+  "vnc.open": "shatter:vnc-open",
+  "vnc.send": "shatter:vnc-send",
+  "vnc.close": "shatter:vnc-close",
+  "vnc.password": "shatter:vnc-password",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -85,6 +91,8 @@ export const EVENT_CHANNELS = {
   copies: "shatter:copies-changed",
   summaries: "shatter:summary-added",
   unsorted: "shatter:inbox-unsorted-changed",
+  vncData: "shatter:vnc-data",
+  vncClosed: "shatter:vnc-closed",
 } as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
@@ -191,7 +199,20 @@ export interface ShatterBridge {
      *  main drops every key of a guest in before-input-event until its view is switched to Control. */
     setInput(webContentsId: number, control: boolean): Promise<void>;
   };
+  /** T8: embedded VNC. Main reads the shortcut by id, checks the target (this PC or a mesh node), starts the Shatter
+   *  helper when the target is this PC and nothing answers yet, and pipes the bytes (noVNC's channel) over IPC. */
+  vnc: {
+    /** `port`: used only when the shortcut's target has none (Settings → VNC ports, else 5900). */
+    open(sessionId: string, shortcutId: string, port: number): Promise<VncOpened>;
+    send(id: string, data: Uint8Array): Promise<void>;
+    /** Closes the view's connection; stops this PC's VNC server only when the helper started it. */
+    close(id: string): Promise<void>;
+    /** The helper's VNC password, only for a view of a server the helper started (the server asked for it). */
+    password(id: string): Promise<string | null>;
+    onData(listener: (id: string, data: Uint8Array) => void): () => void;
+    onClosed(listener: (id: string, reason: string | null) => void): () => void;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "shortcuts", "summaries", "vpn"] as const;
+export const BRIDGE_KEYS = ["clipboard", "clips", "collide", "dialog", "host", "inbox", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;

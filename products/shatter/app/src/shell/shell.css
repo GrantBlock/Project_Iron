@@ -328,8 +328,20 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .controlframe { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 3px solid var(--danger-fill); }
 .stalebanner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; padding: 6px 12px; border-radius: 999px; background: var(--t1); color: var(--bg); white-space: nowrap; }
 .srow .sresume { flex: none; }
+
+/* ---------- T8: the embedded VNC view (noVNC's screen, the session bar over it, View only / Control) ---------- */
+.vncview { position: relative; flex: 1; min-height: 0; min-width: 0; background: var(--sunk); overflow: hidden; }
+.vncview .screen { position: absolute; inset: 0; }
+.vncbar { position: absolute; top: 0; left: 0; right: 0; z-index: 4; flex-wrap: wrap; row-gap: 6px; transition: opacity var(--dur-2) var(--ease-out); }
+.vncbar[data-hidden="true"] { opacity: 0; }
+.vncbtn[aria-pressed="true"] { background: var(--hover); box-shadow: inset 0 0 0 var(--border-w) var(--line-2); }
+.vncbtn:disabled { color: var(--t4); cursor: not-allowed; }
+.vncnote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; padding: 6px 12px; border-radius: 999px; background: var(--t1); color: var(--bg); white-space: nowrap; }
+.vncview:fullscreen { background: var(--sunk); }
 @media (max-width: 820px) {
   .sessionbar { flex-wrap: wrap; padding: 8px 12px; }
   .sessionbar .srcname { flex: 1 1 120px; }
   .view.hasweb .sessionview { flex-basis: 45%; }
+  .vncbar .btxt { display: none; }
+  .vncbar { gap: 6px; }
 }
