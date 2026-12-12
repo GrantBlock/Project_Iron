@@ -11,7 +11,7 @@ import { StatusBar } from "./StatusBar";
 import { CalloutsPanel } from "./CalloutsPanel";
 import { Toolbar } from "./Toolbar";
 import { copyPngToClipboard, dataUrlToBlob, flatten, flattenArea, flattenFit, type Flattened } from "../io/flatten";
-import { saveAsFormats, saveAsName, savePicture, type SaveFormat } from "../io/saveAs";
+import { pictureBytes, saveAsFormats, saveAsName, saveToDownloads, saveWithDialog, SAVE_FORMATS, type SaveFormat } from "../io/saveAs";
 import { cropImage, placeBeside, printArea, sourceCrop } from "./engine";
 import { CropDialog, type CropBox } from "./CropDialog";
 import { isPng, MarkupError, markupFolderName, type ImageFile, type MarkupStore } from "../io";
@@ -179,13 +179,17 @@ interface Props {
   onDirty: (dirty: boolean) => void;
   /** Saved: the folder id the store gave, and the folder's name. */
   onSaved: (id: string, folderName: string) => void;
+  /** Grant 2026-12-12: the tab's name (Save writes `<name>.png` into Downloads). */
+  name: string;
+  /** Grant 2026-12-12: the file now has this name (Save as, or Save under a free name): the tab takes it. */
+  onRename: (name: string) => void;
   /** The tab's header (name, Save, Close), given the editor's Save, Copy and Save as (T45). */
   head: (save: { onSave: () => void; canSave: boolean; onCopy: () => void; saveAs: { formats: SaveFormat[]; onSave: (f: SaveFormat) => void } }) => ReactNode;
   /** Changes when the theme does, so the canvas repaints with the theme's colours. */
   themeKey: string;
 }
 
-export function SnipEditor({ session, pen, store, apiRef, notify, onDirty, onSaved, head, themeKey }: Props) {
+export function SnipEditor({ session, pen, store, apiRef, notify, onDirty, onSaved, name, onRename, head, themeKey }: Props) {
   const { state, dispatch, stateRef, canUndo, canRedo } = useEditorStore(session.history, (h) => (session.history = h));
   // T46 (3.4): the first snip as the editor shows it: its crop ("image 1" Crop) is the picture; items are relative to it.
   const sc = state.doc?.source.crop;
@@ -325,27 +329,45 @@ export function SnipEditor({ session, pen, store, apiRef, notify, onDirty, onSav
     return id;
   }, [exportPng, image, session, stateRef, store, withImages]);
 
+  // Grant 2026-12-12: Save writes the snip as it is (the picture with its markup, PNG) straight into Downloads.
+  // (A) It still saves the markup folder too, so the snip stays in Recents and opens again with its markup.
+  const stem = name.replace(/\.(png|jpe?g|pdf)$/i, "");
   const onSave = useCallback(() => {
     notify(null);
-    saveMarkup().then(
-      (id) => notify({ tone: "success", title: "Markup saved", description: id }),
-      (e: unknown) => fail(e, "Could not save markup"),
-    );
-  }, [saveMarkup, fail, notify]);
+    saveMarkup()
+      .then(() => exportPng())
+      .then((pic) => pictureBytes(pic.dataUrl, "png"))
+      .then((png) => saveToDownloads(png, `${stem}.png`, SAVE_FORMATS.png.mime))
+      .then(
+        (r) => {
+          const next = r.name.replace(/\.png$/i, "");
+          if (next !== stem) onRename(next);
+          notify({ tone: "success", title: "Markup saved", description: r.where });
+        },
+        (e: unknown) => fail(e, "Could not save markup"),
+      );
+  }, [exportPng, fail, notify, onRename, saveMarkup, stem]);
 
   // T45 (6.4): Save as PNG, JPEG or PDF: the picture Export gave (source size, ISSUES 24 and 34).
+  // Grant 2026-12-12: the save dialog, in Downloads; the tab takes the name chosen.
   const onSaveAs = useCallback(
     (f: SaveFormat) => {
       notify(null);
       if (f !== "png" && f !== "jpeg" && f !== "pdf") return;
       void exportPng()
-        .then((pic) => savePicture(pic.dataUrl, f, saveAsName(image.name, f)))
+        .then((pic) => pictureBytes(pic.dataUrl, f))
+        .then((data) => saveWithDialog(data, saveAsName(stem, f), SAVE_FORMATS[f].mime))
         .then(
-          (where) => notify({ tone: "success", title: "Saved", description: where }),
+          (r) => {
+            if (!r) return;
+            const next = r.name.replace(/\.[^.]+$/, "");
+            if (next !== stem) onRename(next);
+            notify({ tone: "success", title: "Saved", description: r.where });
+          },
           (e: unknown) => fail(e, "Save as failed"),
         );
     },
-    [exportPng, fail, image, notify],
+    [exportPng, fail, notify, onRename, stem],
   );
 
   // Copy: the print area (the image, shapes and shown bubbles, tight margin) to the clipboard.

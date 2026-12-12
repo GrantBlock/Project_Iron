@@ -18,6 +18,7 @@ import { captureMonitor, electronCapturer, type ElectronCaptureDeps } from "./el
 import type { Markups } from "./markups";
 import type { CollideFiles } from "./collideFiles";
 import type { Storage } from "./storage";
+import type { Downloads } from "./downloads";
 import type { Updates } from "./updates";
 import { overlayBoundsFor, type Choreography } from "./windows";
 import type { LogicalRect } from "../snip/crop";
@@ -51,6 +52,8 @@ export interface BridgeDeps extends ElectronCaptureDeps {
   markups: Markups;
   /** RUN3 T35: Collide files, scoped to the same folder (collideFiles.ts). Absent = the channels answer that this build cannot. */
   collideFiles?: CollideFiles;
+  /** Grant 2026-12-12: Save to Downloads, Save as, Copy a file (downloads.ts). Absent = the channels answer that this build cannot. */
+  downloads?: Downloads;
   /** RUN3 T36: storage on the server PC (storage.ts). Absent = the channels answer that this build cannot. */
   storage?: Storage;
   /** Updates (Grant 2026-11-17, updates.ts). Absent = the channels answer that this build cannot. */
@@ -113,6 +116,15 @@ export function registerBridge(deps: BridgeDeps): { state: CaptureState } {
   // RUN3 T38: a PDF Open picked (or one in Markups), and Export's PDF into Markups.
   handle("collideFiles.openPdf", (file) => files().openPdf(file));
   handle("collideFiles.exportPdf", (name, bytes) => files().exportPdf(name, bytes));
+
+  // Grant 2026-12-12: Downloads. downloads.ts checks the arguments.
+  const downloads = (): Downloads => {
+    if (!deps.downloads) throw new Error("This build of Collide cannot save to Downloads. Update Collide.");
+    return deps.downloads;
+  };
+  handle("downloads.save", (name, data) => downloads().save(name, data));
+  handle("downloads.saveAs", (name, data) => downloads().saveAs(name, data));
+  handle("downloads.copyFile", (name, data) => downloads().copyFile(name, data));
 
   // RUN3 T36: storage. storage.ts checks the arguments and every path.
   const storage = (): Storage => {

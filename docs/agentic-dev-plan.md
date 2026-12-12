@@ -149,6 +149,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-11: Grant upgraded to the Max plan. Shatter Run 1 night 2 (Collide test build first) started at 9:16 PM Central instead of 10:00 PM (session_01EJCU4F5MfagQ2JhbYAKJyE); hourly resume checks stay (Grant). Assumed (A): the night 2 model mix (Tester and Reviewer on Sonnet 5.5) stays for this night.
 - [stated] 2026-12-11: The plan is Claude **Max 5x** ($100/month) (Grant). One product run a night, as in `docs/app-roadmap.md`; no parallel runs.
 - [stated] 2026-12-11: Tester and Reviewer stay on Sonnet 5.5 (Coder and Planner on Opus 5.5) for the app runs on Max 5x (Grant). Hoard targets Android, iOS and iPadOS (Grant). The Jolt and Hoard briefs are being written in other chats (Grant).
+- [stated] 2026-12-12: Collide Save, Save as and Copy (Grant): Copy on a Markdown or PDF tab puts the file itself on the clipboard, to paste into a chat (no PNG of the page; a snip still copies its picture). Save on every tab writes the file as it is straight into Downloads, no dialog. Save as shows the save dialog in Downloads and the tab takes the name chosen. An untitled file is named after its first heading, else its first words, on Save and Save as.
 
 ## Roles
 

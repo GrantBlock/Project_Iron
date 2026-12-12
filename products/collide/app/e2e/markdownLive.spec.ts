@@ -241,7 +241,9 @@ test.describe("copy, save, fit and zoom", () => {
     await fill(page);
     const typed = await text(page);
     await ws(page).getByRole("button", { name: "Copy to clipboard", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText(/^Copied .* as a PNG · \d+ × \d+$/);
+    // Grant 2026-12-12: Copy is the file (a browser gets its text); an untitled file is named after its first heading.
+    await expect(page.getByRole("status")).toHaveText("Copied the text of Title.md");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(typed);
     await ws(page).getByRole("button", { name: "Save as" }).click();
     const names = await page.getByRole("menu", { name: "Save as" }).getByRole("menuitem").allTextContents();
     expect(names).toEqual(["PNG", "JPEG", "PDF", "TXT", "MD"]);
@@ -254,6 +256,36 @@ test.describe("copy, save, fit and zoom", () => {
     const zip = unzipSync(new Uint8Array(readFileSync(await (await src).path())));
     expect(Object.keys(zip).some((k) => k.startsWith("sources/") && k.endsWith(".md"))).toBe(true);
     await expect(page.getByRole("tab").getByLabel("Saved", { exact: true })).toBeVisible();
+  });
+
+  test("Save writes an untitled file into Downloads under its first heading, and the tab takes that name (Grant 2026-12-12)", async ({ page }) => {
+    await newFile(page);
+    await fill(page);
+    const typed = await text(page);
+    const dl = page.waitForEvent("download");
+    await ws(page).getByRole("button", { name: "Save", exact: true }).click();
+    const d = await dl;
+    expect(d.suggestedFilename()).toBe("Title.md");
+    expect(readFileSync((await d.path())!, "utf8")).toBe(typed);
+    await expect(page.getByRole("status")).toHaveText("Saved Title.md · downloaded");
+    await expect(page.getByRole("tab", { selected: true })).toContainText("Title.md");
+    await expect(ws(page).locator(".wshead .name")).toHaveText("Title.md");
+    await expect(recents(page).getByText("Title.md").first()).toBeVisible();
+    // Save again: the same name.
+    await page.keyboard.insertText(" more");
+    const again = page.waitForEvent("download");
+    await page.keyboard.press("Control+s");
+    expect((await again).suggestedFilename()).toBe("Title.md");
+  });
+
+  test("Save as on an untitled file suggests its first words; the tab takes the name (Grant 2026-12-12)", async ({ page }) => {
+    await newFile(page);
+    await page.keyboard.insertText("Pump skid review notes for line three");
+    const dl = page.waitForEvent("download");
+    await ws(page).getByRole("button", { name: "Save as" }).click();
+    await page.getByRole("menu", { name: "Save as" }).getByRole("menuitem", { name: "TXT" }).click();
+    expect((await dl).suggestedFilename()).toBe("Pump skid review notes for line three.txt");
+    await expect(page.getByRole("tab", { selected: true })).toContainText("Pump skid review notes for line three.txt");
   });
 
   test("Ctrl+0 and F fit; Ctrl + wheel zooms the page", async ({ page }) => {
