@@ -1,6 +1,6 @@
 # Hoard
 
-2026-12-11 · Grant. **Brief in (2026-12-12): `SPEC.md` (spec + Run 1 Planner brief, 2026-12-11) and `HANDOFF.md` (board H1–H10). Not ready to run:** OPEN-12 (test phones), OPEN-15 (photos sent with Ask to a cloud AI), OPEN-16 (run date) and OPEN-18 (new Frag session from the phone) must be answered first; the brief allows no defaults for them.
+2026-12-11 · Grant. **Brief in (2026-12-12): `SPEC.md` (spec + Run 1 Planner brief, 2026-12-11) and `HANDOFF.md` (board H1–H10). Ready (Grant 2026-12-12, "use the recommended defaults"):** OPEN items answered in `HANDOFF.md`; queue item 4, after Distill.
 
 **Planner note (2026-12-12): the spec predates these 2026-12-12 decisions, recorded below and in `docs/agentic-dev-plan.md`, which the run must fold in:** Distill runs inside Hoard (full app on phone and iPad, so OPEN-14 "tablets: same layout, scaled" needs a second look); audio notes sent to Netting core for transcription; the Talk through screen (Push to talk, Call; `products/netting/VOICE.md` V8); the AI rule (all AI through Netting core); Jolt's J1–J12 answers (Jolt now has a spec, so the "Jolt brief doesn't exist yet" dependency is gone); `.jolt` items. The spec's server name "Netting" matches the current model.
 

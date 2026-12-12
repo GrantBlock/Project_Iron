@@ -18,7 +18,7 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 | 2 | Sun 12-13 9:00 PM → Mon 9:00 AM | Finish Frag Run 1, then the first ready item below | Frag yes |
 | 3 | after Frag | **Jolt Run 1** | **Yes** (Grant 2026-12-12: J1–J12 answered in `SPEC.md` "Decisions J1–J12"; board T1–T11 + T9b approved) |
 | 4a | after Jolt | **Distill Run 1** (Grant 2026-12-12: after Jolt, before Hoard) | **Yes** (Grant 2026-12-12: board T1–T16 approved; `SPEC.md` draft v5); design in `products/netting/desktop/apps/distill/` |
-| 4 | after Distill | **Hoard Run 1** | Not yet: `SPEC.md` + `HANDOFF.md` (board H1–H10) are in; waits on Grant's answers to OPEN-12, 15, 16, 18 and on folding in the 2026-12-12 decisions (`products/hoard/README.md`) |
+| 4 | after Distill | **Hoard Run 1** | **Yes** (Grant 2026-12-12: recommended defaults; board H1–H10 approved; the run folds in the 2026-12-12 decisions in `products/hoard/README.md`) |
 | 5 | when 3–4 are not ready | **Shatter Run 2** (START.md "Run 2": Frag in Shatter, Collide as a tab type, Live/Mark) | Needs Frag T8 |
 | 6 | after Hoard | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | No brief; stub and `VOICE.md` in `products/netting/`; desktop prototype in `products/netting/desktop/` |
 | 7 | last (new apps go on the end, Grant 2026-12-12) | **Burst Run 1** | **Yes** (Grant 2026-12-12: O1–O14 recommended defaults, board approved; icon and `#8F8793` received) |
