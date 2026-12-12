@@ -116,3 +116,22 @@ test("with no Claude Code on this PC the panel says AI is off and offers no Send
     await close();
   }
 });
+
+// Retest (Lydia): the capture overlay is Collide's own page but Frag's bridge is not for it.
+test("the capture overlay page gets no window.fragHost (its frag:* IPC is refused in the main process, unit-tested)", async () => {
+  const { app, close } = await launch({ fakeCapture: true });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("canvas")).toBeVisible();
+    expect(await page.evaluate(() => typeof (window as unknown as { fragHost?: unknown }).fragHost)).toBe("object");
+    const opened = app.waitForEvent("window");
+    await page.getByTestId("new-snip").click();
+    const overlay = await opened;
+    await expect(overlay.getByTestId("overlay")).toBeVisible();
+    expect(await overlay.evaluate(() => typeof (window as unknown as { fragHost?: unknown }).fragHost)).toBe("undefined");
+    // No generic IPC handle exists in the overlay's world either.
+    expect(await overlay.evaluate(() => [typeof (window as unknown as { ipcRenderer?: unknown }).ipcRenderer, typeof (window as unknown as { require?: unknown }).require])).toEqual(["undefined", "undefined"]);
+  } finally {
+    await close();
+  }
+});
