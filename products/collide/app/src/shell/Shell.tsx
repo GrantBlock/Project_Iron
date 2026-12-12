@@ -39,6 +39,7 @@ import { createMdSession, defaultMdPen, MarkdownEditor, type MdEditorApi, type M
 import { linkKey, type Resolve } from "../markdown/render";
 import { defaultPdfPen, loadPdfSession, PdfEditor, type PdfEditorApi, type PdfSession } from "../pdf/PdfEditor";
 import { activateTab, activeTab, closeTab, cycleTab, noTabs, openTab, patchTab, type Tab, type TabKind, type TabsState } from "./tabs";
+import { FragButton, FragDock, useFragAdapter } from "../frag/FragAdapter";
 
 const nameFromUrl = (url: string) => decodeURIComponent(url.split("?")[0].split("/").pop() || "image");
 const baseName = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? p;
@@ -156,6 +157,9 @@ export function Shell() {
   const fileRef = useRef<HTMLInputElement>(null);
   const storeRef = useRef<MarkupStore | null>(null);
   const getStore = useCallback(() => (storeRef.current ??= createMarkupStore()), []);
+  // T8a: Frag (packages/frag) docked at the right of the viewing area, in the Electron app only (window.fragHost).
+  const wsRef = useRef<HTMLElement>(null);
+  const frag = useFragAdapter(wsRef, () => ({ title: activeTab(live.current.tabs)?.title }));
 
   // ---------- Toasts ----------
   const [hint, setHint] = useState<string | null>(null);
@@ -1251,7 +1255,7 @@ export function Shell() {
   }
 
   const frontFile = front && file ? (front.key.startsWith("doc:") ? front.key.slice(4) : null) : null;
-  const cls = ["app", full && (front?.kind === "markdown" || front?.kind === "pdf") ? "focus" : "", prefs.collapsed ? "compact" : "", sideOpen ? "side-open" : ""].filter(Boolean).join(" ");
+  const cls = ["app", full && (front?.kind === "markdown" || front?.kind === "pdf") ? "focus" : "", prefs.collapsed ? "compact" : "", sideOpen ? "side-open" : "", frag?.open ? "frag-open" : ""].filter(Boolean).join(" ");
   const closing = ask?.kind === "close" ? tabs.tabs.find((t) => t.id === ask.tabId) : undefined;
   const deleting = ask?.kind === "delete" ? ask.item : undefined;
   const openTabsOfDeleting = deleting ? tabs.tabs.filter((t) => t.owner === deleting.id).length : 0;
@@ -1291,12 +1295,14 @@ export function Shell() {
         pop={pop}
         onPop={setPop}
         blockRef={blockRef}
+        fragButton={frag ? <FragButton open={frag.open} onToggle={frag.toggle} /> : undefined}
       />
       {/* T48: hidden (not unmounted) while compact, so every tab keeps its state. */}
-      <section className="ws" aria-label="Workspace" hidden={prefs.collapsed}>
+      <section ref={wsRef} className="ws" aria-label="Workspace" data-testid="viewing-area" hidden={prefs.collapsed}>
         <TabBar tabs={tabs.tabs} active={tabs.active} onActivate={(id) => setTabs((s) => activateTab(s, id))} onClose={requestClose} />
         {body}
       </section>
+      {frag && <FragDock open={frag.open && !prefs.collapsed} host={frag.host} ask={frag.ask} aiOff={frag.aiOff} onClose={frag.close} />}
       <Toasts hint={hint} notice={notice} onDismiss={() => notify(null)} />
       {closing && (
         <Splash
