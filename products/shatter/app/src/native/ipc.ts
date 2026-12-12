@@ -7,6 +7,7 @@ import type { SettingsStore, ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
 import type { CollideService } from "./collide/service";
 import type { ClipboardService } from "./clipboard/service";
+import type { HandoffService } from "./handoff/service";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -34,6 +35,8 @@ export interface BridgeDeps {
   collide?: Pick<CollideService, "folders" | "setFolders" | "setActive">;
   /** T5: clipboard capture, Copies, Pin, Pull and the clip limits (clipboard/service.ts). */
   clipboard?: Omit<ClipboardService, "start" | "stop" | "history" | "answer" | "pinLatest">;
+  /** T6: the inbox (handoff/service.ts). */
+  handoff?: Pick<HandoffService, "unsorted" | "setActive">;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -110,6 +113,7 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("clips.setActive", (id) => {
     const sid = typeof id === "string" && id ? id : null;
     deps.clipboard?.setActive(sid);
+    deps.handoff?.setActive(sid);
     collide().setActive(sid);
   });
   const clipboard = () => {
@@ -129,5 +133,10 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("collide.folders", () => collide().folders());
   // From the page: folders.ts checks the list.
   handle("collide.saveFolders", (list) => collide().setFolders(list));
+  // T6: summaries (the values come from the page: summary.ts checks them with zod on the host).
+  handle("summaries.list", (sid) => runtime().summaries.list(text(sid, "session")));
+  handle("summaries.body", (sid, id) => runtime().summaries.body(text(sid, "session"), text(id, "summary")));
+  handle("summaries.add", (sid, value) => runtime().summaries.add(text(sid, "session"), value as never));
+  handle("inbox.unsorted", () => deps.handoff?.unsorted() ?? []);
   return registered;
 }

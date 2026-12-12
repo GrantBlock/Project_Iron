@@ -4,10 +4,11 @@
 // T4: communal clips (clips.ts) with a "clip-added" event for every stored clip.
 import type { Clip, ClipEvent } from "../clip";
 import type { SessionEvent } from "../session";
+import type { Summary, SummaryEvent } from "../summary";
 import type { NewSession, Session, SessionPatch, SessionStorage } from "./storage";
 
 /** Everything the hub tells its listeners. */
-export type HubEvent = SessionEvent | ClipEvent;
+export type HubEvent = SessionEvent | ClipEvent | SummaryEvent;
 /** A listener of hub events (bivariant, so a listener of SessionEvent only is accepted too). */
 export type HubListener = { bivarianceHack(e: HubEvent): void }["bivarianceHack"];
 
@@ -25,6 +26,10 @@ export interface SessionHub {
   clipFile(sessionId: string, clipId: string, name: string): Uint8Array | null;
   /** T5 (Unpin): remove a communal clip and push clip-removed; false when there is no such session or clip. */
   removeClip(sessionId: string, clipId: string): boolean;
+  /** T6: store a summary and push summary-added; null when there is no such session (throws SummaryError). */
+  addSummary(sessionId: string, input: unknown): Summary | null;
+  listSummaries(sessionId: string): Summary[] | null;
+  summaryBody(sessionId: string, summaryId: string): string | null;
   /** Listen for changes; returns a function that stops listening. */
   subscribe(listener: HubListener): () => void;
 }
@@ -71,6 +76,13 @@ export function createHub(storage: SessionStorage): SessionHub {
       if (ok) emit({ type: "clip-removed", id: clipId, sessionId });
       return ok;
     },
+    addSummary(sessionId, input) {
+      const s = storage.summaries.add(sessionId, input);
+      if (s) emit({ type: "summary-added", summary: s });
+      return s;
+    },
+    listSummaries: (sessionId) => storage.summaries.list(sessionId),
+    summaryBody: (sessionId, summaryId) => storage.summaries.body(sessionId, summaryId),
     listClips: (sessionId) => needClips().list(sessionId),
     clipFile: (sessionId, clipId, name) => needClips().file(sessionId, clipId, name),
     subscribe(listener) {

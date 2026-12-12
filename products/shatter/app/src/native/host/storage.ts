@@ -8,6 +8,7 @@
 import nodePath from "node:path";
 import { zipSync, type Zippable } from "fflate";
 import { createClipStore, type ClipStore, type ClipsFs } from "./clips";
+import { createSummaryStore, type SummariesFs, type SummaryStore } from "./summaries";
 import { buildSession, byActivity, check, isSafeSlug, patchSession, SessionSchema, slugify, uniqueSlug, type NewSession, type Session, type SessionPatch } from "../session";
 
 export { isSafeSlug, slugify } from "../session";
@@ -83,6 +84,8 @@ export interface SessionStorage {
   exportZip(id: string): Uint8Array | null;
   /** T4: the communal clips in each session's clips/ folder. */
   readonly clips: ClipStore;
+  /** T6: the summaries in each session's summaries/ folder. */
+  readonly summaries: SummaryStore;
 }
 
 export function createStorage(deps: StorageDeps): SessionStorage {
@@ -155,6 +158,9 @@ export function createStorage(deps: StorageDeps): SessionStorage {
     get clips() {
       return clips;
     },
+    get summaries() {
+      return summaries;
+    },
     list,
     get,
     getBySlug: (slug) => readSlug(slug),
@@ -200,5 +206,6 @@ export function createStorage(deps: StorageDeps): SessionStorage {
     },
   };
   const clips: ClipStore = createClipStore({ fs: fs as unknown as ClipsFs, path, storage });
+  const summaries: SummaryStore = createSummaryStore({ fs: fs as unknown as SummariesFs, path, storage });
   return storage;
 }

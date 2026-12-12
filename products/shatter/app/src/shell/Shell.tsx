@@ -8,7 +8,11 @@ import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
 import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
-import { applyTheme, loadClipPrefs, loadPrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, savePref, type AuraGround, type ClipPrefs, type Settings, type Theme } from "./prefs";
+import { applyTheme, loadClipPrefs, loadHandoffPrefs, loadPrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, saveHandoffPrefs, savePref, type AuraGround, type ClipPrefs, type HandoffPrefs, type Settings, type Theme } from "./prefs";
+import { capturedReply, loadSummariesBackend, mergeSummaries, sessionSummaries, type SummariesBackend } from "./summaries";
+import { SummaryPanel } from "./SummaryPanel";
+import { DRAFT_SUMMARY_REQUEST, type Summary } from "../native/summary";
+import type { UnsortedRow } from "../native/bridge";
 import { installHook, type ShellSnapshot } from "./refState";
 import { applyEvent, pickBackend } from "./sessions";
 import { Sidebar } from "./Sidebar";
@@ -87,6 +91,33 @@ export function Shell() {
   const [peers, setPeers] = useState<PeerClip[]>([]);
   const [peersLoading, setPeersLoading] = useState(false);
   const [clipPrefs, setClipPrefs] = useState<ClipPrefs>(loadClipPrefs);
+  // T6: summaries (desktop: the host's, through main; dev browser with ?fake: the test door), the inbox's Unsorted
+  // files and Grant's hand-off inputs.
+  const [summariesBackend, setSummariesBackend] = useState<SummariesBackend | null>(null);
+  const [allSummaries, setAllSummaries] = useState<Summary[]>([]);
+  const [unsorted, setUnsorted] = useState<UnsortedRow[]>([]);
+  const [handoff, setHandoff] = useState<HandoffPrefs>(loadHandoffPrefs);
+
+  useEffect(() => {
+    let live = true;
+    let stop = () => undefined as void;
+    let loaded: SummariesBackend | null = null;
+    loadSummariesBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b.close();
+        setSummariesBackend(b);
+        const stops = [b.onAdded((x) => setAllSummaries((l) => mergeSummaries(l, [x]))), b.onUnsorted(setUnsorted)];
+        stop = () => stops.forEach((f) => f());
+        b.unsorted().then((rows) => live && setUnsorted(rows), () => undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stop();
+      loaded?.close();
+    };
+  }, []);
 
   useEffect(() => {
     bridge()
@@ -256,6 +287,22 @@ export function Shell() {
     };
   }, [clipsBackend, frontId]);
 
+  // T6: the summaries of the session in front.
+  useEffect(() => {
+    if (!summariesBackend || !frontId) return;
+    let live = true;
+    summariesBackend
+      .list(frontId)
+      .then((l) => {
+        if (live) setAllSummaries((all) => mergeSummaries(all, l));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [summariesBackend, frontId]);
+  const frontSummaries = useMemo(() => sessionSummaries(allSummaries, frontId), [allSummaries, frontId]);
+
   // T5: this PC's Copies of the session in front, listed again whenever they change.
   useEffect(() => {
     if (!clipsBackend || !frontId) {
@@ -340,6 +387,49 @@ export function Shell() {
       setNotice({ tone: "success", text: `Pulled from ${r.pc}` });
     });
 
+  const copyText = async (text: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({ tone: "success", text: "Copied" });
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+  const saveSummary = async (body: string): Promise<boolean> => {
+    if (!frontId) return false;
+    try {
+      if (!summariesBackend) throw new Error("Shatter's summaries are not ready yet. Try again in a moment.");
+      const s = await summariesBackend.add(frontId, { body, source: "pasted" });
+      setAllSummaries((l) => mergeSummaries(l, [s]));
+      setNotice({ tone: "success", text: `Summary saved to ${s.savedTo}` });
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+  const viewSummary = async (s: Summary): Promise<string> => {
+    try {
+      if (!summariesBackend) throw new Error("Shatter's summaries are not ready yet. Try again in a moment.");
+      return await summariesBackend.body(s.sessionId, s.id);
+    } catch (e) {
+      fail(e);
+      throw e;
+    }
+  };
+  const saveHandoff = (next: HandoffPrefs) => {
+    setHandoff(next);
+    saveHandoffPrefs(next);
+    setNotice({ tone: "success", text: "Settings saved" });
+  };
+  const frontCopies = useMemo(() => (frontId ? copies.filter((c) => c.sessionId === frontId) : []), [copies, frontId]);
+  const captured = useMemo(() => {
+    const c = capturedReply(frontCopies);
+    return c && c.text ? { id: c.id, text: c.text, name: c.name } : null;
+  }, [frontCopies]);
+
   const saveClipLimits = async (next: ClipPrefs) => {
     setClipPrefs(next);
     saveClipPrefs(next);
@@ -368,6 +458,8 @@ export function Shell() {
     clipboard: frontClips.map(hookRow),
     copies: frontId ? copies.filter((c) => c.sessionId === frontId).map(hookRow) : [],
     rightSidebar: { clipboardCollapsed: collapsed.clipboard, copiesCollapsed: collapsed.copies },
+    summaries: frontSummaries.map((x) => ({ id: x.id, source: x.source, savedTo: x.savedTo })),
+    inbox: { unsorted },
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -521,9 +613,22 @@ export function Shell() {
               onSaveFolders={(list) => void saveFolders(list)}
               clipPrefs={clipPrefs}
               onSaveClipPrefs={(l) => void saveClipLimits(l)}
+              handoff={handoff}
+              onSaveHandoff={saveHandoff}
             />
           ) : frontSession ? (
-            <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)} />
+            <SessionArea session={frontSession} onExport={() => void exportSession(frontSession.id)}>
+              <SummaryPanel
+                key={frontSession.id}
+                request={handoff.summaryRequest || DRAFT_SUMMARY_REQUEST}
+                draft={!handoff.summaryRequest}
+                captured={captured}
+                summaries={frontSummaries}
+                onCopy={copyText}
+                onSave={saveSummary}
+                onView={viewSummary}
+              />
+            </SessionArea>
           ) : (
             <EmptyArea />
           )}

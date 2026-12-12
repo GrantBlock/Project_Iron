@@ -97,14 +97,41 @@ export function saveClipPrefs(value: ClipPrefs, store: Store | null = storage())
   }
 }
 
+/** T6: Grant's inputs for the Claude Code hand-off (Settings fields, Grant 2026-12-11), kept in shatter.settings as
+ *  claudeCodeFolders (one folder per entry) and summaryRequest ("" = not set: the session shows the marked draft). */
+export interface HandoffPrefs {
+  claudeCodeFolders: string[];
+  summaryRequest: string;
+}
+export const DEFAULT_HANDOFF_PREFS: HandoffPrefs = { claudeCodeFolders: [], summaryRequest: "" };
+const HANDOFF_KEYS = ["claudeCodeFolders", "summaryRequest"] as const;
+
+export function readHandoffPrefs(raw: unknown): HandoffPrefs {
+  const r = raw && typeof raw === "object" ? (raw as Partial<Record<keyof HandoffPrefs, unknown>>) : {};
+  const folders = Array.isArray(r.claudeCodeFolders) ? r.claudeCodeFolders.filter((f): f is string => typeof f === "string").map((f) => f.trim()).filter(Boolean) : [];
+  return { claudeCodeFolders: folders, summaryRequest: typeof r.summaryRequest === "string" ? r.summaryRequest.trim() : "" };
+}
+
+export const loadHandoffPrefs = (store: Store | null = storage()): HandoffPrefs => readHandoffPrefs(readStored(store));
+
+export function saveHandoffPrefs(value: HandoffPrefs, store: Store | null = storage()): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(KEYS.settings, JSON.stringify({ ...readStored(store), ...readHandoffPrefs(value) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Remember one choice. Returns false when it could not be stored (it still applies this session). */
 export function savePref<K extends keyof Prefs>(key: K, value: Prefs[K], store: Store | null = storage()): boolean {
   try {
     if (!store) return false;
     if (key === "settings") {
-      // T5: the clip fields saved beside the settings stay.
+      // T5: the clip fields saved beside the settings stay (T6: and the hand-off fields).
       const old = readStored(store);
-      const kept = Object.fromEntries(CLIP_KEYS.filter((k) => k in old).map((k) => [k, old[k]]));
+      const kept = Object.fromEntries([...CLIP_KEYS, ...HANDOFF_KEYS].filter((k) => k in old).map((k) => [k, old[k]]));
       store.setItem(KEYS.settings, JSON.stringify({ ...(value as object), ...kept }));
     } else store.setItem(KEYS[key], String(value));
     return true;

@@ -74,6 +74,7 @@ let runtime = null;
 let vpn = null;
 let collide = null;
 let clipboardService = null;
+let handoff = null;
 let foreground = null;
 
 // T3: runs the Tailscale CLI without a shell. ENOENT (not installed) rejects; any exit code resolves with the output.
@@ -160,6 +161,10 @@ app.whenReady().then(() => {
     onClipRemoved: (e) => {
       if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.clipRemoved, e);
     },
+    // T6: every summary the host stored, to the window's Summaries list.
+    onSummary: (summary) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.summaries, summary);
+    },
     pcName: () => sourcePC(),
     answerPeer: (r) => (clipboardService ? clipboardService.answer(r) : Promise.resolve({ ok: false, status: 404 })),
   });
@@ -231,6 +236,24 @@ app.whenReady().then(() => {
   } catch {
     /* another app holds the shortcut: Pin in the sidebar still works */
   }
+  // T6: the Claude Code hand-off: the inbox <home>/Shatter/inbox (the `shatter` command and the SessionEnd hook drop
+  // summaries and clips there) and the local-only port 127.0.0.1:3601 for `shatter sessions`.
+  handoff = native.createHandoffService({
+    fs,
+    path,
+    http,
+    home: () => app.getPath("home"),
+    sessions: runtime.sessions,
+    clips: runtime.clips,
+    summaries: runtime.summaries,
+    sourcePC,
+    onUnsorted: (rows) => {
+      if (main && !main.isDestroyed()) main.webContents.send(native.EVENT_CHANNELS.unsorted, rows);
+    },
+    onFlagged: (f) => process.emitWarning(`Shatter: ${f.name} in the inbox holds a password, key or token (${f.reasons.join(", ")}), so it was not shared.`),
+    onError: (e) => process.emitWarning(`Shatter: inbox: ${e instanceof Error ? e.message : String(e)}`),
+  });
+  void handoff.start();
   native.registerBridge({
     ipcMain,
     isTrusted: isAppUrl,
@@ -239,6 +262,7 @@ app.whenReady().then(() => {
     vpn,
     collide,
     clipboard: clipboardService,
+    handoff,
     chooseFolder: async (current) => {
       const options = { title: "Save location", properties: ["openDirectory", "createDirectory"], defaultPath: current || undefined };
       const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, options) : await dialog.showOpenDialog(options);
@@ -276,6 +300,7 @@ app.on("will-quit", () => {
   if (vpn) vpn.stop();
   if (collide) collide.stop();
   if (clipboardService) clipboardService.stop();
+  if (handoff) void handoff.stop();
   if (foreground) foreground.stop();
   globalShortcut.unregisterAll();
   if (runtime) void runtime.close();

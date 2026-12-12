@@ -1,11 +1,11 @@
 // The pieces of the Shatter shell (T1), copied and cut down from the Collide shell's parts.tsx: the tab bar, the empty
 // session area (the splash with the mark), the Settings tab (card frame of design/screens/Settings: This computer,
 // Appearance, About) and the toasts.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus } from "../native/bridge";
 import type { Session } from "../native/session";
-import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type ClipPrefs, type Settings, type Theme } from "./prefs";
+import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_HANDOFF_PREFS, DEFAULT_PORT, THEMES, validPort, type AuraGround, type ClipPrefs, type HandoffPrefs, type Settings, type Theme } from "./prefs";
 import type { Tab, TabKind } from "./tabs";
 
 const TAB_ICON: Record<TabKind, string> = { session: "folder", settings: "settings" };
@@ -71,11 +71,12 @@ export function EmptyArea() {
 
 const STATE_TEXT: Record<Session["state"], string> = { wip: "Work in progress", usable: "Usable", archived: "Archived" };
 
-/** The viewing area with a session tab in front (T2: the session's facts; nodes, shortcuts and views come with T3–T8). */
-export function SessionArea({ session, onExport }: { session: Session; onExport: () => void }) {
+/** The viewing area with a session tab in front (T2: the session's facts; nodes, shortcuts and views come with T3–T8;
+ *  T6: the Summary region below them, `children`). */
+export function SessionArea({ session, onExport, children }: { session: Session; onExport: () => void; children?: ReactNode }) {
   return (
-    <div className="blank" data-testid="session-area">
-      <div className="in">
+    <div className="sessionview" data-testid="session-area">
+      <div className="in sessionfacts">
         <Icon name="folder" size={28} />
         <b>{session.name}</b>
         <span>
@@ -92,6 +93,7 @@ export function SessionArea({ session, onExport }: { session: Session; onExport:
           Export zip
         </button>
       </div>
+      {children}
     </div>
   );
 }
@@ -122,6 +124,9 @@ export interface SettingsTabProps {
   /** T5: Settings → Clipboard (clip count per session, storage limit per PC). */
   clipPrefs?: ClipPrefs;
   onSaveClipPrefs?: (p: ClipPrefs) => void;
+  /** T6: Grant's inputs for the Claude Code hand-off (same card and Save as the clip fields). */
+  handoff?: HandoffPrefs;
+  onSaveHandoff?: (p: HandoffPrefs) => void;
 }
 
 /** T5: the Clipboard card's fields, checked: whole numbers, the count 5–15 and the limit at least 1 MB. */
@@ -205,7 +210,16 @@ export function serverText(h: RuntimeStatus): string {
 }
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs }: SettingsTabProps) {
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff }: SettingsTabProps) {
+  const folderStart = handoff.claudeCodeFolders.join("\n");
+  const [ccFolders, setCcFolders] = useState(folderStart);
+  const [wording, setWording] = useState(handoff.summaryRequest);
+  useEffect(() => {
+    setCcFolders(folderStart);
+    setWording(handoff.summaryRequest);
+  }, [handoff, folderStart]);
+  const handoffDraft: HandoffPrefs = { claudeCodeFolders: folderLines(ccFolders), summaryRequest: wording.trim() };
+  const handoffDirty = !!onSaveHandoff && (handoffDraft.claudeCodeFolders.join("\n") !== handoff.claudeCodeFolders.join("\n") || handoffDraft.summaryRequest !== handoff.summaryRequest);
   const [mode, setMode] = useState(saved.mode);
   const [port, setPort] = useState(String(saved.port));
   const [host, setHost] = useState(saved.host);
@@ -243,10 +257,11 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
         <button
           type="button"
           className="btn primary"
-          disabled={(!dirty && !clipDirty) || !!error || !clipCheck.value}
+          disabled={(!dirty && !clipDirty && !handoffDirty) || !!error || !clipCheck.value}
           onClick={() => {
             if (dirty && "settings" in checked) onSave(checked.settings);
             if (clipDirty && clipCheck.value) onSaveClipPrefs?.(clipCheck.value);
+            if (handoffDirty) onSaveHandoff?.(handoffDraft);
           }}
         >
           Save
@@ -364,6 +379,19 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
               <span className="hint" role="alert">
                 {!clipCheck.countOk ? `The clip count must be a whole number from ${CLIP_COUNT_RANGE.min} to ${CLIP_COUNT_RANGE.max}.` : "The storage limit must be a whole number of MB, at least 1."}
               </span>
+            )}
+            {onSaveHandoff && (
+              <>
+                <h4 className="cardsub">Claude Code</h4>
+                <label className="field">
+                  <span className="hint">Claude Code project folders: where the session-end hook goes (docs/claude-code-hook.md). One folder per line</span>
+                  <textarea aria-label="Claude Code project folders" rows={3} value={ccFolders} placeholder="[Claude Code project folders, one per line]" onChange={(e) => setCcFolders(e.target.value)} />
+                </label>
+                <label className="field">
+                  <span className="hint">Summary request wording: what Copy request puts on the clipboard (empty = the draft wording)</span>
+                  <input type="text" aria-label="Summary request wording" value={wording} placeholder="[Summary request wording]" onChange={(e) => setWording(e.target.value)} />
+                </label>
+              </>
             )}
           </section>
         )}

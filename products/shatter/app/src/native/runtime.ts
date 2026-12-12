@@ -15,6 +15,7 @@ import { readBindAddress } from "./hostConfig";
 import { PC_NAME, type Clip, type ClipPreview, type NewClip, type PeerReply, type PeerRequest } from "./clip";
 import { fromBase64 } from "./host/clips";
 import type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
+import type { NewSummary, Summary } from "./summary";
 import type { SettingsStore, ShatterSettings } from "./settings";
 
 /** The OS's encryption for the Connected PC's password (Electron safeStorage). */
@@ -41,6 +42,8 @@ export interface RuntimeDeps {
   onClip?: (clip: Clip) => void;
   /** T5: every communal clip unpinned on the host, for the window. */
   onClipRemoved?: (e: { id: string; sessionId: string }) => void;
+  /** T6: every summary stored on the host (this PC's or another's), for the window. */
+  onSummary?: (summary: Summary) => void;
   /** T5: this PC's node name (peer pull); without it this PC is not offered to the others. */
   pcName?: () => string;
   /** T5: this PC's answer to a peer request (its local clip history). */
@@ -93,11 +96,20 @@ export interface ClipsApi {
   pull(sessionId: string, pc: string, clipId: string): Promise<PulledClip>;
 }
 
+/** T6: summaries on the host (in process on the host, over HTTP on a Connected PC). */
+export interface SummariesApi {
+  add(sessionId: string, summary: NewSummary): Promise<Summary>;
+  list(sessionId: string): Promise<Summary[]>;
+  body(sessionId: string, summaryId: string): Promise<string>;
+}
+
 export const UNSORTED = "Unsorted";
 
 export interface Runtime {
   sessions: SessionsApi;
   clips: ClipsApi;
+  /** T6 */
+  summaries: SummariesApi;
   status(): RuntimeStatus;
   /** Re-read the settings and restart what they change (server, save location, connection). */
   apply(): Promise<RuntimeStatus>;
@@ -169,6 +181,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   };
   const route = (e: HostEvent, from?: ShatterClient) => {
     if (e.type === "clip-added") deps.onClip?.(e.clip);
+    else if (e.type === "summary-added") deps.onSummary?.(e.summary);
     else if (e.type === "clip-removed") deps.onClipRemoved?.({ id: e.id, sessionId: e.sessionId });
     else if (e.type === "peer-request") {
       const r = e.request;
@@ -343,9 +356,32 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
+  const summaries: SummariesApi = {
+    async add(sessionId, summary) {
+      if (settings.mode !== "host") return needClient().addSummary(sessionId, summary);
+      // A refused summary throws SummaryError: its message is the cause and fix.
+      const s = needHub().addSummary(sessionId, summary);
+      if (!s) throw noSession();
+      return s;
+    },
+    async list(sessionId) {
+      if (settings.mode !== "host") return needClient().listSummaries(sessionId);
+      const l = needHub().listSummaries(sessionId);
+      if (!l) throw noSession();
+      return l;
+    },
+    async body(sessionId, summaryId) {
+      if (settings.mode !== "host") return needClient().summaryBody(sessionId, summaryId);
+      const b = needHub().summaryBody(sessionId, summaryId);
+      if (b === null) throw new Error("That summary is not on the Shatter host any more.");
+      return b;
+    },
+  };
+
   return {
     sessions,
     clips,
+    summaries,
     status: () => ({ ...state, hasPassword: settings.mode === "host" ? access.hash() !== null : connectKey() !== null }),
     apply,
     async setPassword(password) {

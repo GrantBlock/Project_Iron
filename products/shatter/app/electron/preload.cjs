@@ -88,4 +88,23 @@ contextBridge.exposeInMainWorld("shatter", {
     folders: () => call("shatter:collide-folders"),
     saveFolders: (folders) => call("shatter:collide-save-folders", folders),
   },
+  // T6: summaries on the Shatter host and this PC's inbox (Unsorted).
+  summaries: {
+    list: (sessionId) => call("shatter:summaries-list", sessionId),
+    body: (sessionId, summaryId) => call("shatter:summaries-body", sessionId, summaryId),
+    add: (sessionId, summary) => call("shatter:summaries-add", sessionId, summary),
+    onAdded: (listener) => {
+      const wrapped = (_event, summary) => listener(summary);
+      ipcRenderer.on("shatter:summary-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:summary-added", wrapped);
+    },
+  },
+  inbox: {
+    unsorted: () => call("shatter:inbox-unsorted"),
+    onUnsorted: (listener) => {
+      const wrapped = (_event, rows) => listener(rows);
+      ipcRenderer.on("shatter:inbox-unsorted-changed", wrapped);
+      return () => ipcRenderer.removeListener("shatter:inbox-unsorted-changed", wrapped);
+    },
+  },
 });

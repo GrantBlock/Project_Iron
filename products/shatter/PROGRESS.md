@@ -11,7 +11,7 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | T3 | Mesh VPN control, status light, Nodes list | Must | Done (Vitest 148, e2e 25, Electron 8, ref 8/8) |
 | T4 | Collide transfer | Must | Done 2026-12-12 (night 2), squash-merged from `shatter/T4-collide-transfer` (183a33a) |
 | T5 | Clipboard: right sidebar (Clipboard + Copies) | Must | Done 2026-12-12 (night 2), squash-merged from `shatter/T5-clipboard` (805be81) |
-| T6 | Claude Code hand-off | Must | Tests partly written (`shatter/T6-claude-code`, 4129321) |
+| T6 | Claude Code hand-off | Must | Done 2026-12-12 (night 2), squash-merged from `shatter/T6-claude-code` (3de20af) |
 | T7 | Source shortcuts + Resume + web view | If usage remains | Queued |
 | T8 | Embedded VNC | If usage remains | Queued |
 | T9 | Open port + New VNC session | If usage remains | Queued |

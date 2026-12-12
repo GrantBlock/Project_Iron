@@ -2,14 +2,16 @@
 // over `fetch` (Node's in the main process; passed in for the tests). Every answer is zod-checked.
 import { z } from "zod";
 import { ClipPreviewSchema, ClipSchema, PeerRequestSchema, type Clip, type ClipEvent, type ClipPreview, type NewClip, type PeerReply, type PeerRequest } from "../clip";
+import { SummarySchema, type NewSummary, type Summary, type SummaryEvent } from "../summary";
 import { check, SessionSchema, type NewSession, type Session, type SessionEvent, type SessionPatch } from "../session";
 
 export type { SessionEvent } from "../session";
 export type { ClipEvent } from "../clip";
+export type { SummaryEvent } from "../summary";
 /** T5: a peer request from the host for this PC (only with `pc`). */
 export type PeerRequestEvent = { type: "peer-request"; request: PeerRequest };
 /** Everything /events delivers (T4 adds clip-added; T5 clip-removed and peer-request). */
-export type HostEvent = SessionEvent | ClipEvent | PeerRequestEvent;
+export type HostEvent = SessionEvent | ClipEvent | PeerRequestEvent | SummaryEvent;
 /** T5: a clip pulled from another PC through the host. */
 export type PulledClip = { clip: ClipPreview; text: string | null; files: { name: string; data: Uint8Array }[] };
 /** A listener of host events (bivariant, so a listener of SessionEvent only is accepted too). */
@@ -64,6 +66,12 @@ export interface ShatterClient {
   pull(sessionId: string, pc: string, clipId: string): Promise<PulledClip>;
   /** T5: this PC's answer to a peer request. */
   peerReply(requestId: string, reply: PeerReply): Promise<void>;
+  /** T6: store a summary on the host (pushed to every PC as summary-added). */
+  addSummary(sessionId: string, summary: NewSummary): Promise<Summary>;
+  /** T6: the session's summaries, oldest first. */
+  listSummaries(sessionId: string): Promise<Summary[]>;
+  /** T6: one summary's Markdown body. */
+  summaryBody(sessionId: string, summaryId: string): Promise<string>;
 }
 
 export interface ClientOptions {
@@ -108,6 +116,7 @@ export function parseSse(buffer: string, onEvent: HostListener): string {
       const value: unknown = JSON.parse(data.join("\n"));
       if (type === "session-created" || type === "session-changed") onEvent({ type, session: check(SessionSchema, value, `The host's ${type} event`) });
       else if (type === "clip-added") onEvent({ type, clip: check(ClipSchema, value, "The host's clip-added event") });
+      else if (type === "summary-added") onEvent({ type, summary: check(SummarySchema, value, "The host's summary-added event") });
       else if (type === "clip-removed") {
         const v = check(z.object({ id: z.string(), sessionId: z.string() }), value, "The host's clip-removed event");
         onEvent({ type, id: v.id, sessionId: v.sessionId });
@@ -197,6 +206,17 @@ export function createClient(opts: ClientOptions): ShatterClient {
       const res = await call(`/peer-replies/${encodeURIComponent(requestId)}${opts.pc ? `?pc=${encodeURIComponent(opts.pc)}` : ""}`, { method: "POST", body: JSON.stringify(reply) });
       if (!res.ok) throw await failure(res);
       await res.body?.cancel();
+    },
+    async addSummary(sessionId, summary) {
+      return check(SummarySchema, await jsonOk(await call(`${sessionUrl(sessionId)}/summaries`, { method: "POST", body: JSON.stringify(summary) })), "The host's new summary");
+    },
+    async listSummaries(sessionId) {
+      return check(z.array(SummarySchema), await jsonOk(await call(`${sessionUrl(sessionId)}/summaries`)), "The host's summary list");
+    },
+    async summaryBody(sessionId, summaryId) {
+      const res = await call(`${sessionUrl(sessionId)}/summaries/${encodeURIComponent(summaryId)}`);
+      if (!res.ok) throw await failure(res);
+      return await res.text();
     },
     async subscribe(onEvent, onEnd) {
       const abort = new AbortController();
