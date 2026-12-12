@@ -33,5 +33,5 @@ The build matches `design/prototype/index.html` (screens 1 Main explorer, 3 Pick
 - **Clipboard (far right):** sync switch, All/Text/Images/Code filters, Pinned then Recent clips with source PC, app and time; per clip Copy, Pin, Save to Shared. Collapses to a thin strip like Open.
 - **Status bar:** text only (item count, selection size, Netting host, tailnet, offline devices).
 - **Theme:** flame accent `#E25822`; Collide scrollbars (thin, transparent track, pill thumb at 24% of the text colour, 42% on hover).
-- **Draft (not yet approved by Grant), taken from the prototype:** folder sidebar 260 px, file area 530 px while Open is expanded, Clipboard 270 px, collapsed strips 44 px; Frequent adds up to 3 automatic folders; History keeps 12.
+- **Sizes and limits (Grant 2026-12-12, from the prototype):** folder sidebar 260 px, file area 530 px while Open is expanded, Clipboard 270 px, collapsed strips 44 px; Frequent adds up to 3 automatic folders; History keeps 12.
 - **Not redlined yet:** the Picker (opened from Collide Recent, Shatter clipboard and Frag Add photo) keeps its first-pass layout.
