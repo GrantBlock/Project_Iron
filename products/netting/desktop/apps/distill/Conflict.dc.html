@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — Jolt conflict window</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.ptag{font:500 10px/1.3 'JetBrains Mono',monospace;color:#5A4A00;background:#FFF6C8;border:1px dashed #B39B1E;border-radius:3px;padding:2px 6px}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;background:#0B0B0A;overflow:hidden">
+<div style="display:flex;height:852px">
+<dc-import name="LeftNav" active="editor" hint-size="280px,852px"></dc-import>
+<div style="width:1160px;display:flex;flex-direction:column;background:#F3F2EF">
+<dc-import name="TabBar" active="editor" conflict="{{true}}" hint-size="1160px,40px"></dc-import>
+<div style="height:786px;position:relative;overflow:hidden;background-color:#E9E7E2;background-image:radial-gradient(#CFCBC2 1px,transparent 1px);background-size:16px 16px">
+<div style="height:36px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#F6DFD6;color:#5E1D06;font-size:13px;border-bottom:1px solid #E5C2B4">
+<b>Conflict</b> · this page changed on pc-3 while pc-1 was offline. Nothing is lost until you choose.<div style="flex:1"></div><span style="font-size:12px">Queued edits: 1</span></div>
+<div style="width:680px;height:700px;margin:24px auto 0;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:4px;padding:44px 64px;box-sizing:border-box;opacity:.7">
+<div style="font-size:30px;font-weight:700">Conveyor retrofit</div>
+<div style="width:520px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:24px"></div><div style="width:470px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:10px"></div>
+</div>
+<div style="position:absolute;inset:36px 0 0 0;background:rgba(11,11,10,.3)"></div>
+
+<div style="position:absolute;left:80px;top:62px;width:1000px;background:#F7F6F3;border:1px solid #BDB8AE;border-radius:10px;box-shadow:0 20px 60px rgba(11,11,10,.3);overflow:hidden">
+<div style="height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;background:#E0DDD6;border-bottom:1px solid #D6D3CC">
+<span style="width:20px;height:20px;border-radius:5px;background:#E25822;display:flex;align-items:center;justify-content:center;font:600 10px 'JetBrains Mono',monospace;color:#F3F2EF" aria-hidden="true">J</span>
+<b style="font-size:13px">Jolt · Conflict</b><span style="font-size:13px;color:#4A5050">Work vault/Projects/Conveyor retrofit.md</span>
+<div style="flex:1"></div><span style="font:11px 'JetBrains Mono',monospace;color:#4A5050">base rev 41 · server rev 42</span>
+</div>
+
+<sc-if value="{{isPick}}" hint-placeholder-val="{{true}}">
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0">
+<div style="border-right:1px solid #DAD7D0">
+<div style="padding:10px 14px;font-size:13px;border-bottom:1px solid #DAD7D0"><b>This PC · pc-1</b> <span style="color:#4A5050">· edited offline 12:31, queued</span></div>
+<pre style="margin:0;padding:12px 14px;font:12.5px/1.75 'JetBrains Mono',monospace;color:#2B2F2F;white-space:pre-wrap">## Tasks
+- [x] Pull nameplate data from the Line 3 drive
+<span style="display:block;background:#DCEAE3;color:#173B2A">+ - [ ] Confirm drive frame size with the vendor · due Dec 18</span>- [ ] Order UHMW wear strip, 30 ft
+<span style="display:block;background:#DCEAE3;color:#173B2A">+ - [ ] Book install window Dec 28 – Jan 2</span>
+## Scope
+<span style="display:block;background:#F3DDD5;color:#5E1D06">~ Target speed 42 ft/min at the infeed</span></pre>
+</div>
+<div>
+<div style="padding:10px 14px;font-size:13px;border-bottom:1px solid #DAD7D0"><b>Netting · from pc-3</b> <span style="color:#4A5050">· saved 12:38</span></div>
+<pre style="margin:0;padding:12px 14px;font:12.5px/1.75 'JetBrains Mono',monospace;color:#2B2F2F;white-space:pre-wrap">## Tasks
+- [x] Pull nameplate data from the Line 3 drive
+- [ ] Order UHMW wear strip, 30 ft
+<span style="display:block;background:#DCEAE3;color:#173B2A">+ - [ ] Reset side guide to 11-1/4 in (from jam review)</span>
+
+## Scope
+<span style="display:block;background:#F3DDD5;color:#5E1D06">~ Target speed 38 ft/min at the infeed</span></pre>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid #DAD7D0;background:#EFEDE8">
+<span style="font-size:12px;color:#2B2F2F">3 changes don't overlap · 1 does (Scope, target speed)</span>
+<div style="flex:1"></div>
+<button onClick="{{pickCopy}}" style="border:1px solid #CFCBC3;background:#FCFCFC;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600">Save as a copy</button>
+<button onClick="{{pickMerge}}" style="border:0;background:#5C7474;color:#F4F1EA;border-radius:6px;padding:9px 14px;font-size:12px;font-weight:600">Merge…</button>
+<button onClick="{{pickOver}}" style="border:1px solid #A8320E;background:#FCFCFC;color:#7A2508;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600">Overwrite</button>
+</div>
+</sc-if>
+
+<sc-if value="{{isMerge}}" hint-placeholder-val="{{false}}">
+<div style="padding:14px 16px;font-size:13px">
+<div style="color:#2B2F2F;margin-bottom:10px">Changes that don't overlap are already in. Choose for the one that does:</div>
+<pre style="margin:0 0 12px;padding:10px 12px;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:6px;font:12.5px/1.7 'JetBrains Mono',monospace;color:#2B2F2F;white-space:pre-wrap">- [ ] Confirm drive frame size with the vendor · due Dec 18   <span style="color:#4A5050">← pc-1</span>
+- [ ] Book install window Dec 28 – Jan 2                    <span style="color:#4A5050">← pc-1</span>
+- [ ] Reset side guide to 11-1/4 in (from jam review)       <span style="color:#4A5050">← pc-3</span></pre>
+<div style="border:1px solid #E5C2B4;border-radius:6px;background:#FBF1EC;padding:10px 12px">
+<div style="font-weight:600;margin-bottom:8px">Scope · target speed</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<sc-for list="{{keeps}}" as="k" hint-placeholder-count="3">
+<button onClick="{{k.pick}}" style="border:1px solid {{k.border}};background:{{k.bg}};color:{{k.ink}};border-radius:6px;padding:7px 12px;font-size:12px;font-weight:600">{{k.label}}</button>
+</sc-for>
+</div>
+<div style="margin-top:8px;font:12px 'JetBrains Mono',monospace;color:#2B2F2F;white-space:pre-line">{{keepText}}</div>
+</div>
+<div style="display:flex;gap:10px;margin-top:14px;align-items:center">
+<button onClick="{{back}}" style="border:1px solid #CFCBC3;background:#FCFCFC;border-radius:6px;padding:8px 14px;font-size:12px">Back</button>
+<div style="flex:1"></div>
+<button onClick="{{save}}" style="border:0;background:#5C7474;color:#F4F1EA;border-radius:6px;padding:9px 14px;font-size:12px;font-weight:600">Save merged version</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isResult}}" hint-placeholder-val="{{false}}">
+<div style="padding:28px 20px;font-size:14px;line-height:1.6">
+<div style="font-size:16px;font-weight:600;margin-bottom:6px">{{resultTitle}}</div>
+<div style="color:#2B2F2F">{{resultBody}}</div>
+<div style="display:flex;gap:10px;margin-top:16px"><button onClick="{{back}}" style="border:1px solid #CFCBC3;background:#FCFCFC;border-radius:6px;padding:8px 14px;font-size:12px">Try another choice</button><a href="Main.dc.html" style="background:#5C7474;color:#F4F1EA;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600">Back to the page</a></div>
+</div>
+</sc-if>
+</div>
+<div style="position:absolute;left:80px;top:690px"><span class="ptag">Jolt's window, not a Distill dialog (O6) · Overwrite sends the replaced version to .distill/trash/ · tab shows CONFLICT until resolved</span></div>
+</div>
+<dc-import name="StatusBar" scope="SHARED · QUEUED 1" words="412 words" view="CONFLICT" spec="§ Sync, conflicts and offline (O6)" hint-size="1160px,26px"></dc-import>
+</div>
+</div>
+<dc-import name="Taskbar" hint-size="1440px,48px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { step:'pick', keep:'theirs', result:null }; }
+  renderVals() {
+    const s = this.state;
+    const kt = { mine:'Target speed 42 ft/min at the infeed', theirs:'Target speed 38 ft/min at the infeed', both:'Target speed 42 ft/min at the infeed\nTarget speed 38 ft/min at the infeed (pc-3)' };
+    const keeps = [['mine','Keep mine (pc-1)'],['theirs','Keep theirs (pc-3)'],['both','Keep both']].map(([id,label]) => ({ label,
+      border: s.keep===id ? '#5C7474' : '#CFCBC3', bg: s.keep===id ? '#E3E9E8' : '#FCFCFC', ink: s.keep===id ? '#1F3434' : '#2B2F2F', pick: () => this.setState({ keep:id }) }));
+    const R = {
+      copy: ['Saved as a copy', 'The server version stays as Conveyor retrofit.md. Your offline version is saved beside it as "Conveyor retrofit (copy from pc-1 2026-12-12).md".'],
+      merge: ['Merged', 'Rev 43 written with all four task changes and your choice for the target speed. Both earlier versions remain in history on netting-host.'],
+      over: ['Overwritten', 'Your pc-1 version is now rev 43. The pc-3 version was moved to .distill/trash/ and can be restored for 30 days.'] };
+    const r = s.result ? R[s.result] : ['',''];
+    return { isPick: s.step==='pick', isMerge: s.step==='merge', isResult: s.step==='result', keeps, keepText: kt[s.keep],
+      resultTitle: r[0], resultBody: r[1],
+      pickCopy: () => this.setState({ step:'result', result:'copy' }), pickMerge: () => this.setState({ step:'merge' }),
+      pickOver: () => this.setState({ step:'result', result:'over' }), save: () => this.setState({ step:'result', result:'merge' }),
+      back: () => this.setState({ step:'pick', result:null }) };
+  }
+}
+</script>
+</body>
+</html>

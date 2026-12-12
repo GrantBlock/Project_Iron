@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — left sidebar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dmark{-webkit-mask:url(/_blob/447150cacc656e669e74ff82b30543fb) center/contain no-repeat;mask:url(/_blob/447150cacc656e669e74ff82b30543fb) center/contain no-repeat;background:#0B0B0A}
+</style>
+</helmet>
+<div style="width:280px;height:852px;box-sizing:border-box;display:flex;flex-direction:column;background:#ECEAE5;border-right:1px solid #D6D3CC;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;position:relative">
+
+<div style="display:flex;align-items:center;gap:10px;padding:12px 14px 10px">
+<div class="dmark" style="width:22px;height:22px" aria-hidden="true"></div>
+<div style="font-size:15px;font-weight:700;letter-spacing:-.01em">Distill</div>
+<div style="flex:1"></div>
+<button aria-label="Collapse sidebar" style="border:0;background:none;padding:4px;display:flex;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5050" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+</div>
+
+<div style="padding:0 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex">
+<button style="flex:1;border:0;background:#5C7474;color:#F4F1EA;font:600 13px Inter,sans-serif;border-radius:6px 0 0 6px;padding:8px 10px;display:flex;align-items:center;gap:8px;cursor:pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F4F1EA" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New page</button>
+<button onClick="{{toggleNew}}" aria-label="New from template" style="border:0;border-left:1px solid #4A6060;background:#5C7474;color:#F4F1EA;border-radius:0 6px 6px 0;padding:0 10px;cursor:pointer">▾</button>
+</div>
+<div style="display:flex;background:#E0DDD6;border-radius:6px;padding:2px;font-size:12px">
+<sc-for list="{{scopes}}" as="s" hint-placeholder-count="2">
+<sc-if value="{{s.on}}" hint-placeholder-val="{{false}}"><button onClick="{{s.pick}}" style="flex:1;border:0;background:#FCFCFC;border-radius:4px;padding:4px;font:600 12px Inter,sans-serif;cursor:pointer">{{s.label}}</button></sc-if>
+<sc-if value="{{s.off}}" hint-placeholder-val="{{true}}"><button onClick="{{s.pick}}" style="flex:1;border:0;background:none;border-radius:4px;padding:4px;font:12px Inter,sans-serif;color:#4A5050;cursor:pointer">{{s.label}}</button></sc-if>
+</sc-for>
+</div>
+<a href="Search.dc.html" style="display:flex;align-items:center;gap:8px;background:#F7F6F3;border:1px solid #D6D3CC;border-radius:6px;padding:7px 10px;font-size:13px;color:#4A5050;text-decoration:none">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4A5050" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search all notes<span style="flex:1"></span><span style="font:11px 'JetBrains Mono',monospace;color:#5B6060">Ctrl K</span></a>
+</div>
+
+<sc-if value="{{newOpen}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;left:12px;top:92px;z-index:9;width:256px;background:#FCFCFC;border:1px solid #CFCBC3;border-radius:8px;box-shadow:0 10px 30px rgba(11,11,10,.18);padding:6px;font-size:13px">
+<div style="font-size:11px;font-weight:600;color:#5B6060;padding:6px 8px 4px">NEW IN WORK VAULT › INBOX</div>
+<sc-for list="{{newItems}}" as="n" hint-placeholder-count="5">
+<button onClick="{{toggleNew}}" style="display:flex;width:100%;gap:10px;align-items:center;border:0;background:none;border-radius:5px;padding:6px 8px;text-align:left;font:13px Inter,sans-serif;cursor:pointer"><span style="width:8px;height:8px;border-radius:2px;background:{{n.color}}"></span><span style="flex:1">{{n.label}}</span><span style="font-size:11px;color:#5B6060">{{n.hint}}</span></button>
+</sc-for>
+<div style="border-top:1px solid #ECEAE5;margin-top:4px;padding:6px 8px 2px;font-size:12px;color:#3F5858">Manage templates…</div>
+</div>
+</sc-if>
+
+<div style="padding:12px 14px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;color:#5B6060">QUICK ACTIONS</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:0 12px">
+<a href="Canvas.dc.html" style="font-size:12px;color:#0B0B0A;background:#F7F6F3;border:1px solid #DAD7D0;border-radius:5px;padding:5px 8px;text-decoration:none">+ Meeting</a>
+<a href="Main.dc.html" style="font-size:12px;color:#0B0B0A;background:#F7F6F3;border:1px solid #DAD7D0;border-radius:5px;padding:5px 8px;text-decoration:none">+ Project</a>
+<a href="Main.dc.html" style="font-size:12px;color:#0B0B0A;background:#F7F6F3;border:1px solid #DAD7D0;border-radius:5px;padding:5px 8px;text-decoration:none">+ Daily note</a>
+<a href="JoltPicker.dc.html" style="font-size:12px;color:#0B0B0A;background:#F7F6F3;border:1px solid #DAD7D0;border-radius:5px;padding:5px 8px;text-decoration:none">Link Jolt file</a>
+</div>
+
+<div style="flex:1;overflow:auto;padding:10px 6px 0">
+<div style="padding:4px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;color:#5B6060">NOTEBOOKS</div>
+<sc-for list="{{books}}" as="b" hint-placeholder-count="3">
+<sc-if value="{{b.visible}}" hint-placeholder-val="{{true}}">
+<button onClick="{{b.toggle}}" style="display:flex;width:100%;align-items:center;gap:7px;border:0;background:none;padding:6px 8px;border-radius:5px;font:600 13px Inter,sans-serif;color:#0B0B0A;text-align:left;cursor:pointer">
+<span style="width:10px;color:#5B6060;font-weight:400">{{b.arrow}}</span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{b.ink}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>
+<span style="flex:1">{{b.label}}</span>
+<span style="font:600 9px/1 'JetBrains Mono',monospace;letter-spacing:.05em;color:{{b.badgeInk}};background:{{b.badgeBg}};border-radius:3px;padding:3px 5px">{{b.badge}}</span>
+</button>
+<sc-if value="{{b.open}}" hint-placeholder-val="{{true}}">
+<sc-for list="{{b.sections}}" as="sec" hint-placeholder-count="3">
+<a href="{{sec.href}}" style="display:flex;align-items:center;gap:8px;padding:5px 8px 5px 26px;font-size:13px;color:#0B0B0A;text-decoration:none;border-radius:5px">
+<span style="width:4px;height:16px;border-radius:2px;background:{{sec.color}}"></span><span style="flex:1">{{sec.label}}</span><span style="font-size:11px;color:#5B6060">{{sec.count}}</span></a>
+<sc-for list="{{sec.pages}}" as="p" hint-placeholder-count="2">
+<sc-if value="{{p.on}}" hint-placeholder-val="{{false}}"><a href="{{p.href}}" style="display:flex;align-items:center;gap:7px;margin:1px 4px 1px 38px;padding:5px 8px;font-size:13px;font-weight:600;color:#1F3434;background:#D9E3E1;border-radius:5px;text-decoration:none"><span style="flex:1">{{p.label}}</span><span style="font-size:10px;color:#3F5858">{{p.flag}}</span></a></sc-if>
+<sc-if value="{{p.off}}" hint-placeholder-val="{{true}}"><a href="{{p.href}}" style="display:flex;align-items:center;gap:7px;margin:1px 4px 1px 38px;padding:5px 8px;font-size:13px;color:#2B2F2F;border-radius:5px;text-decoration:none"><span style="flex:1">{{p.label}}</span><span style="font-size:10px;color:#5B6060">{{p.flag}}</span></a></sc-if>
+</sc-for>
+</sc-for>
+</sc-if>
+</sc-if>
+</sc-for>
+
+<div style="padding:12px 8px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;color:#5B6060">TAGS</div>
+<div style="display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 12px">
+<span style="font-size:12px;background:#E0DDD6;border-radius:4px;padding:2px 7px">#conveyor 12</span><span style="font-size:12px;background:#E0DDD6;border-radius:4px;padding:2px 7px">#line3 8</span><span style="font-size:12px;background:#E0DDD6;border-radius:4px;padding:2px 7px">#vfd 5</span><span style="font-size:12px;background:#E0DDD6;border-radius:4px;padding:2px 7px">#retrofit 4</span><span style="font-size:12px;background:#E0DDD6;border-radius:4px;padding:2px 7px">#shutdown 3</span>
+</div>
+</div>
+
+<div style="border-top:1px solid #D6D3CC;padding:10px 14px 8px">
+<div style="display:flex;justify-content:space-between;font-size:11px;color:#4A5050"><span>netting-host storage</span><span style="font-family:'JetBrains Mono',monospace">41.2 / 500 GB</span></div>
+<div style="height:4px;background:#D6D3CC;border-radius:2px;margin-top:5px"><div style="width:9%;height:4px;background:#5C7474;border-radius:2px"></div></div>
+<div style="display:flex;gap:4px;margin-top:10px;font-size:12px">
+<button style="border:0;background:none;padding:4px 6px;color:#2B2F2F;font:12px Inter,sans-serif;cursor:pointer">Appearance</button>
+<button style="border:0;background:none;padding:4px 6px;color:#2B2F2F;font:12px Inter,sans-serif;cursor:pointer">Trash</button>
+<button style="border:0;background:none;padding:4px 6px;color:#2B2F2F;font:12px Inter,sans-serif;cursor:pointer">Settings</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":null,"default":"editor"},"$preview":{"width":280,"height":852}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { scope:'all', newOpen:false, shut:{} }; }
+  renderVals() {
+    const s = this.state, act = this.props.active ?? 'editor';
+    const pg = (label, href, id, flag) => ({ label, href, flag: flag||'', on: act===id, off: act!==id });
+    const raw = [
+      { id:'work', label:'Work vault', scope:'shared', badge:'SHARED', ink:'#5C7474', sections:[
+        { label:'Projects', color:'#5C7474', count:'6', href:'Database.dc.html', pages:[ pg('Conveyor retrofit','Main.dc.html','editor'), pg('Line 3 guides','Main.dc.html','x1'), pg('VFD sizing','Main.dc.html','x2','Conflict') ] },
+        { label:'Meetings', color:'#8C6A52', count:'9', href:'Canvas.dc.html', pages:[ pg('Meeting 12-11 · site visit','Canvas.dc.html','meet','Canvas'), pg('Weekly 12-08','Canvas.dc.html','x3') ] },
+        { label:'Frag sessions', color:'#5B3A29', count:'3', href:'Distill.dc.html', pages:[ pg('Line 3 jam review','Distill.dc.html','jam') ] },
+        { label:'Inbox', color:'#646C6C', count:'2', href:'Main.dc.html', pages:[] } ] },
+      { id:'shop', label:'Shop notes', scope:'local', badge:'PC-1', ink:'#4A5050', sections:[
+        { label:'Printers', color:'#6C7464', count:'4', href:'Main.dc.html', pages:[] },
+        { label:'Daily', color:'#345CC4', count:'31', href:'Main.dc.html', pages:[] } ] },
+      { id:'old', label:'Old vault', scope:'local', badge:'OBSIDIAN', ink:'#4A5050', sections:[
+        { label:'Archive', color:'#646C6C', count:'212', href:'Main.dc.html', pages:[] } ] }
+    ];
+    const defaultShut = { old:true };
+    const books = raw.map(b => {
+      const shut = (b.id in s.shut) ? s.shut[b.id] : !!defaultShut[b.id];
+      const shared = b.scope==='shared';
+      return { ...b, open: !shut, arrow: shut ? '›' : '▾', visible: s.scope==='all' || s.scope===b.scope,
+        badgeBg: shared ? '#5C7474' : '#DAD7D0', badgeInk: shared ? '#F4F1EA' : '#2B2F2F',
+        toggle: () => this.setState({ shut: { ...s.shut, [b.id]: !shut } }) };
+    });
+    const scopes = [['all','All'],['shared','Shared'],['local','Local']].map(([id,label]) => ({ label, on: s.scope===id, off: s.scope!==id, pick: () => this.setState({ scope:id }) }));
+    const newItems = [
+      { label:'Blank page', hint:'Ctrl N', color:'#646C6C' }, { label:'Meeting', hint:'template', color:'#A08C4A' },
+      { label:'Project', hint:'template', color:'#A08C4A' }, { label:'Site visit', hint:'custom', color:'#5C7474' },
+      { label:'Daily note', hint:'today', color:'#345CC4' }, { label:'From Jolt clipboard', hint:'clip', color:'#E25822' } ];
+    return { books, scopes, newItems, newOpen: s.newOpen, toggleNew: () => this.setState({ newOpen: !s.newOpen }) };
+  }
+}
+</script>
+</body>
+</html>

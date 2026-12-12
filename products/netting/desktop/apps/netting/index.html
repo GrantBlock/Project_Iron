@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netting hub</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#F4F1EA;color:#0B0B0A;font:14px/1.5 Inter,system-ui,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:22px 28px;background:#0B0B0A;color:#F3F2EF}
+header img{width:56px;height:56px;image-rendering:pixelated}
+h1{margin:0;font-size:30px;line-height:1.05;letter-spacing:-.02em}
+header p{margin:4px 0 0;color:#C9CBC6}
+.status{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:12px;color:#C9CBC6;white-space:nowrap}
+.status b{display:flex;align-items:center;gap:6px;color:#F3F2EF;font-weight:500}
+.status b::before{content:"";width:8px;height:8px;border-radius:4px;background:#7FB39B}
+main{padding:20px 28px 32px;display:flex;flex-direction:column;gap:26px}
+h2{margin:0 0 10px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.card{display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 12px;padding:14px;background:#fff;border-radius:12px;box-shadow:0 0 0 1px #E0DCD2}
+.card img{width:44px;height:44px;image-rendering:pixelated;grid-row:span 2}
+.card h3{margin:0;font-size:15px}
+.card p{margin:0;color:#4E554E;font-size:13px}
+.card small{grid-column:1/-1;margin-top:8px;color:#6A6F69;font-size:12px}
+.card .row{grid-column:1/-1;display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center;align-self:end}
+button{font:inherit;border:0;border-radius:999px;padding:6px 14px;background:#0B0B0A;color:#F3F2EF;font-weight:500;cursor:pointer;min-height:34px}
+button.ghost{background:transparent;color:#0B0B0A;box-shadow:inset 0 0 0 1px #B4BAB4}
+button:focus-visible{outline:2px solid #345CC4;outline-offset:2px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw div{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px #E0DCD2;font-size:12.5px}
+.sw i{width:22px;height:22px;border-radius:5px}
+.sw code{font:500 12px "JetBrains Mono",monospace;color:#4E554E}
+ol{margin:0;padding-left:20px}ol li{margin:4px 0}
+code{font:500 12.5px "JetBrains Mono",monospace;background:#E9E5DA;padding:1px 5px;border-radius:4px}
+.note{color:#6A6F69;font-size:12.5px;margin:8px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <img src="../../icons/netting.svg" alt="">
+  <div><h1>Netting</h1><p>Every app on this desktop talks to this host.</p></div>
+  <div class="status"><b>netting-host · tailnet</b><span>pc-1 · office · 8 apps installed</span></div>
+</header>
+<main>
+  <section>
+    <h2>Apps on this desktop</h2>
+    <div class="grid" id="apps"></div>
+  </section>
+  <section>
+    <h2>Icon grounds</h2>
+    <div class="sw" id="sw"></div>
+    <p class="note">Netting, Shatter, Collide, Frag and Jolt use the icons from the Shatter canvas (App Icon Design Tokens rev 2). Distill uses its own slate ground. Burst and Hoard icons here are stand-ins drawn with the same speckle rules until real ones are made.</p>
+  </section>
+  <section>
+    <h2>Adding an app</h2>
+    <ol>
+      <li>Put the app's files in <code>apps/&lt;id&gt;/</code>: a plain HTML page, a built web app, or design-canvas <code>.dc.html</code> files with a <code>support.js</code> beside them.</li>
+      <li>Add a 32 × 32 speckle icon at <code>icons/&lt;id&gt;.svg</code>.</li>
+      <li>Add an entry to <code>os/apps.js</code>: name, ground colour, about, and its screens.</li>
+    </ol>
+  </section>
+</main>
+<script>
+{
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const draw = APPS => {
+    const list = [...APPS.filter(a => a.group === 'core'), ...APPS.filter(a => a.group !== 'core')];
+    document.getElementById('apps').innerHTML = list.map(a => `<div class="card"><img src="../../${esc(a.icon)}" alt=""><h3>${esc(a.name)}</h3><p>${esc(a.about)}</p><small>${esc(a.source)} · ${a.screens.length} screen${a.screens.length > 1 ? 's' : ''}</small>` +
+      (a.id === 'netting' ? `<div class="row"><button type="button" data-app="netting" data-screen="1">Taskbar board</button><button type="button" class="ghost" data-app="netting" data-screen="2">Taskbar part</button></div>` : `<div class="row"><button type="button" data-app="${a.id}">Open</button></div>`) + '</div>').join('');
+    document.getElementById('sw').innerHTML = list.map(a => `<div><i style="background:${esc(a.ground)}"></i>${esc(a.name)} <code>${esc(a.ground)}</code></div>`).join('');
+  };
+  let APPS = null;
+  try { APPS = parent.NETTING_APPS; } catch (e) { /* opened on its own */ }
+  if (APPS) draw(APPS);
+  else { const s = document.createElement('script'); s.src = '../../os/apps.js'; s.onload = () => draw(window.NETTING_APPS || []); document.head.appendChild(s); }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button[data-app]'); if (!b) return;
+    parent.postMessage({ netting: 'open', app: b.dataset.app, screen: b.dataset.screen ? +b.dataset.screen : undefined }, '*');
+  });
+}
+</script>
+</body>
+</html>

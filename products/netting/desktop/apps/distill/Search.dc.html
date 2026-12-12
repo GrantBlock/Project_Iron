@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — Search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.ptag{font:500 10px/1.3 'JetBrains Mono',monospace;color:#5A4A00;background:#FFF6C8;border:1px dashed #B39B1E;border-radius:3px;padding:2px 6px}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;background:#0B0B0A;overflow:hidden">
+<div style="display:flex;height:852px">
+<dc-import name="LeftNav" active="editor" hint-size="280px,852px"></dc-import>
+<div style="width:1160px;display:flex;flex-direction:column;background:#F3F2EF;position:relative">
+<dc-import name="TabBar" active="editor" hint-size="1160px,40px"></dc-import>
+<div style="height:786px;position:relative;overflow:hidden;background-color:#E9E7E2;background-image:radial-gradient(#CFCBC2 1px,transparent 1px);background-size:16px 16px">
+<!-- page behind -->
+<div style="width:680px;height:760px;margin:60px auto 0;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:4px;padding:44px 64px;box-sizing:border-box">
+<div style="width:260px;height:26px;background:#E4E2DC;border-radius:4px"></div>
+<div style="width:520px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:28px"></div><div style="width:480px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:10px"></div><div style="width:500px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:10px"></div>
+</div>
+<div style="position:absolute;inset:0;background:rgba(11,11,10,.28)"></div>
+
+<!-- palette -->
+<div style="position:absolute;left:220px;top:48px;width:720px;background:#FCFCFC;border:1px solid #CFCBC3;border-radius:10px;box-shadow:0 18px 50px rgba(11,11,10,.28);overflow:hidden">
+<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #E4E2DC">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4A5050" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<label for="q" style="position:absolute;left:-9999px">Search all notes</label>
+<input id="q" value="{{q}}" onInput="{{onQ}}" placeholder="Search titles, text, #tags, [[links]]" style="flex:1;border:0;outline:none;font:16px Inter,sans-serif;color:#0B0B0A;background:none">
+<span style="font:11px 'JetBrains Mono',monospace;color:#5B6060">{{count}} results · 38 ms</span>
+<a href="Main.dc.html" aria-label="Close search" style="font:11px 'JetBrains Mono',monospace;color:#4A5050;border:1px solid #D6D3CC;border-radius:4px;padding:2px 6px">Esc</a>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid #E4E2DC;font-size:12px">
+<sc-for list="{{scopes}}" as="s" hint-placeholder-count="3">
+<sc-if value="{{s.on}}" hint-placeholder-val="{{false}}"><button onClick="{{s.pick}}" style="border:0;background:#0B0B0A;color:#F4F1EA;border-radius:12px;padding:4px 10px;font-size:12px">{{s.label}}</button></sc-if>
+<sc-if value="{{s.off}}" hint-placeholder-val="{{true}}"><button onClick="{{s.pick}}" style="border:1px solid #D6D3CC;background:#FCFCFC;color:#2B2F2F;border-radius:12px;padding:3px 10px;font-size:12px">{{s.label}}</button></sc-if>
+</sc-for>
+<span style="width:1px;background:#E4E2DC;margin:0 4px"></span>
+<span style="border:1px solid #D6D3CC;border-radius:12px;padding:3px 10px">Notebook: any ▾</span>
+<span style="border:1px solid #D6D3CC;border-radius:12px;padding:3px 10px">Tag: any ▾</span>
+<span style="border:1px solid #D6D3CC;border-radius:12px;padding:3px 10px">Updated: any ▾</span>
+<span style="border:1px solid #D6D3CC;border-radius:12px;padding:3px 10px">Has: task · image · ink ▾</span>
+</div>
+<div style="max-height:470px;overflow:auto;padding:6px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+<div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;padding:8px 10px 4px">{{g.label}}</div>
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+<a href="{{r.href}}" style="display:flex;gap:12px;align-items:flex-start;padding:8px 10px;border-radius:6px;color:#0B0B0A;text-decoration:none;background:{{r.bg}}">
+<span style="width:4px;align-self:stretch;border-radius:2px;background:{{r.color}}"></span>
+<span style="flex:1;min-width:0">
+<span style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600">{{r.title}}<span style="font:600 9px/1 'JetBrains Mono',monospace;letter-spacing:.05em;color:{{r.badgeInk}};background:{{r.badgeBg}};border-radius:3px;padding:3px 5px">{{r.scope}}</span></span>
+<span style="display:block;font-size:13px;line-height:1.5;color:#4A5050;margin-top:2px">{{r.pre}}<mark style="background:#FBEFA6;color:#0B0B0A;padding:0 1px">{{r.hit}}</mark>{{r.post}}</span>
+<span style="display:block;font:11px 'JetBrains Mono',monospace;color:#5B6060;margin-top:3px">{{r.path}}</span>
+</span>
+</a>
+</sc-for>
+</sc-for>
+<sc-if value="{{none}}" hint-placeholder-val="{{false}}"><div style="padding:30px;text-align:center;color:#4A5050;font-size:13px">No notes match. Try a #tag or fewer words.</div></sc-if>
+</div>
+<div style="display:flex;gap:16px;padding:8px 14px;border-top:1px solid #E4E2DC;background:#F7F6F3;font:11px 'JetBrains Mono',monospace;color:#4A5050">
+<span>↑↓ move</span><span>Enter open</span><span>Ctrl+Enter open beside</span><span>Tab filter</span><span style="flex:1"></span><span>5,000 notes indexed on pc-1</span>
+</div>
+</div>
+<div style="position:absolute;left:220px;top:716px"><span class="ptag">Type to filter · one box for Quick open (titles) and full-text search · success criterion 3: &lt; 1 s at 5,000 notes</span></div>
+</div>
+<dc-import name="StatusBar" scope="SHARED" words="412 words" view="SEARCH" spec="§ Screens and layout · Search all notes" hint-size="1160px,26px"></dc-import>
+</div>
+</div>
+<dc-import name="Taskbar" hint-size="1440px,48px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { q:'guide', scope:'all' }; }
+  renderVals() {
+    const s = this.state;
+    const data = [
+      { kind:'PAGES', title:'Line 3 guides', scope:'shared', path:'Work vault/Projects/Line 3 guides.md', text:'Side guide spacing, lead-ins and wear strip for the Line 3 infeed.', href:'Main.dc.html', color:'#5C7474' },
+      { kind:'PAGES', title:'Conveyor retrofit', scope:'shared', path:'Work vault/Projects/Conveyor retrofit.md', text:'Target speed 42 ft/min at the infeed, matched to the guide spacing.', href:'Main.dc.html', color:'#5C7474' },
+      { kind:'PAGES', title:'Line 3 jam review', scope:'shared', path:'Work vault/Frag sessions/Line 3 jam review.md', text:'Jam forms where the side guide narrows about 3/8 in past roller 14.', href:'Distill.dc.html', color:'#5B3A29' },
+      { kind:'BLOCKS', title:'Meeting 12-11 · site visit', scope:'shared', path:'Next Steps · ink transcribed', text:'Measure guide gap at rollers 12 to 16 before ordering wear strip.', href:'Canvas.dc.html', color:'#8C6A52' },
+      { kind:'BLOCKS', title:'Printer enclosure', scope:'local', path:'Shop notes/Printers/Printer enclosure.md · pc-1', text:'Filament guide tube rubs the door hinge, reroute left.', href:'Main.dc.html', color:'#6C7464' },
+      { kind:'BLOCKS', title:'2024 line audit', scope:'local', path:'Old vault/Archive/2024 line audit.md · Obsidian', text:'Guide rails on Line 2 replaced with UHMW, no jams since.', href:'Main.dc.html', color:'#646C6C' },
+      { kind:'TAGS', title:'#line3', scope:'shared', path:'8 pages', text:'Line 3 guides, Conveyor retrofit, Line 3 jam review and 5 more', href:'Database.dc.html', color:'#5C7474' }
+    ];
+    const q = (s.q || '').trim().toLowerCase();
+    const rows = data.filter(d => (s.scope==='all' || d.scope===s.scope) && (!q || (d.title + ' ' + d.text).toLowerCase().includes(q))).map((d,i) => {
+      const t = d.text, k = q ? t.toLowerCase().indexOf(q) : -1;
+      const shared = d.scope==='shared';
+      return { ...d, pre: k>=0 ? t.slice(0,k) : t, hit: k>=0 ? t.slice(k,k+q.length) : '', post: k>=0 ? t.slice(k+q.length) : '',
+        scope: shared ? 'SHARED' : 'LOCAL', badgeBg: shared ? '#5C7474' : '#DAD7D0', badgeInk: shared ? '#F4F1EA' : '#2B2F2F', bg: i===0 ? '#EEF2F1' : 'transparent' };
+    });
+    const groups = ['PAGES','BLOCKS','TAGS'].map(k => ({ label:k, rows: rows.filter(r => r.kind===k) })).filter(g => g.rows.length);
+    const scopes = [['all','All'],['shared','Shared · netting-host'],['local','Local · pc-1']].map(([id,label]) => ({ label, on: s.scope===id, off: s.scope!==id, pick: () => this.setState({ scope:id }) }));
+    return { q: s.q, onQ: e => this.setState({ q: e.target.value }), groups, scopes, count: rows.length, none: rows.length===0 };
+  }
+}
+</script>
+</body>
+</html>

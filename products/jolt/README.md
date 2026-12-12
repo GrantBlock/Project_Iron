@@ -4,7 +4,8 @@ Desktop file explorer (Local and Shared tabs), synced clipboard history and a fi
 
 - Prototype: `design/prototype/index.html`, updated 2026-12-12 from Grant's "Jolt concept prototype" artifact (`TByD1feRyZ5U8TVpoB751U`, version 1797098099). Layout rules: "Prototype layout" below.
 - Icon: draft, `design/app-icons/` (Rev 2).
-- Brief: **no `START.md` yet** (Grant is writing it). A run starts only once it is here.
+- Brief: `SPEC.md` (feature spec, Draft, 2026-12-11) and `HANDOFF.md` (draft board T1–T11, not scheduled), from Grant's Jolt planning chat, added 2026-12-12. **Not ready to run:** tickets are cut only after Grant answers OPEN J1–J12 in `SPEC.md`.
+- Note (Planner, 2026-12-12): `SPEC.md` screens 1–2 (Local/Shared split) predate the prototype redlines below; the build follows the prototype layout. J11 (Shatter T5 clipboard) is overtaken: Shatter Run 1 finished T5 with its own clipboard. The 2026-12-12 decisions (conflict window, links not copies, AI rule, .jolt) are not in `SPEC.md` yet.
 
 ## Recorded for the brief (Grant 2026-12-12)
 

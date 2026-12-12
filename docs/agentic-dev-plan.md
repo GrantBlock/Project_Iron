@@ -166,6 +166,11 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: Frag Run 1 continues in the daytime from 12:45 PM Central (T4 onward), on Grant's go-ahead before his 1:40 PM usage reset (Grant).
 - [stated] 2026-12-12: Jolt prototype layout (Grant's redlines, `products/jolt/README.md` "Prototype layout"): Explorer-style window with path tabs, Shatter-style address bar, columns Open | folder sidebar | files | Clipboard; sidebar Frequent (pinned + automatic), History (collapsed), Shared, This PC, Other devices; folders only are pinned; one Collide-style toolbar in the file area; Open is a read-only last save with Open in Collide to edit.
 - [stated] 2026-12-12: Jolt prototype sizes and limits kept as built: folder sidebar 260 px, file area 530 px while Open is expanded, Clipboard 270 px, collapsed strips 44 px; Frequent adds up to 3 automatic folders; History keeps 12 (Grant).
+- [stated] 2026-12-12: New apps, such as Burst, are added on the end of the app order (Grant). Burst (planner for the agents' nightly runs) is item 8 in `docs/app-roadmap.md` and last in `docs/run-queue.md`.
+- [stated] 2026-12-12: Collide and Shatter are the only apps built so far; the others are prototypes (Grant).
+- [stated] 2026-12-12: Grant's Netting OS desktop doc pack goes in the repo: `products/netting/desktop/` (runs every prototype as an app), with stubs `products/distill/README.md` and `products/burst/README.md` pointing at their designs there. The Jolt feature spec and draft board (`products/jolt/SPEC.md`, `HANDOFF.md`, 2026-12-11) are added; tickets wait on OPEN J1–J12 (Grant).
+- [stated] 2026-12-12: The current Jolt prototype is Grant's artifact "Jolt concept prototype", version 1797098099 (already in `products/jolt/design/prototype/`) (Grant).
+- [stated] 2026-12-12: The run queue continues past the Monday 2026-12-14 reset, in off hours only (9:00 PM – 9:00 AM Central), to Monday 2026-12-21 9:00 AM (Grant).
 
 ## Roles
 

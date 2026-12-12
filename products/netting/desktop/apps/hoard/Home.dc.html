@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hoard — S1 Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Overpass';src:url("/_blob/f0568e615af799de03897e617d1a43d6") format('woff2');font-weight:300 800;font-display:swap}
+@font-face{font-family:'Overpass Mono';src:url("/_blob/2397ef4ff1c2765d5f84c8677e1b48c0") format('woff2');font-weight:400 500;font-display:swap}
+body{margin:0;background:#141416}
+*{box-sizing:border-box}
+a{color:#d6b25e;text-decoration:none}a:hover{color:#ececed}
+input::placeholder{color:#6b6b72}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #d6b25e;outline-offset:2px}
+[data-hscroll]{scrollbar-width:none}[data-hscroll]::-webkit-scrollbar{display:none}
+</style>
+</helmet>
+<div style="position:relative;width:402px;height:874px;overflow:hidden;background:#1e1e20;color:#ececed;font-family:'Overpass','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <div aria-hidden="true" style="position:absolute;top:11px;left:50%;width:124px;height:36px;margin-left:-62px;border-radius:20px;background:#000;z-index:3"></div>
+
+  <div data-hscroll="true" style="height:100%;overflow-y:auto;padding:62px 0 240px">
+    <header style="display:flex;align-items:center;gap:12px;padding:8px 20px 0">
+      <img src="/_blob/1368ba8acb070314ec8215bf4f020a07" alt="" style="width:36px;height:36px;border-radius:8px">
+      <div style="flex:1;font-size:14px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;padding-top:2px">Hoard</div>
+      <span role="img" aria-label="{{ statusLabel }}" style="width:10px;height:10px;border-radius:5px;background:{{ statusColor }}"></span>
+      <button aria-label="Settings" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:none;border-radius:12px;background:rgba(154,116,32,0.22);color:#d6b25e;font:inherit;font-size:17px;font-weight:700;padding-top:3px;cursor:pointer">G</button>
+    </header>
+
+    <sc-if value="{{ offline }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;align-items:center;gap:10px;margin:16px 20px 0;padding:12px 14px 10px;border-radius:14px;background:#353538;border:1px solid rgba(255,255,255,0.08);font-size:15px">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e8a64a" stroke-width="2"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"></path></svg>
+        <span style="flex:1">Netting not answering · as of 14:02</span>
+      </div>
+    </sc-if>
+
+    <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Hoard home</h1>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:24px 20px 0">
+      <a href="Frag.dc.html" style="height:228px;display:flex;flex-direction:column;justify-content:space-between;padding:18px;border-radius:20px;background:#9a7420;color:#ffffff">
+        <div style="display:flex;justify-content:space-between">
+          <div style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,0.35)"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"></path></svg></div>
+          <div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;background:rgba(255,255,255,0.16)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"></path></svg></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:32px;font-weight:800;line-height:1;letter-spacing:-0.01em;text-transform:uppercase">Frag</div>
+          <div style="font-size:15px;font-weight:600;line-height:1.25;color:rgba(255,255,255,0.88)">Ask about a session</div>
+        </div>
+      </a>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <a href="Camera.dc.html" style="flex:1;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:18px;background:#353538;border:1px solid rgba(255,255,255,0.06);color:#ececed">
+          <div style="display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:999px;border:1px solid rgba(255,255,255,0.1);color:#d6b25e"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg></div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+            <div style="font-size:17px;font-weight:800;line-height:1;text-transform:uppercase">Camera</div>
+            <div style="font-family:'Overpass Mono',monospace;font-size:10px;letter-spacing:0.04em;color:#9d9da3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Photo to Jolt</div>
+          </div>
+        </a>
+        <a href="Shared.dc.html" style="flex:1;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:18px;background:#29292c;border:1px solid rgba(255,255,255,0.06);color:#ececed">
+          <div style="display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:999px;border:1px solid rgba(255,255,255,0.1);color:#d6b25e"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"></path></svg></div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+            <div style="font-size:17px;font-weight:800;line-height:1;text-transform:uppercase">Jolt</div>
+            <div style="font-family:'Overpass Mono',monospace;font-size:10px;letter-spacing:0.04em;color:#9d9da3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">4 new clips</div>
+          </div>
+        </a>
+        <a href="Shared.dc.html" style="flex:1;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:18px;background:#29292c;border:1px solid rgba(255,255,255,0.06);color:#ececed">
+          <div style="display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:999px;border:1px solid rgba(255,255,255,0.1);color:#d6b25e"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16zM14 7l3 3"></path></svg></div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+            <div style="font-size:17px;font-weight:800;line-height:1;text-transform:uppercase">Collide</div>
+            <div style="font-family:'Overpass Mono',monospace;font-size:10px;letter-spacing:0.04em;color:#9d9da3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">For markup</div>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    <section style="display:flex;flex-direction:column;padding:28px 20px 0">
+      <div style="display:flex;align-items:center;height:40px;font-family:'Overpass Mono',monospace;font-size:13px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;color:#9d9da3">Scatter</div>
+      <div data-hscroll="true" style="display:flex;gap:8px;overflow-x:auto">
+        <sc-for list="{{ pcs }}" as="p" hint-placeholder-count="3">
+          <button style="flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:64px;padding:11px 14px 9px;border-radius:14px;border:1px solid rgba(255,255,255,0.06);background:#29292c;color:#ececed;font:inherit;text-align:left;cursor:pointer">
+            <span style="display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600"><span aria-hidden="true" style="width:8px;height:8px;border-radius:4px;background:{{ p.color }}"></span>{{ p.name }}</span>
+            <span style="font-family:'Overpass Mono',monospace;font-size:11px;letter-spacing:0.04em;color:#9d9da3">{{ p.status }}</span>
+          </button>
+        </sc-for>
+      </div>
+    </section>
+
+    <section style="display:flex;flex-direction:column;padding:24px 20px 0">
+      <div style="display:flex;align-items:center;justify-content:space-between;height:44px;border-bottom:1px solid rgba(255,255,255,0.07)">
+        <div style="font-family:'Overpass Mono',monospace;font-size:13px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;color:#9d9da3;padding-top:2px">HISTORY</div>
+        <a href="Shared.dc.html" style="font-size:14px;font-weight:500;letter-spacing:0.05em;text-transform:uppercase;padding:12px 0 10px">See all</a>
+      </div>
+      <sc-for list="{{ recent }}" as="f" hint-placeholder-count="5">
+        <a href="{{ f.href }}" style="display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.07);color:#ececed">
+          <span style="width:40px;flex-shrink:0;font-family:'Overpass Mono',monospace;font-size:11px;font-weight:500;color:#d6b25e">{{ f.ext }}</span>
+          <span style="flex:1;min-width:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ f.name }}</span>
+          <span style="font-family:'Overpass Mono',monospace;font-size:11px;color:#9d9da3">{{ f.when }}</span>
+        </a>
+      </sc-for>
+    </section>
+  </div>
+
+  <div style="position:absolute;left:12px;right:12px;bottom:108px;display:flex;flex-direction:column;gap:6px;padding-top:14px;background:linear-gradient(to bottom, rgba(30,30,32,0) 0, #1e1e20 14px)">
+    <div style="padding-left:8px;font-family:'Overpass Mono',monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#9d9da3">To session · Conveyor guard markup</div>
+    <div style="display:flex;align-items:center;gap:6px;height:64px;padding:0 8px;border-radius:20px;background:#f1f1ef;color:#1e1e20;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9),0 12px 32px rgba(0,0,0,0.3)">
+      <div role="group" aria-label="Composer mode" style="display:flex;flex-shrink:0;padding:3px;border-radius:12px;background:#dedcd7">
+        <button onClick="{{ setAsk }}" aria-pressed="{{ askOn }}" disabled="{{ offline }}" style="height:40px;padding:3px 10px 0;border:none;border-radius:9px;background:{{ askBg }};color:{{ askColor }};font:inherit;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;cursor:pointer">Ask</button>
+        <button onClick="{{ setNote }}" aria-pressed="{{ noteOn }}" style="height:40px;padding:3px 10px 0;border:none;border-radius:9px;background:{{ noteBg }};color:{{ noteColor }};font:inherit;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;cursor:pointer">Note</button>
+      </div>
+      <label for="cmp" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Message</label>
+      <input id="cmp" value="{{ draft }}" onChange="{{ onDraft }}" placeholder="{{ placeholder }}" style="flex:1;min-width:0;height:100%;background:none;border:none;outline:none;color:#1e1e20;font:inherit;font-size:16px;padding-top:3px">
+      <a href="Frag.dc.html" aria-label="Add photo to this session" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex-shrink:0;color:#5a4310"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg></a>
+      <button aria-label="Send" onClick="{{ send }}" style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;flex-shrink:0;border:none;border-radius:14px;background:{{ sendBg }};color:#fff;cursor:pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+    </div>
+  </div>
+
+  <nav style="position:absolute;left:12px;right:12px;bottom:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:68px;padding:4px;border-radius:20px;background:#29292c;border:1px solid rgba(255,255,255,0.06)">
+    <a href="Home.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;background:rgba(154,116,32,0.22);color:#d6b25e"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Home</span></a>
+    <a href="Shared.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;color:#9d9da3"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Jolt</span></a>
+    <a href="Frag.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;color:#9d9da3"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Frag</span></a>
+    <a href="Ports.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;color:#9d9da3"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 9h16"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Scatter</span></a>
+  </nav>
+  <div aria-hidden="true" style="position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#ececed"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"offline":{"editor":"boolean","default":false,"tsType":"boolean"},"$preview":{"width":402,"height":874}}'>
+const PCS = [
+  { name: "BOXX workstation", status: "Online · direct", color: "#d6b25e" },
+  { name: "Field laptop", status: "Online · relayed", color: "#e8a64a" },
+  { name: "Shop PC", status: "Offline · 2 h ago", color: "#7c7c82" }
+];
+const RECENT = [
+  { ext: "MD", name: "cobot-cell-sow-notes.md", when: "9:12 PM", href: "Markdown.dc.html" },
+  { ext: "JPG", name: "IMG_2042.jpg", when: "8:51 PM", href: "Shared.dc.html" },
+  { ext: "PNG", name: "snip-side-guide-bracket.png", when: "8:47 PM", href: "Shared.dc.html" },
+  { ext: "MD", name: "hoard-run1-notes.md", when: "Yesterday", href: "Markdown.dc.html" },
+  { ext: "PDF", name: "ACS580-washdown-datasheet.pdf", when: "Dec 9", href: "Shared.dc.html" }
+];
+class Component extends DCLogic {
+  state = { mode: "ask", draft: "" };
+  renderVals() {
+    const offline = this.props.offline ?? false;
+    const mode = offline ? "note" : this.state.mode;
+    const draft = this.state.draft;
+    const on = (m) => mode === m;
+    return {
+      offline,
+      statusColor: offline ? "#7c7c82" : "#d6b25e",
+      statusLabel: offline ? "Netting not answering" : "Online",
+      pcs: offline ? PCS.map(p => ({ ...p, status: "as of 14:02", color: "#7c7c82" })) : PCS,
+      recent: RECENT,
+      askOn: on("ask") ? "true" : "false", noteOn: on("note") ? "true" : "false",
+      askBg: on("ask") ? "#9a7420" : "transparent", askColor: on("ask") ? "#ffffff" : (offline ? "#a8a6a0" : "#5a4310"),
+      noteBg: on("note") ? "#9a7420" : "transparent", noteColor: on("note") ? "#ffffff" : "#5a4310",
+      setAsk: () => this.setState({ mode: "ask" }), setNote: () => this.setState({ mode: "note" }),
+      placeholder: mode === "ask" ? "Ask Frag…" : "Add a note…",
+      draft, onDraft: e => this.setState({ draft: e.target.value }),
+      sendBg: draft.trim() ? "#9a7420" : "#c9c9c6",
+      send: () => this.setState({ draft: "" })
+    };
+  }
+}
+</script>
+</body>
+</html>

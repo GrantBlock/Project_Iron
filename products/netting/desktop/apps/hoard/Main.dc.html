@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hoard — S0 Pair</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Overpass';src:url("/_blob/f0568e615af799de03897e617d1a43d6") format('woff2');font-weight:300 800;font-display:swap}
+@font-face{font-family:'Overpass Mono';src:url("/_blob/2397ef4ff1c2765d5f84c8677e1b48c0") format('woff2');font-weight:400 500;font-display:swap}
+body{margin:0;background:#141416}
+*{box-sizing:border-box}
+a{color:#d6b25e;text-decoration:none}a:hover{color:#ececed}
+input::placeholder{color:#7c7c82}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #d6b25e;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:402px;height:874px;overflow:hidden;background:#1e1e20;color:#ececed;font-family:'Overpass','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <div aria-hidden="true" style="position:absolute;top:11px;left:50%;width:124px;height:36px;margin-left:-62px;border-radius:20px;background:#000"></div>
+
+  <div style="display:flex;flex-direction:column;gap:18px;padding:84px 20px 0">
+    <img src="/_blob/1368ba8acb070314ec8215bf4f020a07" alt="Hoard" style="width:48px;height:48px;border-radius:12px">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font-family:'Overpass Mono',monospace;font-size:13px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;color:#d6b25e">Netting · [netting-host]</div>
+      <h1 style="margin:0;font-size:42px;font-weight:800;letter-spacing:-0.01em;line-height:0.98;text-transform:uppercase">Pair this phone</h1>
+      <p style="margin:0;font-size:16px;line-height:1.45;color:#9d9da3">Open Add phone on your Netting dashboard. Everything goes over your own tailnet.</p>
+    </div>
+
+    <ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;border-top:1px solid rgba(255,255,255,0.07)">
+      <sc-for list="{{ steps }}" as="s" hint-placeholder-count="4">
+        <li style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid rgba(255,255,255,0.07)">
+          <div style="display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:12px;background:{{ s.badgeBg }};color:{{ s.badgeColor }};font-family:'Overpass Mono',monospace;font-size:15px;font-weight:500">{{ s.n }}</div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+            <div style="font-size:17px;font-weight:600">{{ s.title }}</div>
+            <div style="font-size:14px;color:#9d9da3">{{ s.detail }}</div>
+          </div>
+          <div style="font-family:'Overpass Mono',monospace;font-size:12px;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:{{ s.color }}">{{ s.state }}</div>
+        </li>
+      </sc-for>
+    </ol>
+
+    <sc-if value="{{ askName }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <label for="dev" style="font-family:'Overpass Mono',monospace;font-size:13px;font-weight:500;letter-spacing:0.1em;text-transform:uppercase;color:#9d9da3">Phone name</label>
+        <input id="dev" value="{{ name }}" onChange="{{ onName }}" style="height:56px;padding:4px 16px 0;border-radius:16px;border:1px solid rgba(255,255,255,0.08);background:#29292c;color:#ececed;font:inherit;font-size:18px">
+      </div>
+    </sc-if>
+  </div>
+
+  <div style="position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:10px;padding:16px 20px 40px">
+    <sc-if value="{{ notDone }}" hint-placeholder-val="{{ true }}">
+      <button onClick="{{ next }}" style="height:60px;border:none;border-radius:16px;background:#9a7420;color:#ffffff;font:inherit;font-size:17px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer">{{ action }}</button>
+    </sc-if>
+    <sc-if value="{{ done }}" hint-placeholder-val="{{ false }}">
+      <a href="Home.dc.html" style="display:flex;align-items:center;justify-content:center;height:60px;border-radius:16px;background:#9a7420;color:#ffffff;font-size:17px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase">Open Hoard</a>
+    </sc-if>
+    <div style="text-align:center;font-family:'Overpass Mono',monospace;font-size:12px;letter-spacing:0.06em;color:#9d9da3">No Google, Apple or Microsoft account</div>
+  </div>
+  <div aria-hidden="true" style="position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#ececed"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":402,"height":874}}'>
+const STEPS = [
+  { title: "Tailscale on Headscale", todo: "Scan the dashboard QR key", ok: "Joined as tag:phone", action: "I've joined the tailnet" },
+  { title: "Trust the Netting CA", todo: "Install profile, turn on full trust", ok: "Certificate trusted", action: "Check certificate" },
+  { title: "Scan pairing code", todo: "Single use, valid 10 min", ok: "Paired · device token saved", action: "Scan pairing code" },
+  { title: "Name this phone", todo: "Shown on notes from this phone", ok: "Named", action: "Finish pairing" }
+];
+class Component extends DCLogic {
+  state = { step: 1, name: "Grant iPhone" };
+  renderVals() {
+    const { step, name } = this.state;
+    return {
+      steps: STEPS.map((s, i) => {
+        const done = i < step, cur = i === step;
+        return { n: done ? "✓" : String(i + 1), title: s.title, detail: done ? s.ok : s.todo,
+          state: done ? "Done" : cur ? "Now" : "",
+          color: done ? "#d6b25e" : "#ececed",
+          badgeBg: done ? "#9a7420" : cur ? "rgba(154,116,32,0.22)" : "#29292c",
+          badgeColor: done ? "#ffffff" : cur ? "#d6b25e" : "#9d9da3" };
+      }),
+      askName: step === 3, name,
+      onName: e => this.setState({ name: e.target.value }),
+      notDone: step < 4, done: step >= 4,
+      action: step < 4 ? STEPS[step].action : "",
+      next: () => this.setState({ step: step + 1 })
+    };
+  }
+}
+</script>
+</body>
+</html>

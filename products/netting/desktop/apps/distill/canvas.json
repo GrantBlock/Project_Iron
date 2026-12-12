@@ -1,0 +1,23 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-12T18:45:00Z"},"title":"Distill prototype v2","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":900,"title":"1 · Editor — Screens and layout › Viewing area, live preview, Frag + Jolt embeds, slash menu","is_interactive":true},
+"Search.dc.html":{"x":1520,"y":0,"w":1440,"h":900,"title":"2 · Search — Screens and layout › Search all notes (Ctrl+K)","is_interactive":true},
+"Database.dc.html":{"x":3040,"y":0,"w":1440,"h":900,"title":"3 · Folder as database — Note format › Front-matter (v2: table / board views)","is_interactive":true},
+"Canvas.dc.html":{"x":4560,"y":0,"w":1440,"h":900,"title":"4 · Canvas page + pen — Templates › Meeting, Handwriting (O15)","is_interactive":true},
+"Distill.dc.html":{"x":0,"y":1020,"w":1440,"h":900,"title":"5 · Distill AI, before / after — AI (\"distill\"), O7, O9","is_interactive":true},
+"JoltPicker.dc.html":{"x":1520,"y":1020,"w":1440,"h":900,"title":"6 · Jolt file picker — Integrations › Jolt, links not copies (O4)","is_interactive":true},
+"Conflict.dc.html":{"x":3040,"y":1020,"w":1440,"h":900,"title":"7 · Jolt conflict window — Sync, conflicts and offline (O6)","is_interactive":true},
+"Graph.dc.html":{"x":4560,"y":1020,"w":1440,"h":900,"title":"8 · Graph view — Later run (O14), shown for direction only","is_interactive":true},
+"LeftNav.dc.html":{"x":0,"y":2400,"w":280,"h":852,"title":"Left sidebar — notebooks, sections, pages","is_interactive":true},
+"TabBar.dc.html":{"x":360,"y":2400,"w":1160,"h":40,"title":"Tab bar","is_interactive":true},
+"StatusBar.dc.html":{"x":360,"y":2520,"w":1160,"h":26,"title":"Status bar"},
+"Taskbar.dc.html":{"x":360,"y":2626,"w":1440,"h":48,"title":"Netting OS taskbar"},
+"RightPanel.dc.html":{"x":1880,"y":2400,"w":300,"h":702,"title":"Right panel — Jolt clipboard, AI notes, Info","is_interactive":true}
+},
+"order":["Main.dc.html","Search.dc.html","Database.dc.html","Canvas.dc.html","Distill.dc.html","JoltPicker.dc.html","Conflict.dc.html","Graph.dc.html","LeftNav.dc.html","TabBar.dc.html","StatusBar.dc.html","Taskbar.dc.html","RightPanel.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-300,"text":"Distill v2 — clickable prototype (OneNote × Notion × Obsidian on Netting OS)","kind":"title1","maxW":6000},
+"t2":{"x":0,"y":2140,"text":"Shared chrome (imported by every screen)","kind":"title1","maxW":2180},
+"s1":{"x":6100,"y":0,"w":400,"text":"How to read this\n\n• Press Play on any screen. Sidebar pages, tabs and toolbar buttons move between screens.\n• Dashed yellow tags are prototype notes for the coders, not product UI.\n• Frame titles name the SPEC.md section each screen maps to.\n• Sample data, PC names (pc-1, pc-2, pc-3) and the host (netting-host) are placeholders.\n\nWhat v2 takes from each app\nOneNote: notebooks → coloured sections → pages; canvas pages with free containers and pen.\nNotion: blocks with + and drag handles, slash menu, properties, folder as a table or board.\nObsidian: plain .md, [[links]], live preview, backlinks, graph (later).","size":"s","fill":"teal"}
+},
+"designSystems":[]}
