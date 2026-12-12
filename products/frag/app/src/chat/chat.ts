@@ -1,6 +1,5 @@
-// The Frag chat (Run 1 start): the messages of one thread and the engine seam. Pure, so it is unit-tested without React.
-// The engine is a stand-in until Grant picks one (START.md D1, recommended: Claude Code CLI on the PC that asks); the
-// capture of the viewing area and the subject picker come later (START.md T3, T6).
+// The Frag chat: the messages of one thread and the engine seam. Pure, so it is unit-tested without React.
+// T6: answers carry Seen / Assumed lists, the character and the subject; messages keep the shot's capture path.
 
 export type Role = "grant" | "frag";
 
@@ -20,6 +19,14 @@ export interface Message {
   imageName?: string;
   /** A plain note under the question (T4: a photo that was not sent to the engine). */
   note?: string;
+  /** T6: the shot's capture path (the thumbnail's file); `image` stays the data: URL for display. */
+  imagePath?: string;
+  /** T6: what Frag saw in the image, and what it assumed (the engine's lists). */
+  seen?: string[];
+  assumed?: string[];
+  /** T6: the pack that wrote the answer, and the subject the question was asked under. */
+  characterId?: string;
+  subjectId?: string;
 }
 
 /** What the viewing area shows: Frag sees it with every question (Grant 2026-12-11). */
@@ -33,8 +40,28 @@ export interface Attachment {
   path?: string;
 }
 
-/** Answers one question. Throws with a plain-language message when it cannot. */
-export type Engine = (question: string, history: readonly Message[], attachment?: Attachment) => Promise<string>;
+/** T6: the structured answer (engine.ts `Answer`). */
+export interface EngineAnswer {
+  answer: string;
+  seen: string[];
+  assumed: string[];
+}
+
+/** T6: what the question was asked as. */
+export interface AskOptions {
+  subjectId: string;
+  characterId: string;
+}
+
+/** Answers one question: a plain string (no lists) or the structured answer. Throws with a plain-language message when it cannot. */
+export type Engine = (question: string, history: readonly Message[], attachment?: Attachment, options?: AskOptions) => Promise<string | EngineAnswer>;
+
+/** A plain string or a structured answer as one shape. */
+export function readAnswer(r: string | EngineAnswer): EngineAnswer {
+  if (typeof r === "string") return { answer: r, seen: [], assumed: [] };
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  return { answer: typeof r?.answer === "string" ? r.answer : "", seen: list(r?.seen), assumed: list(r?.assumed) };
+}
 
 export const NO_ENGINE = "No engine connected yet. Frag will answer here once the engine is chosen (START.md D1).";
 

@@ -30,4 +30,8 @@ contextBridge.exposeInMainWorld("frag", {
       return () => ipcRenderer.removeListener("frag:snap-taken", wrapped);
     },
   },
+  threads: {
+    save: (thread) => call("frag:threads-save", thread),
+    list: () => call("frag:threads-list"),
+  },
 });

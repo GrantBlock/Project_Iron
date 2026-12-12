@@ -5,6 +5,7 @@ import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
 import type { Engine } from "./engine";
 import type { SettingsStore } from "./settings";
 import type { Snapshot } from "./snap";
+import type { ThreadStore } from "./threads";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -24,6 +25,8 @@ export interface BridgeDeps {
   snap: () => Promise<Snapshot>;
   /** T4: the Engine adapter (engine.ts). */
   engine: Engine;
+  /** T6: thread.json files (threads.ts). */
+  threads: ThreadStore;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Frag's desktop features. Restart Frag.";
@@ -56,5 +59,8 @@ export function registerBridge(deps: BridgeDeps): string[] {
   // The request comes from the page: engine.ts checks the prompt and that the image is inside the captures folder.
   handle("engine.status", () => deps.engine.status());
   handle("engine.ask", (req) => deps.engine.ask(req as Parameters<Engine["ask"]>[0]));
+  // The thread comes from the page: threads.ts checks the id and every field.
+  handle("threads.save", (value) => deps.threads.save(value));
+  handle("threads.list", () => deps.threads.list());
   return registered;
 }
