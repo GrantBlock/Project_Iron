@@ -36,8 +36,8 @@ import { addSavedPort, connectionFor, portShortcut, portShortcutId, type PortCon
 import { loadSavedPorts, saveSavedPorts, type SavedPorts } from "./prefs";
 import { loadPortsBackend, type PortsBackend } from "./ports";
 import { NewVncDialog, OpenPortDialog, type ScannedNode } from "./OpenPort";
-import { chatShortcut, parseChatRef, sortChats, type SavedChat } from "../native/savedChat";
-import { checkChatInput, isLoopback, loadChatsBackend, newChatId, type ChatInput, type ChatsBackend } from "./savedChats";
+import { isLoopbackNode, parseChatRef, sortChats, type SavedChat } from "../native/savedChat";
+import { checkChatInput, loadChatsBackend, newChatId, type ChatInput, type ChatsBackend } from "./savedChats";
 import { SaveChatDialog, SavedChatsRegion, type ChatNote } from "./SavedChats";
 
 /** T8: a VNC view's status before its first frame. */
@@ -788,7 +788,7 @@ export function Shell() {
     void writeChats(sessionId, change(chatsBy[sessionId] ?? [])).then((why) => why && setChatNote({ tone: "alert", text: why }));
   const saveChatFromDialog = async (input: ChatInput): Promise<string | null> => {
     if (!frontId) return "Open a session first: a chat is saved in the session in front.";
-    const r = checkChatInput(input, { nodes: meshNodes, allowLoopback: !!bridge(), defaultPort: defaultVncPort(remote.vncPorts) });
+    const r = checkChatInput(input, { nodes: meshNodes, defaultPort: defaultVncPort(remote.vncPorts) });
     if (!r.ok) return r.error;
     const list = chatsBy[frontId] ?? [];
     // createdAt strictly after every chat in the list, so the newest one is first even within one millisecond.
@@ -816,6 +816,11 @@ export function Shell() {
       setChatNote({ tone: "alert", text: "Saved chats are not ready yet. Try again in a moment." });
       return;
     }
+    // T10 review: a mesh node only, by its mesh name or address (this PC too); never loopback.
+    if (isLoopbackNode(chat.node)) {
+      setChatNote({ tone: "alert", text: `${chat.label} was not opened: ${chat.node} is not a node of your tailnet.` });
+      return;
+    }
     let view: ViewEntry;
     try {
       const t = await portsBackend.connect(sessionId, chat.node, chat.port, meshNodes, "vnc");
@@ -826,12 +831,8 @@ export function Shell() {
       });
       view = { kind: "vnc", shortcutId: portShortcutId(c.node, c.port), url: c.target, port: c.port, shortcut: portShortcut(c), conn: true };
     } catch (e) {
-      // The desktop app also reaches this PC's own VNC server (T8's rule; main checks it again).
-      if (!(chatsBackend.kind === "desktop" && isLoopback(chat.node))) {
-        setChatNote({ tone: "alert", text: message(e) });
-        return;
-      }
-      view = { kind: "vnc", shortcutId: chatShortcut(chat).id, url: `${chat.node}:${chat.port}`, port: chat.port, shortcut: chatShortcut(chat), conn: true };
+      setChatNote({ tone: "alert", text: message(e) });
+      return;
     }
     openSession(s);
     const shown = views[sessionId];

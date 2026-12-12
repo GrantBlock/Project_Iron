@@ -5,7 +5,7 @@
 //     (savedChatsFake.ts, window.__shatterFake.chatHelper) stands in for it.
 import type { ShatterBridge } from "../native/bridge";
 import { createChatOpener, type ChatOpenResult, type ChatWindowAdapter } from "../native/helper/chat";
-import { parseChatRef, SavedChatSchema, SavedChatsSchema, type ChatKind, type SavedChat } from "../native/savedChat";
+import { isLoopbackNode, parseChatRef, SavedChatSchema, SavedChatsSchema, type ChatKind, type SavedChat } from "../native/savedChat";
 import { validateNodePort, validNode } from "../native/ports/parse";
 import { findNode, type TailnetNode } from "../native/ports/scanner";
 import { check } from "../native/session";
@@ -116,9 +116,6 @@ export async function loadChatsBackend(search: string, bridge: Partial<ShatterBr
   return browserChats(() => null);
 }
 
-const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
-export const isLoopback = (node: string) => LOOPBACK.has(node.toLowerCase());
-
 export interface ChatInput {
   name: string;
   kind: ChatKind;
@@ -127,9 +124,10 @@ export interface ChatInput {
 }
 export type CheckedChat = { ok: true; label: string; kind: ChatKind; node: string; port: number; chatRef: string } | { ok: false; error: string };
 
-/** The Save chat dialog's check: a name, a node of the mesh (desktop: or this PC's loopback) with a port (a bare node
- *  takes `defaultPort`), and a chat reference its type allows. */
-export function checkChatInput(input: ChatInput, o: { nodes: readonly TailnetNode[]; allowLoopback: boolean; defaultPort: number }): CheckedChat {
+/** The Save chat dialog's check: a name, a node of the mesh by its mesh name or address (never loopback; this PC
+ *  too goes by its mesh name or address) with a port (a bare node takes `defaultPort`), and a chat reference its type
+ *  allows. */
+export function checkChatInput(input: ChatInput, o: { nodes: readonly TailnetNode[]; defaultPort: number }): CheckedChat {
   const label = input.name.trim();
   if (!label) return { ok: false, error: "Type a name for the chat." };
   if (label.length > 120) return { ok: false, error: "The name is longer than 120 characters." };
@@ -145,9 +143,9 @@ export function checkChatInput(input: ChatInput, o: { nodes: readonly TailnetNod
     node = r.node;
     port = r.port;
   }
-  const mesh = findNode(o.nodes, node);
-  if (mesh) node = mesh.name;
-  else if (!(o.allowLoopback && isLoopback(node))) return { ok: false, error: NOT_A_NODE(node) };
+  const mesh = isLoopbackNode(node) ? null : findNode(o.nodes, node);
+  if (!mesh) return { ok: false, error: NOT_A_NODE(node) };
+  node = mesh.name;
   const ref = parseChatRef(input.kind, input.chatRef);
   if (!ref.ok) return { ok: false, error: ref.error };
   return { ok: true, label, kind: input.kind, node, port, chatRef: ref.chatRef };

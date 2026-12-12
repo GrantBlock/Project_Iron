@@ -8,7 +8,6 @@
 //   - agent-chat: a plain chat id;
 //   <id> = A-Z a-z 0-9 _ - (claude-code 4..128, agent-chat 1..128), never starting with "-" (A: not an option).
 import { z } from "zod";
-import type { Shortcut } from "./shortcut";
 
 export const CHAT_KINDS = ["claude-code", "agent-chat"] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
@@ -21,6 +20,20 @@ const CLAUDE_URL = /^https:\/\/claude\.ai\/(?:code|chat)\/[A-Za-z0-9_][A-Za-z0-9
 const AGENT_ID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/;
 /** A node: a mesh name or address (the T9 rule: letters, digits, "." and "-"). */
 const NODE = /^[A-Za-z0-9.-]{1,253}$/;
+
+/** T10 review (Planner): a saved chat's node is a mesh node only, never loopback (127.0.0.0/8, 0.0.0.0, localhost,
+ *  *.localhost; "::1" fails NODE already). This PC itself is reached by its mesh name or address like any node. */
+export function isLoopbackNode(node: string): boolean {
+  const n = String(node).trim().toLowerCase().replace(/\.$/, "");
+  return n === "localhost" || n.endsWith(".localhost") || n === "0.0.0.0" || n === "::1" || /^127(\.\d{1,3}){3}$/.test(n);
+}
+
+/** Why a node is refused for a saved chat on this PC (loopback, or this PC's own computer name), else null. */
+export function chatNodeProblem(node: string, localNames: readonly string[] = []): string | null {
+  const n = String(node).trim().toLowerCase();
+  if (isLoopbackNode(n) || localNames.some((x) => x && x.toLowerCase() === n)) return `${node} is this PC by a name the mesh does not use. A saved chat reaches only a node of your tailnet by its mesh name or address (this PC too).`;
+  return null;
+}
 
 export type ChatRefResult = { ok: true; chatRef: string } | { ok: false; error: string };
 
@@ -46,7 +59,10 @@ export const SavedChatSchema = z
       .refine((s) => !/[/\\]/.test(s), "the id holds / or \\"),
     label: z.string().trim().min(1, "the name is empty").max(MAX_CHAT_LABEL, `the name is longer than ${MAX_CHAT_LABEL} characters`),
     kind: z.enum(CHAT_KINDS),
-    node: z.string().regex(NODE, "the node may hold letters, digits, '.' and '-' only"),
+    node: z
+      .string()
+      .regex(NODE, "the node may hold letters, digits, '.' and '-' only")
+      .refine((n) => !isLoopbackNode(n), "the node is a loopback address: use the node's mesh name or address"),
     port: z.number().int().min(1).max(65535),
     chatRef: z.string().min(1).max(MAX_CHAT_REF),
     pinned: z.boolean(),
@@ -64,12 +80,4 @@ export const SavedChatsSchema = z.array(SavedChatSchema);
 /** The list order of the left panel: pinned first, then newest createdAt first. */
 export function sortChats<T extends Pick<SavedChat, "pinned" | "createdAt">>(list: readonly T[]): T[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
-}
-
-/** The VNC shortcut id under which main finds a saved chat's node:port (T8's VNC service). */
-export const chatShortcutId = (id: string) => `chat-${id}`;
-
-/** A saved chat as the vnc shortcut T8's VNC service opens (never saved in shortcuts.json; checked there as one). */
-export function chatShortcut(c: Pick<SavedChat, "id" | "label" | "node" | "port">): Shortcut {
-  return { id: chatShortcutId(c.id), label: c.label.slice(0, 80), type: "vnc", target: `${c.node}:${c.port}`, opensIn: "vnc-embedded" };
 }

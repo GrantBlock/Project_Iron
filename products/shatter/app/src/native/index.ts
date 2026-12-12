@@ -22,4 +22,4 @@ export { createVncServerAdapter, probe, ultravncArgs, ULTRAVNC_BIN } from "./hel
 export { createCredentialStore } from "./adapters/credentials";
 export { createPortsService, readScanEnv } from "./ports/service";
 export { localChatAdapter, logChatAdapter } from "./helper/chat";
-export { chatShortcut } from "./savedChat";
+

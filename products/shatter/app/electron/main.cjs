@@ -267,6 +267,8 @@ app.whenReady().then(() => {
   // T2: sessions in the save location (Shatter host) or from the host (Connected PC); the host server starts only
   // once an access password is set. Every change goes to the window.
   runtime = native.createRuntime({
+    // T10 review: a saved chat to this PC's computer name is refused here (use its mesh name or address).
+    localNames: () => [os.hostname()],
     fs,
     path,
     http,
@@ -423,12 +425,9 @@ app.whenReady().then(() => {
   });
   vncService = native.createVncService({
     // T9: a session's vnc PortConnections are found by id like its saved shortcuts (and checked the same way).
-    // T10: a saved chat's node:port is found by id `chat-<id>` (read from saved-chats.json, checked the same way).
-    shortcuts: async (sessionId) => [
-      ...(await runtime.shortcuts.list(sessionId)),
-      ...portsService.shortcuts(sessionId),
-      ...(await runtime.savedChats.list(sessionId).catch(() => [])).map(native.chatShortcut),
-    ],
+    // T9: a session's vnc PortConnections are found by id like its saved shortcuts (and checked the same way).
+    // T10: a saved chat opens as one of them (a mesh node only).
+    shortcuts: async (sessionId) => [...(await runtime.shortcuts.list(sessionId)), ...portsService.shortcuts(sessionId)],
     allShortcuts: async () => {
       const all = await runtime.sessions.list();
       const lists = await Promise.all(all.map((s) => runtime.shortcuts.list(s.id).catch(() => [])));
@@ -457,7 +456,8 @@ app.whenReady().then(() => {
   const isThisPc = (node) => {
     const n = String(node).toLowerCase();
     const v = vpn.current();
-    return ["127.0.0.1", "localhost", "::1", os.hostname().toLowerCase()].includes(n) || (!!v.self && (v.self.name.toLowerCase() === n || v.self.address.toLowerCase() === n));
+    // This PC by its mesh name or address only (a saved chat's node is never loopback or the computer name).
+    return !!v.self && (v.self.name.toLowerCase() === n || v.self.address.toLowerCase() === n);
   };
   const chatHelper = (node) => {
     if (fakeChatHelper) return chatLog;

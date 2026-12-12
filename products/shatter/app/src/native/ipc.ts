@@ -15,6 +15,7 @@ import { needsConfirm, stampSave, type TrustRecord } from "./shortcuts/trust";
 import type { VncService } from "./vnc/service";
 import type { PortsService } from "./ports/service";
 import { createChatOpener, type ChatWindowAdapter } from "./helper/chat";
+import { isLoopbackNode } from "./savedChat";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -249,6 +250,8 @@ export function registerBridge(deps: BridgeDeps): string[] {
     const chatId = text(id, "saved chat");
     const chat = (await runtime().savedChats.list(text(sid, "session"))).find((c) => c.id === chatId);
     if (!chat) throw new Error("That chat is not in the session any more.");
+    // T10 review: never loopback (runtime.ts also refuses this PC's computer name on read).
+    if (isLoopbackNode(chat.node)) throw new Error(`${chat.node} is not a node of your tailnet: a saved chat reaches only the mesh's nodes.`);
     return createChatOpener({ adapter: deps.chatHelper?.(chat.node) ?? null }).open(chat);
   });
   return registered;

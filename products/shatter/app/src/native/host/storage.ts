@@ -246,10 +246,18 @@ export function createStorage(deps: StorageDeps): SessionStorage {
       if (!s) return null;
       const dir = folder(s.slug);
       const zip: Zippable = {};
-      for (const f of [SESSION_FILE, SHORTCUTS_FILE, SAVED_CHATS_FILE]) {
+      for (const f of [SESSION_FILE, SHORTCUTS_FILE]) {
         const p = path.join(dir, f);
         if (fs.existsSync(p)) zip[`${s.slug}/${f}`] = fs.readFileSync(p);
       }
+      // T10 review: the zip holds the validated list only (a bad or unsafe saved-chats.json is left out).
+      let chats: SavedChat[] | null;
+      try {
+        chats = fs.existsSync(path.join(dir, SAVED_CHATS_FILE)) ? storage.getSavedChats(id) : null;
+      } catch {
+        chats = null;
+      }
+      if (chats) zip[`${s.slug}/${SAVED_CHATS_FILE}`] = new TextEncoder().encode(`${JSON.stringify(chats, null, 2)}\n`);
       for (const sub of SUB_FOLDERS) addFolder(zip, path.join(dir, sub), `${s.slug}/${sub}`);
       return zipSync(zip);
     },

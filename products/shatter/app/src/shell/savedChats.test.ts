@@ -7,7 +7,7 @@ const nodes = [
   { name: "pc-2", address: "100.64.0.2", online: true },
 ];
 const URL1 = "https://claude.ai/code/session_01AbCdEf";
-const o = { nodes, allowLoopback: false, defaultPort: 5901 };
+const o = { nodes, defaultPort: 5901 };
 
 describe("checkChatInput", () => {
   it("takes a mesh node by name or address (kept by its name) and a bare node's default port", () => {
@@ -20,10 +20,9 @@ describe("checkChatInput", () => {
     expect(checkChatInput({ name: "A", kind: "claude-code", nodePort: "pc-2:0", chatRef: URL1 }, o).ok).toBe(false);
     expect(checkChatInput({ name: "A", kind: "claude-code", nodePort: "pc-2", chatRef: "https://evil.example/code/abcd" }, o)).toMatchObject({ ok: false, error: expect.stringMatching(/chat reference/i) });
   });
-  it("takes this PC's loopback only where allowed (the desktop app)", () => {
-    const input = { name: "A", kind: "claude-code" as const, nodePort: "127.0.0.1:5900", chatRef: URL1 };
-    expect(checkChatInput(input, o).ok).toBe(false);
-    expect(checkChatInput(input, { ...o, allowLoopback: true })).toMatchObject({ ok: true, node: "127.0.0.1" });
+  it("review: refuses loopback; this PC goes by its mesh name or address", () => {
+    for (const nodePort of ["127.0.0.1:5900", "localhost:5900", "127.0.0.2"]) expect(checkChatInput({ name: "A", kind: "claude-code", nodePort, chatRef: URL1 }, o).ok, nodePort).toBe(false);
+    expect(checkChatInput({ name: "A", kind: "claude-code", nodePort: "100.64.0.1:5900", chatRef: URL1 }, o)).toMatchObject({ ok: true, node: "pc-1" });
   });
 });
 
