@@ -162,6 +162,8 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: App order: Distill goes after Jolt and before Hoard (`docs/app-roadmap.md`, `docs/run-queue.md`). Netting core's Run 1 includes the voice work (Grant).
 - [stated] 2026-12-12: **.jolt file format** (Jolt SPEC ".jolt file format rev 3"): Netting's zip format, generic or app session (`ownerApp` `collide` or `frag`), layout `manifest.json`, `content/`, `assets/`, `preview/thumb.png`; only multi-part work is .jolt. Netting core's part (recorded in `products/netting/README.md`): new package `@netting/jolt-format` (Apache-2.0) used by Collide, Frag, the Netting Agent and Netting core; Netting core keeps .jolt version history (for Update) and runs exports for Hoard; item model adds `format: "jolt" | "plain"` and `ownerApp`; MIME `application/vnd.netting.jolt+zip`; export default formats deferred (J-F3) (Grant). Each app's own .jolt changes go in that app's plan.
 - [stated] 2026-12-12: The mesh VPN is **self-hosted Headscale with its DERP relay**; devices run the Tailscale client signed in to Headscale. Replaces Tailscale (hosted) in Shatter D17 and R4, Shatter `RUN.md`, Hoard Q2, `docs/unified-app-plan.md` and `tools/project-chat/README.md` (Grant). Earlier lines that say Tailscale stay as written.
+- [stated] 2026-12-12: Shatter gets a Settings field for the Headscale server address `[headscale-url]`; connect passes it to the Tailscale client (`--login-server`) so a PC not yet signed in can join. A Shatter Run 2 task (Grant).
+- [stated] 2026-12-12: Frag Run 1 continues in the daytime from 12:45 PM Central (T4 onward), on Grant's go-ahead before his 1:40 PM usage reset (Grant).
 
 ## Roles
 

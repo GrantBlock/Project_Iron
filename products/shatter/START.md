@@ -137,7 +137,7 @@ Summary
 | D6 | Clipboard scope | **All: text, images, files** | Files need a size limit (D20). |
 | D7 | Capture | **Automatic, plus Pin to save to the communal clipboard.** Each connected PC can pull from the others' unsaved clips. | Three layers: local clip history (auto) → peer pull (on demand) → communal clipboard (pinned). |
 | D8 | Summaries | **Requested from the session manually; easy save to the Shatter file and save location** | A "Request summary" action plus a one-click "Save summary". |
-| D17 | Which mesh VPN | ~~Tailscale~~ **Self-hosted Headscale with its DERP relay** (Grant 2026-12-12) | Shatter drives the installed Tailscale client pointed at the Headscale server (connect, disconnect, status, node list) (A). |
+| D17 | Which mesh VPN | ~~Tailscale~~ **Self-hosted Headscale with its DERP relay** (Grant 2026-12-12) | Shatter drives the installed Tailscale client pointed at the Headscale server (connect, disconnect, status, node list) (A). The Headscale server address `[headscale-url]` is a **Settings field**, and connect passes it to the client (`--login-server`) so a PC that is not signed in yet can join (Grant 2026-12-12); a Shatter Run 2 task. |
 | D18 | VNC server on each remote PC | **Runs only on request, with a main server for private cloud capabilities** | No VNC server is left running. The **Shatter helper** on each remote PC starts the VNC server when Shatter asks and stops it on Disconnect. The **Shatter host is the main server**: Grant's private cloud for storage, the communal clipboard, Shatter files and the VNC bridge. VNC software: UltraVNC (recommended), started on request. |
 | D19 | Shatter file format | **One folder per session, with Export as zip** | `session.json`, `summaries/`, `clips/`, `shortcuts.json` on the Shatter host. |
 | D20 | Pinned file size | **100 MB pin limit; larger files go PC to PC** | Larger files are peer pulls only. |
@@ -289,6 +289,8 @@ New, for the clipboard, summary and shortcut goal:
 ## Run 1 scope, in build order
 
 Anything not reached in Run 1 rolls to Run 2 in the same order.
+
+**Run 2 adds (Grant 2026-12-12):** a Settings field for the Headscale server address `[headscale-url]`; connect passes it to the Tailscale client (`--login-server`); the fake CLI tests check it is passed (D17).
 
 | ID | Task | Covers |
 | --- | --- | --- |
