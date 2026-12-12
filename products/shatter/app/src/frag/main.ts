@@ -16,6 +16,8 @@ export const MAX_CAPTURE_SIDE = 8192;
 /** A pinned answer's clip name: "Frag answer: " and the answer's first line, cut at this many characters. */
 export const PIN_NAME_CHARS = 60;
 export const PIN_FILE = "frag-answer.txt";
+/** The longest answer Pin stores (characters); a longer one is refused with a plain message. */
+export const PIN_MAX_CHARS = 20_000;
 
 export interface FragEngineDeps {
   env: Record<string, string | undefined>;
@@ -62,7 +64,8 @@ export interface FragMainDeps {
   capturePage: (rect: Rect) => Promise<{ png: Uint8Array; width: number; height: number } | null>;
   /** The main window's content size in CSS px, or null when there is no window. */
   contentSize: () => { width: number; height: number } | null;
-  fs: { mkdirSync(p: string, o: { recursive: true }): unknown; writeFileSync(p: string, data: Uint8Array): void };
+  /** existsSync (optional): a name already in the folder (an earlier run's) is skipped, so a capture never overwrites one. */
+  fs: { mkdirSync(p: string, o: { recursive: true }): unknown; writeFileSync(p: string, data: Uint8Array): void; existsSync?(p: string): boolean };
   path: { join(...p: string[]): string };
   userData: () => string;
   now: () => Date;
@@ -90,6 +93,7 @@ export interface FragMain {
 const OUTSIDE = "Frag can only capture Shatter's viewing area.";
 const NO_WINDOW = "Shatter's viewing area is not showing, so Frag could not capture it. Open Shatter's window, then ask again.";
 const BAD_PIN = "Frag could not pin that answer: it needs a session and some text.";
+const LONG_PIN = `Frag could not pin that answer: it is longer than ${PIN_MAX_CHARS.toLocaleString("en")} characters. Copy the part you need instead.`;
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -125,6 +129,7 @@ function checkPin(req: unknown): { sessionId: string; text: string } {
   if (typeof req !== "object" || req === null) throw new Error(BAD_PIN);
   const { sessionId, text } = req as Record<string, unknown>;
   if (typeof sessionId !== "string" || !sessionId || typeof text !== "string" || !text.trim()) throw new Error(BAD_PIN);
+  if (text.length > PIN_MAX_CHARS) throw new Error(LONG_PIN);
   return { sessionId, text };
 }
 
@@ -147,7 +152,9 @@ export function createFragMain(deps: FragMainDeps): FragMain {
       if (!image) throw new Error(NO_WINDOW);
       const dir = capturesDir(deps.path, deps.userData());
       deps.fs.mkdirSync(dir, { recursive: true });
-      const file = deps.path.join(dir, fileName());
+      // Unique across restarts too: a name an earlier run left in the folder takes the next "-n" (review round 1).
+      let file = deps.path.join(dir, fileName());
+      for (let i = 0; i < 1000 && deps.fs.existsSync?.(file); i++) file = deps.path.join(dir, fileName());
       deps.fs.writeFileSync(file, image.png);
       return { path: file, dataUrl: `data:image/png;base64,${toBase64(image.png)}`, width: image.width, height: image.height };
     },

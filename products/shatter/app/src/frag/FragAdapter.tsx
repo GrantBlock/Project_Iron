@@ -36,6 +36,10 @@ interface KeptPanel {
 export interface FragKeeper {
   get(sessionId: string): KeptPanel;
   all(): KeptPanel[];
+  /** Forget a session's panel (its thread): the root is unmounted after the current commit. */
+  drop(sessionId: string): void;
+  /** Drop every kept session that is not in `ids` (a session that was deleted). */
+  keepOnly(ids: Iterable<string>): void;
   dispose(): void;
 }
 
@@ -45,6 +49,17 @@ export function createFragKeeper(): FragKeeper {
     const el = document.createElement("div");
     el.className = `fragside-part fragside-part-${name}`;
     return el;
+  };
+  // Not while React is committing the tree that asked for it.
+  const unmountLater = (roots: Root[]) => void setTimeout(() => roots.forEach((r) => r.unmount()), 0);
+  const drop = (sessionId: string) => {
+    const k = kept.get(sessionId);
+    if (!k) return;
+    kept.delete(sessionId);
+    k.parts.header.remove();
+    k.parts.thread.remove();
+    k.parts.composer.remove();
+    unmountLater([k.root]);
   };
   return {
     get(sessionId) {
@@ -57,11 +72,15 @@ export function createFragKeeper(): FragKeeper {
       return k;
     },
     all: () => [...kept.values()],
+    drop,
+    keepOnly(ids) {
+      const keep = new Set(ids);
+      for (const id of [...kept.keys()]) if (!keep.has(id)) drop(id);
+    },
     dispose() {
       const roots = [...kept.values()].map((k) => k.root);
       kept.clear();
-      // Not while React is committing the tree that disposes the keeper.
-      setTimeout(() => roots.forEach((r) => r.unmount()), 0);
+      unmountLater(roots);
     },
   };
 }
@@ -142,6 +161,7 @@ export function FragSidebarParts({ host, ask, aiOff, sessionId, paused, onToggle
   const composer = useRef<HTMLDivElement>(null);
 
   // Every session's panel gets the latest props; the front one's three elements go into the sidebar.
+  // (A session's root is made here the first time it is in front, so sessionId is a dependency too.)
   useLayoutEffect(() => {
     const front = sessionId ? k.get(sessionId) : null;
     for (const p of k.all()) {
@@ -160,7 +180,7 @@ export function FragSidebarParts({ host, ask, aiOff, sessionId, paused, onToggle
     place(header.current, front?.parts.header ?? null);
     place(thread.current, front?.parts.thread ?? null);
     place(composer.current, front?.parts.composer ?? null);
-  });
+  }, [k, sessionId, host, ask, aiOff, paused, onTogglePaused, onPin]);
 
   return (
     <>
@@ -204,12 +224,20 @@ export interface FragViewInput {
   title?: string;
 }
 
+/** The stale state Frag uses: the shell's (banner) stale, or a VNC view that is not connected (connecting, or the connection
+ *  closed: its canvas is not a live picture). True frozen-frame detection is Run 2 (ISSUES 17). */
+export function fragStale(stale: boolean, vncState: "connecting" | "connected" | "disconnected" | null): boolean {
+  return stale || (vncState !== null && vncState !== "connected");
+}
+
 export interface FragShellState {
+  /** Every session's id: a kept thread of a session that is gone is dropped. Left out: nothing is dropped. */
+  sessionIds?: readonly string[];
   /** The session in front, or null (none, or Settings in front). */
   session: { id: string; name: string } | null;
   /** Its open view, or null. */
   view: FragViewInput | null;
-  /** The stale banner is up for that view. */
+  /** No live picture: the stale banner is up for that view, or its VNC connection is not connected (fragStale). */
   stale: boolean;
 }
 
@@ -240,6 +268,10 @@ export function useFragAdapter(state: FragShellState): FragAdapter | null {
   live.current = { state, paused };
   const [keeper] = useState(createFragKeeper);
   useEffect(() => () => keeper.dispose(), [keeper]);
+  const ids = state.sessionIds;
+  useEffect(() => {
+    if (ids) keeper.keepOnly(ids);
+  }, [keeper, ids]);
 
   const host = useMemo(
     () =>

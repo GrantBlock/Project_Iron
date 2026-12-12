@@ -17,7 +17,7 @@ export interface ShatterView {
   port?: number;
   /** The session's name: the label when there is no node:port (A). */
   session: string;
-  /** The stale banner is up (web view stalled / VPN dropped / VNC stream stale). */
+  /** No live picture: the stale banner is up (web view stalled / VPN dropped) or the VNC view is not connected. */
   stale: boolean;
   /** Optional title of what is shown (a shortcut's label). */
   title?: string;
@@ -41,14 +41,14 @@ export type ShatterHost = HostApi & { noPictureReason(): string | null };
 
 const unknownArea = (id: string) => new Error(`Shatter has one viewing area ("${SHATTER_AREA_ID}"), not "${id}".`);
 const NOT_SHOWING = "Shatter's viewing area is not showing a view. Open a web page or a VNC desktop, then ask again.";
-const STALE = "The view is stale (its picture stopped updating), so Frag does not capture it. Ask again once it is live.";
+const STALE = "The view is stale (its picture is not live: stopped, disconnected or still connecting), so Frag does not capture it. Ask again once it is live.";
 const PAUSED = "Capture is paused. Turn Pause capture off to send a picture.";
 const OUTSIDE = "That part is outside Shatter's viewing area. Pick a part inside it.";
 
 /** What FragPanel shows under an answer that went without a picture (one plain sentence each). */
 export const NO_PICTURE = {
   paused: "Capture is paused, so Frag answered without a picture.",
-  stale: "The view is stale (its picture stopped updating), so Frag answered without a picture.",
+  stale: "The view is stale (its picture is not live: stopped, disconnected or still connecting), so Frag answered without a picture.",
   none: "There is no open view to look at (no web page or VNC desktop in front), so Frag answered without a picture.",
 } as const;
 

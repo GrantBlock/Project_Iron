@@ -39,7 +39,7 @@ import { NewVncDialog, OpenPortDialog, type ScannedNode } from "./OpenPort";
 import { isLoopbackNode, parseChatRef, sortChats, type SavedChat } from "../native/savedChat";
 import { checkChatInput, loadChatsBackend, newChatId, type ChatInput, type ChatsBackend } from "./savedChats";
 import { SaveChatDialog, SavedChatsRegion, type ChatNote } from "./SavedChats";
-import { FragSidebarParts, useFragAdapter } from "../frag/FragAdapter";
+import { FragSidebarParts, fragStale, useFragAdapter } from "../frag/FragAdapter";
 
 /** T8: a VNC view's status before its first frame. */
 const VNC_START: VncStatus = { state: "connecting", frames: 0, fullscreen: false, barHidden: false };
@@ -478,10 +478,13 @@ export function Shell() {
   }, [vncKey]);
   const vncHook: RefVnc = frontVnc ? { state: vncStatus.state, target: frontVnc.url, viewOnly: !control, fit, fullscreen: vncStatus.fullscreen, frames: vncStatus.frames, barHidden: vncStatus.barHidden } : VNC_NONE;
   // T8b: Frag in the right sidebar (desktop app only): the view in front is what it captures.
+  const sessionIds = useMemo(() => sessionList.map((x) => x.id), [sessionList]);
   const frag = useFragAdapter({
+    sessionIds,
     session: frontSession ? { id: frontSession.id, name: frontSession.name } : null,
     view: frontSession && frontView ? { kind: frontView.kind ?? "web", url: frontView.url, title: frontView.shortcut.label } : null,
-    stale,
+    // A VNC view that is not connected has no live picture either (the banner and Control keep using `stale`).
+    stale: fragStale(stale, frontVnc ? vncStatus.state : null),
   });
   const resumable = useMemo(() => new Set(Object.entries(shortcutsBy).filter(([, l]) => l.length > 0).map(([id]) => id)), [shortcutsBy]);
 

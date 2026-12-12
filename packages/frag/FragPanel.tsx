@@ -5,13 +5,9 @@
 // The thread lives in memory (A: keeping it is the host's job, later through scope()). Styles: FragPanel.css, design tokens only.
 // T8b: parts mode (Shatter's right sidebar, D-A12): the same three pieces rendered with createPortal into the host's three
 // elements, one panel and one state; plus headerExtra, answerActions and noPicture (a question that goes without a picture).
-import { useEffect, useId, useRef, useState, type ReactNode, type ReactPortal } from "react";
-// packages/frag has no node_modules of its own: react-dom comes from the host app (Vite resolve.dedupe). A host whose tsconfig
-// maps only "react" to its types (Collide's) cannot see react-dom's types from here, so the import is not type-checked and the
-// one function used is typed below. (A @ts-ignore, not @ts-expect-error: Shatter's tsconfig does resolve it.)
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore -- see above
-import { createPortal as reactCreatePortal } from "react-dom";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+// react-dom comes from the host app (Vite resolve.dedupe; each host's tsconfig maps react and react-dom to its own types).
+import { createPortal } from "react-dom";
 import type { AskFn, HostCapture, HostContext, PanelHost, PanelParts } from "./hostApi";
 import { bundledPacks } from "./bundledPacks";
 import { AI_OFF_MESSAGE } from "./engine";
@@ -68,8 +64,6 @@ export function noPictureLine(ctx: HostContext, reason: string): string {
   parts.push("answer from the question and the conversation only, and say that you could not see the screen");
   return parts.join("; ").replace(/[\r\n]+/g, " ");
 }
-
-const createPortal: (children: ReactNode, container: Element) => ReactPortal = reactCreatePortal;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
