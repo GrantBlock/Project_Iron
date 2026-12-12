@@ -177,6 +177,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12 (later the same day; replaces the Jolt "recommended defaults" line above where they differ): Jolt J1–J12 answered (`products/jolt/SPEC.md`, "Decisions J1–J12"): Local = whole PC minus protected folders; offline keeps This PC and its clips; apps open Jolt through the Agent API; unpinned clips visible on other PCs via Pull; Shatter D21 clip limits, no age limit, pins never expire; disk encryption only in Run 1; blocked clips keep a stub; key-like files warn and confirm; Netting core and Agent in `products/netting/core` and `/agent`, built after Jolt; app hookups in each app's next run; Shatter T5 kept, migrates next run; Aura Lichen, AGPL-3.0-only, Windows only. Board adds T9b (.jolt and .zip open as folders; Update / Merge). The 2026-12-12 decisions (conflict window, links not copies, .jolt, AI rule) are folded into the spec (Grant).
 - [stated] 2026-12-12: Distill Run 1 board (`products/distill/SPEC.md` T1–T16) approved; it runs after Jolt under the queue rules (Grant).
 - [stated] 2026-12-12: Burst icon set (Draft) added in `design/app-icons/Burst/`; Burst accent mauve-gray `#8F8793` (O13) (Grant).
+- [stated] 2026-12-12: Distill icon set (Draft) added in `design/app-icons/Distill/` (white on slate `#5C7474`), with the icon spec `design/app-icons/App_Icon_Design_Tokens.md` rev 3 (Grant).
 
 ## Roles
 
