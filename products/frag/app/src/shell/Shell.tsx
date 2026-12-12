@@ -84,7 +84,7 @@ export const PDF_DESKTOP_ONLY = "PDF files open in the desktop app only. Open th
 /** T7: how long a PDF or a Markdown file is shown before its capture, so it is drawn (A). */
 export const CAPTURE_DELAY_MS = { pdf: 700, markdown: 250 } as const;
 
-/** The standard pack: Frag answers until the character picker (T10). */
+/** The standard pack: the fallback when a question's character is missing, unknown or off (T10). */
 const DEFAULT_PACK = (() => {
   const p = bundledPacks.find((x) => x.id === "frag");
   if (!p) throw new Error('The standard Frag pack (packs/frag) is missing or broken: Frag cannot build its prompts. Restore packs/frag and rebuild.');
@@ -137,7 +137,8 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
 const bridgeEngine =
   (b: FragBridge): ChatEngine =>
   async (question, history, attachment, options) => {
-    const pack = bundledPacks.find((x) => x.id === options?.characterId) ?? DEFAULT_PACK;
+    // T10: the chat's chosen character (an enabled pack); anything else is the standard Frag (no character voice, R11).
+    const pack = bundledPacks.find((x) => x.id === options?.characterId && x.enabled) ?? DEFAULT_PACK;
     const subject = getSubject(options?.subjectId ?? "general");
     // A shot's file, or the capture of an opened file or page (T7); photos have none.
     const imagePath = attachment?.kind !== "photo" && attachment?.path ? attachment.path : undefined;

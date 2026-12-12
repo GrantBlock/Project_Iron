@@ -5,6 +5,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FragMark, Icon } from "../ds";
 import { DEFAULT_SUBJECT_ID, SUBJECTS } from "../frag/subjects";
 import { AI_OFF_MESSAGE } from "../native/engine";
+import { choosableId, loadCharacterId, packById, saveCharacterId } from "../frag/character";
+import { CharacterPicker } from "./CharacterPicker";
+import { PackIcon } from "./PackIcon";
 import { addMessage, cleanQuestion, placeholderEngine, readAnswer, settle, type Attachment, type Engine, type Message } from "./chat";
 
 export interface ChatCharacter {
@@ -26,7 +29,8 @@ export interface ChatPanelProps {
   aiOff?: boolean;
   /** T4: a note shown under a question about what was not sent with it (the shell: photos are not sent yet). */
   attachmentNote?: (attachment: Attachment) => string | undefined;
-  /** T6: the pack that answers (Frag until the character picker, T10). */
+  /** T6: the pack that answers at mount. T10: without it, the character remembered on this PC (frag.character, else Frag);
+   *  the picker in the header changes it for this chat. */
   character?: ChatCharacter;
   /** T6: the thread's messages at mount (restore); read once. */
   initialMessages?: Message[];
@@ -50,7 +54,7 @@ export function ChatPanel({
   hidden = false,
   aiOff = false,
   attachmentNote,
-  character = DEFAULT_CHARACTER,
+  character: initialCharacter,
   initialMessages,
   onMessages,
   scope = "local",
@@ -63,6 +67,12 @@ export function ChatPanel({
   const [busy, setBusy] = useState(false);
   const [subjectId, setSubjectId] = useState(DEFAULT_SUBJECT_ID);
   const [asking, setAsking] = useState(false);
+  // T10: the character of this chat. Switching changes the voice of the next answers only; the thread stays.
+  const [character, setCharacter] = useState<ChatCharacter>(() => {
+    if (initialCharacter) return initialCharacter;
+    const p = packById(loadCharacterId());
+    return p ? { id: p.id, name: p.name } : DEFAULT_CHARACTER;
+  });
   const list = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const textOnly = useRef<HTMLButtonElement>(null);
@@ -165,7 +175,15 @@ export function ChatPanel({
     <aside className="chat" aria-label="Chat" data-testid="chat" hidden={hidden}>
       <div className="chathead">
         <FragMark size={22} />
-        <span className="word">Frag</span>
+        <CharacterPicker
+          value={character.id}
+          onChange={(id) => {
+            const p = packById(choosableId(id));
+            if (!p) return;
+            setCharacter({ id: p.id, name: p.name });
+            saveCharacterId(p.id);
+          }}
+        />
         <span className="chatactions">
           {scope === "shared" ? (
             <button ref={headButton} type="button" className="btn ghost small" title="Keep this thread on this PC only" onClick={() => onMakeLocal?.()}>
@@ -212,7 +230,7 @@ export function ChatPanel({
         {messages.length === 0 ? (
           <p className="empty">Ask Frag about the shot in the viewing area.</p>
         ) : (
-          messages.map((m) => <ChatMessage key={m.id} m={m} character={character} />)
+          messages.map((m) => <ChatMessage key={m.id} m={m} active={character} />)
         )}
       </div>
       <form
@@ -267,8 +285,16 @@ export function ChatPanel({
   );
 }
 
+/** T10: the name a Frag message is tagged with: the pack of its own characterId (an older message without one is Frag's). */
+function tagOf(m: Message, active: ChatCharacter): { id: string; name: string } {
+  const id = m.characterId ?? DEFAULT_CHARACTER.id;
+  const p = packById(id);
+  if (p) return { id: p.id, name: p.name };
+  return { id: DEFAULT_CHARACTER.id, name: id === active.id ? active.name : id };
+}
+
 /** One message. Frag's answer: the character, the text (plain, A: no Markdown renderer yet), Seen, Assumed, the shot it saw. */
-function ChatMessage({ m, character }: { m: Message; character: ChatCharacter }) {
+function ChatMessage({ m, active }: { m: Message; active: ChatCharacter }) {
   if (m.role === "grant") {
     return (
       <div className="msg grant" data-testid="msg-grant">
@@ -283,11 +309,12 @@ function ChatMessage({ m, character }: { m: Message; character: ChatCharacter })
     );
   }
   const answered = !m.pending && !m.error;
+  const tag = tagOf(m, active);
   return (
     <div className={`msg frag${m.error ? " err" : ""}`} data-testid="msg-frag">
       <span className="who" data-testid="msg-character">
-        <FragMark size={14} />
-        {character.name}
+        <PackIcon id={tag.id} size={14} />
+        {tag.name}
       </span>
       <p>{m.pending ? "Thinking…" : m.text}</p>
       {answered && <AnswerList testId="msg-seen" title="Seen" items={m.seen} />}
