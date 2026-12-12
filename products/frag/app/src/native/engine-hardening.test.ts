@@ -369,7 +369,7 @@ describe("the shell", () => {
   });
 
   it("a photo is not sent to the engine, and the question says so", async () => {
-    const ask = vi.fn(async () => ({ answer: "fine", seen: [], assumed: [] }));
+    const ask = vi.fn(async (...args: unknown[]) => (void args, { answer: "fine", seen: [], assumed: [] }));
     (window as unknown as { frag: unknown }).frag = {
       settings: { get: async () => SETTINGS, save: async (s: unknown) => s },
       snap: { take: vi.fn(), onTaken: () => () => undefined },

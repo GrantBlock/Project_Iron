@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Quiver [placeholder]">
+  <!-- [placeholder]: Quiver's art comes from Agent_Profile_Setup.md (Grant). Not a drawing of the character. -->
+  <rect x="4" y="4" width="56" height="56" rx="12" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="6 5"/>
+  <text x="32" y="40" text-anchor="middle" font-size="22" fill="currentColor">?</text>
+</svg>
