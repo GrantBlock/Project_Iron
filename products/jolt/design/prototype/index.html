@@ -187,7 +187,7 @@ tbody tr[aria-selected=true] td{background:var(--accs)}
 .cpane{width:270px;background:var(--bg);border-left:1px solid var(--line)}.ptl{font-weight:700;font-size:13.5px;letter-spacing:-.01em}
 .opane{flex:1;width:auto;min-width:300px;background:var(--panel);border-right:1px solid var(--line)}.opane .lsb{background-color:var(--sunk);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:16px 16px;padding:18px}.opane .lsb .md{background:var(--bg);border-radius:10px;max-width:680px;margin:0 auto}.opane .lsb img{background:transparent;border-radius:8px}
 body:has(.opane:not(.col)) .main{flex:none;width:530px}.opane.col{flex:none}
-.pcol{margin-left:auto}.pane.col{width:44px}.pane.col .pbody{display:none}.pane.col .phead{flex-direction:column;gap:10px;padding:10px 0}.pane.col .pcol{margin:0}.pane.col .ptl{writing-mode:vertical-rl;font-size:12.5px;color:var(--t3);order:2}
+.pcol{margin-left:auto}.opane.col{min-width:0}.pane.col{width:44px}.pane.col .pbody{display:none}.pane.col .phead{flex-direction:column;gap:10px;padding:10px 0}.pane.col .pcol{margin:0}.pane.col .ptl{writing-mode:vertical-rl;font-size:12.5px;color:var(--t3);order:2}
 .pbody{flex:1;min-height:0;overflow:auto;padding:4px 14px 14px}
 .prev{border-radius:12px;background:var(--raised);overflow:hidden;margin-bottom:12px}
 .prev img{display:block;width:100%;max-height:220px;object-fit:contain;background:#111}
@@ -475,7 +475,7 @@ function detailsHtml(){
  if(!f)return `<div class="empty" style="padding:40px 8px">${mark(48).replace('class="mark"','class="mark" style="margin:0 auto 10px;color:var(--acc)"')}<b style="color:var(--t1)">Select a file to open it</b><br>Its last save opens here, read-only.</div>`;
  return `<div class="lsv"><div class="lsh"><b>${esc(f.name)}</b><span><span class="ro">Read-only</span>Last saved ${esc(f.mod)} on ${esc(devName(f.dev))}</span></div>
  <div class="lsb">${f.thumb?`<img src="${TH[f.thumb]}" alt="${esc(f.name)}">`:`<div class="md">${mdHtml(f.md)}</div>`}</div>
- <div class="lsf">${st(f)}<span class="g"></span><button class="btn sm" data-a="open">Open in ${f.kind==='md'||f.kind==='snip'?'Collide':'Frag'} to edit</button></div></div>`}
+ <div class="lsf">${st(f)}<span class="g"></span><button class="btn sm" data-a="open">Open in Collide to edit</button></div></div>`}
 function clipHtml(){
  const ok=c=>S.cf==='all'||(S.cf==='text'&&(c.type==='text'||c.type==='md'))||(S.cf==='images'&&c.type==='image')||(S.cf==='code'&&c.type==='code');
  const card=c=>`<button class="ci" data-c="${c.id}" aria-selected="${S.csel===c.id}">${c.type==='image'?`<img src="${TH[c.thumb]}" alt="">`:''}<span class="tx${c.type==='code'?' code':''}">${esc(c.text)}</span><span class="meta">${c.pin?`<span class="pin">${I.pin}</span>`:''}<i class="dev${DEV[c.dev].on?'':' off'}"></i>${esc(DEV[c.dev].name)} · ${esc(c.app)}<span class="g"></span>${esc(c.t)}</span>${S.csel===c.id?`<span class="cia"><span class="btn sm primary" data-ca="copy">Copy</span><span class="btn sm" data-ca="pin">${c.pin?'Unpin':'Pin'}</span><span class="btn sm" data-ca="save">Save to Shared</span></span>`:''}</button>`;
@@ -492,7 +492,7 @@ function renderPane(){
  const f=F.find(x=>x.id===S.sel);
  b.querySelectorAll('[data-a]').forEach(x=>x.onclick=()=>{const a=x.dataset.a;
   if(a==='copy'){C.unshift({id:'c'+Date.now(),type:f.thumb?'image':'md',thumb:f.thumb,text:f.name,dev:'boxx',app:'Jolt',t:'now'});toast(`${f.name} copied · now in clipboard history on all 3 PCs`)}
-  if(a==='open')toast(`Would open ${f.name} in ${f.kind==='md'||f.kind==='snip'?'Collide':'Frag'}`);
+  if(a==='open')toast(`Would open ${f.name} in Collide`);
   if(a==='scope'){if(f.scope==='local'){f.scope='shared';f.here=true;f.folder='Inbox';toast(`${f.name} shared to Netting · Inbox`);S.scope='shared'}else toast(`A local copy of ${f.name} would be kept on grantsboxx`)}
   if(a==='pin'){f.pin=!f.pin}render()});
  b.querySelectorAll('[data-cf]').forEach(x=>x.onclick=()=>{S.cf=x.dataset.cf;render()});

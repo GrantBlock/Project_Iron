@@ -164,6 +164,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: The mesh VPN is **self-hosted Headscale with its DERP relay**; devices run the Tailscale client signed in to Headscale. Replaces Tailscale (hosted) in Shatter D17 and R4, Shatter `RUN.md`, Hoard Q2, `docs/unified-app-plan.md` and `tools/project-chat/README.md` (Grant). Earlier lines that say Tailscale stay as written.
 - [stated] 2026-12-12: Shatter gets a Settings field for the Headscale server address `[headscale-url]`; connect passes it to the Tailscale client (`--login-server`) so a PC not yet signed in can join. A Shatter Run 2 task (Grant).
 - [stated] 2026-12-12: Frag Run 1 continues in the daytime from 12:45 PM Central (T4 onward), on Grant's go-ahead before his 1:40 PM usage reset (Grant).
+- [stated] 2026-12-12: Jolt prototype layout (Grant's redlines, `products/jolt/README.md` "Prototype layout"): Explorer-style window with path tabs, Shatter-style address bar, columns Open | folder sidebar | files | Clipboard; sidebar Frequent (pinned + automatic), History (collapsed), Shared, This PC, Other devices; folders only are pinned; one Collide-style toolbar in the file area; Open is a read-only last save with Open in Collide to edit.
 
 ## Roles
 
