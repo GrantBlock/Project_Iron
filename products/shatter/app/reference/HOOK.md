@@ -114,3 +114,19 @@ Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on P
 - Settings (same card and Save as T5): textarea `Claude Code project folders`, textbox `Summary request wording` (placeholder `[Summary request wording]`), saved as `claudeCodeFolders` and `summaryRequest` in `localStorage["shatter.settings"]`.
 - `window.__shatterFake` (dev, `?fake`) adds `summaryAdded(summary, body)` and `inboxUnsorted(items)`.
 - Main process: `bin/shatter.mjs`, inbox router `src/native/inbox/`, local port `src/native/local/` (127.0.0.1:3601), host routes `/sessions/:id/summaries`. Contracts in the headers of `src/native/cli/shatter.test.ts`, `src/native/inbox/router.test.ts`, `src/native/local/server.test.ts`, `src/native/host/summaries.test.ts`, `src/t6-hook-doc.test.ts` and `e2e/t6-claude-code.spec.ts`.
+
+## Fields added in T7 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `shortcuts` | `{ id: string, label: string, type: "web" \| "vnc" \| "claude-code" \| "folder" \| "app", target: string, opensIn: "viewing-area" \| "vnc-embedded" \| "external" }[]` | `[]` | The active session's shortcuts in saved order (`shortcuts.json`); `[]` when no session is in front. The first one is the primary shortcut (Resume, A). |
+| `viewer` | `{ mode: "none" \| "view-only" \| "control", shortcut: string \| null, stale: boolean, staleSince: string \| null }` | `{ mode: "none", shortcut: null, stale: false, staleSince: null }` | The active session's web view: `mode` `"none"` when none is open; `shortcut` the id of the shortcut it shows; `stale` while the stale banner shows (VPN dropped or the page stopped answering), `staleSince` the ISO time of "Last frame at". |
+
+### T7 selectors, test-only fakes and the main-process hook
+
+- Session tab: region `Shortcuts` (button `Add shortcut`; dialog `Add shortcut` / `Edit shortcut` with textbox `Label`, combobox `Type`, textbox `Target`, buttons `Save`, `Cancel`; list `Shortcuts`, each row a button named by the label, `Edit <label>`, `Delete <label>`, and `data-health` = `online` / `offline` / `unknown` with the visible word for the first two). A refused target shows a `role="alert"` with the reason.
+- Viewing area: region `Viewing area` with toolbar `Session bar` (buttons `View only` and `Control` with `aria-pressed`, `Close view`), `data-testid="web-view"` (an Electron `<webview>`; an `<iframe>` stand-in only in a dev build with `?fake`) with `src` = the target, `data-testid="view-only-overlay"` (View only), `data-testid="control-frame"` (Control, red), `data-testid="stale-banner"` ("Last frame at HH:MM") and `data-stale="true"` on the view's container while stale.
+- Sessions list: button `Resume <session name>` on a session that has a shortcut; session `Options for <name>` menu item `Copy as Markdown`.
+- `window.__shatterFake` (dev, `?fake`) adds `webStalled(stalled: boolean)` and the getter `externalOpens: { type, target }[]` (what folder, claude-code and app shortcuts asked to open; a browser cannot open them).
+- Main process (`SHATTER_E2E=1` only): `globalThis.__shatterMain.openedPaths: string[]` — each path the app would pass to `shell.openPath`, in order; with the hook set nothing is really opened and `openPath` answers `""`. A path the checks refuse or that does not exist is never recorded.
+- Code contracts (units): `src/native/shortcut.ts`, `src/native/shortcuts/{paths,opener,markdown}.ts` and `src/native/host/storage.ts` (`getShortcuts`, `saveShortcuts`); read the headers of their `*.test.ts` files.
