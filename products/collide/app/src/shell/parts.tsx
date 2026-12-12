@@ -274,7 +274,7 @@ export function WsHead({ kind, name, path, dirty, savedLabel = "Saved", onSave, 
         <span className="lbl">{dirty ? "Unsaved" : savedLabel}</span>
       </span>
       {onSave && (
-        <button type="button" className="btn hw" aria-label="Save" data-testid="save-markup" title="Save (Ctrl+S)" disabled={!canSave} onClick={onSave}>
+        <button type="button" className="btn hw" aria-label="Save" data-testid="save-markup" title="Save into Downloads (Ctrl+S)" disabled={!canSave} onClick={onSave}>
           <HeadIcon name="save" />
           <span className="w">Save</span>
         </button>
@@ -287,7 +287,7 @@ export function WsHead({ kind, name, path, dirty, savedLabel = "Saved", onSave, 
       )}
       {saveAs && <SaveAsButton formats={saveAs.formats} onSave={saveAs.onSave} />}
       {onCopy && (
-        <button type="button" className="btn hw" aria-label="Copy to clipboard" title="Copy to clipboard: a PNG of the print area (Ctrl+Shift+C)" data-testid="copy-btn" onClick={onCopy}>
+        <button type="button" className="btn hw" aria-label="Copy to clipboard" title={kind === "markdown" || kind === "pdf" ? "Copy the file to the clipboard, to paste into a chat (Ctrl+Shift+C)" : "Copy to clipboard: a PNG of the print area (Ctrl+Shift+C)"} data-testid="copy-btn" onClick={onCopy}>
           <HeadIcon name="clipboard-copy" />
           <span className="w">Copy</span>
         </button>

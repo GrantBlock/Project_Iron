@@ -362,6 +362,27 @@ export function Shell() {
     [patchZip],
   );
 
+  // Grant 2026-12-12: a Markdown file saved under a name (Save of an untitled file, Save as): its tab, and its row in
+  // the zip, take the name. A new file's zip is the file, so the zip takes the name too.
+  const renameMd = useCallback(
+    (tabId: string, md: MdSession, next: string) => {
+      const rel = md.file.slice(md.zipId.length + 1);
+      const relNext = [...rel.split("/").slice(0, -1), next].join("/");
+      const own = md.zipId.startsWith("new-");
+      patchZip(md.zipId, (z) => ({
+        ...z,
+        ...(own ? { name: next } : {}),
+        tree: patchZipFile(own ? { ...z.tree, name: next.replace(/\.[^.]+$/, "") } : z.tree, rel, { name: next }),
+      }));
+      md.name = next;
+      md.file = `${md.zipId}/${relNext}`;
+      if (own) md.zipName = next;
+      md.path = `${md.zipName}/${relNext}`;
+      setTabs((s) => patchTab(s, tabId, { title: next, key: `doc:${md.file}` }));
+    },
+    [patchZip, setTabs],
+  );
+
   // ---------- Tabs ----------
   const addTab = useCallback(
     (tab: Omit<Tab, "id">, fill?: (id: string) => void) => {
@@ -1137,6 +1158,8 @@ export function Shell() {
         notify={notify}
         themeKey={themeKey}
         onDirty={(d) => setDirty(front.id, d)}
+        name={front.title}
+        onRename={(next) => setTabs((s) => patchTab(s, front.id, { title: next }))}
         onSaved={(_, folderName) => {
           // A saved snip is a markup of the store from now on: opening that markup goes to this tab.
           const key = `markup:${folderName}`;
@@ -1189,6 +1212,7 @@ export function Shell() {
         }}
         onDirty={(d) => setDirty(front.id, d)}
         onSave={(text, marks) => saveMdFile(md, text, marks)}
+        onRename={(next) => renameMd(front.id, md, next)}
         full={full}
         onFull={() => setFull((f) => !f)}
         hideTools={hideTools}
@@ -1215,6 +1239,10 @@ export function Shell() {
         notify={notify}
         themeKey={themeKey}
         onSaveCollide={onSaveCollide}
+        onRename={(next) => {
+          pdfSession.name = next;
+          setTabs((s) => patchTab(s, front.id, { title: next }));
+        }}
         head={(h) => <WsHead {...headBase} name={front.title} path={pdfSession.collideFile ?? pdfSession.path} savedLabel="Saved" onSaveSource={onSaveCollide} {...h} />}
       />
     );

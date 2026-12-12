@@ -30,35 +30,12 @@ test("Insert image saves the picture into images/ and links it at the caret (the
   await expect(ws(page).getByRole("img", { name: "sample-400x300" })).toBeVisible();
 });
 
-test("Copy PNG puts the visible page with its callouts on the clipboard", async ({ page, context }) => {
+test("Copy puts the file on the clipboard (Grant 2026-12-12: no picture of the page; a browser gets its text)", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openP06(page);
-  await ws(page).getByRole("button", { name: "Copy to clipboard", exact: true }).click(); // T45 (6.3): was the toolbar's Copy PNG
-  const toast = page.getByRole("status");
-  await expect(toast).toHaveText(/^Copied the visible page and its callouts as a PNG · \d+ × \d+$/);
-  const [w, h] = (await toast.textContent())!.match(/(\d+) × (\d+)/)!.slice(1).map(Number);
-  // The picture: its size, and most of it is the page (its own colour), not the canvas behind it.
-  const pic = await page.evaluate(async () => {
-    const items = await navigator.clipboard.read();
-    const blob = await items[0].getType("image/png");
-    const bmp = await createImageBitmap(blob);
-    const c = document.createElement("canvas");
-    c.width = bmp.width;
-    c.height = bmp.height;
-    const x = c.getContext("2d")!;
-    x.drawImage(bmp, 0, 0);
-    const probe = document.createElement("div");
-    probe.style.background = "var(--raised)";
-    document.body.appendChild(probe);
-    const [r, g, b] = getComputedStyle(probe).backgroundColor.match(/\d+/g)!.map(Number);
-    probe.remove();
-    const d = x.getImageData(0, 0, c.width, c.height).data;
-    let paper = 0;
-    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - r) < 3 && Math.abs(d[i + 1] - g) < 3 && Math.abs(d[i + 2] - b) < 3) paper++;
-    return { width: c.width, height: c.height, paper: paper / (d.length / 4) };
-  });
-  expect([pic.width, pic.height]).toEqual([w, h]);
-  expect(pic.paper).toBeGreaterThan(0.3);
+  await ws(page).getByRole("button", { name: "Copy to clipboard", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Copied the text of P06-Project-Workspace-Spec.md");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await mdText(page));
 });
 
 test("Save keeps the text and the markup until Collide closes; closing and opening again shows them", async ({ page }) => {
