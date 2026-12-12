@@ -81,3 +81,35 @@ describe("collapse", () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 });
+
+// T4 (Lydia): when AI is off the chat has no Send button and says why. ChatPanel's new optional prop `aiOff` (default false);
+// the message box shows <p data-testid="ai-off">AI is off: no Netting host is reachable and this PC is not connected to Claude.</p>.
+describe("ChatPanel when AI is off (T4)", () => {
+  const OFF = "AI is off: no Netting host is reachable and this PC is not connected to Claude.";
+
+  it("hides Send and shows the reason; the panel itself stays", () => {
+    render(<ChatPanel aiOff />);
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByTestId("ai-off").textContent).toBe(OFF);
+    expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
+  });
+
+  it("with AI on there is a Send button and no reason", () => {
+    render(<ChatPanel aiOff={false} />);
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    expect(screen.queryByTestId("ai-off")).toBeNull();
+  });
+
+  it("Enter in the message box sends nothing while AI is off", async () => {
+    const engine = vi.fn().mockResolvedValue("x");
+    render(<ChatPanel aiOff engine={engine} />);
+    const m = screen.queryByRole("textbox", { name: "Message" });
+    if (m) {
+      fireEvent.change(m, { target: { value: "hello" } });
+      fireEvent.keyDown(m, { key: "Enter" });
+    }
+    await Promise.resolve();
+    expect(engine).not.toHaveBeenCalled();
+  });
+});
+

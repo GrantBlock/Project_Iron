@@ -27,7 +27,12 @@ export interface LaunchOptions {
    * (XDG_CONFIG_HOME on Linux, APPDATA on Windows, HOME on macOS), to check the folder's name.
    */
   defaultUserData?: boolean;
+  /** Extra environment for the app (T4: FRAG_CLAUDE_BIN, FAKE_CLAUDE_*). The inherited ones listed in SCRUBBED are removed first. */
+  env?: Record<string, string>;
 }
+
+/** Never inherited from the test runner's shell, so a launch is the same on every machine. */
+const SCRUBBED = ["FRAG_DEV_URL", "FRAG_E2E", "FRAG_CLAUDE_BIN", "FAKE_CLAUDE_SIGNED_OUT", "FAKE_CLAUDE_MODE"];
 
 export interface Launched {
   app: ElectronApplication;
@@ -41,8 +46,9 @@ export interface Launched {
 export async function launch(options: LaunchOptions = {}): Promise<Launched> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== "FRAG_DEV_URL" && key !== "FRAG_E2E") env[key] = value;
+    if (value !== undefined && !SCRUBBED.includes(key)) env[key] = value;
   }
+  Object.assign(env, options.env);
   env.FRAG_E2E = "1";
   if (options.devUrl) env.FRAG_DEV_URL = options.devUrl;
 

@@ -15,31 +15,31 @@ describe("shell prefs", () => {
   it("nothing stored, or no storage at all: the defaults (Aura Lichen, Frag host on port 3700)", () => {
     expect(loadPrefs(fake())).toEqual(defaultPrefs);
     expect(loadPrefs(null)).toEqual(defaultPrefs);
-    expect(defaultPrefs).toEqual({ theme: "aura", aura: "lichen", settings: { mode: "host", port: 3700, host: "" } });
+    expect(defaultPrefs).toEqual({ theme: "aura", aura: "lichen", settings: { mode: "host", port: 3700, host: "", nettingHost: "", claudePath: "" } });
   });
 
   it("each choice is remembered under the frag.* keys and read back", () => {
     const s = fake();
     savePref("theme", "dark", s);
     savePref("aura", "cobalt", s);
-    savePref("settings", { mode: "connected", port: 3611, host: "[host-pc]" }, s);
+    savePref("settings", { mode: "connected", port: 3611, host: "[host-pc]", nettingHost: "", claudePath: "" }, s);
     expect([...s.m.keys()].sort()).toEqual(["frag.aura", "frag.settings", "frag.theme"]);
     expect(s.m.get("frag.theme")).toBe("dark");
-    expect(loadPrefs(s)).toEqual({ theme: "dark", aura: "cobalt", settings: { mode: "connected", port: 3611, host: "[host-pc]" } });
+    expect(loadPrefs(s)).toEqual({ theme: "dark", aura: "cobalt", settings: { mode: "connected", port: 3611, host: "[host-pc]", nettingHost: "", claudePath: "" } });
   });
 
   it("values that are not a choice fall back to the default", () => {
     const s = fake({ "frag.theme": "neon", "frag.aura": "mud", "frag.settings": "{not json" });
     expect(loadPrefs(s)).toEqual(defaultPrefs);
     expect(loadPrefs(fake({ "frag.settings": '{"mode":"server","port":70000,"host":5}' })).settings).toEqual(defaultPrefs.settings);
-    expect(loadPrefs(fake({ "frag.settings": '{"mode":"connected","port":"3700"}' })).settings).toEqual({ mode: "connected", port: 3700, host: "" });
+    expect(loadPrefs(fake({ "frag.settings": '{"mode":"connected","port":"3700"}' })).settings).toEqual({ mode: "connected", port: 3700, host: "", nettingHost: "", claudePath: "" });
   });
 
   it("validPort and readSettings", () => {
     expect([validPort(1), validPort(65535), validPort("3700"), validPort(" 80 ")]).toEqual([1, 65535, 3700, 80]);
     for (const bad of [0, 65536, 3.5, -1, "36a", "", null, undefined, {}]) expect(validPort(bad), String(bad)).toBeNull();
     expect(readSettings(null)).toEqual(defaultPrefs.settings);
-    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3700, host: "" });
+    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3700, host: "", nettingHost: "", claudePath: "" });
   });
 
   it("storage that throws is not an error: the choice still applies this session", () => {

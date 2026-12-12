@@ -38,7 +38,9 @@ describe("electron/preload.cjs", () => {
     const { exposed, frag, required } = loadPreload();
     expect(Object.keys(exposed)).toEqual(["frag"]);
     expect(Object.keys(frag).sort()).toEqual([...BRIDGE_KEYS]);
+    expect([...BRIDGE_KEYS]).toEqual(["engine", "settings", "snap"]); // T4
     expect(Object.keys(frag.settings).sort()).toEqual(["get", "save"]);
+    expect(Object.keys(frag.engine).sort()).toEqual(["ask", "status"]); // T4
     expect(Object.keys(frag.snap).sort()).toEqual(["onTaken", "take"]);
     expect(required).toEqual(["electron"]);
   });
@@ -46,7 +48,7 @@ describe("electron/preload.cjs", () => {
   it("each method calls its own channel with its arguments and resolves with the value", async () => {
     const { frag, invoked } = loadPreload((channel) => ({ ok: true, value: `value of ${channel}` }));
     expect(await frag.settings.get()).toBe(`value of ${INVOKE_CHANNELS["settings.get"]}`);
-    const s = { mode: "host" as const, port: 3700, host: "" };
+    const s = { mode: "host" as const, port: 3700, host: "", nettingHost: "", claudePath: "" };
     expect(await frag.settings.save(s)).toBe(`value of ${INVOKE_CHANNELS["settings.save"]}`);
     expect(invoked).toEqual([[INVOKE_CHANNELS["settings.get"]], [INVOKE_CHANNELS["settings.save"], s]]);
   });
@@ -61,6 +63,21 @@ describe("electron/preload.cjs", () => {
     stop();
     emit(EVENT_CHANNELS["snap.taken"], { path: "b.png" });
     expect(heard).toEqual([{ path: "a.png" }]);
+  });
+
+  it("T4: window.frag.engine.status and .ask call frag:engine-status and frag:engine-ask with their argument", async () => {
+    const { frag, invoked } = loadPreload((channel) => ({ ok: true, value: `value of ${channel}` }));
+    expect(INVOKE_CHANNELS["engine.status"]).toBe("frag:engine-status");
+    expect(INVOKE_CHANNELS["engine.ask"]).toBe("frag:engine-ask");
+    expect(await frag.engine.status()).toBe("value of frag:engine-status");
+    const req = { prompt: "What is open?", imagePath: "/ud/Local/captures/a.png" };
+    expect(await frag.engine.ask(req)).toBe("value of frag:engine-ask");
+    expect(invoked).toEqual([["frag:engine-status"], ["frag:engine-ask", req]]);
+  });
+
+  it("T4: an engine failure rejects with its message", async () => {
+    const { frag } = loadPreload((channel) => (channel === "frag:engine-ask" ? { ok: false, error: "Claude is over the limit for now." } : { ok: true, value: undefined }));
+    await expect(frag.engine.ask({ prompt: "q" })).rejects.toThrow("Claude is over the limit for now.");
   });
 
   it("a failure rejects with the main process's message, or a fix when there is no answer", async () => {
