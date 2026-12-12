@@ -27,6 +27,8 @@ export interface PruneOptions {
   /** Must be a number 1-365; anything else deletes nothing (never delete on doubt, A). */
   retentionDays: unknown;
   pinnedPaths: Iterable<unknown>;
+  /** Review round 1: "win32" compares the resolved paths case-blind (C:\ and c:\, Users and users). Default: case-sensitive. */
+  platform?: string;
 }
 
 /**
@@ -36,9 +38,10 @@ export interface PruneOptions {
 export function pruneCaptures(o: PruneOptions): string[] {
   const days = o.retentionDays;
   if (typeof days !== "number" || validRetentionDays(days) === null) return [];
+  const key = (p: string) => (o.platform === "win32" ? o.path.resolve(p).toLowerCase() : o.path.resolve(p));
   const pinned = new Set<string>();
   try {
-    for (const p of o.pinnedPaths) if (typeof p === "string" && p) pinned.add(o.path.resolve(p));
+    for (const p of o.pinnedPaths) if (typeof p === "string" && p) pinned.add(key(p));
   } catch {
     return []; // the pinned list could not be read: delete nothing
   }
@@ -59,7 +62,7 @@ export function pruneCaptures(o: PruneOptions): string[] {
       const st = o.fs.lstatSync(full);
       if (!st.isFile() || st.isSymbolicLink() || st.isDirectory()) continue;
       if (!(now - st.mtimeMs > limit)) continue;
-      if (pinned.has(o.path.resolve(full))) continue;
+      if (pinned.has(key(full))) continue;
       o.fs.unlinkSync(full);
       deleted.push(full);
     } catch {

@@ -46,5 +46,10 @@ contextBridge.exposeInMainWorld("frag", {
   },
   view: {
     capture: (req) => call("frag:view-capture", req),
+    onPruned: (listener) => {
+      const wrapped = (_event, paths) => listener(Array.isArray(paths) ? paths.filter((p) => typeof p === "string") : []);
+      ipcRenderer.on("frag:retention-pruned", wrapped);
+      return () => ipcRenderer.removeListener("frag:retention-pruned", wrapped);
+    },
   },
 });

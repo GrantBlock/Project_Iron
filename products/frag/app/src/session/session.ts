@@ -287,7 +287,8 @@ export function mergeSynced(cur: Sessions, threads: readonly Thread[], dismissed
  */
 export function openDocument(s: Sessions, ref: string | null, add: (x: Session) => Session): Sessions {
   const front = activeSession(s);
-  const owner = ref ? s.tabs.find((t) => t.documentRef === ref) : undefined;
+  // Review round 1: only this PC's Local threads; never a Shared tab (nor one synced from another PC).
+  const owner = ref ? s.tabs.find((t) => t.documentRef === ref && t.scope !== "shared" && !t.key.endsWith(":synced")) : undefined;
   if (!owner || owner.id === front.id) return updateActive(s, add);
   const adopt = front.messages.length === 0 && !front.session.items.some((i) => i.kind === "shot");
   const carried = adopt ? front.session.items : [];
@@ -295,6 +296,27 @@ export function openDocument(s: Sessions, ref: string | null, add: (x: Session) 
     .filter((t) => !adopt || t.id !== front.id)
     .map((t) => (t.id === owner.id ? { ...t, session: add({ ...t.session, items: [...t.session.items, ...carried] }) } : t));
   return { ...s, tabs, active: owner.id };
+}
+
+/** T9 review round 1: retention removed these capture files while Frag runs. A shot among them becomes a placeholder
+ *  (missing, no picture); an opened file or page loses its capture path (its questions go without a picture). */
+export function markRemoved(s: Sessions, paths: readonly string[]): Sessions {
+  const gone = new Set(paths.filter((p) => typeof p === "string" && p));
+  if (!gone.size) return s;
+  let changed = false;
+  const tabs = s.tabs.map((t) => {
+    if (!t.session.items.some((i) => i.path && gone.has(i.path))) return t;
+    changed = true;
+    const items = t.session.items.map((i): SessionItem => {
+      if (!i.path || !gone.has(i.path)) return i;
+      if (i.kind === "shot") return { ...i, dataUrl: "", missing: true };
+      const { path: _p, ...rest } = i;
+      void _p;
+      return rest;
+    });
+    return { ...t, session: { ...t.session, items } };
+  });
+  return changed ? { ...s, tabs } : s;
 }
 
 /** Change one session by id. */

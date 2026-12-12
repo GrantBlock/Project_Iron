@@ -85,6 +85,9 @@ export interface ThreadsDeps {
   now: () => Date;
   /** A capture file as a data: URL, or null when it cannot be read. */
   readDataUrl: (file: string) => string | null;
+  /** Review round 1 (4b): true only when the file is gone (ENOENT). Given, a shot is `missing` only then and a shot whose
+   *  file exists but cannot be read is left out of the list (T6); not given (tests' fakes), every unreadable shot is `missing`. */
+  fileGone?: (file: string) => boolean;
 }
 
 export interface ThreadStore {
@@ -96,6 +99,9 @@ export interface ThreadStore {
 export interface ThreadFiles extends ThreadStore {
   /** Every pinned shot path of every thread file (closed ones too), once each. */
   pinnedPaths(): string[];
+  /** Review round 1: what retention keeps: pinnedPaths() plus every shot of a Shared thread (shots, localShots, messages'
+   *  imagePath and localImagePath), pinned or not, closed copies included. */
+  keptPaths(): string[];
 }
 
 export const THREAD_FILE = "thread.json";
@@ -271,12 +277,21 @@ export function createThreads(deps: ThreadsDeps): ThreadFiles {
           return pictures.get(p) ?? null;
         };
         // T9: a shot whose file is gone (retention) stays, marked missing, so the thread keeps it and the page shows a placeholder.
-        const withPicture = (s: ThreadShot): ThreadShot => {
-          const d = picture(s.path);
-          return d ? { ...s, dataUrl: d } : { ...s, missing: true };
+        const gone = (p: string) => {
+          if (!deps.fileGone) return true;
+          try {
+            return deps.fileGone(p);
+          } catch {
+            return false;
+          }
         };
-        const shots = r.shots.map(withPicture);
-        const localShots = r.localShots?.map(withPicture);
+        const withPicture = (s: ThreadShot): ThreadShot[] => {
+          const d = picture(s.path);
+          if (d) return [{ ...s, dataUrl: d }];
+          return gone(s.path) ? [{ ...s, missing: true }] : [];
+        };
+        const shots = r.shots.flatMap(withPicture);
+        const localShots = r.localShots?.flatMap(withPicture);
         const messages = r.messages.map((m) => {
           const p = m.imagePath ?? m.localImagePath;
           const d = p ? picture(p) : null;
@@ -299,38 +314,52 @@ export function createThreads(deps: ThreadsDeps): ThreadFiles {
       return out.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));
     },
     pinnedPaths() {
-      const out = new Set<string>();
-      let ids: string[];
-      try {
-        if (!deps.fs.existsSync(dir())) return [];
-        ids = deps.fs.readdirSync(dir());
-      } catch {
-        return [];
-      }
-      for (const id of ids) {
-        if (!validId(id)) continue;
-        let names: string[];
-        try {
-          names = deps.fs.readdirSync(deps.path.join(dir(), id));
-        } catch {
-          continue;
-        }
-        for (const name of names) {
-          if (name !== THREAD_FILE && !/^thread-closed-[0-9]*\.json$/.test(name)) continue;
-          try {
-            const raw: unknown = JSON.parse(deps.fs.readFileSync(deps.path.join(dir(), id, name), "utf8"));
-            if (!isObj(raw)) continue;
-            for (const k of ["shots", "localShots"]) {
-              const list = raw[k];
-              if (!Array.isArray(list)) continue;
-              for (const s of list) if (isObj(s) && s.pinned === true && str(s.path) && s.path) out.add(s.path);
-            }
-          } catch {
-            /* an unreadable file is skipped */
-          }
-        }
-      }
-      return [...out];
+      return collect(false);
+    },
+    keptPaths() {
+      return collect(true);
     },
   };
+  /** The pinned shot paths of every thread file; with sharedToo, every shot of a Shared one as well. */
+  function collect(sharedToo: boolean): string[] {
+    const out = new Set<string>();
+    let ids: string[];
+    try {
+      if (!deps.fs.existsSync(dir())) return [];
+      ids = deps.fs.readdirSync(dir());
+    } catch {
+      return [];
+    }
+    for (const id of ids) {
+      if (!validId(id)) continue;
+      let names: string[];
+      try {
+        names = deps.fs.readdirSync(deps.path.join(dir(), id));
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        if (name !== THREAD_FILE && !/^thread-closed-[0-9]*\.json$/.test(name)) continue;
+        try {
+          const raw: unknown = JSON.parse(deps.fs.readFileSync(deps.path.join(dir(), id, name), "utf8"));
+          if (!isObj(raw)) continue;
+          const shared = sharedToo && raw.scope === "shared";
+          for (const k of ["shots", "localShots"]) {
+            const list = raw[k];
+            if (!Array.isArray(list)) continue;
+            for (const s of list) if (isObj(s) && (shared || s.pinned === true) && str(s.path) && s.path) out.add(s.path);
+          }
+          if (shared && Array.isArray(raw.messages)) {
+            for (const m of raw.messages) {
+              if (!isObj(m)) continue;
+              for (const k of ["imagePath", "localImagePath"]) if (str(m[k]) && m[k]) out.add(m[k] as string);
+            }
+          }
+        } catch {
+          /* an unreadable file is skipped */
+        }
+      }
+    }
+    return [...out];
+  }
 }

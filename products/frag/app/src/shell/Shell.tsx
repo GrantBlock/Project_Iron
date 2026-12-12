@@ -29,6 +29,7 @@ import {
   currentItem,
   docTypeOf,
   documentRefOf,
+  markRemoved,
   openDocument,
   togglePin,
   firstSessions,
@@ -44,6 +45,7 @@ import {
   setCapture,
   updateActive,
   updateTab,
+  type Session,
   type SessionTab,
   type Sessions,
 } from "../session/session";
@@ -375,6 +377,24 @@ export function Shell() {
     setSessions(f);
     setTabs((t) => ({ ...t, active: null }));
   };
+  /** T9: open a file or page through openDocument; an adopted Shared tab leaves the host queue (review round 1). */
+  const intoDocument = (ref: string | null, add: (y: Session) => Session) => (x: Sessions) => {
+    const r = openDocument(x, ref, add);
+    for (const t of x.tabs) if (t.scope === "shared" && !r.tabs.some((y) => y.id === t.id)) discard(t.id);
+    return r;
+  };
+  // T9 review round 1: retention's daily run deleted capture files: their items become placeholders / lose their path.
+  useEffect(() => {
+    const v = bridge()?.view;
+    if (!v?.onPruned) return;
+    let off: (() => void) | undefined;
+    try {
+      off = v.onPruned((paths) => setSessions((s) => markRemoved(s, Array.isArray(paths) ? paths : [])));
+    } catch {
+      off = undefined;
+    }
+    return () => off?.();
+  }, []);
   const openFile = (file: File) => {
     const doc = docTypeOf(file);
     if (!doc) {
@@ -394,10 +414,10 @@ export function Shell() {
       // T9: the file's thread (same name and size) is brought back where there is one (openDocument).
       const ref = documentRefOf({ kind: "file", fileName: file.name, size: file.size });
       const size = file.size;
-      if (doc === "markdown") return showItem((x) => openDocument(x, ref, (y) => addFile(y, { fileName: file.name, doc, text: result, takenAt, size })));
-      if (doc === "pdf") return showItem((x) => openDocument(x, ref, (y) => addFile(y, { fileName: file.name, doc, src: result, takenAt, size })));
+      if (doc === "markdown") return showItem(intoDocument(ref, (y) => addFile(y, { fileName: file.name, doc, text: result, takenAt, size })));
+      if (doc === "pdf") return showItem(intoDocument(ref, (y) => addFile(y, { fileName: file.name, doc, src: result, takenAt, size })));
       const id = newId();
-      showItem((x) => openDocument(x, ref, (y) => addFile(y, { id, fileName: file.name, doc, dataUrl: result, takenAt, size })));
+      showItem(intoDocument(ref, (y) => addFile(y, { id, fileName: file.name, doc, dataUrl: result, takenAt, size })));
       capture(id, { kind: "file", name: file.name, dataUrl: result });
     };
     if (doc === "markdown") r.readAsText(file);
@@ -406,7 +426,7 @@ export function Shell() {
   const openPage = (url: string) => {
     const id = newId();
     // T9: the page's thread (same address) is brought back where there is one (openDocument).
-    showItem((x) => openDocument(x, documentRefOf({ kind: "page", url }), (y) => addPage(y, { id, url, takenAt: new Date().toISOString() })));
+    showItem(intoDocument(documentRefOf({ kind: "page", url }), (y) => addPage(y, { id, url, takenAt: new Date().toISOString() })));
     // The main process loads the address in a hidden page of the stage's size and captures that (A).
     if (bridge()?.view) setTimeout(() => capture(id, { kind: "page", name: new URL(url).hostname, url, rect: stageRect() }), 0);
   };

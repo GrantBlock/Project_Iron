@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
 import { createSettings } from "../native/settings";
-import { addFile, addShot, firstSessions, newSession, openDocument, updateActive, updateTab, type Sessions } from "./session";
+import { addFile, addShot, firstSessions, markRemoved, newSession, openDocument, updateActive, updateTab, type Sessions } from "./session";
 
 const REF = "file:notes.md:10";
 const add = (s: Parameters<typeof addFile>[0]) => addFile(s, { fileName: "notes.md", doc: "markdown", text: "x", takenAt: "2026-12-20T10:00:00.000Z", size: 10 });
@@ -47,5 +47,31 @@ describe("Settings save without retentionDays (T9, A)", () => {
     store.save({ mode: "host", port: 3700, host: "", nettingHost: "", claudePath: "", retentionDays: 30 });
     expect(store.save({ mode: "connected", port: 3611, host: "h", nettingHost: "", claudePath: "" }).retentionDays).toBe(30);
     expect(store.get().retentionDays).toBe(30);
+  });
+});
+
+describe("review round 1", () => {
+  it("openDocument never adopts into a Shared tab or one synced from another PC (item 2)", () => {
+    for (const over of [{ scope: "shared" as const }, { key: "session-1:synced" }]) {
+      const s = updateTab(withThread(), "session-1", (t) => ({ ...t, ...over }));
+      const r = openDocument(s, REF, add);
+      expect(r.tabs.map((t) => t.id)).toEqual(["session-1", "session-2"]);
+      expect(r.active).toBe("session-2");
+      expect(r.tabs[1].session.items).toHaveLength(1);
+    }
+  });
+
+  it("markRemoved: a deleted shot becomes missing (no picture); an opened file loses its capture path (item 6)", () => {
+    let s = updateActive(firstSessions(), (x) => addShot(x, { dataUrl: "data:,a", path: "/c/a.png", takenAt: "t" }));
+    s = updateActive(s, (x) => ({ ...add(x), items: add(x).items.map((i) => (i.kind === "file" ? { ...i, path: "/c/view-1.png" } : i)) }));
+    s = updateActive(s, (x) => addShot(x, { dataUrl: "data:,b", path: "/c/b.png", takenAt: "t" }));
+    const r = markRemoved(s, ["/c/a.png", "/c/view-1.png"]);
+    const items = r.tabs[0].session.items;
+    expect(items.map((i) => [i.kind, i.path, !!i.missing, i.dataUrl])).toEqual([
+      ["shot", "/c/a.png", true, ""],
+      ["file", undefined, false, ""],
+      ["shot", "/c/b.png", false, "data:,b"],
+    ]);
+    expect(markRemoved(s, [])).toBe(s);
   });
 });

@@ -33,6 +33,8 @@ export const INVOKE_CHANNELS = {
 export const EVENT_CHANNELS = {
   "snap.taken": "frag:snap-taken",
   "sync.changed": "frag:sync-changed",
+  /** T9 review round 1: retention deleted these capture files (their full paths) while Frag runs. */
+  "view.pruned": "frag:retention-pruned",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -71,6 +73,8 @@ export interface FragBridge {
    *  screen, display or window source. Optional in the shell (older test fakes have none). */
   view?: {
     capture(req: ViewCaptureRequest): Promise<ViewCapture>;
+    /** T9 review round 1: the capture files retention deleted (daily run); returns a function that stops listening. Optional. */
+    onPruned?(listener: (paths: string[]) => void): () => void;
   };
   /** T7: the Shared threads' sync with the Frag host (packages/scope/sync.ts behind hostSync.ts). Optional in the shell. */
   sync?: {
