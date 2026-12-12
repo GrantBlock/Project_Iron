@@ -12,7 +12,7 @@
 | Lite (P16), parked | Offline viewer from the prototype | Built (2026-11-17) | 0–1: test build | — |
 | Shatter (2) | Multi-PC sessions, clipboard, VNC, transfer | T1–T3 done; T4 built | 8: T4–T11 | Settings values later |
 | Frag (3) | Screen-reading assistant (sidebar + own app) | Brief + design; run set for 2026-12-12 | 12: T1–T12 | Design copied at the prep check |
-| Hoard (5) | Mobile app for Shatter | Logo + stub | ~9 (A) after a brief | Platform and scope (`products/hoard/README.md`) |
+| Hoard (5) | Mobile app for Shatter (Android, iOS, iPadOS) | Logo + stub | ~9 (A) after a brief | Brief (Grant, another chat) |
 | Netting OS (6, last) | Connects all the prototypes together | Idea only; logo: the Netting web icon (draft) | after a brief (A) | What it connects and how (after Hoard) |
 | Jolt (4) | Not described yet | Logo (draft) | ~10 (A) after a brief | What Jolt is |
 
@@ -46,7 +46,7 @@ Caveats: Max plans also have a weekly limit that Anthropic does not publish as a
 | Sat 2026-12-12 | **Frag** Run 1 (scheduled) | T1–T12 | Frag design copied (8:30 PM prep check); it starts only if Shatter is finished, else Shatter continues |
 | Sun 2026-12-13 | **Shatter** finish | T7–T11 | — |
 | Mon 2026-12-14 | **Frag** finish | Frag leftovers | — |
-| Tue 2026-12-15 | **Jolt** Run 1 | ~10 | Jolt brief |
+| Tue 2026-12-15 | **Jolt** Run 1 | ~10 | Jolt brief (Grant, another chat) |
 | Wed 2026-12-16 | **Hoard** Run 1 | ~9 | Hoard brief (platforms, scope, connection) |
 | Thu 2026-12-17 | Catch-up: blocked items, fixes from Grant's Windows checks; Lite test build if usage remains | — | Grant's test notes |
 | After the five apps | **Netting OS** Run 1 | after a brief | Netting OS brief |
