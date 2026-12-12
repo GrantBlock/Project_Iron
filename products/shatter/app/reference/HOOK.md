@@ -84,3 +84,17 @@ Electron has no getters for a tray's tooltip or a window's icon, so the main pro
 - Settings card: spinbuttons `Clip count` (min 5, max 15, default 10) and `Storage limit (MB)` (default 250), saved by the card's `Save` into `localStorage["shatter.settings"]` (`clipCount`, `storageLimitMB`); a count outside 5–15 is `aria-invalid="true"` and disables Save.
 - `window.__shatterFake` (dev builds, `?fake` only) adds `copy(localClip)` (a capture on this PC), `clipRemoved({ id, sessionId })` (the host's `clip-removed`) and `peerClips(pc, previews)` (what another PC answers to Pull). In the browser build with `?fake`, Pin and Unpin act on a simulated host.
 - Main process (not the renderer hook): capture, history, Pin and the peer responder in `src/native/clipboard/`; host routes `DELETE /sessions/:id/clips/:clipId`, `GET /peers`, `GET /sessions/:id/peers/:pc/clips[/:clipId]`, `POST /peer-replies/:requestId`, `GET /events?pc=<name>` with SSE `peer-request` and `clip-removed`. Full contract in the headers of `src/native/clipboard/capture.test.ts`, `history.test.ts`, `markdown.test.ts`, `peer.test.ts`, `src/native/host/clips-t5.test.ts`, `src/native/safety-t5.test.ts` and `e2e/t5-clipboard.spec.ts`.
+
+## Fields added in T6 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `summaries` | `{ id: string, source: "hook" \| "pasted" \| "grant", savedTo: string }[]` | `[]` | The active session's summaries, oldest first; `savedTo` is `summaries/<YYYY-MM-DD>-<n>.md` (A). `[]` when no session is in front. |
+| `inbox` | `{ unsorted: { name: string, kind: "summary" \| "clip", session: string \| null }[] }` | `{ unsorted: [] }` | Inbox files that matched no session (R10b), in the inbox's `unsorted/` folder (A). |
+
+### T6 selectors and test-only injection
+
+- Session tab: region `Summary` with textbox `Summary request`, buttons `Copy request` and `Save summary`, textbox `Pasted reply`, list `Summaries` (rows with a source label and `View`), `View` shows an `article` named `Summary text`; button `Disconnect` opens dialog `End session` with `Request summary` and `Not now` (A). Unapproved wording shows `Draft (not yet approved by Grant)`.
+- Settings (same card and Save as T5): textarea `Claude Code project folders`, textbox `Summary request wording` (placeholder `[Summary request wording]`), saved as `claudeCodeFolders` and `summaryRequest` in `localStorage["shatter.settings"]`.
+- `window.__shatterFake` (dev, `?fake`) adds `summaryAdded(summary, body)` and `inboxUnsorted(items)`.
+- Main process: `bin/shatter.mjs`, inbox router `src/native/inbox/`, local port `src/native/local/` (127.0.0.1:3601), host routes `/sessions/:id/summaries`. Contracts in the headers of `src/native/cli/shatter.test.ts`, `src/native/inbox/router.test.ts`, `src/native/local/server.test.ts`, `src/native/host/summaries.test.ts`, `src/t6-hook-doc.test.ts` and `e2e/t6-claude-code.spec.ts`.

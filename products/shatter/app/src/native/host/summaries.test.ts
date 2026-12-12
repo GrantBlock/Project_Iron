@@ -106,7 +106,7 @@ describe("T6 host: summaries", () => {
   });
 
   it("numbers summaries of the same day 1, 2, 3 and lists them oldest first", async () => {
-    const { baseUrl, root, client } = await startHost();
+    const { root, client } = await startHost();
     const s = await client.create({ name: "Pump housing" });
     const saved: Summary[] = [];
     for (const [i, source] of (["hook", "pasted", "grant"] as const).entries()) {
