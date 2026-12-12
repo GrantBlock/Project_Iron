@@ -5,6 +5,9 @@ import { App } from "../App";
 import { checkDraft } from "./parts";
 import type { RefStateV1 } from "./refState";
 
+// T6 (UPDATED existing tests, 4 expectations): a session tab now also holds the Local/Shared badge, so the tests read the title
+// from the tab's `.tn` element (the title stays there) instead of the whole tab text.
+const tabTitle = (t: HTMLElement) => t.querySelector(".tn")!.textContent;
 const hook = () => (window as unknown as { __frag: { state(): RefStateV1 } }).__frag;
 
 afterEach(() => {
@@ -140,7 +143,7 @@ describe("the session: shots in the viewing area (Grant 2026-12-11)", () => {
 
   it("opens with one tab, Session 1, empty: No shots yet; Take shot disabled outside the desktop app", () => {
     render(<App />);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 1"]);
+    expect(screen.getAllByRole("tab").map(tabTitle)).toEqual(["Session 1"]);
     expect(screen.getByText("No shots yet")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Take shot" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("sees").textContent).toBe("Nothing in the viewing area");
@@ -183,7 +186,7 @@ describe("the session: shots in the viewing area (Grant 2026-12-11)", () => {
     const chat = () => within(screen.getByRole("complementary", { name: "Chat" }));
     await chat().findByText("first");
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 1", "Session 2"]);
+    expect(screen.getAllByRole("tab").map(tabTitle)).toEqual(["Session 1", "Session 2"]);
     expect(screen.getByText("No shots yet")).toBeTruthy();
     expect(chat().queryByText("first")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /Session 1/ }));
@@ -194,8 +197,8 @@ describe("the session: shots in the viewing area (Grant 2026-12-11)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show or hide chat" }));
     expect(chat().getByText("first")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close Session 1" }));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 2"]);
+    expect(screen.getAllByRole("tab").map(tabTitle)).toEqual(["Session 2"]);
     fireEvent.click(screen.getByRole("button", { name: "Close Session 2" }));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Session 3"]);
+    expect(screen.getAllByRole("tab").map(tabTitle)).toEqual(["Session 3"]);
   });
 });

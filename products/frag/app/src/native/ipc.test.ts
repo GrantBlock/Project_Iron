@@ -6,8 +6,13 @@ import { registerBridge, UNTRUSTED_SENDER, type IpcEventLike } from "./ipc";
 import type { Engine as EngineLike } from "./engine";
 import { DEFAULT_SETTINGS, type SettingsStore } from "./settings";
 
-function setup(store?: Partial<SettingsStore>, engineOver: Partial<EngineLike> = {}) {
+// T6 (Lydia): registerBridge takes `threads` (a ThreadStore of threads.ts: { save(value), list() }); channels frag:threads-save and
+// frag:threads-list (INVOKE_CHANNELS "threads.save" / "threads.list"). UPDATED existing test: setup() now passes `threads`.
+import type { ThreadStore } from "./threads";
+
+function setup(store?: Partial<SettingsStore>, engineOver: Partial<EngineLike> = {}, threadsOver: Partial<ThreadStore> = {}) {
   const asked: unknown[] = [];
+  const savedThreads: unknown[] = [];
   const handlers = new Map<string, (event: IpcEventLike, ...args: unknown[]) => unknown>();
   const saved: unknown[] = [];
   const settings: SettingsStore = {
@@ -30,10 +35,18 @@ function setup(store?: Partial<SettingsStore>, engineOver: Partial<EngineLike> =
       },
       ...engineOver,
     },
+    threads: {
+      save: (v: unknown) => {
+        savedThreads.push(v);
+        return { id: "session-1" } as never;
+      },
+      list: () => [{ id: "session-1" }] as never,
+      ...threadsOver,
+    },
     snap: async () => ({ path: "p.png", dataUrl: "data:,", width: 1, height: 1, takenAt: "t", minimized: false }),
   });
   const call = (channel: string, url: string, ...args: unknown[]) => handlers.get(channel)!({ senderFrame: { url } }, ...args);
-  return { channels, handlers, call, saved, asked };
+  return { channels, handlers, call, saved, asked, savedThreads };
 }
 
 describe("registerBridge", () => {
@@ -88,5 +101,31 @@ describe("registerBridge", () => {
     });
     expect(await call("frag:settings-get", "https://example.com/")).toEqual({ ok: false, error: UNTRUSTED_SENDER });
     expect(await call("frag:settings-get", "frag://app/")).toEqual({ ok: false, error: "cause and fix" });
+  });
+
+  it("T6: the thread channels are frag:threads-save and frag:threads-list and are registered", () => {
+    expect([INVOKE_CHANNELS["threads.save"], INVOKE_CHANNELS["threads.list"]]).toEqual(["frag:threads-save", "frag:threads-list"]);
+    expect(setup().channels).toEqual(expect.arrayContaining(["frag:threads-save", "frag:threads-list"]));
+  });
+
+  it("T6: threads.save passes the page's value to the store and answers its result; threads.list answers the list", async () => {
+    const { call, savedThreads } = setup();
+    const thread = { id: "session-1", title: "Session 1", messages: [] };
+    expect(await call("frag:threads-save", "frag://app/index.html", thread)).toEqual({ ok: true, value: { id: "session-1" } });
+    expect(savedThreads).toEqual([thread]);
+    expect(await call("frag:threads-list", "frag://app/")).toEqual({ ok: true, value: [{ id: "session-1" }] });
+  });
+
+  it("T6: a store failure reaches the page as its message; another sender is refused before the store is touched", async () => {
+    const { call } = setup(undefined, {}, {
+      save: () => {
+        throw new Error("Frag could not save thread.json (EACCES). Check the folder and save again.");
+      },
+    });
+    expect(await call("frag:threads-save", "frag://app/", { id: "a" })).toEqual({ ok: false, error: "Frag could not save thread.json (EACCES). Check the folder and save again." });
+    const other = setup();
+    expect(await other.call("frag:threads-save", "https://example.com/", { id: "a" })).toEqual({ ok: false, error: UNTRUSTED_SENDER });
+    expect(await other.call("frag:threads-list", "https://example.com/")).toEqual({ ok: false, error: UNTRUSTED_SENDER });
+    expect(other.savedThreads).toEqual([]);
   });
 });
