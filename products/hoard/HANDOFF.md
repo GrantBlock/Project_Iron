@@ -1,6 +1,6 @@
 # Hoard — Run 1 Handoff (not started, `hoard/run`)
 
-Updated 2026-12-11 by the Planner (Claude) with Grant. **Pre-run. Nothing built.** Brief: `SPEC.md` (spec + Run 1 Planner brief). Board H1–H10 not started. **Blocked on Grant: the OPEN decisions below.**
+Updated 2026-12-11 by the Planner (Claude) with Grant. **Pre-run. Nothing built.** Brief: `SPEC.md` (spec + Run 1 Planner brief). Board H1–H10 not started. **Grant 2026-12-12: "use the recommended defaults"; every OPEN item answered below; (A) items run as written. Board approved; ready for the run queue (item 4, after Distill).** The run folds in the 2026-12-12 decisions listed in `README.md` and follows the queue rules (`docs/run-queue.md`: branch from Grant's newest session branch, 9 PM – 9 AM, no new task after 8:30 AM, park and resume at a usage limit) in place of the 4 h 15 min and no-auto-resume lines.
 
 ### Board
 
@@ -42,13 +42,13 @@ Tests at the start: none (no app yet).
 | OPEN-9 | Photo metadata | (A) strip location, keep the rest | not answered |
 | OPEN-10 | License | (A) AGPLv3 + commercial dual | not answered |
 | OPEN-11 | Distribution | Not needed (PWA) | 2026-12-11 |
-| OPEN-12 | Test phones | [ ] | |
+| OPEN-12 | Test phones | Default (no recommendation given): Run 1 tests at 390×844 and 360×800 in the cloud; `TESTER-NOTES.md` names the phones as `[grant-iphone]`, `[grant-android]` until Grant fills them in | 2026-12-12 |
 | OPEN-13 | Offline cache | (A) metadata, thumbnails, opened files up to 100 MB | |
 | OPEN-14 | Tablets | (A) same layout, scaled | |
-| OPEN-15 | Photos sent with Ask to a cloud AI | [ ] To discuss; proposal in SPEC.md | |
-| OPEN-16 | Run date | [ ] | |
+| OPEN-15 | Photos sent with Ask to a cloud AI | The spec's proposal: Ask follows Frag's own Local/Shared and AI rules; Hoard adds nothing of its own (all AI through Netting core) | 2026-12-12 |
+| OPEN-16 | Run date | From the run queue, after Distill, off hours (`docs/run-queue.md`) | 2026-12-12 |
 | OPEN-17 | What the phone can do | Photos to Frag sessions; talk through Frag sessions; photos to Jolt for Collide; view and edit `.md`; no callouts | 2026-12-11 |
-| OPEN-18 | New Frag session from the phone | [ ] (not answered) | |
+| OPEN-18 | New Frag session from the phone | Default (no recommendation given): not in Run 1; the phone adds to existing sessions only (smallest scope); Later | 2026-12-12 |
 | OPEN-19 | Where mobile ports open | Full screen in Hoard | 2026-12-11 |
 | OPEN-20 | Who creates mobile ports | Shatter only | 2026-12-11 |
 
