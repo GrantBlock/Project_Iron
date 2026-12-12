@@ -39,7 +39,21 @@ export interface ShellSnapshot {
   /** T7: the active session's shortcuts (saved order) and its web view. */
   shortcuts?: readonly RefShortcut[];
   viewer?: RefViewer;
+  /** T8: the active session's embedded VNC view. */
+  vnc?: RefVnc;
 }
+
+/** T8: the active session's embedded VNC view (reference/HOOK.md, "Fields added in T8"). */
+export interface RefVnc {
+  state: "none" | "connecting" | "connected" | "disconnected";
+  target: string | null;
+  viewOnly: boolean;
+  fit: boolean;
+  fullscreen: boolean;
+  frames: number;
+  barHidden: boolean;
+}
+export const VNC_NONE: RefVnc = { state: "none", target: null, viewOnly: true, fit: true, fullscreen: false, frames: 0, barHidden: false };
 
 /** T7: a shortcut as the hook gives it. */
 export interface RefShortcut {
@@ -125,6 +139,8 @@ export interface RefStateV1 {
   /** T7 */
   shortcuts: RefShortcut[];
   viewer: RefViewer;
+  /** T8 */
+  vnc: RefVnc;
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -151,6 +167,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     inbox: { unsorted: (s.inbox?.unsorted ?? []).map((u) => ({ name: u.name, kind: u.kind, session: u.session })) },
     shortcuts: (s.shortcuts ?? []).map((x) => ({ id: x.id, label: x.label, type: x.type, target: x.target, opensIn: x.opensIn })),
     viewer: { ...(s.viewer ?? VIEWER_NONE) },
+    vnc: { ...(s.vnc ?? VNC_NONE) },
   };
 }
 

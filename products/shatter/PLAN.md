@@ -30,6 +30,8 @@ Planner, Tester (Lydia), Coder (Hrongar), Reviewer (Farengar): Opus 5.5 (RUN.md)
 Collide's dependency list (`products/collide/app/package.json`) is approved for Shatter as is (RUN.md: same stack). Any other dependency needs a line here before it is added.
 
 - `resedit` 2.0.3 (dev only, MIT, pure JavaScript; pulls `pe-library`) — T11 sets Shatter.exe's icon, name and version in an electron-builder `afterPack` step (`app/scripts/after-pack.cjs`) with `win.signAndEditExecutable: false`, so the Windows build needs no Wine. Approved by Grant 2026-12-11 (RUN.md Night 2). Draft (not yet approved by Grant): a `pnpm patch` of `app-builder-lib@25.1.8` (`app/patches/`) so the NSIS uninstaller is read out in JavaScript on Linux (no Wine), as Collide T51.
+- `@novnc/novnc` 1.7.0 (MPL-2.0, no dependencies; bundled into the renderer by Vite, only the unchanged package is used) — T8: the embedded VNC viewer in the viewing area (noVNC's RFB client, View only through its `viewOnly`). D3, Grant 2026-12-10.
+- `ws` 8.x (MIT) — T8: allowed for the WebSocket-to-VNC bridge if needed. Planner 2026-12-12. Not added in T8: the bridge uses Node's own HTTP upgrade handling (`app/src/native/vnc/ws.ts`), so the packaged main bundle needs no extra module.
 
 ## Scope changes
 

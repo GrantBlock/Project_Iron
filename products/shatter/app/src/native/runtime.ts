@@ -54,6 +54,10 @@ export interface RuntimeDeps {
   bindAddress?: string;
   /** Wait before reconnecting a dropped /events stream (default 5 s). */
   retryMs?: number;
+  /** T8: the host server's VNC bridge rule (vnc/service.ts bridgeAllow); without it the server has no /vnc. */
+  vncAllow?: (host: string, port: number) => Promise<boolean>;
+  /** T8: the address the bridge dials for an allowed host (a mesh node's address for its name). */
+  vncResolve?: (host: string) => string;
 }
 
 /** What the window hears: a session change, or "resync" after the Connected PC's event stream reconnected
@@ -125,6 +129,8 @@ export interface Runtime {
   apply(): Promise<RuntimeStatus>;
   /** Set (or with "" clear) the access password for this PC's mode, then apply. */
   setPassword(password: string): Promise<RuntimeStatus>;
+  /** T8, Connected PC: where the host's VNC bridge is and the key for it (main process only; never to the window). */
+  bridgeAccess(): { host: string; port: number; key: string } | null;
   close(): Promise<void>;
 }
 
@@ -247,7 +253,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await stopServer();
       const answerPeer = deps.answerPeer;
       const localPeer = answerPeer && deps.pcName ? { name: () => pcName() ?? "", answer: answerPeer } : undefined;
-      const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash, localPeer });
+      const vnc = deps.vncAllow ? { allow: deps.vncAllow, resolve: deps.vncResolve } : undefined;
+      const s = createHostServer({ http: deps.http, crypto: deps.crypto, storage: h.storage, hub: h, accessHash: hash, localPeer, vnc });
       try {
         const port = await s.listen(settings.port, bind);
         server = s;
@@ -421,6 +428,13 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         deps.fs.writeFileSync(keyFile(), deps.secrets.encrypt(password));
       }
       return apply();
+    },
+    bridgeAccess() {
+      if (settings.mode !== "connected" || !settings.host) return null;
+      const key = connectKey();
+      if (!key) return null;
+      const host = settings.host.startsWith("[") && settings.host.endsWith("]") ? settings.host.slice(1, -1) : settings.host;
+      return { host, port: settings.port, key };
     },
     async close() {
       closed = true;

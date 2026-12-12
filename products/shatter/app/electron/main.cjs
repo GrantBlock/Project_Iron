@@ -12,6 +12,7 @@ const { execFile, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
+const nodeNet = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -91,6 +92,7 @@ let collide = null;
 let clipboardService = null;
 let handoff = null;
 let foreground = null;
+let vncService = null;
 
 // T3: runs the Tailscale CLI without a shell. ENOENT (not installed) rejects; any exit code resolves with the output.
 const runCli = (cmd, args) =>
@@ -102,6 +104,18 @@ const runCli = (cmd, args) =>
     });
   });
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
+
+// T8: a program run without a shell, `input` on its stdin (Credential Manager's secret never goes in the arguments).
+const runWithInput = (cmd, args, input) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { windowsHide: true, shell: false, timeout: 20_000, stdio: ["pipe", "pipe", "ignore"] });
+    let stdout = "";
+    child.stdout.on("data", (d) => (stdout += String(d)));
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ stdout, code: typeof code === "number" ? code : 1 }));
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(input === undefined ? "" : input);
+  });
 
 function createMainWindow() {
   const win = new BrowserWindow({
@@ -119,6 +133,8 @@ function createMainWindow() {
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => {
     main = null;
+    // T8: the window's VNC views end with it (and the helper's server with them).
+    if (vncService) void vncService.closeAll();
   });
   void win.loadURL(startUrl);
   return win;
@@ -280,6 +296,9 @@ app.whenReady().then(() => {
     },
     pcName: () => sourcePC(),
     answerPeer: (r) => (clipboardService ? clipboardService.answer(r) : Promise.resolve({ ok: false, status: 404 })),
+    // T8: the host server's /vnc bridge for Connected PCs: only configured vnc shortcuts on the mesh.
+    vncAllow: (host, port) => (vncService ? vncService.bridgeAllow(host, port) : Promise.resolve(false)),
+    vncResolve: (host) => (vncService ? vncService.bridgeResolve(host) : host),
   });
   // T3: the mesh VPN. While connected the host server listens on this PC's tailnet address (host.json), else 127.0.0.1.
   vpn = native.createVpnService({
@@ -367,8 +386,48 @@ app.whenReady().then(() => {
     onError: (e) => process.emitWarning(`Shatter: inbox: ${e instanceof Error ? e.message : String(e)}`),
   });
   void handoff.start();
+  // T8: embedded VNC. The Shatter helper starts this PC's VNC server on request (tests: SHATTER_VNC_BIN, bound to the
+  // mesh address; Windows: UltraVNC with Grant's ultravnc.ini only, which decides its binding); its password lives only in Windows Credential Manager (tests:
+  // the SHATTER_FAKE_CREDENTIALS file, honoured only with SHATTER_E2E=1).
+  const credentials = native.createCredentialStore({ platform: process.platform, exec: runWithInput, fakeFile: testHook ? process.env.SHATTER_FAKE_CREDENTIALS || undefined : undefined });
+  const overrideBin = testHook ? process.env.SHATTER_VNC_BIN || "" : "";
+  const vncAdapter = overrideBin
+    ? native.createVncServerAdapter({ bin: overrideBin, spawn, env: process.env })
+    : process.platform === "win32"
+      ? // UltraVNC ignores --bind/--port and the password variable: it starts only with Grant's ultravnc.ini (Settings).
+        native.createVncServerAdapter({ bin: native.ULTRAVNC_BIN, spawn, env: process.env, args: native.ultravncArgs, needsSettingsFile: true })
+      : { start: () => Promise.reject(new Error("this PC has no VNC server Shatter can start (UltraVNC on Windows). Start one yourself, then open the shortcut again.")), stop: () => Promise.resolve() };
+  const vncHelper = native.createVncHelper({
+    adapter: vncAdapter,
+    credentials,
+    meshAddress: () => {
+      const v = vpn.current();
+      return v.state === "connected" && v.self && v.self.address ? v.self.address : null;
+    },
+  });
+  vncService = native.createVncService({
+    shortcuts: (sessionId) => runtime.shortcuts.list(sessionId),
+    allShortcuts: async () => {
+      const all = await runtime.sessions.list();
+      const lists = await Promise.all(all.map((s) => runtime.shortcuts.list(s.id).catch(() => [])));
+      return lists.flat();
+    },
+    vpn: () => vpn.current(),
+    localNames: () => [os.hostname()],
+    mode: () => settings.get().mode,
+    helper: vncHelper,
+    credentials,
+    dial: (port, host) => nodeNet.connect({ port, host }),
+    probe: (host, port) => native.probe(host, port),
+    viaHost: (target) => {
+      const a = runtime.bridgeAccess();
+      if (!a) return Promise.reject(new Error("This PC is not connected to a Shatter host. Check Settings → This computer."));
+      return native.connectWs({ request: http.request, host: a.host, port: a.port, path: `/vnc?target=${encodeURIComponent(target)}`, headers: { "x-shatter-key": a.key } });
+    },
+  });
   native.registerBridge({
     ipcMain,
+    vnc: vncService,
     isTrusted: isAppUrl,
     settings,
     runtime,
@@ -422,6 +481,7 @@ app.on("will-quit", () => {
   if (clipboardService) clipboardService.stop();
   if (handoff) void handoff.stop();
   if (foreground) foreground.stop();
+  if (vncService) void vncService.closeAll();
   globalShortcut.unregisterAll();
   if (runtime) void runtime.close();
 });
