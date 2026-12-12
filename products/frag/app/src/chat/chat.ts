@@ -18,6 +18,8 @@ export interface Message {
   image?: string;
   /** Its name ("Shot 2 · 10:23:03 AM"). */
   imageName?: string;
+  /** A plain note under the question (T4: a photo that was not sent to the engine). */
+  note?: string;
 }
 
 /** What the viewing area shows: Frag sees it with every question (Grant 2026-12-11). */

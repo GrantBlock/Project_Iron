@@ -34,6 +34,10 @@ const MODE_NAME = { host: "Frag host", connected: "Connected PC" } as const;
 export const ENGINE_RECHECK_MS = 60_000;
 const ENGINE_NAME = { netting: "Engine: Netting core", claude: "Engine: Claude (this PC)", off: "AI off" } as const;
 
+/** Photos have no file in the captures folder, so they are not sent yet (A, ISSUES): the chat says so under the question. */
+export const PHOTO_NOT_SENT = "(the photo was not sent: only shots go to the engine yet)";
+const photoNote = (a: { kind: string; path?: string }) => (a.kind === "shot" && a.path ? undefined : PHOTO_NOT_SENT);
+
 /** The chat's engine in the desktop app: window.frag.engine.ask with the shown shot's path (photos have no path, A). */
 const bridgeEngine =
   (b: FragBridge): ChatEngine =>
@@ -61,23 +65,37 @@ export function Shell() {
   // T4: the engine's route; "checking" until the first answer (the chat keeps Send then). No bridge = the browser build.
   const [engine, setEngine] = useState<EngineStatus | "checking">(() => (bridge()?.engine ? "checking" : { route: "off", detail: BROWSER_OFF_DETAIL }));
   const engineLive = useRef(true);
+  // Only the latest check's answer is shown (a slow older one never overwrites a newer one); the 60 s tick skips while one runs.
+  const engineSeq = useRef(0);
+  const engineBusy = useRef(0);
   const checkEngine = useCallback(() => {
     const e = bridge()?.engine;
     if (!e) return;
-    e.status().then(
-      (s) => {
-        if (engineLive.current) setEngine(s && typeof s === "object" && (s.route === "netting" || s.route === "claude" || s.route === "off") ? s : { route: "off", detail: "AI off" });
-      },
-      (err: unknown) => {
-        if (engineLive.current) setEngine({ route: "off", detail: err instanceof Error ? err.message : String(err) });
-      },
-    );
+    const seq = ++engineSeq.current;
+    engineBusy.current++;
+    const apply = (s: EngineStatus) => {
+      if (engineLive.current && seq === engineSeq.current) setEngine(s);
+    };
+    let p: Promise<EngineStatus>;
+    try {
+      p = e.status();
+    } catch (err) {
+      p = Promise.reject(err);
+    }
+    p.then(
+      (s) => apply(s && typeof s === "object" && (s.route === "netting" || s.route === "claude" || s.route === "off") ? s : { route: "off", detail: "AI off" }),
+      (err: unknown) => apply({ route: "off", detail: err instanceof Error ? err.message : String(err) }),
+    ).finally(() => {
+      engineBusy.current--;
+    });
   }, []);
   // Checked on start and every 60 s (A); a Settings save checks again (save below).
   useEffect(() => {
     engineLive.current = true;
     checkEngine();
-    const t = setInterval(checkEngine, ENGINE_RECHECK_MS);
+    const t = setInterval(() => {
+      if (engineBusy.current === 0) checkEngine();
+    }, ENGINE_RECHECK_MS);
     return () => {
       engineLive.current = false;
       clearInterval(t);
@@ -272,6 +290,7 @@ export function Shell() {
               viewing={item ? { dataUrl: item.dataUrl, name: item.name, kind: item.kind, path: item.path } : null}
               engine={chatEngine}
               aiOff={engine !== "checking" && engine.route === "off"}
+              attachmentNote={chatEngine ? photoNote : undefined}
             />
           );
         })}

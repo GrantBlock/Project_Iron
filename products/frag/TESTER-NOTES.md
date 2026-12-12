@@ -9,3 +9,4 @@ Lydia (Tester) and the Planner add a line for every check the cloud cannot run. 
 - [ ] Claude Code CLI signed in on each PC; `claude auth status` reports the login as T4 expects (ISSUES 3).
 - [ ] Spike R2: `claude -p` reads a PNG path on Windows (path inside `%APPDATA%\Frag\Local\captures\`), answers in ≤ 10 s for a typical shot.
 - [ ] With the CLI signed out, Frag hides Send and says why.
+- [ ] Windows `claude.cmd` (ISSUES 4): with Claude Code installed by npm (only `claude.cmd` on PATH) the status bar says `Engine: Claude (this PC)` and a question about a shot answers; a 60 s timeout leaves no `claude`/`node` process behind in Task Manager; with "Claude Code path" set to claude.exe it also works.

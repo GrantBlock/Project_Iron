@@ -15,9 +15,11 @@ export interface ChatPanelProps {
   hidden?: boolean;
   /** T4: no engine (no Netting host reachable, this PC not connected to Claude): no Send, the message box says why. */
   aiOff?: boolean;
+  /** T4: a note shown under a question about what was not sent with it (the shell: photos are not sent yet). */
+  attachmentNote?: (attachment: Attachment) => string | undefined;
 }
 
-export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = null, hidden = false, aiOff = false }: ChatPanelProps) {
+export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = null, hidden = false, aiOff = false, attachmentNote }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,8 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = nu
     if (!q || busy || aiOff) return;
     const history = messages.filter((m) => !m.pending && !m.error);
     const sent = viewing ?? undefined;
-    let withQ = addMessage(messages, "grant", q, sent ? { image: sent.dataUrl, imageName: sent.name } : {});
+    const note = sent && attachmentNote ? attachmentNote(sent) : undefined;
+    let withQ = addMessage(messages, "grant", q, sent ? { image: sent.dataUrl, imageName: sent.name, ...(note ? { note } : {}) } : {});
     withQ = addMessage(withQ, "frag", "", { pending: true });
     const pendingId = withQ[withQ.length - 1].id;
     setMessages(withQ);
@@ -74,6 +77,11 @@ export function ChatPanel({ engine = placeholderEngine, onCollapse, viewing = nu
               )}
               <p>{m.pending ? "Thinking…" : m.text}</p>
               {m.image && <img src={m.image} alt={`Frag saw ${m.imageName ?? "the viewing area"}`} title={m.imageName} />}
+              {m.note && (
+                <span className="hint" data-testid="msg-note">
+                  {m.note}
+                </span>
+              )}
             </div>
           ))
         )}

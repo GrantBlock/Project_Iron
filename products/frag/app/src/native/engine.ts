@@ -1,15 +1,25 @@
 // T4: the Engine adapter (SPEC.md "Engine", D1 Grant 2026-12-12; contract (A): ../../ISSUES.md 3). Main process.
 // All AI goes through Netting core; with no Netting host reachable Frag asks Claude directly through the Claude Code CLI
 // on this PC, when it is signed in; otherwise AI is off. Nothing here imports Electron or Node: main.cjs passes in fetch,
-// a spawn wrapper over node:child_process, the environment, path and timers, so engine.test.ts runs with fakes only.
+// a spawn wrapper over node:child_process, the environment, path, timers and the file checks, so the tests use fakes only.
 
 export const NETTING_HEALTH_TIMEOUT_MS = 2000;
 export const CLAUDE_TIMEOUT_MS = 60000;
 /** How long `claude auth status` may take before the PC counts as not connected (A). */
 export const AUTH_STATUS_TIMEOUT_MS = 10000;
+/** After a timeout: SIGTERM, then SIGKILL when the child has not exited after this long (POSIX). */
+export const KILL_GRACE_MS = 2000;
+/** A status() result an ask() may reuse (review round 1). */
+export const STATUS_REUSE_MS = 60000;
+/** Each of stdout and stderr is kept up to this many characters. */
+export const OUTPUT_CAP = 1024 * 1024;
+/** The longest question Frag sends. */
+export const PROMPT_CAP = 20000;
 export const AI_OFF_MESSAGE = "AI is off: no Netting host is reachable and this PC is not connected to Claude.";
 /** The detail of the browser build, which has no engine at all. */
 export const BROWSER_OFF_DETAIL = "AI off in the browser";
+export const OUTSIDE_CAPTURES = "Frag only sends shots saved in its captures folder. Take the shot again.";
+export const CMD_NOT_STARTED = "Claude Code could not be started from this path. In Settings, point Claude Code path at claude.exe, then try again.";
 
 export type EngineRoute = "netting" | "claude" | "off";
 export interface EngineStatus {
@@ -39,6 +49,8 @@ export interface FetchLike {
 }
 
 export interface ChildLike {
+  /** The process id, when the child started (used to end its whole tree on Windows). */
+  pid?: number;
   writeStdin(text: string): void;
   closeStdin(): void;
   onStdout(cb: (chunk: string) => void): void;
@@ -47,7 +59,7 @@ export interface ChildLike {
   onExit(cb: (code: number | null) => void): void;
   /** A spawn failure; code "ENOENT" = no such program. */
   onError(cb: (err: { code?: string; message: string }) => void): void;
-  kill(): void;
+  kill(signal?: "SIGTERM" | "SIGKILL"): void;
 }
 
 export interface EngineDeps {
@@ -63,10 +75,20 @@ export interface EngineDeps {
   capturesDir: string;
   path: { resolve(...p: string[]): string; relative(from: string, to: string): string; isAbsolute(p: string): boolean; sep: string };
   timers: { setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void };
+  /** fs.realpath: symlinks resolved; throws for a missing file. Without it paths are only resolved (unit tests). */
+  realpath?: (p: string) => string | Promise<string>;
+  /** fs.stat: the image must be a regular file. Without it the check is skipped (unit tests). */
+  stat?: (p: string) => { isFile(): boolean } | Promise<{ isFile(): boolean }>;
+  /** process.platform; "win32" ends a timed-out child's tree with killTree. */
+  platform?: string;
+  /** Windows: end a process and its children (main.cjs: taskkill /pid <pid> /T /F). */
+  killTree?: (pid: number) => void;
+  /** Date.now, for reusing a recent status. */
+  now?: () => number;
 }
 
-/** The arguments of a question to Claude Code: print mode, JSON out, read-only tools (A). */
-export const CLAUDE_ASK_ARGS = ["-p", "--output-format", "json", "--allowedTools", "Read"];
+/** The arguments of a question to Claude Code: print mode, JSON out, Read only and every write/run/web tool refused (A). */
+export const CLAUDE_ASK_ARGS = ["-p", "--output-format", "json", "--allowedTools", "Read", "--disallowedTools", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"];
 
 /** A Netting host as a base URL: trimmed, no trailing "/", "http://" when there is no scheme (A). "" = none. */
 export function nettingBase(host: string): string {
@@ -81,6 +103,34 @@ export function claudeProgram(deps: Pick<EngineDeps, "env" | "isPackaged" | "set
   if (fromEnv) return fromEnv;
   const fromSettings = (deps.settings().claudePath ?? "").trim();
   return fromSettings || "claude";
+}
+
+/** Windows (main.cjs): how to start `program`. A bare `claude` is looked up on PATH, claude.exe before claude.cmd; a
+ *  .cmd/.bat runs through `cmd.exe /d /s /c` with a fixed, quoted command line (our arguments are constants; the prompt
+ *  goes on stdin). A path cmd.exe could misread (quotes, %, control characters) is refused: code EINVAL. */
+export function windowsSpawnPlan(
+  program: string,
+  args: readonly string[],
+  env: { PATH?: string; Path?: string; ComSpec?: string },
+  exists: (p: string) => boolean,
+  join: (...p: string[]) => string,
+): { file: string; args: string[]; verbatim: boolean } | { error: "EINVAL" } {
+  let target = program;
+  if (!/[\\/]/.test(program) && !/\.[a-z0-9]+$/i.test(program)) {
+    const dirs = (env.PATH ?? env.Path ?? "").split(";").filter(Boolean);
+    const find = (ext: string) => {
+      for (const d of dirs) {
+        const p = join(d, program + ext);
+        if (exists(p)) return p;
+      }
+      return null;
+    };
+    target = find(".exe") ?? find(".com") ?? find(".cmd") ?? find(".bat") ?? program;
+  }
+  if (!/\.(cmd|bat)$/i.test(target)) return { file: target, args: [...args], verbatim: false };
+  if (/["%\r\n\0^&|<>]/.test(target) || args.some((a) => /[^A-Za-z0-9-]/.test(a))) return { error: "EINVAL" };
+  const line = `"${[`"${target}"`, ...args].join(" ")}"`;
+  return { file: env.ComSpec || "cmd.exe", args: ["/d", "/s", "/c", line], verbatim: true };
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -123,10 +173,12 @@ const firstLine = (s: string) =>
     .map((l) => l.trim())
     .find((l) => l) ?? "";
 
-/** The text a question to Claude goes with, on stdin. */
+/** The text a question to Claude goes with, on stdin. The image path is JSON-quoted. */
 export function claudeStdin(prompt: string, imagePath?: string): string {
   const parts = [prompt.trim(), ""];
-  if (imagePath) parts.push(`The image to look at is the file ${imagePath}. Open it with the Read tool before you answer.`, "");
+  if (imagePath)
+    parts.push(`The image to look at is the file ${JSON.stringify(imagePath)}. Open it with the Read tool before you answer. You may read only that one file: do not read, change or run anything else.`, "");
+  else parts.push("There is no image with this question. Do not read, change or run any file.", "");
   parts.push(
     'Reply with only a JSON object, no other text: {"answer": "<your answer in plain words, at most 3 sentences>", "seen": ["<what you saw that the answer rests on>"], "assumed": ["<what you assumed>"]}.',
   );
@@ -141,8 +193,12 @@ interface Check extends EngineStatus {
 
 export function createEngine(deps: EngineDeps): Engine {
   const { timers } = deps;
+  const now = deps.now ?? (() => Date.now());
+  /** The last check (from status() or ask()), what it was checked with, and when. */
+  let last: { at: number; key: string; check: Check } | null = null;
+  let lastAskFailed = false;
 
-  /** Run `p` against a timer of `ms`; the value is `fallback` when the timer wins. The timer is always cleared. */
+  /** Run `p` against a timer of `ms`; the value is onTimeout()'s when the timer wins. The timer is always cleared. */
   const race = <T>(p: Promise<T>, ms: number, onTimeout: () => T): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       let done = false;
@@ -173,17 +229,42 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const abortable = () => (typeof AbortController === "function" ? new AbortController() : null);
 
+  /** End a child: its tree on Windows; else SIGTERM, then SIGKILL after KILL_GRACE_MS when it has not exited. */
+  const stop = (child: ChildLike | null, exited: () => boolean) => {
+    if (!child) return;
+    try {
+      if (deps.platform === "win32" && deps.killTree && typeof child.pid === "number") {
+        deps.killTree(child.pid);
+        return;
+      }
+      child.kill("SIGTERM");
+    } catch {
+      /* already gone */
+    }
+    timers.setTimeout(() => {
+      if (exited()) return;
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        /* already gone */
+      }
+    }, KILL_GRACE_MS);
+  };
+
+  const startError = (e: { code?: string; message?: string } | undefined, program: string) =>
+    e?.code === "ENOENT"
+      ? `Claude Code was not found (${program}). Install it, or set Claude Code path in Settings.`
+      : e?.code === "EINVAL"
+        ? CMD_NOT_STARTED
+        : `Claude Code could not start (${e?.message ?? "unknown error"}).`;
+
   const nettingHealthy = async (base: string): Promise<boolean> => {
     const ctl = abortable();
     try {
-      const res = await race(
-        deps.fetch(`${base}/v1/health`, { method: "GET", signal: ctl?.signal }),
-        NETTING_HEALTH_TIMEOUT_MS,
-        () => {
-          ctl?.abort();
-          return null;
-        },
-      );
+      const res = await race(deps.fetch(`${base}/v1/health`, { method: "GET", signal: ctl?.signal }), NETTING_HEALTH_TIMEOUT_MS, () => {
+        ctl?.abort();
+        return null;
+      });
       return !!res && res.ok;
     } catch {
       return false;
@@ -193,6 +274,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const claudeState = (program: string): Promise<ClaudeState> =>
     new Promise<ClaudeState>((resolve) => {
       let done = false;
+      let exited = false;
       let child: ChildLike | null = null;
       const finish = (s: ClaudeState) => {
         if (done) return;
@@ -201,51 +283,96 @@ export function createEngine(deps: EngineDeps): Engine {
         resolve(s);
       };
       const handle = timers.setTimeout(() => {
-        try {
-          child?.kill();
-        } catch {
-          /* already gone */
-        }
+        if (done) return;
+        stop(child, () => exited);
         finish({ kind: "broken", why: "did not answer" });
       }, AUTH_STATUS_TIMEOUT_MS);
       try {
         child = deps.spawn(program, ["auth", "status"], { cwd: deps.capturesDir, env: deps.env });
         child.onStdout(() => undefined);
         child.onStderr(() => undefined);
-        child.onError((e) => finish(e?.code === "ENOENT" ? { kind: "missing" } : { kind: "broken", why: e?.message ?? "could not start" }));
-        child.onExit((code) => finish(code === 0 ? { kind: "signed-in" } : { kind: "signed-out" }));
+        child.onError((e) => {
+          exited = true;
+          finish(e?.code === "ENOENT" ? { kind: "missing" } : { kind: "broken", why: e?.code === "EINVAL" ? CMD_NOT_STARTED : (e?.message ?? "could not start") });
+        });
+        child.onExit((code) => {
+          exited = true;
+          finish(code === 0 ? { kind: "signed-in" } : { kind: "signed-out" });
+        });
       } catch (e) {
-        finish({ kind: "broken", why: e instanceof Error ? e.message : String(e) });
+        const err = e as { code?: string; message?: string };
+        finish(err?.code === "ENOENT" ? { kind: "missing" } : { kind: "broken", why: err?.code === "EINVAL" ? CMD_NOT_STARTED : (err?.message ?? String(e)) });
       }
     });
 
-  const check = async (): Promise<Check> => {
-    let base = "";
-    let program = "claude";
+  const settingsKey = (): { key: string; base: string; program: string } => {
     try {
       const s = deps.settings();
-      base = nettingBase(s.nettingHost);
-      program = claudeProgram(deps);
+      const base = nettingBase(s.nettingHost);
+      const program = claudeProgram(deps);
+      return { key: `${base}\n${program}`, base, program };
     } catch {
       /* unreadable settings: no Netting host, `claude` on PATH */
+      return { key: "\nclaude", base: "", program: "claude" };
     }
-    const reasons: string[] = [];
-    if (!base) reasons.push("no Netting host");
-    else if (await nettingHealthy(base)) return { route: "netting", detail: `Netting core (${base})`, base, program };
-    else reasons.push(`the Netting host ${base} is not reachable`);
-    const state = await claudeState(program);
-    if (state.kind === "signed-in") return { route: "claude", detail: `Claude Code (${program})`, base, program };
-    if (state.kind === "missing") reasons.push(`Claude Code not found (${program})`);
-    else if (state.kind === "signed-out") reasons.push("Claude Code is not signed in on this PC");
-    else reasons.push(`Claude Code could not be checked (${state.why})`);
-    return { route: "off", detail: `AI off: ${reasons.join("; ")}`, base, program };
   };
 
-  const insideCaptures = (p: unknown): boolean => {
-    if (typeof p !== "string" || !p || !deps.path.isAbsolute(p)) return false;
-    const root = deps.path.resolve(deps.capturesDir);
-    const rel = deps.path.relative(root, deps.path.resolve(p));
-    return !!rel && !rel.startsWith("..") && !deps.path.isAbsolute(rel);
+  const check = async (): Promise<Check> => {
+    const { key, base, program } = settingsKey();
+    const reasons: string[] = [];
+    let result: Check | null = null;
+    if (!base) reasons.push("no Netting host");
+    else if (await nettingHealthy(base)) result = { route: "netting", detail: `Netting core (${base})`, base, program };
+    else reasons.push(`the Netting host ${base} is not reachable`);
+    if (!result) {
+      const state = await claudeState(program);
+      if (state.kind === "signed-in") result = { route: "claude", detail: `Claude Code (${program})`, base, program };
+      else {
+        if (state.kind === "missing") reasons.push(`Claude Code not found (${program})`);
+        else if (state.kind === "signed-out") reasons.push("Claude Code is not signed in on this PC");
+        else reasons.push(`Claude Code could not be checked (${state.why})`);
+        result = { route: "off", detail: `AI off: ${reasons.join("; ")}`, base, program };
+      }
+    }
+    last = { at: now(), key, check: result };
+    return result;
+  };
+
+  /** ask(): the last check when it is recent, on, made with the same settings, and the last ask did not fail; else a new one. */
+  const routeForAsk = async (): Promise<Check> => {
+    if (last && !lastAskFailed && last.check.route !== "off" && now() - last.at < STATUS_REUSE_MS && last.key === settingsKey().key) return last.check;
+    return check();
+  };
+
+  /** The image as its real path inside the captures folder, or an Error. Symlinks are resolved first; it must be a file. */
+  const containedImage = async (p: unknown): Promise<string> => {
+    if (typeof p !== "string" || !p || /[\r\n\0]/.test(p) || !deps.path.isAbsolute(p)) throw new Error(OUTSIDE_CAPTURES);
+    const real = async (x: string) => (deps.realpath ? await deps.realpath(x) : x);
+    let root: string;
+    try {
+      root = deps.path.resolve(await real(deps.path.resolve(deps.capturesDir)));
+    } catch {
+      root = deps.path.resolve(deps.capturesDir);
+    }
+    let file: string;
+    try {
+      file = deps.path.resolve(await real(deps.path.resolve(p)));
+    } catch {
+      throw new Error("Frag could not find that shot in its captures folder. Take the shot again.");
+    }
+    const rel = deps.path.relative(root, file);
+    const sep = deps.path.sep;
+    if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith("../") || deps.path.isAbsolute(rel)) throw new Error(OUTSIDE_CAPTURES);
+    if (deps.stat) {
+      let isFile: boolean;
+      try {
+        isFile = (await deps.stat(file)).isFile();
+      } catch {
+        isFile = false;
+      }
+      if (!isFile) throw new Error(OUTSIDE_CAPTURES);
+    }
+    return file;
   };
 
   const askNetting = async (base: string, prompt: string, imagePath?: string): Promise<Answer> => {
@@ -276,6 +403,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const askClaude = (program: string, prompt: string, imagePath?: string): Promise<Answer> =>
     new Promise<Answer>((resolve, reject) => {
       let done = false;
+      let exited = false;
       let out = "";
       let err = "";
       let child: ChildLike | null = null;
@@ -288,31 +416,31 @@ export function createEngine(deps: EngineDeps): Engine {
       const handle = timers.setTimeout(() => {
         if (done) return;
         done = true;
-        try {
-          child?.kill();
-        } catch {
-          /* already gone */
-        }
+        stop(child, () => exited);
         reject(new Error("Claude Code did not answer within 60 seconds, so Frag stopped it. Try again."));
       }, CLAUDE_TIMEOUT_MS);
       const exit = (code: number | null) => {
+        exited = true;
         if (done) return;
         done = true;
         timers.clearTimeout(handle);
         let text = out.trim();
         let isError = false;
+        let wrapped = false;
         try {
           const v: unknown = JSON.parse(out.trim());
           if (v && typeof v === "object" && !Array.isArray(v) && ("result" in v || (v as { type?: unknown }).type === "result")) {
             const w = v as { result?: unknown; is_error?: unknown };
             text = typeof w.result === "string" ? w.result : "";
             isError = w.is_error === true;
+            wrapped = true;
           }
         } catch {
           /* not Claude Code's JSON wrapper: the stdout is the text */
         }
         if (code === 0 && !isError) return resolve(parseAnswer(text));
-        const said = `${out}\n${err}`;
+        // What a failed run said: its stderr and the `result` text of Claude Code's wrapper (never other stdout).
+        const said = `${err}\n${wrapped ? text : ""}`;
         if (/limit/i.test(said)) return reject(new Error(`Claude is over the limit for now${firstLine(text) ? ` (${firstLine(text)})` : ""}. Try again later.`));
         if (/not (logged|signed) in|please (log|sign) in|\/login/i.test(said)) return reject(new Error("Claude Code is not signed in on this PC. Run claude and sign in, then try again."));
         const line = firstLine(err) || firstLine(text);
@@ -320,16 +448,21 @@ export function createEngine(deps: EngineDeps): Engine {
       };
       try {
         child = deps.spawn(program, [...CLAUDE_ASK_ARGS], { cwd: deps.capturesDir, env: deps.env });
-        child.onStdout((c) => void (out += c));
-        child.onStderr((c) => void (err += c));
-        child.onError((e) =>
-          fail(e?.code === "ENOENT" ? `Claude Code was not found (${program}). Install it, or set Claude Code path in Settings.` : `Claude Code could not start (${e?.message ?? "unknown error"}).`),
-        );
+        child.onStdout((c) => {
+          if (out.length < OUTPUT_CAP) out = (out + c).slice(0, OUTPUT_CAP);
+        });
+        child.onStderr((c) => {
+          if (err.length < OUTPUT_CAP) err = (err + c).slice(0, OUTPUT_CAP);
+        });
+        child.onError((e) => {
+          exited = true;
+          fail(startError(e, program));
+        });
         child.onExit(exit);
         child.writeStdin(claudeStdin(prompt, imagePath));
         child.closeStdin();
       } catch (e) {
-        fail(`Claude Code could not start (${e instanceof Error ? e.message : String(e)}).`);
+        fail(startError(e as { code?: string; message?: string }, program));
       }
     });
 
@@ -345,13 +478,18 @@ export function createEngine(deps: EngineDeps): Engine {
     async ask(req) {
       const r = (req && typeof req === "object" ? req : {}) as { prompt?: unknown; imagePath?: unknown };
       if (typeof r.prompt !== "string" || !r.prompt.trim()) throw new Error("Type a question first.");
-      const imagePath = r.imagePath === undefined || r.imagePath === null ? undefined : r.imagePath;
-      if (imagePath !== undefined && !insideCaptures(imagePath)) throw new Error("Frag only sends shots saved in its captures folder. Take the shot again.");
-      const img = imagePath as string | undefined;
-      const c = await check();
+      if (r.prompt.length > PROMPT_CAP) throw new Error(`The question is too long (over ${PROMPT_CAP.toLocaleString("en-US")} characters). Shorten it and send again.`);
+      const img = r.imagePath === undefined || r.imagePath === null ? undefined : await containedImage(r.imagePath);
+      const c = await routeForAsk();
       if (c.route === "off") throw new Error(AI_OFF_MESSAGE);
-      if (c.route === "netting") return askNetting(c.base, r.prompt, img);
-      return askClaude(c.program, r.prompt, img);
+      try {
+        const answer = c.route === "netting" ? await askNetting(c.base, r.prompt, img) : await askClaude(c.program, r.prompt, img);
+        lastAskFailed = false;
+        return answer;
+      } catch (e) {
+        lastAskFailed = true;
+        throw e;
+      }
     },
   };
 }
