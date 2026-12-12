@@ -193,7 +193,7 @@ export function VncView(p: VncViewProps) {
   const ruleTitle = controlRule ? `Control rule: ${controlRule}` : "Clicks and keys go to the remote PC";
   return (
     <section className="viewing" role="region" aria-label="Viewing area" onPointerMove={wake}>
-      <div className="vncview" data-testid="vnc-view" ref={view}>
+      <div className="vncview" data-testid="vnc-view" data-frag-capture="vnc" ref={view}>
         <div className="screen" ref={screen} />
         {!control && <div className="viewguard" data-testid="view-only-overlay" aria-label="View only: switch to Control to use the remote PC" title="View only: switch to Control to use the remote PC" />}
         {control && <div className="controlframe" data-testid="control-frame" aria-hidden="true" />}
