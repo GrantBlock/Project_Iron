@@ -4,15 +4,20 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Icon } from "../ds";
 import { ICON_URLS } from "../ds/icons";
-// The logo is the design system's file, never redrawn or recoloured.
-import logoUrl from "../../../design-system/assets/logo/favicon.svg?url";
+// Inside the app the logo is the design system's mark, used as a mask so it always takes the font colour
+// (--t1): black in light themes, white in dark (Grant, 2026-12-11). The blue icon (collide-icon-512.svg,
+// favicon.svg) is for use outside the app.
+import logoUrl from "../../../design-system/assets/logo/collide-mark-app.svg?url";
 import type { Settings } from "./prefs";
 import type { StorageInfo } from "../native/bridge";
 import { UpdatesCard } from "./UpdatesCard";
 import type { Tab, TabKind } from "./tabs";
 import { SAVE_FORMATS, type SaveFormat } from "../io/saveAs";
 
-export const Logo = () => <img className="logo" src={logoUrl} alt="Collide" draggable={false} />;
+const LOGO_MASK = `url("${logoUrl}") center / contain no-repeat`;
+export const Logo = () => (
+  <span className="logo" role="img" aria-label="Collide" style={{ mask: LOGO_MASK, WebkitMask: LOGO_MASK }} />
+);
 
 const TAB_ICON: Record<TabKind, string> = { snip: "scissors", markdown: "file-text", pdf: "file-type", image: "image", file: "file", settings: "settings" };
 export const tabIcon = (kind: TabKind) => TAB_ICON[kind];

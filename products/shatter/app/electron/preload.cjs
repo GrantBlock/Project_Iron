@@ -107,4 +107,12 @@ contextBridge.exposeInMainWorld("shatter", {
       return () => ipcRenderer.removeListener("shatter:inbox-unsorted-changed", wrapped);
     },
   },
+  // T7: source shortcuts (shortcuts.json on the host); opening sends ids only, main reads and checks the target.
+  shortcuts: {
+    list: (sessionId) => call("shatter:shortcuts-list", sessionId),
+    save: (sessionId, list) => call("shatter:shortcuts-save", sessionId, list),
+    open: (sessionId, shortcutId) => call("shatter:shortcuts-open", sessionId, shortcutId),
+    openWindow: (sessionId, shortcutId) => call("shatter:shortcuts-open-window", sessionId, shortcutId),
+    setInput: (webContentsId, control) => call("shatter:shortcuts-set-input", webContentsId, control),
+  },
 });

@@ -295,6 +295,32 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     return send(res, 404, { error: "Not found." });
   };
 
+  // T7: GET / PUT /sessions/:id/shortcuts (the whole list; shortcut.ts checks it with zod).
+  const shortcutsRoute = async (req: IncomingMessage, res: ServerResponse, id: string, m: string) => {
+    if (m === "GET") {
+      try {
+        const list = hub.getShortcuts(id);
+        return list ? send(res, 200, list) : send(res, 404, { error: "No such session." });
+      } catch (e) {
+        throw new HttpError(500, e instanceof Error ? e.message : String(e));
+      }
+    }
+    if (m === "PUT") {
+      if (!hub.get(id)) {
+        req.resume();
+        return send(res, 404, { error: "No such session." });
+      }
+      const body = await readBody(req);
+      try {
+        const list = hub.saveShortcuts(id, body);
+        return list ? send(res, 200, list) : send(res, 404, { error: "No such session." });
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e));
+      }
+    }
+    return send(res, 405, { error: "Method not allowed." });
+  };
+
   const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (!(await allowed(req))) return send(res, 401, { error: "The access password is missing or wrong." });
     const url = new URL(req.url ?? "/", "http://host");
@@ -316,6 +342,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     if (seg[0] === "sessions" && seg.length >= 5 && seg[2] === "peers") return peerRoute(res, seg, m);
     if (seg[0] === "sessions" && seg.length >= 3 && seg[2] === "clips") return clipsRoute(req, res, seg, m);
     if (seg[0] === "sessions" && (seg.length === 3 || seg.length === 4) && seg[2] === "summaries") return summariesRoute(req, res, seg, m);
+    if (seg[0] === "sessions" && seg.length === 3 && seg[2] === "shortcuts") return shortcutsRoute(req, res, seg[1], m);
     if (seg[0] !== "sessions" || seg.length > 3) return send(res, 404, { error: "Not found." });
     if (seg.length === 1) {
       if (m === "GET") return send(res, 200, hub.list());

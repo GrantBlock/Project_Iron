@@ -87,7 +87,7 @@ export function SessionArea({ session, onExport, children }: { session: Session;
         <span className="hint">
           Shatter file <code>{session.shatterFile}</code>
         </span>
-        <span className="hint">No nodes or shortcuts yet.</span>
+        <span className="hint">No nodes yet.</span>
         <button type="button" className="btn" onClick={onExport}>
           <Icon name="file-down" />
           Export zip

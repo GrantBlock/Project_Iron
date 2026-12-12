@@ -39,6 +39,14 @@ Run (from `products/shatter/app`): `pnpm install && pnpm test && pnpm lint && pn
 - Session tab → Summary: **Copy request** → paste into the Claude app → copy Claude's reply → **Save summary** (2 Shatter actions); **View** shows it. **Disconnect** asks "End session" with Request summary / Not now (it ends nothing yet: the session bar comes in T7/T8).
 - Settings → Clipboard card: **Claude Code project folders** is empty with a `[bracketed]` placeholder until Grant types them (no auto-fill); **Summary request wording** is empty until Grant sets it (the session shows the draft, marked).
 
+### T11 Test build (offline installer)
+
+- Install `Shatter-Setup-0.1.0-offline.exe` (unsigned: "Windows protected your PC" → More info → Run anyway): installer, Start menu and desktop shortcut show the olive Shatter icon; Shatter.exe → Properties → Details shows Shatter, 0.1.0, Block Concepts LLC.
+- Start: window title Shatter, tray icon is the coloured icon, tooltip Shatter.
+- `shatter --help` in a new terminal (the installer puts `shatter.cmd` on the PATH; T6).
+- Uninstall from Settings → Apps: Shatter and `shatter.cmd` are removed; `%APPDATA%/Shatter/` and `%USERPROFILE%\Shatter\` stay.
+- Portable `Shatter-0.1.0-portable.exe` starts without installing.
+
 ## T8 Embedded VNC (Windows, by hand)
 - With UltraVNC installed on a PC and the mesh VPN connected: open a `vnc` shortcut for that PC's own node. Shatter starts UltraVNC bound to the mesh address only (check with `netstat -ano`: no `0.0.0.0:5900`), the screen appears in View only, **Disconnect** stops UltraVNC (the process is gone).
 - Control switch: red frame; typing and clicking reach the PC; **Send keys** opens the secure screen on the remote PC.
