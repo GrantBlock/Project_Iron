@@ -1,6 +1,8 @@
 // T1: the type of `window.shatter`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
 // and the IPC channel names behind it (the pattern of the snip tool's bridge, renamed). T2 adds sessions, the access
 // password and the folder picker.
+import type { Clip } from "./clip";
+import type { CollideFoldersState } from "./collide/folders";
 import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
 import type { ShatterSettings } from "./settings";
@@ -10,6 +12,8 @@ export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
 export type { NewSession, Session, SessionEvent, SessionPatch } from "./session";
 export type { VpnNode, VpnSnapshot, VpnState } from "./vpnWatcher";
+export type { Clip } from "./clip";
+export type { CollideFoldersState } from "./collide/folders";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
 export const INVOKE_CHANNELS = {
@@ -26,6 +30,10 @@ export const INVOKE_CHANNELS = {
   "vpn.status": "shatter:vpn-status",
   "vpn.connect": "shatter:vpn-connect",
   "vpn.disconnect": "shatter:vpn-disconnect",
+  "clips.list": "shatter:clips-list",
+  "clips.setActive": "shatter:clips-set-active",
+  "collide.folders": "shatter:collide-folders",
+  "collide.saveFolders": "shatter:collide-save-folders",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -33,6 +41,7 @@ export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 export const EVENT_CHANNELS = {
   sessions: "shatter:sessions-event",
   vpn: "shatter:vpn-event",
+  clips: "shatter:clip-added",
 } as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
@@ -77,7 +86,21 @@ export interface ShatterBridge {
     /** Every snapshot change; returns a function that stops listening. */
     onChange(listener: (s: VpnSnapshot) => void): () => void;
   };
+  /** T4: the communal clips on the Shatter host. */
+  clips: {
+    /** The session's communal clips, oldest first. */
+    list(sessionId: string): Promise<Clip[]>;
+    /** Tells main which session is in front (new items from the watched folders go to it). */
+    setActive(sessionId: string | null): Promise<void>;
+    /** Every clip stored on the host (the host's clip-added event); returns a function that stops listening. */
+    onAdded(listener: (clip: Clip) => void): () => void;
+  };
+  /** T4: Settings → Collide folders (the watched folders; [] = the default folder). */
+  collide: {
+    folders(): Promise<CollideFoldersState>;
+    saveFolders(folders: string[]): Promise<CollideFoldersState>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["dialog", "host", "sessions", "settings", "vpn"] as const;
+export const BRIDGE_KEYS = ["clips", "collide", "dialog", "host", "sessions", "settings", "vpn"] as const;

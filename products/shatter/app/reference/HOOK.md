@@ -70,3 +70,15 @@ Selectors: header `role="status"` named `Mesh VPN`, visible text `Off` / `Connec
 Test-only browser fake: in a dev build without `window.shatter`, the URL query `fakeVpn=1` runs the watcher over an in-page fake and sets `window.__shatterFake = { vpn: { backend, connectDelayMs, drop(), set({ backend }) } }` (see `e2e/t3-vpn.spec.ts`). Never present otherwise.
 
 Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on PATH. Tests use `tests/fixtures/fake-tailscale.mjs` with its state file in `SHATTER_FAKE_TAILSCALE_STATE`.
+
+## Fields added in T4 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `transfers` | `{ id: string, kind: "snip" \| "markdown", name: string, from: string, at: string }[]` | `[]` | The last 20 clips that came from Collide (clip `origin: "collide"`, any session), newest first: `id` = clip id, `kind` = clip type, `name` = markup folder or `.md` file name, `from` = the clip's `sourcePC`, `at` = the host's `createdAt` (ISO 8601). Clips of other origins are not in it. |
+
+### T4 selectors and test-only injection
+
+- Right sidebar `<aside aria-label="Clipboard">` holds a list (role `list`) named `Clipboard`: the active session's communal clips, newest first, one `listitem` per clip with the clip's name, the origin label (`Collide` for `collide`) and the source PC as visible text. Switching session tabs switches the list. T5 adds the row actions and Copies.
+- `window.__shatterFake = { clipAdded(clip) }`: dev builds only (`import.meta.env.DEV`) and only with `?fake` in the URL. It delivers a Clip (`src/native/clip.ts`) as the host's `clip-added` event would. Absent in production builds and without `?fake`.
+- Host wire format (main process, not the renderer hook): `POST /sessions/:id/clips` (JSON, files as base64), `GET /sessions/:id/clips`, `GET /sessions/:id/clips/:clipId/files/:name`, SSE `event: clip-added` with the Clip as data; stored as `<save>/<slug>/clips/<clipId>.json` + `<clipId>/<file>`. Full contract in the headers of `src/native/host/clips.test.ts`, `src/native/collide/watcher.test.ts` and `src/native/collide/transfer.test.ts`.

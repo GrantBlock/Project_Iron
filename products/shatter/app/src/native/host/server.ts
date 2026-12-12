@@ -2,10 +2,12 @@
 // Events. Every request needs `x-shatter-key: <access password>` (checked against the salted hash first: 401 before
 // anything else). `http` and `crypto` are passed in; the tests bind 127.0.0.1 on an ephemeral port.
 //   GET/POST /sessions, GET/PUT/DELETE /sessions/:id, GET /sessions/:id/export.zip, GET /events
+// T4: POST/GET /sessions/:id/clips, GET /sessions/:id/clips/:clipId/files/:name, SSE "clip-added".
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import type { SessionEvent } from "../session";
+import { PIN_LIMIT_BYTES } from "../clip";
 import { verifyPasswordAsync } from "./access";
-import { createHub, type SessionHub } from "./hub";
+import { ClipError } from "./clips";
+import { createHub, type HubEvent, type SessionHub } from "./hub";
 import type { SessionStorage } from "./storage";
 
 type Crypto = Parameters<typeof verifyPasswordAsync>[2];
@@ -30,6 +32,8 @@ export interface HostServer {
 export const KEY_HEADER = "x-shatter-key";
 /** The largest request body read (A). */
 export const MAX_BODY = 1024 * 1024;
+/** T4: the largest clip body (A): one file up to the 100 MB pin limit in base64, plus 1 MB for the rest. */
+export const MAX_CLIP_BODY = Math.ceil((PIN_LIMIT_BYTES * 4) / 3) + 1024 * 1024;
 /** A comment line on every /events stream this often, so proxies and idle timers keep it open (A). */
 export const KEEP_ALIVE_MS = 25_000;
 
@@ -51,13 +55,13 @@ function send(res: ServerResponse, status: number, body?: unknown) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(text);
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
+function readBody(req: IncomingMessage, max = MAX_BODY): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         reject(new HttpError(413, "The request is too large."));
         req.destroy();
         return;
@@ -75,7 +79,15 @@ function readBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
-const sseMessage = (e: SessionEvent) => `event: ${e.type}\ndata: ${JSON.stringify(e.type === "session-removed" ? { id: e.id } : e.session)}\n\n`;
+const sseMessage = (e: HubEvent) => `event: ${e.type}\ndata: ${JSON.stringify(e.type === "session-removed" ? { id: e.id } : e.type === "clip-added" ? e.clip : e.session)}\n\n`;
+
+/** The content type of a clip file, by its extension. */
+export function contentTypeOf(name: string): string {
+  if (/\.png$/i.test(name)) return "image/png";
+  if (/\.json$/i.test(name)) return "application/json; charset=utf-8";
+  if (/\.md$/i.test(name)) return "text/markdown; charset=utf-8";
+  return "application/octet-stream";
+}
 
 export function createHostServer(deps: HostServerDeps): HostServer {
   const hub = deps.hub ?? createHub(deps.storage);
@@ -109,6 +121,38 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     res.on("close", end);
   };
 
+  const clipsRoute = async (req: IncomingMessage, res: ServerResponse, seg: string[], m: string) => {
+    const id = seg[1];
+    if (seg.length === 3) {
+      if (m === "GET") {
+        const list = hub.listClips(id);
+        return list ? send(res, 200, list) : send(res, 404, { error: "No such session." });
+      }
+      if (m === "POST") {
+        if (!hub.get(id)) {
+          req.resume();
+          return send(res, 404, { error: "No such session." });
+        }
+        const body = await readBody(req, MAX_CLIP_BODY);
+        try {
+          const c = hub.addClip(id, body);
+          return c ? send(res, 201, c) : send(res, 404, { error: "No such session." });
+        } catch (e) {
+          if (e instanceof ClipError) throw new HttpError(e.status, e.message);
+          throw e;
+        }
+      }
+      return send(res, 405, { error: "Method not allowed." });
+    }
+    if (seg.length === 6 && seg[4] === "files" && m === "GET") {
+      const data = hub.clipFile(id, seg[3], seg[5]);
+      if (!data) return send(res, 404, { error: "No such clip file." });
+      res.writeHead(200, { "content-type": contentTypeOf(seg[5]), "content-length": String(data.byteLength), "cache-control": "no-store" }).end(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+      return;
+    }
+    return send(res, 404, { error: "Not found." });
+  };
+
   const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (!(await allowed(req))) return send(res, 401, { error: "The access password is missing or wrong." });
     const url = new URL(req.url ?? "/", "http://host");
@@ -121,6 +165,7 @@ export function createHostServer(deps: HostServerDeps): HostServer {
     }
     const m = req.method ?? "GET";
     if (seg.length === 1 && seg[0] === "events" && m === "GET") return events(req, res);
+    if (seg[0] === "sessions" && seg.length >= 3 && seg[2] === "clips") return clipsRoute(req, res, seg, m);
     if (seg[0] !== "sessions" || seg.length > 3) return send(res, 404, { error: "Not found." });
     if (seg.length === 1) {
       if (m === "GET") return send(res, 200, hub.list());

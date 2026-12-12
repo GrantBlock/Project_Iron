@@ -51,4 +51,18 @@ contextBridge.exposeInMainWorld("shatter", {
       return () => ipcRenderer.removeListener("shatter:vpn-event", wrapped);
     },
   },
+  // T4: communal clips on the Shatter host, and the watched folders of Settings.
+  clips: {
+    list: (sessionId) => call("shatter:clips-list", sessionId),
+    setActive: (sessionId) => call("shatter:clips-set-active", sessionId),
+    onAdded: (listener) => {
+      const wrapped = (_event, clip) => listener(clip);
+      ipcRenderer.on("shatter:clip-added", wrapped);
+      return () => ipcRenderer.removeListener("shatter:clip-added", wrapped);
+    },
+  },
+  collide: {
+    folders: () => call("shatter:collide-folders"),
+    saveFolders: (folders) => call("shatter:collide-save-folders", folders),
+  },
 });
