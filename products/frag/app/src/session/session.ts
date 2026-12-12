@@ -140,7 +140,24 @@ export interface SessionTab {
   /** T7: a Shared thread's owner PC and last change (from its thread.json or the host), for the badge (improvement 9). */
   ownerPc?: string;
   updatedAt?: string;
+  /** T7 review round 1: the id of this session's Shared copy on the host, unique across PCs (newSharedId at the first Share). */
+  sharedId?: string;
 }
+
+/** Six random characters of a-z 0-9 (crypto when the page has it). */
+export function randomSuffix(n = 6): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const bytes = new Uint8Array(n);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") crypto.getRandomValues(bytes);
+  else for (let i = 0; i < n; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return [...bytes].map((b) => chars[b % chars.length]).join("");
+}
+
+/** A Shared id: "shared-<time36><random6>", so two PCs' "Session 1" never meet in one host thread. */
+export const newSharedId = () => `shared-${Date.now().toString(36)}${randomSuffix(6)}`;
+
+/** T7 review round 1: the id a session has on the host (its Shared id, else its own). */
+export const hostIdOf = (t: Pick<SessionTab, "id" | "sharedId">) => t.sharedId ?? t.id;
 
 export interface Sessions {
   tabs: SessionTab[];
@@ -186,6 +203,7 @@ export function restoreSessions(threads: readonly Thread[]): Sessions | null {
       ...(m && t.title === `Session ${n}` ? {} : { title: t.title || t.id }),
       ...(shared && t.ownerPc ? { ownerPc: t.ownerPc } : {}),
       ...(shared && t.updatedAt ? { updatedAt: t.updatedAt } : {}),
+      ...(t.sharedId ? { sharedId: t.sharedId } : {}),
     });
   }
   if (!tabs.length) return null;
@@ -215,18 +233,21 @@ export function mergeRestored(cur: Sessions, restored: Sessions): Sessions {
 
 /** T7: the Shared threads from the host (sync.list()): one with a new id becomes a Shared tab at the end (not in front);
  *  one with a known id is that tab, whose owner PC and last change follow the host's. Returns the same object when nothing changed. */
-export function mergeSynced(cur: Sessions, threads: readonly Thread[]): Sessions {
-  const r = restoreSessions(threads.filter((t) => t && t.scope === "shared"));
+export function mergeSynced(cur: Sessions, threads: readonly Thread[], dismissed: ReadonlySet<string> = new Set()): Sessions {
+  // A thread closed on this PC never comes back (review round 1, item 2).
+  const r = restoreSessions(threads.filter((t) => t && t.scope === "shared" && !dismissed.has(t.id)));
   if (!r) return cur;
   let changed = false;
   const byId = new Map(r.tabs.map((t) => [t.id, t]));
+  // A tab is the host's thread when its own id or its Shared id is the thread's id.
+  const known = (id: string) => cur.tabs.some((x) => x.id === id || x.sharedId === id);
   const tabs = cur.tabs.map((t) => {
-    const s = byId.get(t.id);
+    const s = byId.get(hostIdOf(t)) ?? byId.get(t.id);
     if (!s || t.scope !== "shared" || (s.ownerPc === t.ownerPc && s.updatedAt === t.updatedAt)) return t;
     changed = true;
     return { ...t, ownerPc: s.ownerPc ?? t.ownerPc, updatedAt: s.updatedAt ?? t.updatedAt };
   });
-  const fresh = r.tabs.filter((t) => !cur.tabs.some((x) => x.id === t.id));
+  const fresh = r.tabs.filter((t) => !known(t.id));
   if (!fresh.length && !changed) return cur;
   return { ...cur, tabs: [...tabs, ...fresh.map((t) => ({ ...t, key: `${t.id}:synced` }))], last: Math.max(cur.last, r.last) };
 }

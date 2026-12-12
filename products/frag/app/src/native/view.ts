@@ -103,8 +103,12 @@ export function createViewCapture(deps: ViewDeps): { capture(req: unknown): Prom
         if (!png || !png.length) throw new Error(`Frag could not read ${req.name} as a picture. Open another image.`);
       } else if (req.kind === "page") {
         const size = req.rect && req.rect.width >= 200 && req.rect.height >= 150 ? { width: req.rect.width, height: req.rect.height } : DEFAULT_PAGE_SIZE;
-        png = await deps.capturePage(req.url!, size).catch(() => null);
-        if (!png || !png.length) throw new Error(`Could not capture ${req.name}: the page did not load. Check the address and try again.`);
+        let why = "the page did not load. Check the address and try again.";
+        png = await deps.capturePage(req.url!, size).catch((e: unknown) => {
+          if (e instanceof Error && e.message.startsWith("Frag ")) why = e.message;
+          return null;
+        });
+        if (!png || !png.length) throw new Error(`Could not capture ${req.name}: ${why}`);
       } else {
         const r = req.rect!;
         if (r.width < 1 || r.height < 1) throw new Error(NO_CAPTURE);

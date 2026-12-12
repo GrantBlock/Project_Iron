@@ -8,7 +8,7 @@
 "use strict";
 /* global fetch, setTimeout, clearTimeout */
 
-const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, nativeImage, net, protocol, safeStorage, screen } = require("electron");
+const { app, BrowserWindow, Menu, Tray, desktopCapturer, ipcMain, nativeImage, net, protocol, safeStorage, screen, session } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const http = require("node:http");
@@ -250,18 +250,36 @@ app.on("web-contents-created", (_event, contents) => {
   });
 });
 
-/** T7: an http(s) address loaded in a hidden, sandboxed page of the stage's size (its own in-memory session, no preload),
- *  captured with capturePage, then closed. Never a screen or another app's window. 15 s to load (A). */
+/** T7 review round 1 (item 8): a session that grants nothing and downloads nothing. */
+function lockDown(ses, allow = () => false) {
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) => callback(allow(details && details.requestingUrl, permission)));
+  ses.setPermissionCheckHandler((_contents, permission, origin) => allow(origin, permission));
+  ses.on("will-download", (event) => event.preventDefault());
+}
+
+/** At most this many hidden capture pages at once (A). */
+const MAX_CAPTURE_PAGES = 2;
+let capturePagesOpen = 0;
+let captureSeq = 0;
+
+/** T7: an http(s) address loaded in a hidden, sandboxed page of the stage's size, captured with capturePage, then closed.
+ *  Each capture has a fresh in-memory session (no cookies or storage kept, cleared after) that grants no permission and
+ *  downloads nothing; at most MAX_CAPTURE_PAGES at once. Never a screen or another app's window. 15 s to load (A). */
 async function capturePageUrl(url, size) {
-  const win = new BrowserWindow({
-    show: false,
-    width: size.width,
-    height: size.height,
-    useContentSize: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: "frag-view", backgroundThrottling: false },
-  });
-  capturePages.add(win.webContents);
+  if (capturePagesOpen >= MAX_CAPTURE_PAGES) throw new Error("Frag is already capturing two web pages. Wait a moment, then open the page again.");
+  capturePagesOpen++;
+  const ses = session.fromPartition(`frag-view-${++captureSeq}`);
+  lockDown(ses);
+  let win = null;
   try {
+    win = new BrowserWindow({
+      show: false,
+      width: size.width,
+      height: size.height,
+      useContentSize: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, session: ses, backgroundThrottling: false },
+    });
+    capturePages.add(win.webContents);
     let timer;
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error("The page took too long to load.")), 15_000);
@@ -275,7 +293,10 @@ async function capturePageUrl(url, size) {
     const image = await win.webContents.capturePage({ x: 0, y: 0, width: size.width, height: size.height }, { stayHidden: true });
     return image.isEmpty() ? null : image.toPNG();
   } finally {
-    if (!win.isDestroyed()) win.destroy();
+    capturePagesOpen--;
+    if (win && !win.isDestroyed()) win.destroy();
+    void ses.clearStorageData().catch(() => undefined);
+    void ses.clearCache().catch(() => undefined);
   }
 }
 
@@ -283,6 +304,9 @@ if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
+  // T7 review round 1 (item 8): Frag's own session downloads nothing, and a web page in the viewing area's frame gets no
+  // permission (only Frag's own pages may be asked; Frag asks for none today).
+  lockDown(session.defaultSession, (origin) => !!origin && isAppUrl(String(origin)));
   // settings.json sits in the user-data folder (%APPDATA%/Frag/, from productName).
   const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
   const engine = native.createEngine({

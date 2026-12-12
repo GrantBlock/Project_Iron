@@ -1,11 +1,11 @@
 // T7: the Frag host's Shared threads, <root>/Frag/Shared/<id>/thread.json (2-space JSON), root = the save location.
 // put() merges with what is stored (merge.ts, R6). Node's fs and path are passed in.
+import { writeFileAtomic, type AtomicFs } from "./atomic";
 import { mergeThreads, type SharedThread } from "./merge";
 
-export interface SharedStoreFs {
+export interface SharedStoreFs extends AtomicFs {
   existsSync(p: string): boolean;
   mkdirSync(p: string, options: { recursive: true }): unknown;
-  writeFileSync(p: string, data: string, encoding: "utf8"): void;
   readFileSync(p: string, encoding: "utf8"): string;
   readdirSync(p: string): string[];
 }
@@ -54,6 +54,7 @@ export function createSharedStore(deps: SharedStoreDeps): SharedStore {
         return [];
       }
       return ids
+        .filter((id) => !id.endsWith(".tmp"))
         .map(read)
         .filter((t): t is SharedThread => t !== null)
         .sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));
@@ -63,7 +64,7 @@ export function createSharedStore(deps: SharedStoreDeps): SharedStore {
       if (!incoming || typeof incoming !== "object" || !validThreadId(incoming.id)) throw new Error("A Shared thread needs an id of 1-64 letters, digits, - or _ (not a Windows device name).");
       const merged = mergeThreads(read(incoming.id), incoming);
       deps.fs.mkdirSync(deps.path.join(dir(), incoming.id), { recursive: true });
-      deps.fs.writeFileSync(file(incoming.id), `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+      writeFileAtomic(deps.fs, file(incoming.id), `${JSON.stringify(merged, null, 2)}\n`);
       return merged;
     },
   };

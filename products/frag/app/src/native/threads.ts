@@ -51,7 +51,12 @@ export interface Thread {
   localShots?: ThreadShot[];
   /** The session tab was closed: kept on disk, not listed (A). */
   closed?: true;
+  /** T7 review round 1: the thread's id on the Frag host, unique across PCs ("shared-<time36><random6>"), given at Share. */
+  sharedId?: string;
 }
+
+/** A Shared id: "shared-" and 6-40 of a-z 0-9. */
+export const SHARED_ID = /^shared-[a-z0-9]{6,40}$/;
 
 export interface ThreadsFs {
   existsSync(p: string): boolean;
@@ -160,6 +165,7 @@ export function readThread(v: unknown): Omit<Thread, "ownerPc" | "updatedAt"> & 
   if (str(v.ownerPc) && v.ownerPc && v.ownerPc.length <= LIMITS.ownerPc && ![...v.ownerPc].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) t.ownerPc = v.ownerPc;
   if (str(v.updatedAt)) t.updatedAt = v.updatedAt;
   if (v.closed === true) t.closed = true;
+  if (typeof v.sharedId === "string" && SHARED_ID.test(v.sharedId)) t.sharedId = v.sharedId;
   return t;
 }
 
@@ -195,6 +201,7 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
         messages: r.messages,
         ...(r.localShots ? { localShots: r.localShots } : {}),
         ...(r.closed ? { closed: true as const } : {}),
+        ...(r.sharedId ? { sharedId: r.sharedId } : {}),
       };
       let failure: unknown = null;
       try {
@@ -267,6 +274,7 @@ export function createThreads(deps: ThreadsDeps): ThreadStore {
           shots,
           messages,
           ...(localShots ? { localShots } : {}),
+          ...(r.sharedId ? { sharedId: r.sharedId } : {}),
         });
       }
       return out.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));

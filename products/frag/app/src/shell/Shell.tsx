@@ -31,6 +31,8 @@ import {
   mergeRestored,
   newId,
   mergeSynced,
+  newSharedId,
+  hostIdOf,
   newSession,
   restoreSessions,
   select,
@@ -246,8 +248,14 @@ export function Shell() {
   }, [sessions, restored, saveTick, saveFailed]);
   /** Closing a session tab ends it (Grant 2026-12-11): a saved thread is kept on disk, marked closed, and not restored (A);
    *  it leaves the host queue (packages/scope discard). */
+  // T7 review round 1: Shared threads closed here never come back as tabs (the main process keeps them in dismissed.json too).
+  const dismissed = useRef(new Set<string>());
   const endSession = (id: string) => {
     const t = sessions.tabs.find((x) => x.id === id);
+    if (t?.scope === "shared") {
+      dismissed.current.add(t.id);
+      dismissed.current.add(hostIdOf(t));
+    }
     const th = bridge()?.threads;
     if (t && th && (saved.current.has(id) || inFlight.current.has(id))) {
       ended.current.add(id);
@@ -446,7 +454,7 @@ export function Shell() {
     // After this PC's own threads are listed, so a thread saved here is never a second tab.
     if (!synced || (bridge()?.threads && !restored)) return;
     setSessions((cur) => {
-      const next = mergeSynced(cur, synced);
+      const next = mergeSynced(cur, synced, dismissed.current);
       // A thread from the host is not written back until it changes here.
       for (const t of next.tabs) if (!cur.tabs.some((x) => x.id === t.id) && canSave(t)) saved.current.set(t.id, JSON.stringify(threadOf(t)));
       return next;
@@ -627,9 +635,12 @@ export function Shell() {
               onMessages={(ms) => setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, messages: [...ms] })))}
               scope={t.scope}
               onShare={({ includeShots }) => {
+                // A "Session n" gets a Shared id unique across PCs at its first Share (review round 1, item 1); the tab and
+                // this PC's thread keep their id.
+                const sharedId = t.sharedId ?? (/^session-\d+$/.test(t.id) ? newSharedId() : undefined);
                 // Queued for the host now (packages/scope share inside threadOf), also without a desktop bridge.
-                threadOf({ ...t, scope: "shared", includeShots });
-                setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, scope: "shared", includeShots })));
+                threadOf({ ...t, scope: "shared", includeShots, ...(sharedId ? { sharedId } : {}) });
+                setSessions((s) => updateTab(s, t.id, (x) => ({ ...x, scope: "shared", includeShots, ...(sharedId ? { sharedId } : {}) })));
               }}
               onMakeLocal={() => {
                 makeLocal({ id: t.id });

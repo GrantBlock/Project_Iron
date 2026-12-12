@@ -72,7 +72,10 @@ export const placeholderEngine: Engine = async () => {
 };
 
 let seq = 0;
-const newId = () => `m${Date.now().toString(36)}${(seq++).toString(36)}`;
+/** A message id: time, a counter and a random part, so messages from two PCs in one Shared thread never share an id
+ *  (review round 1, item 1). */
+const rand = () => Math.random().toString(36).slice(2, 8).padEnd(6, "0");
+const newId = () => `m${Date.now().toString(36)}${(seq++).toString(36)}${rand()}`;
 
 export function addMessage(list: readonly Message[], role: Role, text: string, extra: Partial<Message> = {}): Message[] {
   return [...list, { id: newId(), role, text, at: Date.now(), ...extra }];
