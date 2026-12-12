@@ -37,6 +37,14 @@
 - **T7–T11** not started. T11: Wine still segfaults in this container (`wine cmd /c echo` → segmentation fault, 04:07Z), and the repo holds no recorded Wine fix from Collide Run 4b (ISSUES 63 there is still Open). Draft (not yet approved by Grant): set the exe's icon and version without Wine (`win.signAndEditExecutable: false` plus a pure-JS resource editor such as `resedit` in an `afterPack` step; new dev dependency, needs a PLAN.md line).
 - Known: T2's `runtime.test.ts` failed once in a full run and passed alone (possible flake); Hrongar saw one unexplained unit failure once in 10 runs during T3.
 
+## Night 2 result (2026-12-12 07:00Z, Planner)
+
+- **Board complete:** T4–T10 built, reviewed (one round each, Farengar), tested (Lydia) and squash-merged into `shatter/run`; T11 test build made without Wine. Final full run on the T10 branch (= `shatter/run` app): Vitest 537/537, Playwright e2e 106/106, Electron e2e 20/20 (one flake, `t8-vnc.spec.ts:126`, passed alone), `pnpm ref` 8/8, lint and build clean.
+- **Collide T51:** test build 0.1.2 in R2 `windows/test/` (links in `../collide/HANDOFF.md`), branch `collide/T51-resedit`, not merged.
+- **Planner decisions this night (A), for Grant to confirm:** T6 no auto-fill from `~/.claude.json` (D29; ISSUES 10); T7 a shortcut created on another PC asks before it opens anything here (ISSUES 13/14); T8 UltraVNC starts only with a Grant-provided `ultravnc.ini` path (ISSUES 16); T9 the host VNC bridge stays strict (ISSUES 18); T10 saved-chat nodes must be mesh nodes, no loopback (ISSUES 20); T11 `publish: []` and the `app-builder-lib` patch (ISSUES 11, Draft).
+- **Grant checks on Windows:** `TESTER-NOTES.md` (T5 clipboard adapters, T6 `shatter.cmd` and installer marker, T7 webview, T8 UltraVNC and Credential Manager, T11 install/uninstall).
+- Known flakes: `runtime.test.ts` (T2), `t8-vnc.spec.ts:126` under full-suite load. T10 Electron tests add 100.64.0.2 to `lo` (need root; fine in the cloud box).
+
 ## Next step
 
-Farengar reviews T4 (`shatter/T4-collide-transfer`, afb1007), merge it, then T5 build, T6 tests and build, T11.
+Grant reviews the draft pull request `shatter/run` → `development` and the ISSUES rows marked for Grant. Run 2 (START.md): Frag, Collide as a tab type, improvement 3 (Live/Mark).

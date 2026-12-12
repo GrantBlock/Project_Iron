@@ -2,7 +2,7 @@
 
 Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `reports/` are the record.
 
-**Status:** Night 2 running (started 03:17Z 2026-12-12) · **Current task:** T5 build, T6 next · **Last updated:** 2026-12-12 03:55Z by Planner
+**Status:** Run 1 board complete (T1–T11 Done) · **Current task:** none · **Last updated:** 2026-12-12 07:00Z by Planner
 
 | ID | Task | Level | Status |
 | --- | --- | --- | --- |
