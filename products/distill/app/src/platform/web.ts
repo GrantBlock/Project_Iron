@@ -11,4 +11,13 @@ export const notOnWeb = (what: string): never => {
 export const web: Platform = {
   info: async () => ({ kind: "web", version: pkg.version }),
   libraries: () => notOnWeb("Libraries"),
+  store: {
+    list: () => notOnWeb("The store"),
+    read: () => notOnWeb("The store"),
+    create: () => notOnWeb("The store"),
+    write: () => notOnWeb("The store"),
+    rename: () => notOnWeb("The store"),
+  },
+  watch: () => notOnWeb("Watching files"),
+  onFlushRequest: () => notOnWeb("Flush on close"),
 };

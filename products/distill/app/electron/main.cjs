@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Distill — Electron main process (T1, the Collide shell's main process renamed and cut down to the empty frame).
+// Distill — Electron main process (T1, the Collide shell's main process renamed and cut down to the empty frame; T5 adds
+// the store IPC from dist-electron/native.cjs).
 // Opens the shell in a native-frame window with a locked-down page (contextIsolation on, sandbox on, no Node in the
 // page), serves the Vite build from its own distill:// origin and exposes `window.distill` (electron/preload.cjs).
 // The user-data folder is named after productName ("Distill").
@@ -9,6 +10,7 @@ const { app, BrowserWindow, ipcMain, net, protocol } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { setTimeout, clearTimeout } = require("node:timers");
 
 const APP_NAME = "Distill";
 const APP_ID = "com.blockconcepts.distill";
@@ -50,11 +52,29 @@ function distFile(url) {
   return file.startsWith(DIST + path.sep) ? file : null;
 }
 
+// A minimal Content-Security-Policy on the app's pages (review r1 nit 12): only the app's own scripts; inline styles
+// (React style props, CodeMirror's injected styles); images also from blob: (pasted images) and data:. The Collide
+// design system's styles.css @imports its fonts from Google Fonts, so those two hosts stay allowed (ISSUES row).
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' blob: data:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 async function serveDist(request) {
   const file = distFile(request.url);
   if (!file) return new Response("Not found", { status: 404 });
   try {
-    return await net.fetch(pathToFileURL(file).toString());
+    const res = await net.fetch(pathToFileURL(file).toString());
+    if (!/\.html$/i.test(file) || !res.ok) return res;
+    return new Response(res.body, { status: res.status, headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": CSP } });
   } catch {
     return new Response("Not found", { status: 404 });
   }
@@ -79,51 +99,65 @@ app.on("web-contents-created", (_event, contents) => {
   });
 });
 
-ipcMain.handle("distill:info", () => ({ ok: true, value: { kind: "desktop", version: app.getVersion() } }));
+// The main process's logic is TypeScript (src/native/ipc.ts over the T3 store, ISSUES 21), bundled to
+// dist-electron/native.cjs by `pnpm build` (vite.electron.config.ts). Every handler checks event.senderFrame's URL.
+const { registerIpc } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
+let ipc = null;
+// IPC callers must be the app's own page. A custom scheme's URL origin is "null" (as file: URLs are), so this compares
+// the URL's start with the start URL instead of the origin.
+const isAppPage = (url) => typeof url === "string" && url.startsWith(startUrl);
 
-// T3 (A, ISSUES row): a read-only view of <userData>/libraries.json for the sidebar. The full store
-// (src/native/libraries.ts, src/store/) is TypeScript; bundling it into the main process is the next step, so this
-// mirrors its checks in plain CommonJS. No Netting host is configured in T3, so Shared libraries are unreachable.
-const HIDDEN_DIRS = new Set([".obsidian", ".distill"]); // compared lower-case, as src/store/paths.ts does
-function readLibraries() {
-  let raw;
-  try {
-    raw = JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "libraries.json"), "utf8"));
-  } catch {
-    return [];
-  }
-  if (!raw || raw.version !== 1 || !Array.isArray(raw.libraries)) return [];
-  const str = (v) => typeof v === "string" && v.length > 0;
-  return raw.libraries.filter(
-    (l) => l && str(l.id) && str(l.name) && str(l.root) && (l.scope === "local" || l.scope === "shared") && typeof l.isObsidianVault === "boolean",
-  );
-}
-function listNotes(root) {
-  const out = [];
-  const walk = (dir, rel, depth) => {
-    if (depth > 32 || out.length >= 5000) return;
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (!HIDDEN_DIRS.has(e.name.toLowerCase())) walk(path.join(dir, e.name), r, depth + 1);
-      } else if (e.isFile() && e.name.toLowerCase().endsWith(".md")) out.push(r);
-    }
-  };
-  walk(root, "", 0);
-  return out.sort();
-}
-ipcMain.handle("distill:libraries", () => {
-  const value = readLibraries().map((l) => {
-    const base = { id: l.id, name: l.name, scope: l.scope, isObsidianVault: l.isObsidianVault };
-    if (l.scope === "shared") return { ...base, reachable: false, status: "no-host", notes: [] };
-    try {
-      return { ...base, reachable: true, status: "local", notes: listNotes(l.root) };
-    } catch {
-      return { ...base, reachable: false, status: "local", notes: [] };
-    }
-  });
-  return { ok: true, value };
+// Close/quit flush (T5, review r1 must-fix 1). A window's close is held until its page says every note's text is on
+// disk ("distill:flushed"), or FLUSH_TIMEOUT_MS has passed, so a hung page cannot block quitting (A: 5 s). If the page
+// says a note could not be saved, the window stays open once (the page shows which); the next close goes ahead.
+const FLUSH_TIMEOUT_MS = 5000;
+let flushSeq = 0;
+const flushWaits = new Map();
+ipcMain.on("distill:flushed", (event, token, clean) => {
+  if (!isAppPage(event.senderFrame?.url)) return;
+  const wait = flushWaits.get(token);
+  if (wait && wait.contents === event.sender) wait.done(clean === true ? "clean" : "unsaved");
 });
+
+/** Ask the page to save every tab now: "clean", "unsaved", "timeout" or "gone". */
+function askFlush(contents) {
+  return new Promise((resolve) => {
+    if (contents.isDestroyed() || contents.isCrashed()) return resolve("gone");
+    let timer;
+    const token = ++flushSeq;
+    const done = (result) => {
+      clearTimeout(timer);
+      flushWaits.delete(token);
+      resolve(result);
+    };
+    timer = setTimeout(() => done("timeout"), FLUSH_TIMEOUT_MS);
+    flushWaits.set(token, { contents, done });
+    contents.once("destroyed", () => done("gone"));
+    contents.send("distill:flush", token);
+  });
+}
+
+function holdCloseUntilFlushed(win) {
+  let state = "open"; // "flushing" while the page saves, "closing" once it may go
+  let warned = false;
+  win.on("close", (event) => {
+    if (state === "closing") return;
+    // Cancels this close (and an app.quit() in progress); win.close() below closes it, and window-all-closed quits.
+    event.preventDefault();
+    if (state === "flushing") return;
+    state = "flushing";
+    void askFlush(win.webContents).then((result) => {
+      if (win.isDestroyed()) return;
+      if (result === "unsaved" && !warned) {
+        warned = true;
+        state = "open";
+        return;
+      }
+      state = "closing";
+      win.close();
+    });
+  });
+}
 
 function createMainWindow() {
   const win = new BrowserWindow({
@@ -144,13 +178,18 @@ function createMainWindow() {
   });
   // Keep the window title "Distill" whatever the page sets.
   win.on("page-title-updated", (event) => event.preventDefault());
+  holdCloseUntilFlushed(win);
   void win.loadURL(startUrl);
   return win;
 }
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
+  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl: isAppPage });
   createMainWindow();
 });
 
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => {
+  ipc?.closeAll();
+  app.quit();
+});

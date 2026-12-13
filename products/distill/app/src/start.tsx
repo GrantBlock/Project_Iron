@@ -7,6 +7,7 @@ import ReactDOM from "react-dom/client";
 import "@design-system/styles.css";
 import "./shell/aura.css";
 import "./shell/shell.css";
+import "./editor/editor.css";
 import { App } from "./App";
 import type { Platform } from "./platform/types";
 import { applyTheme, loadPrefs } from "./shell/prefs";

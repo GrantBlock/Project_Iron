@@ -15,7 +15,7 @@
 | T2 | Note model: front-matter, ULID, title rules, Obsidian parse | Done (14:12Z): Vitest 306, e2e 22, Electron 6, ref design 8 + app 8, lint/build/build:web clean; byte-exact front-matter edits (byte-level splice; 3000-note fuzz in review), ULID, title/file-name rules, Obsidian parse, 50 invented fixtures incl. an Obsidian vault; review 2 rounds (collide id plain, reserved names before the first dot, invalid UTF-8 kept); ISSUES 18 (Resolved), 19. **For Grant:** Lydia's T1 no-Collide check skips `src/model/` (Planner accepted, Jolt precedent); `con.txt` → `con_.txt` (A); ISSUES 19 nit 4 (invalid YAML front-matter + first save) |
 | T3 | Libraries and store, fs adapter + watcher, contract + fake server, trash, no-host mode | Done (19:08Z): Vitest 378, e2e 22, Electron 7 (xvfb), ref design 8 + app 8, lint/build/build:web clean (423 total, 0 skipped); store Local + Shared, Netting contract + fake server, watcher, trash, no-host mode; review 2 rounds (r1: symlink escape, `.obsidian` case, watcher echo of `.assets/`, `create` vs `change`; r2 PASS); ISSUES 20 (Resolved), 21, 23–25 deferred (A). **For Grant:** defer should-fix 5+6 together (row 21, next write IPC bundles `src/store`); `normPath` refuses `:` and trailing dot/space on every platform (row 25) |
 | T4 | Sidebar: Recent, Pinned, LOCAL / SHARED, badges, Share / Make local | Not started |
-| T5 | Live-preview editor, tabs, Source toggle, autosave, paste image | Not started |
+| T5 | Live-preview editor, tabs, Source toggle, autosave, paste image | Done (20:51Z): Vitest 439, e2e 87, Electron 21 (xvfb), ref design 17 + app 17, lint/build/build:web clean (581 total, 0 skipped); CodeMirror 6 live preview, tabs, Source toggle, toolbar, autosave 400 ms through the store, paste/drop into `.assets/`, rename question, Changed-on-disk banner, close/quit flush; main process now runs the T3 store (ISSUES 21) with sender checks and a CSP; review 2 rounds (r1: quit loses edits, tab close drops unsaved text, CRLF rewritten; r2 PASS); Planner-approved test fix ISSUES 26; ISSUES 27–36 (A). **For Grant:** ISSUES 27 (marks show after the first cursor move), 28 (split is a stub), 32 (second close after a failed save loses the text), 33 (no confirm dialog), 34 (mixed line ends take the majority), 35 (IPC create/write extension and size limit for T15), 36 (CSP allows Google Fonts until T15 self-hosts them) |
 | T6 | Links, backlinks, tags, Properties, Outline, rename updates links | Not started |
 | T7 | Search: index, quick open, full-text with filters | Not started |
 | T8 | Sync and conflicts: change feed, revs, cache, offline queue, conflict window | Not started |
@@ -30,7 +30,7 @@
 
 ## Next task
 
-**T4** Sidebar: Recent, Pinned, LOCAL / SHARED, badges, Share / Make local (branch `distill/T4-sidebar` from `distill/run`). Then T5, T6, T7, T8, T14 (board order, Planner's brief 2026-12-13), then stretch T9, T10, T12, T13, T16, and T15 last. The first task that adds a write IPC (T4 or T5) must bundle `src/native/` + `src/store/` into the main process (ISSUES 21) and add the credential method and host config to `platform` (review r1 #5). T4 also takes Farengar's r2 nits: unsupported file names shown, not hidden; `unauthorized` in `status()`; same-day double delete (ISSUES 23).
+**T4** Sidebar on `distill/T4-sidebar` (cut from `distill/run` before T3/T5 merged: merge `distill/run` into it first). Grant (2026-12-13, ISSUES 13): the mark and name go in the top row of the left sidebar, no full-width header; Lydia changes T1's header tests to the design layout (Grant-approved). T4 also takes Farengar's T3 r2 nits (unsupported file names shown, not hidden; `unauthorized` in `status()`; same-day double delete, ISSUES 23) and builds on the T5 `window.distill` bridge (`app/test/T5-CONTRACT.md`). Then T6 → T8 → T7 → T14 (PLAN.md order), then stretch T9, T10, T12, T13, T16, and T15 last.
 
 ## Run log
 
@@ -44,6 +44,7 @@
 - 14:12Z: T2 squash-merged (82b1c47).
 - 14:12Z–14:24Z: T3 tests, build, test fix, review r1 (changes requested); parked at 14:24Z (no time for round 2 before the 15:00Z finish).
 - 19:10Z: T5 before T4 (A: PLAN.md order and T4's dependency on T5); `distill/T4-sidebar` cut and pushed, unused for now. T5 tests f340900 (Lydia: Vitest 39, e2e 55, Electron 10, ref app 9, all red; contract `app/test/T5-CONTRACT.md`); Hrongar building on `distill/T5-editor`.
+- 20:51Z: T5 done: tests f340900 + round 2 4b85678 (Lydia), build 22be8cb..84c17ca + fixes 1d20e78 (Hrongar), test fix 7f559c9 (ISSUES 26, Planner-approved), review r1 CHANGES REQUESTED 0df0ea0, r2 PASS 45c4818 (Farengar), retest 9e9dbc3 (Lydia, 581 pass); squash-merged into `distill/run`.
 
 ## Stop note (2026-12-13 ~14:30Z, 8:30 AM Central, Planner)
 

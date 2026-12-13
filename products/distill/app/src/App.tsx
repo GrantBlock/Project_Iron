@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Distill shell (T1): the design's empty window frame (Main.dc.html with LeftNav, TabBar, RightPanel and
-// StatusBar): header, left sidebar, viewing area, right sidebar, status bar. No behaviour yet beyond collapsing the
-// sidebars and the Appearance dialog.
-import { useEffect, useLayoutEffect, useState } from "react";
+// The Distill shell (T1): the design's window frame (Main.dc.html with LeftNav, TabBar, RightPanel and StatusBar):
+// header, left sidebar, viewing area, right sidebar, status bar. T5 adds the tabs and the editor (src/editor/).
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DistillMark } from "./ds";
+import { EditorArea } from "./editor/EditorArea";
+import { formatWordCount, savedLabel, wordCount } from "./editor/stats";
+import { TabStrip } from "./editor/TabStrip";
+import { Workspace } from "./editor/workspace";
 import type { LibraryView, Platform } from "./platform/types";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, type ColumnState, type SyncState } from "./shell/refState";
+import { ACCENT, report, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
 
 export interface AppProps {
   platform: Platform;
@@ -21,7 +24,10 @@ export function App({ platform, kind }: AppProps) {
   const [right, setRight] = useState<ColumnState>("expanded");
   const [appearance, setAppearance] = useState(false);
   const [version, setVersion] = useState("");
-  const [libraries, setLibraries] = useState<LibraryView[]>([]);
+  const ws = useMemo(() => new Workspace(platform, kind === "desktop"), [platform, kind]);
+  useSyncExternalStore(ws.subscribe, ws.getVersion);
+  const libraries = ws.libraries;
+  const active = ws.active;
 
   useEffect(() => {
     platform.info().then(
@@ -32,13 +38,39 @@ export function App({ platform, kind }: AppProps) {
 
   useEffect(() => {
     // The web build has no libraries yet (T13); a missing or broken settings file is an empty list, not an error.
+    void ws.refreshLibraries();
+    return setTabsSource(() => ws.info());
+  }, [ws]);
+
+  useEffect(() => {
+    // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
     if (kind !== "desktop") return;
     try {
-      platform.libraries().then(setLibraries, () => setLibraries([]));
+      return platform.onFlushRequest(() => ws.flushAll());
     } catch {
-      setLibraries([]);
+      return undefined;
     }
-  }, [platform, kind]);
+  }, [platform, kind, ws]);
+
+  useEffect(() => {
+    // The editor's keys work wherever the focus is (T5): Ctrl+N, Ctrl+E, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+Shift+T.
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      let done = true;
+      if (k === "n" && !e.shiftKey) ws.newNote();
+      else if (k === "e" && !e.shiftKey) ws.toggleView();
+      else if (e.key === "Tab") ws.cycle(e.shiftKey ? -1 : 1);
+      else if (k === "t" && e.shiftKey) void ws.reopen();
+      else done = false;
+      if (done) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [ws]);
 
   useLayoutEffect(() => {
     applyTheme(prefs.theme, prefs.aura, document.documentElement, prefersDark());
@@ -49,7 +81,7 @@ export function App({ platform, kind }: AppProps) {
   const local = libraries.filter((l) => l.scope === "local");
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, tabs: [], activeTab: null, libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState });
 
   const setTheme = (theme: Theme) => {
     savePref("theme", theme);
@@ -64,10 +96,7 @@ export function App({ platform, kind }: AppProps) {
           <DistillMark />
           <span>Distill</span>
         </span>
-        <div className="tabs" role="tablist" aria-label="Open notes" />
-        <button type="button" className="ctl icon" aria-label="New tab" title="New tab">
-          +
-        </button>
+        <TabStrip ws={ws} />
         <button type="button" className="ctl" aria-label="Search">
           Search
         </button>
@@ -96,7 +125,7 @@ export function App({ platform, kind }: AppProps) {
                   No local library yet
                 </p>
               ) : (
-                local.map((l) => <LibraryRows key={l.id} lib={l} />)
+                local.map((l) => <LibraryRows key={l.id} lib={l} onOpen={(p) => void ws.open(l.id, p)} />)
               )}
               <h2 className="label">SHARED</h2>
               {shared.length === 0 ? (
@@ -104,7 +133,7 @@ export function App({ platform, kind }: AppProps) {
                   No shared libraries
                 </p>
               ) : (
-                shared.map((l) => <LibraryRows key={l.id} lib={l} />)
+                shared.map((l) => <LibraryRows key={l.id} lib={l} onOpen={(p) => void ws.open(l.id, p)} />)
               )}
             </div>
             <h2 className="label">Tags</h2>
@@ -117,9 +146,13 @@ export function App({ platform, kind }: AppProps) {
           </div>
         </aside>
         <main className="col view" data-col="view" data-testid="col-view">
-          <p className="empty-view" data-testid="empty-view">
-            No note open · Ctrl+N
-          </p>
+          {active ? (
+            <EditorArea ws={ws} tab={active} />
+          ) : (
+            <p className="empty-view" data-testid="empty-view">
+              No note open · Ctrl+N
+            </p>
+          )}
         </main>
         <aside className={`col right ${right}`} data-col="right" data-testid="col-right">
           <div className="col-top">
@@ -137,7 +170,16 @@ export function App({ platform, kind }: AppProps) {
         </aside>
       </div>
       <footer className="status" data-testid="status-bar">
-        <span>No note open</span>
+        {active ? (
+          <>
+            <span>{active.path ? `${(libraries.find((l) => l.id === active.library)?.scope ?? "local").toUpperCase()} · ${active.path}` : "Not saved yet"}</span>
+            {active.error && <span className="status-error">{active.error}</span>}
+            {ws.lastSavedAt && <span>{savedLabel(new Date(ws.lastSavedAt))}</span>}
+            <span>{formatWordCount(wordCount(active.text))}</span>
+          </>
+        ) : (
+          <span>No note open</span>
+        )}
         <span className="grow" />
         <span>{version ? `Distill ${version}` : "Distill"}</span>
       </footer>
@@ -161,7 +203,7 @@ export function App({ platform, kind }: AppProps) {
 }
 
 /** Minimal library rows (T3); T4 replaces them and keeps the test ids. */
-function LibraryRows({ lib }: { lib: LibraryView }) {
+function LibraryRows({ lib, onOpen }: { lib: LibraryView; onOpen(path: string): void }) {
   const noteName = (p: string) => p.slice(p.lastIndexOf("/") + 1).replace(/\.md$/i, "");
   return (
     <section className="library" data-testid={`library-${lib.id}`}>
@@ -173,7 +215,17 @@ function LibraryRows({ lib }: { lib: LibraryView }) {
       )}
       <ul className="note-rows">
         {lib.notes.map((p) => (
-          <li key={p} className="note-row" data-testid="note-row" title={p}>
+          <li
+            key={p}
+            className="note-row"
+            data-testid="note-row"
+            title={p}
+            tabIndex={0}
+            onClick={() => onOpen(p)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onOpen(p);
+            }}
+          >
             {noteName(p)}
           </li>
         ))}
