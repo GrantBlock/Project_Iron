@@ -127,7 +127,8 @@ Under the `tags-heading` heading (T1/T4 ids kept): `tag-tree`, one `tag-row` per
 ## Numbers the tests compute from the files (never typed)
 Tag counts (`expectedTagCounts`), the tag tree (`expectedTagTree`), note and link totals (`parseLinks` over the fixtures). The one typed number is `unresolved` (2 on the e2e seed: `[[Ghost note]]` and `[[Nowhere]]`; `[[Drive spec]]`, `[[Index]]`, `[[Pump skid notes]]` in the Shared note and `[[Line 3 guides]]` in the shop note are found in another library).
 
-## Existing tests T6 changes (Planner decides; not edited)
+## Existing tests T6 changes (Planner-approved test change, follows T6 ticket Build 4; Grant to confirm; ISSUES 48)
+Edited by Lydia: (a) the no-write check counts only writes to the renamed note's old and new paths and also asserts Index.md and Conveyor retrofit.md differ from the seed in link text only; (b) the full round expects `[[Pump skid]]`, not `[[Pump skid notes]]`. Original text of the section follows.
 See ISSUES row 48. `e2e/t4-sidebar.spec.ts` "F2 renames in place … no stale write" asserts no `write` op after a rename while Index and Conveyor retrofit link to the note; and "a full round …" expects `Index.md` to still contain `[[Pump skid notes]]` after the note was renamed. Both are T4 facts that T6 supersedes. Every other T4 and T5 test was read against this contract (renames and moves of notes nobody links to, the title-driven rename with two tabs, lazy `list`, `ops()` counts) and is unaffected.
 
 ## Not covered
