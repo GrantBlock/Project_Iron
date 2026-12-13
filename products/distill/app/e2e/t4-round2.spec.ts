@@ -90,7 +90,14 @@ test.describe("title-driven rename with two tabs of one note (review r1 should-f
     await expect.poll(async () => (await state(page)).tabs.find((t) => t.id === other.id)!.dirty, { timeout: 5000 }).toBe(false);
     await expect(page.getByTestId("status-bar")).not.toContainText(/not saved/i);
     expect(await f.has(LOCAL.id, PUMP)).toBe(false);
-    expect((await f.ops()).filter((o) => (o.op === "write" || o.op === "create") && o.path === PUMP).length).toBe(0);
+    // The title save lands on the old path first (T5 contract: the rename question comes once that autosave has landed): exactly one write.
+    // After the rename op nothing may write or create the old path again (no resurrected file, no stale tab save).
+    const ops = await f.ops();
+    const renameAt = ops.findIndex((o) => o.op === "rename");
+    expect(renameAt).toBeGreaterThanOrEqual(0);
+    const toOld = (o: { op: string; path?: string }) => (o.op === "write" || o.op === "create") && o.path === PUMP;
+    expect(ops.slice(0, renameAt).filter(toOld).length).toBe(1);
+    expect(ops.slice(renameAt).filter(toOld).length).toBe(0);
   });
 });
 
