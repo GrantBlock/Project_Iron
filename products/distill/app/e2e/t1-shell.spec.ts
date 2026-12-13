@@ -250,21 +250,53 @@ test.describe("T1 shell (desktop 1440 x 900)", () => {
     await expect.poll(() => widthOf(page, "right")).toBeCloseTo(300, 0);
   });
 
-  test("the header shows the mark, the name Distill, an empty tab strip, + , Search and the sync pill", async ({ page }) => {
+  // CHANGED in T4 (Lydia; Grant-approved 2026-12-13, ISSUES 13): was "the header shows the mark, the name Distill, an empty tab strip,
+  // + , Search and the sync pill" in one strip across the full window width. The common design (LeftNav.dc.html, TabBar.dc.html):
+  // the mark and the name sit in the top row of the left sidebar and there is no full-width header; the tab strip, +, and the sync
+  // pill head the viewing area; Search is a button of the left sidebar. Every element the old test required is still required.
+  test("the top row of the left sidebar shows the mark and the name Distill; the tab strip, + and the sync pill head the viewing area; Search is in the left sidebar", async ({ page }) => {
     await openShell(page);
+    const left = page.locator('[data-col="left"]');
     const bar = page.getByTestId("app-header");
-    await expect(bar).toBeVisible();
+    await expect(page.getByTestId("app-header")).toHaveCount(1);
+    await expect(left.getByTestId("app-header")).toBeVisible();
     await expect(bar.getByTestId("distill-mark")).toBeVisible();
     await expect(bar).toContainText("Distill");
-    await expect(bar.getByRole("tablist")).toHaveCount(1);
-    await expect(bar.getByRole("tab")).toHaveCount(0);
-    await expect(bar.getByRole("button", { name: "New tab" })).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Search" })).toBeVisible();
-    await expect(bar.getByTestId("sync-pill")).toHaveText("No Netting host");
-    // The header is the top strip of the window.
+    await expect(bar.getByTestId("collapse-left")).toBeVisible();
+    // The top row of the sidebar: at the top left, as wide as the sidebar, not the window.
     const b = await bar.boundingBox();
     expect(b!.y).toBeLessThanOrEqual(1);
-    expect(b!.width).toBeGreaterThan(1000);
+    expect(b!.x).toBeLessThanOrEqual(1);
+    expect(b!.width).toBeLessThanOrEqual(281);
+    expect(b!.height).toBeGreaterThanOrEqual(32);
+    expect(b!.height).toBeLessThanOrEqual(64);
+    // No strip across the full width: nothing named header (or the top row) spans the window, and the pixel at the top over the
+    // viewing area belongs to the tab strip, not to the sidebar.
+    expect(await page.locator("header").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width).filter((w) => w > 700))).toEqual([]);
+    const owner = await page.evaluate(() => {
+      const el = document.elementFromPoint(900, 4);
+      return { inLeft: !!el?.closest('[data-col="left"]'), inStrip: !!el?.closest('[role="tablist"]') };
+    });
+    expect(owner).toEqual({ inLeft: false, inStrip: true });
+    // The tab strip heads the viewing area, right of the sidebar (design TabBar): empty, with + and the sync pill.
+    const strip = page.getByRole("tablist");
+    await expect(strip).toHaveCount(1);
+    await expect(left.getByRole("tablist")).toHaveCount(0);
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    const plus = page.getByRole("button", { name: "New tab" });
+    const pill = page.getByTestId("sync-pill");
+    await expect(plus).toBeVisible();
+    await expect(pill).toHaveText("No Netting host");
+    const sb = await strip.boundingBox();
+    expect(sb!.y).toBeLessThanOrEqual(1);
+    expect(sb!.x).toBeGreaterThanOrEqual(279);
+    expect((await plus.boundingBox())!.x).toBeGreaterThanOrEqual(279);
+    const pb = (await pill.boundingBox())!;
+    expect(pb.x).toBeGreaterThanOrEqual(279);
+    expect(pb.y).toBeLessThanOrEqual(44);
+    await expect(left.getByRole("button", { name: "Search" })).toBeVisible();
+    await expect(bar.getByRole("tablist")).toHaveCount(0);
+    await expect(bar.getByTestId("sync-pill")).toHaveCount(0);
   });
 
   test("the left sidebar: Quick open, New note (disabled), LOCAL and SHARED with empty lines, Tags", async ({ page }) => {
@@ -340,7 +372,9 @@ test.describe("T1 shell (desktop 1440 x 900)", () => {
     expect(s.columns).toEqual({ left: "expanded", right: "expanded" });
     expect((await columns(page)).map((c) => c.col)).toEqual(["left", "view", "right"]);
     await expect(page.getByTestId("app-header")).toContainText("Distill");
-    await expect(page.getByTestId("app-header").getByTestId("sync-pill")).toHaveText("No Netting host");
+    // CHANGED in T4 (Grant-approved 2026-12-13, ISSUES 13): the sync pill is in the tab strip right of the sidebar, not in a header.
+    await expect(page.getByTestId("sync-pill")).toHaveText("No Netting host");
+    expect((await page.getByTestId("sync-pill").boundingBox())!.x).toBeGreaterThanOrEqual(279);
     await expect(page.locator('[data-col="view"]')).toContainText("No note open · Ctrl+N");
   });
 });

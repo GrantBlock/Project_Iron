@@ -81,15 +81,26 @@ test("both sidebars can be collapsed at once, in either order, and the order of 
   expect((await layout(page)).map((c) => c.id)).toEqual(ORDER);
 });
 
-test("the header shows the Distill mark and the name Distill", async ({ page, open }) => {
+// CHANGED in T4 (Lydia; Grant-approved 2026-12-13, ISSUES 13): was "the header shows the Distill mark and the name Distill" with no
+// position. The common design has the mark and the name in the top row of the left sidebar (LeftNav), no header across the window.
+// The old assertions (visible mark over 8 px, the text "Distill") are kept; the position is added.
+test("the top row of the left sidebar shows the Distill mark and the name Distill, with no full-width header", async ({ page, open }) => {
   await open();
   const header = page.getByTestId("app-header");
   await expect(header).toBeVisible();
+  await expect(page.getByTestId("col-left").getByTestId("app-header")).toHaveCount(1);
   await expect(header.getByTestId("distill-mark")).toBeVisible();
   const box = await header.getByTestId("distill-mark").boundingBox();
   expect(box!.width).toBeGreaterThan(8);
   expect(box!.height).toBeGreaterThan(8);
   await expect(header).toContainText("Distill");
+  const hb = await header.boundingBox();
+  expect(hb!.y).toBeLessThanOrEqual(1);
+  expect(hb!.x).toBeLessThanOrEqual(1);
+  expect(hb!.width).toBeLessThanOrEqual(282);
+  expect(hb!.height).toBeGreaterThanOrEqual(32);
+  expect(hb!.height).toBeLessThanOrEqual(64);
+  await expect(header.getByTestId("collapse-left")).toBeVisible();
 });
 
 test("the accent is slate #5C7474", async ({ open, state }) => {

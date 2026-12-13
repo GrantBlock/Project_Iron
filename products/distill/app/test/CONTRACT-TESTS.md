@@ -51,7 +51,7 @@ Collide's pattern with the Distill prefix: `localStorage` keys `distill.theme` (
 | --- | --- |
 | `data-col="left"`, `"view"`, `"right"` plus `data-testid="col-left"`, `"col-view"`, `"col-right"` | the three columns; exactly three `[data-col]` elements in the page, in DOM and visual order left to right |
 | `collapse-left`, `collapse-right` | one toggle button per sidebar, `aria-expanded="true"` while expanded, `"false"` when collapsed; inside the column it collapses (when collapsed it stays visible to expand again) |
-| `app-header` | the header strip across the full window width at `y <= 1`, over 1000 px wide at 1440: contains the mark, the text "Distill", `role="tablist"` with no `role="tab"` children, a button named `New tab` (+), a button named `Search`, and `data-testid="sync-pill"` with exact text `No Netting host` |
+| `app-header` | CHANGED in T4 (Grant 2026-12-13, ISSUES 13: the common design): the **top row of the left sidebar** (inside `col-left`, at `x,y <= 1`, at most 281 px wide, 32 to 64 px high): contains the mark, the text "Distill" and `collapse-left`. No header across the window. The tab strip (`role="tablist"` with no `role="tab"` children, a button named `New tab`, `data-testid="sync-pill"` with exact text `No Netting host`) heads the viewing area, right of the sidebar (`x >= 279`, at `y <= 1`; the pill at `y <= 44`); a button named `Search` is in the left sidebar |
 | `distill-mark` | the inline svg; the header holds a visible one (box over 8 px); the left sidebar need not repeat it |
 | `status-bar` | footer strip, bottom edge at the window bottom (900 px), over 1000 px wide, non-empty text |
 | `empty-view` | in `[data-col="view"]`: the empty state, text contains `No note open · Ctrl+N` (U+00B7 middle dot) |
