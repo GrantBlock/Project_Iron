@@ -12,13 +12,17 @@ export interface DistillState {
   aura: AuraGround;
   accent: string;
   columns: { left: ColumnState; right: ColumnState };
-  tabs: unknown[];
+  /** T5: the open tabs in tab order. */
+  tabs: TabState[];
   activeTab: string | null;
+  /** T5: ISO 8601 UTC of the last successful save of any note this session; null before the first. */
+  lastSavedAt: string | null;
   libraries: LibraryState[];
   /** No Shared library or no host configured => "no-host". */
   syncState: SyncState;
 }
 
+export interface TabState { id: string; path: string | null; title: string; dirty: boolean; view: "live" | "source" }
 export type SyncState = "no-host" | "online" | "offline";
 export interface LibraryState {
   id: string;
@@ -32,8 +36,18 @@ export interface LibraryState {
 export const ACCENT = "#5C7474";
 
 let current: DistillState | null = null;
+type TabsSource = () => Pick<DistillState, "tabs" | "activeTab" | "lastSavedAt">;
+let tabsSource: TabsSource | null = null;
 
-const copy = (s: DistillState): DistillState => ({ ...s, columns: { ...s.columns }, tabs: [...s.tabs], libraries: s.libraries.map((l) => ({ ...l })) });
+const copy = (s: DistillState): DistillState => ({ ...s, columns: { ...s.columns }, tabs: s.tabs.map((t) => ({ ...t })), libraries: s.libraries.map((l) => ({ ...l })) });
+
+/** T5: the editor's tabs are read live from the workspace, so a keystroke's `dirty` shows before React re-renders. */
+export function setTabsSource(fn: TabsSource): () => void {
+  tabsSource = fn;
+  return () => {
+    if (tabsSource === fn) tabsSource = null;
+  };
+}
 
 /** The shell reports its state here on every render. */
 export function report(s: DistillState): void {
@@ -41,7 +55,9 @@ export function report(s: DistillState): void {
 }
 
 export function snapshot(): DistillState | null {
-  return current ? copy(current) : null;
+  if (!current) return null;
+  const live = tabsSource ? tabsSource() : null;
+  return copy(live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

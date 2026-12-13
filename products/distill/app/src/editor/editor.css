@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T5: the tab strip (TabBar.dc.html), the toolbar row, the 680 px page and the live preview (Main.dc.html).
+   Tokens only: the app tokens of shell.css and the design system's (--fs-*, --space-*, --font-mono, --radius-*). */
+:root {
+  /* The design's sizes: tabs 30/32 px in a 40 px strip, a 40 px ribbon, a 680 px page (A: tokens for the sizes). */
+  --tab-h: 30px; --tab-max-w: 220px; --toolbar-h: 40px; --page-w: 680px; --dirty-dot: 6px; --tab-min-w: 64px; --rule-w: 3px;
+}
+
+/* ---------- Tab strip ---------- */
+.tabstrip { display: flex; align-items: center; gap: var(--space-1); min-width: 0; flex: 1; height: 100%; }
+.tabs { display: flex; align-items: center; gap: var(--space-0-5); min-width: 0; overflow: hidden; }
+.tab { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-1-5); height: var(--tab-h); min-width: var(--tab-min-w); max-width: var(--tab-max-w);
+  padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--r-tab) var(--r-tab) 0 0; font-size: var(--fs-xs); color: var(--t3); cursor: default; user-select: none; }
+.tab:hover { background: var(--hover); }
+.tab[aria-selected="true"] { background: var(--panel); color: var(--t1); font-weight: var(--fw-semibold); }
+.tab-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-dirty { flex: none; width: var(--dirty-dot); height: var(--dirty-dot); border-radius: var(--radius-pill); background: var(--distill-accent); }
+.tab-close { flex: none; border: 0; background: none; padding: 0 var(--space-1); color: var(--t4); font-size: var(--fs-sm); line-height: 1; border-radius: var(--radius-xs); }
+.tab-close:hover { background: var(--sunk); color: var(--t1); }
+.newtab { flex: none; }
+
+/* ---------- Viewing area ---------- */
+.editor-area { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.editor-toolbar { flex: none; height: var(--toolbar-h); display: flex; align-items: center; gap: var(--space-0-5); padding: 0 var(--space-3);
+  border-bottom: var(--border-w) solid var(--line); background: var(--panel); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; }
+.tool { flex: none; border: 0; background: none; color: var(--t2); border-radius: var(--r-ctl); padding: var(--space-1-5) var(--space-2); line-height: 1; }
+.tool:hover:not(:disabled) { background: var(--hover); }
+.tool:disabled { color: var(--t4); cursor: default; }
+.tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--t1); }
+.tool-sep { flex: none; width: var(--space-px); height: var(--space-4); background: var(--line-2); margin: 0 var(--space-1); }
+.banner { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-sm); border-bottom: var(--border-w) solid var(--line); }
+.banner.notice { background: var(--accent-soft); }
+.editor-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--space-6) var(--space-4) var(--space-10); scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; scrollbar-gutter: stable both-edges; }
+.editor-page { width: var(--page-w); max-width: 100%; margin: 0 auto; background: var(--raised); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-1); padding: var(--space-10) var(--space-14) var(--space-10); min-height: 70%; }
+.dialog.rename { left: auto; right: var(--space-4); top: var(--space-14); bottom: auto; position: absolute; }
+.ctl.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.status-error { color: var(--danger); }
+
+/* ---------- The editor (CodeMirror) ---------- */
+.editor-page .cm-editor { background: transparent; color: var(--t1); font: var(--fw-regular) var(--fs-body-lg)/1.6 var(--font-ui); }
+.editor-page .cm-editor.cm-focused { outline: none; }
+.editor-page .cm-scroller { font: inherit; overflow: visible; }
+.editor-page .cm-content { padding: 0; caret-color: var(--t1); }
+.editor-page .cm-line { padding: 0; }
+.editor-page .cm-cursor { border-left-color: var(--t1); }
+.editor-page .cm-selectionBackground, .editor-page .cm-focused .cm-selectionBackground { background: var(--accent-soft) !important; }
+.cm-mode-source .cm-content { font-family: var(--font-mono); font-size: var(--fs-sm); }
+
+.cm-lp-h { font-weight: var(--fw-semibold); letter-spacing: var(--tracking-heading); line-height: var(--lh-snug); }
+.cm-lp-h1 { font-size: var(--fs-h2); padding-bottom: var(--space-1) !important; }
+.cm-lp-h2 { font-size: var(--fs-h3); }
+.cm-lp-h3 { font-size: var(--fs-h4); }
+.cm-lp-h4, .cm-lp-h5, .cm-lp-h6 { font-size: var(--fs-body-lg); }
+.cm-lp-strong { font-weight: var(--fw-semibold); }
+.cm-lp-em { font-style: italic; }
+.cm-lp-strike { text-decoration: line-through; }
+.cm-lp-code { font-family: var(--font-mono); font-size: var(--fs-sm); background: var(--sunk); border-radius: var(--radius-xs); padding: 0 var(--space-0-5); }
+.cm-lp-highlight { background: var(--warning-soft); border-radius: var(--radius-xs); }
+.cm-lp-wikilink, .cm-lp-link { color: var(--accent); }
+.cm-lp-wikilink[data-wikilink] { cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: var(--space-0-5); }
+.cm-lp-raw { opacity: .85; }
+.cm-lp-quote { border-left: var(--rule-w) solid var(--line-2); padding-left: var(--space-3) !important; color: var(--t2); }
+.cm-lp-callout { border-left: var(--rule-w) solid var(--accent); padding-left: var(--space-3) !important; background: var(--accent-soft); }
+.cm-lp-codeblock { font-family: var(--font-mono); font-size: var(--fs-sm); background: var(--sunk); }
+.cm-lp-task { margin: 0 var(--space-2) 0 0; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+.cm-lp-done { color: var(--t3); }
+.cm-lp-embed { display: block; max-width: 100%; margin: var(--space-1) 0; }
+.cm-lp-embed img { display: block; max-width: 100%; border-radius: var(--radius-xs); }
+.cm-lp-embed-note { display: block; border-left: var(--rule-w) solid var(--line-2); padding: var(--space-1) var(--space-3); background: var(--sunk); border-radius: var(--radius-xs); color: var(--t2); }
+.cm-lp-embed-note > * { margin: var(--space-1) 0; font-size: var(--fs-sm); }
+.cm-lp-embed-note > h3 { font-size: var(--fs-h4); font-weight: var(--fw-semibold); }
+.cm-lp-embed-file { padding: 0 var(--space-2); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-xs); font-size: var(--fs-sm); color: var(--t2); }
+.cm-lp-hide { display: none; }

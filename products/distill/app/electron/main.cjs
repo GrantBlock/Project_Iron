@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Distill — Electron main process (T1, the Collide shell's main process renamed and cut down to the empty frame).
+// Distill — Electron main process (T1, the Collide shell's main process renamed and cut down to the empty frame; T5 adds
+// the store IPC from dist-electron/native.cjs).
 // Opens the shell in a native-frame window with a locked-down page (contextIsolation on, sandbox on, no Node in the
 // page), serves the Vite build from its own distill:// origin and exposes `window.distill` (electron/preload.cjs).
 // The user-data folder is named after productName ("Distill").
@@ -79,51 +80,10 @@ app.on("web-contents-created", (_event, contents) => {
   });
 });
 
-ipcMain.handle("distill:info", () => ({ ok: true, value: { kind: "desktop", version: app.getVersion() } }));
-
-// T3 (A, ISSUES row): a read-only view of <userData>/libraries.json for the sidebar. The full store
-// (src/native/libraries.ts, src/store/) is TypeScript; bundling it into the main process is the next step, so this
-// mirrors its checks in plain CommonJS. No Netting host is configured in T3, so Shared libraries are unreachable.
-const HIDDEN_DIRS = new Set([".obsidian", ".distill"]); // compared lower-case, as src/store/paths.ts does
-function readLibraries() {
-  let raw;
-  try {
-    raw = JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "libraries.json"), "utf8"));
-  } catch {
-    return [];
-  }
-  if (!raw || raw.version !== 1 || !Array.isArray(raw.libraries)) return [];
-  const str = (v) => typeof v === "string" && v.length > 0;
-  return raw.libraries.filter(
-    (l) => l && str(l.id) && str(l.name) && str(l.root) && (l.scope === "local" || l.scope === "shared") && typeof l.isObsidianVault === "boolean",
-  );
-}
-function listNotes(root) {
-  const out = [];
-  const walk = (dir, rel, depth) => {
-    if (depth > 32 || out.length >= 5000) return;
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (!HIDDEN_DIRS.has(e.name.toLowerCase())) walk(path.join(dir, e.name), r, depth + 1);
-      } else if (e.isFile() && e.name.toLowerCase().endsWith(".md")) out.push(r);
-    }
-  };
-  walk(root, "", 0);
-  return out.sort();
-}
-ipcMain.handle("distill:libraries", () => {
-  const value = readLibraries().map((l) => {
-    const base = { id: l.id, name: l.name, scope: l.scope, isObsidianVault: l.isObsidianVault };
-    if (l.scope === "shared") return { ...base, reachable: false, status: "no-host", notes: [] };
-    try {
-      return { ...base, reachable: true, status: "local", notes: listNotes(l.root) };
-    } catch {
-      return { ...base, reachable: false, status: "local", notes: [] };
-    }
-  });
-  return { ok: true, value };
-});
+// The main process's logic is TypeScript (src/native/ipc.ts over the T3 store, ISSUES 21), bundled to
+// dist-electron/native.cjs by `pnpm build` (vite.electron.config.ts). Every handler checks event.senderFrame's URL.
+const { registerIpc } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
+let ipc = null;
 
 function createMainWindow() {
   const win = new BrowserWindow({
@@ -150,7 +110,11 @@ function createMainWindow() {
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
+  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl });
   createMainWindow();
 });
 
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => {
+  ipc?.closeAll();
+  app.quit();
+});
