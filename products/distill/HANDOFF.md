@@ -35,6 +35,7 @@
 ## Run log
 
 - **Session 2 start (UTC): 2026-12-13 18:57Z** (12:57 PM Central, daytime run on Grant's 1:00 PM go-ahead). Merged `origin/claude/wizardly-mccarthy-8aivw6` (run-queue + plan log lines; 79b2d8d); push check passed.
+- Grant approved (2026-12-13): ISSUES 21 deferral, `normPath` rule (25), symlink create `bad-path`; no backwards compatibility needed for now (plan, Decided so far).
 - 19:08Z: T3 round 2 done on `distill/T3-store`: tests b224461 (Lydia, 16 new), fixes c26dff1 (Hrongar), review r2 PASS dbcd85d (Farengar), retest c8a90ba (Lydia, 423 pass); squash-merged into `distill/run`.
 
 - 13:34Z: `distill/run` cut from c349330 + `origin/jolt/run` (merge 8606f1d); push check passed.
