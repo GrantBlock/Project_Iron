@@ -1,0 +1,3 @@
+sha256  3b4a1f0c9d8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b  jolt-setup.exe
+sha1    da39a3ee5e6b4b0d3255bfef95601890afd80709  notes.txt
+md5     d41d8cd98f00b204e9800998ecf8427e  empty.bin

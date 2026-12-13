@@ -1,0 +1,2 @@
+# rule: tailscale-key
+sudo tailscale up --hostname=pc-1 --authkey={{TAILSCALE_KEY}}

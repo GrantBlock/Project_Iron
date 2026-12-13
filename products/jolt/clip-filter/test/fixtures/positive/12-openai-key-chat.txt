@@ -1,0 +1,2 @@
+# rule: openai-key
+can you try the staging run with {{OPENAI_KEY}} and tell me if it works? I will rotate it after.

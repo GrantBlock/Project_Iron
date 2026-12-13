@@ -1,0 +1,4 @@
+# rule: anthropic-key
+LOG_LEVEL=info
+ANTHROPIC_API_KEY={{ANTHROPIC_KEY}}
+PORT=3000

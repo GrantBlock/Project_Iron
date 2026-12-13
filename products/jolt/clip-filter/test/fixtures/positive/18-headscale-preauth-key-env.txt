@@ -1,0 +1,3 @@
+# rule: headscale-preauth-key
+HEADSCALE_URL=https://hs.example.test
+HEADSCALE_PREAUTHKEY="{{HEADSCALE_KEY}}"

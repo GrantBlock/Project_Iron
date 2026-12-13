@@ -1,0 +1,7 @@
+commit 9fceb02d0ae598e95dc970b74767f19372d61af8
+Author: Sample Person <person@example.test>
+Date:   Sat Dec 12 21:04:00 2026 -0600
+
+    T2: fake core and Agent, zod schemas
+
+Fixed in 9fceb02 and reverted in abc1234 the day after.

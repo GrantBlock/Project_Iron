@@ -1,0 +1,8 @@
+# rule: private-key-pem
+Hi Sam,
+
+here is the deploy key for the demo box, please load it with ssh-add and then delete this mail:
+
+{{PEM_RSA_KEY}}
+
+Thanks!

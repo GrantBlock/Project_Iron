@@ -1,0 +1,2 @@
+# rule: private-key-pem
+{{PEM_PKCS8_KEY}}

@@ -1,0 +1,11 @@
+def very_long_function_name_with_many_parts_and_more(items, limit=10):
+    """Return the first `limit` items that are not empty."""
+    result = []
+    for item in items:
+        if item and len(result) < limit:
+            result.append(item.strip())
+    return result
+
+
+if __name__ == "__main__":
+    print(very_long_function_name_with_many_parts_and_more(["a", "", "b"]))

@@ -1,0 +1,2 @@
+# rule: payment-card
+Backup card (amex): {{CARD_AMEX}}
