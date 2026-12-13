@@ -39,6 +39,8 @@ Then T5 → T4 → T6 → T8 → T7 → T14 (PLAN.md order). The first task that
 
 ## Run log
 
+- **Session 2 start (UTC): 2026-12-13 18:57Z** (12:57 PM Central, daytime run on Grant's 1:00 PM go-ahead). Merged `origin/claude/wizardly-mccarthy-8aivw6` (run-queue + plan log lines; 79b2d8d); push check passed.
+
 - 13:34Z: `distill/run` cut from c349330 + `origin/jolt/run` (merge 8606f1d); push check passed.
 - Run files written: `PLAN.md`, `PROGRESS.md`, `ISSUES.md` (1–10, (A)), `TESTER-NOTES.md`, `tickets/T1.md`–`T16.md`.
 - 13:53Z: T1 squash-merged (bd10395).
