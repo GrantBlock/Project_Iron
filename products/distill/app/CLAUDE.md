@@ -1,0 +1,30 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# CLAUDE.md — Distill app
+
+Electron (Node main process) + React 18 + TypeScript (strict) + Vite. Package manager: pnpm. Run all commands from this folder. Scaffolded in T1 from the Jolt shell (`../../jolt/app`, itself the Collide shell renamed); the brief is `../SPEC.md`, the design `../../netting/desktop/apps/distill/` (read only), the tasks `../tickets/`, the run `../PLAN.md` and `../ISSUES.md`.
+
+## Commands
+- `pnpm install` — install deps (downloads Electron)
+- `pnpm dev` — Vite dev server on :1420 (`/` the desktop entry, `/web.html` the web entry)
+- `pnpm build` — typecheck + `vite build` of `index.html` to `dist/` (loaded by Electron through `distill://app/`)
+- `pnpm build:web` — the web entry `web.html` → `src/web/main.tsx` to `dist-web/` (`vite.web.config.ts`)
+- `pnpm test` — Vitest (`src/**/*.test.ts(x)`; `vitest.config.ts` keeps `new URL(.., import.meta.url)` a file: URL in tests)
+- `pnpm lint` — ESLint (flat config, typescript-eslint)
+- `pnpm e2e` — Playwright, chromium only, starts the dev server; `e2e/t1-web-build.spec.ts` runs `pnpm build:web` itself. Uses `/opt/pw-browsers/chromium` if present; never `playwright install` in the cloud box. Pass `--trace off`.
+- `xvfb-run -a pnpm e2e:electron` — build + Electron e2e (`e2e-electron/`, `launch.ts` sets `DISTILL_E2E=1` and adds `--no-sandbox` as root)
+- `pnpm ref` — the reference harness: every spec in `reference/specs/` runs on the design (`Main.dc.html` served over http from `products/netting/desktop` by `scripts/serve-design.mjs` on :4180, with `reference/proto-shim.js`) first, then builds the app and runs on `vite preview` (:4173). `pnpm ref:design`, `pnpm ref:app` run one side.
+- `pnpm dist` / `pnpm dist:offline` — Windows installers `release/Distill-Setup-<version>.exe` / `-offline.exe` (not run in the cloud: no Windows builds). `pnpm dist:linux-dir` — `release/linux-unpacked/`. No update feed.
+
+## Layout
+- `index.html`, `web.html` — title Distill, favicon `favicon.svg` (Vite `publicDir` is `electron/icons/`)
+- `src/main.tsx` — desktop entry: the desktop platform when `window.distill` is there, else the web stub; `src/web/main.tsx` — web entry; both call `src/start.tsx` (tokens via the `@design-system` alias for `../../collide/design-system`, read only; theme before first paint; mounts `<App>`; installs the hook)
+- `src/App.tsx` — the design's empty frame: header `app-header` (mark, "Distill", empty `tablist`, `New tab`, `Search`, `sync-pill`), columns `data-col` + `data-testid="col-*"` left 280 px | view | right 300 px, sidebars collapse to 44 px strips (`collapse-left`, `collapse-right`, `aria-expanded`), status bar `status-bar`, Appearance dialog (System, Light, Dark, Aura)
+- `src/ds/DistillMark.tsx` — `design/app-icons/Distill/black-on-transparent/distill-icon-512.svg` inline, path data verbatim, `fill="currentColor"`, `data-testid="distill-mark"`; never an image file, never redrawn
+- `src/shell/` — `prefs.ts` (`distill.theme`, `distill.aura`; default system / sage), `refState.ts` (`window.__distill.state()`, `reference/HOOK.md`), `shell.css` (app tokens per theme, `--distill-accent: #5C7474` in every theme, the design's sizes), `aura.css` (14 grounds)
+- `src/platform/` — `types.ts` (`Platform`: `info()`), `desktop.ts` (over `window.distill`), `web.ts` (stub; anything but `info()` throws "not available on web")
+- `electron/` — `main.cjs` (window titled Distill, `distill://` protocol serving `dist/`, `__distillMain` with `DISTILL_E2E=1` unpackaged, `DISTILL_DEV_URL`), `preload.cjs` (`window.distill.info()`), `icons/` (byte copies of `design/app-icons/Distill/white-on-slate/`)
+- Tests by Lydia (never edit): `e2e/`, `e2e-electron/`, `src/t1-*.test.ts`, `src/platform/t1-platform.test.ts`, `reference/fixture.ts`, `reference/targets.ts`, `reference/specs/`, `reference/SPECS.md`, `test/CONTRACT-TESTS.md`
+
+## Rules
+- SPDX `AGPL-3.0-only` first line on every source file. Design tokens only. Invented data only. No "Collide" in `src/` strings (except "Send to Collide").
+- Never edit `products/collide/`, `products/jolt/`, `products/netting/` or `design/`.

@@ -1,9 +1,9 @@
-node_modules
 dist
 dist-electron
-release
-reference-out
-test-results
-playwright-report
 dist-web
+node_modules
+playwright-report
+reference-out
+release
+test-results
 test-results-electron
