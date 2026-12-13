@@ -25,5 +25,5 @@ export interface JoltBridge {
   };
 }
 
-/** The top-level keys of `window.jolt`, sorted (preload.test.ts keeps the preload in step). */
+/** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
 export const BRIDGE_KEYS = ["settings"] as const;

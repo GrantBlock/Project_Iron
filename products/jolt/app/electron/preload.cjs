@@ -2,7 +2,7 @@
 // Jolt — preload for the Jolt window (sandboxed, context-isolated).
 // Exposes `window.jolt` (typed in src/native/bridge.ts) and nothing else: no Node, no ipcRenderer, no channel
 // names in the page. A sandboxed preload can only require "electron", so the channel names are repeated here;
-// src/native/preload.test.ts checks them against bridge.ts.
+// the "preload" tests in src/native/native.test.ts check them against bridge.ts.
 "use strict";
 
 const { contextBridge, ipcRenderer } = require("electron");

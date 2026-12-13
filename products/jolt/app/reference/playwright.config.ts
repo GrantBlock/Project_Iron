@@ -15,11 +15,8 @@ const preinstalled = "/opt/pw-browsers/chromium";
 // `pnpm ref:prototype` needs no app build and no server.
 const prototypeOnly = process.env.REF_TARGET === "prototype";
 
-// Known differences of the prototype, recorded in ../../ISSUES.md (the spec stays as Lydia wrote it; it runs on the
-// app as written). REF_STRICT=1 runs them on the prototype too, to see them fail.
-//   ISSUES 5: the prototype's default theme is its own warm stone grey (light-dark()), not Aura; the shim reports it as it
-//   is ("system"), so "the default theme is Aura with the flame accent" cannot pass there.
-const PROTOTYPE_KNOWN = process.env.REF_STRICT === "1" ? undefined : [/the default theme is Aura with the flame accent/];
+// Known difference of the prototype (../../ISSUES.md row 5): it is not Aura Lichen, so the spec "the default theme is Aura
+// with the flame accent" fails on the prototype project until Grant answers. Every spec runs on both projects; none is skipped.
 
 export default defineConfig<RefOptions>({
   testDir: "specs",
@@ -37,7 +34,7 @@ export default defineConfig<RefOptions>({
     launchOptions: existsSync(preinstalled) ? { executablePath: preinstalled } : {},
   },
   projects: [
-    { name: "prototype", grepInvert: PROTOTYPE_KNOWN, use: { target: "prototype", targetUrl: prototype } },
+    { name: "prototype", use: { target: "prototype", targetUrl: prototype } },
     { name: "app", use: { target: "app", targetUrl: `http://localhost:${APP_PORT}/` } },
   ],
   webServer: prototypeOnly
