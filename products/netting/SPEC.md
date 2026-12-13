@@ -468,11 +468,11 @@ Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-
 | **B. OPNsense appliance in front (recommended)** | A fanless 4-port 2.5GbE Intel N150 box running OPNsense (open source, local web admin, DDNS plugin, VLANs, firewall logs). The host goes on its own port or VLAN; the Nest stays behind it for Wi-Fi for now | R1–R10 | About $300–$470 barebones for the box class (Protectli VP2430 or similar) plus RAM and SSD; more to set up; Wi-Fi clients behind the Nest get double NAT until the Nest is replaced by local-admin access points |
 | C. GL.iNet Flint 2 | One OpenWrt-based Wi-Fi router replaces the Nest: local admin, DDNS, 2.5GbE, VLANs | R1–R8, R10 | About $160; one box; its OpenWrt base lags upstream, so R9 is weaker |
 
-**Recommendation (Draft):** B. It meets every requirement, keeps the network self-owned, and doubles as the reference router for Netting hardware sales. The Boxx plugs into its own port, and the Nest Wi-Fi is replaced later. **A** is fine for the first host check if the new router isn't in yet.
+**Chosen (Grant 2026-12-12): B**, an OPNsense appliance in front; the exact box is not picked yet. Earlier recommendation: It meets every requirement, keeps the network self-owned, and doubles as the reference router for Netting hardware sales. The Boxx plugs into its own port, and the Nest Wi-Fi is replaced later. **A** is fine for the first host check if the new router isn't in yet.
 
 ### 7.1 Host (the Boxx, Linux)
 
-1. **Disks.** Keep Windows on its own disk (the Boxx is partly dedicated). Install **Ubuntu Server 24.04 LTS** on a separate disk with LUKS full-disk encryption (the installer's "encrypt" option). Put the 2 TB data disk on LUKS too, as ext4, mounted at `/srv/netting`.
+1. **Disks.** The Boxx has *(Grant 2026-12-12, Windows Disk Management)*: Disk 0 Samsung 980 PRO 500 GB (Windows: EFI, C:, Recovery; leave it alone), Disk 1 Samsung 980 PRO 1 TB (one partition, unknown file system), Disk 2 Samsung 980 PRO 1 TB (two RAW partitions). Disks 1 and 2 go to Linux and are erased. The layout (one about 1.8 TB volume across both, a mirror, or a split) waits on Grant. Keep Windows on its own disk (the Boxx is partly dedicated). Install **Ubuntu Server 24.04 LTS** on a separate disk with LUKS full-disk encryption (the installer's "encrypt" option). Put the 2 TB data disk on LUKS too, as ext4, mounted at `/srv/netting`.
 2. **Boot.** Set the BIOS boot order to Linux by default. Set it to power on after power loss (always-on).
 3. **GPU.** `sudo ubuntu-drivers install`, reboot, then check `nvidia-smi` shows the card.
 4. **Network** (router per §7.0).
