@@ -54,10 +54,21 @@ test("browse into a Shared folder, upload files from disk through the bridge and
     await expect(row(page, "already-there.txt")).toBeVisible();
     await expect(cell(row(page, "already-there.txt"), "from")).toHaveText(/^pc-\d · \S/);
 
-    // the bridge
     mkdirSync(join(home, "to-upload"), { recursive: true });
+    const setPick = (paths: string[]) => app.evaluate((_, p) => (globalThis as unknown as { __joltMain: Main }).__joltMain.setNextPick(p), paths);
+
+    // the button: Add files with the native dialog replaced by the test's pick
+    const picked = join(home, "to-upload", "picked.md");
+    writeFileSync(picked, "# picked\n");
+    await setPick([picked]);
+    await button(page, "Add files").click();
+    await expect(row(page, "picked.md")).toBeVisible({ timeout: 5000 });
+    expect(await core.text(`${dir}/picked.md`)).toBe("# picked\n");
+
+    // the bridge: only paths the user picked (here: set with setNextPick) may be uploaded
     const onDisk = join(home, "to-upload", "from-disk.txt");
     writeFileSync(onDisk, "bytes from the disk\n");
+    await setPick([onDisk]);
     const result = await page.evaluate(
       ([p, folder]) => (window as unknown as { jolt: { files: { upload(a: { paths: string[]; folder: string }): Promise<{ uploaded: string[]; failed: unknown[] }> } } }).jolt.files.upload({ paths: [p!], folder: folder! }),
       [onDisk, dir],
@@ -66,14 +77,6 @@ test("browse into a Shared folder, upload files from disk through the bridge and
     expect(await core.text(`${dir}/from-disk.txt`)).toBe("bytes from the disk\n");
     await expect(row(page, "from-disk.txt")).toBeVisible({ timeout: 5000 }); // the open folder refreshes
     await expect(cell(row(page, "from-disk.txt"), "from")).toHaveText("pc-1 · Jolt");
-
-    // the button: Add files with the native dialog replaced by the test's pick
-    const second = join(home, "to-upload", "picked.md");
-    writeFileSync(second, "# picked\n");
-    await app.evaluate((_, paths) => (globalThis as unknown as { __joltMain: Main }).__joltMain.setNextPick(paths), [second]);
-    await button(page, "Add files").click();
-    await expect(row(page, "picked.md")).toBeVisible({ timeout: 5000 });
-    expect(await core.text(`${dir}/picked.md`)).toBe("# picked\n");
     expect((await stateOf(page)).activePath).toBe(`${SCHEME}${dir.slice(1)}`);
   } finally {
     await close();

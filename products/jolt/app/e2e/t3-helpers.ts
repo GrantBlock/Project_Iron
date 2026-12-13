@@ -48,7 +48,8 @@ export const names = (page: Page): Promise<string[]> =>
   files(page).locator("tbody tr").evaluateAll((trs) => trs.map((tr) => (tr.querySelector("td")?.textContent ?? "").replace(/\s+/g, " ").trim()));
 
 export async function selectRow(page: Page, name: string): Promise<void> {
-  await cell(row(page, name), "name").click();
+  // A plain click opens a folder, so Ctrl-click (it selects without opening); nothing to do when it is selected already.
+  if ((await row(page, name).getAttribute("aria-selected")) !== "true") await cell(row(page, name), "name").click({ modifiers: ["Control"] });
   await expect(row(page, name)).toHaveAttribute("aria-selected", "true");
 }
 

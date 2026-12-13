@@ -135,6 +135,7 @@ describe("T1 JoltMark", () => {
 });
 
 describe("T1 no Collide in the UI strings", () => {
+  // UPDATED T3 (review r1, Planner-approved): the source-app label "Collide" is allowed only in src/explorer/appLabels.ts, by exact path and exact text.
   // UPDATED T2 (ISSUES 8, Planner-approved): src/contract/ is skipped; the SourceApp id "collide" is fixed by the SPEC and never shown.
   const files = () =>
     sources(at("src"), /\.(ts|tsx)$/).filter((f) => !/\.test\.(ts|tsx)$/.test(f) && !/[\\/]src[\\/]contract[\\/]/.test(f));
@@ -142,10 +143,12 @@ describe("T1 no Collide in the UI strings", () => {
   it("src/ has no 'Collide' outside comments and the string 'Open in Collide to edit'", () => {
     const found: string[] = [];
     for (const f of files()) {
+      const isLabels = f.slice(appDir.length).replaceAll("\\", "/") === "src/explorer/appLabels.ts"; // UPDATED T3 (review r1, Planner-approved)
       const code = readFileSync(f, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
         .split("\n")
-        .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1").replaceAll("Open in Collide to edit", ""));
+        .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1").replaceAll("Open in Collide to edit", ""))
+        .map((l) => (isLabels ? l.replaceAll('"Collide"', "") : l)); // UPDATED T3 (review r1, Planner-approved): exact text "Collide" in appLabels.ts only
       code.forEach((line, i) => {
         if (/collide/i.test(line)) found.push(`${f.slice(appDir.length)}:${i + 1}: ${line.trim()}`);
       });
