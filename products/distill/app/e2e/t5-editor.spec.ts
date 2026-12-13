@@ -250,7 +250,7 @@ test.describe("live preview and Source", () => {
     { name: "code", word: "code", raw: "`code`" },
     { name: "highlight", word: "mark", raw: "==mark==" },
     { name: "heading", word: "Marks", raw: "# Marks" },
-    { name: "wiki link with label", word: "guide", raw: "[[Line 3 guides|guide]]" },
+    { name: "wiki link with label", word: "guide", raw: "[[Line 3 guides|guide]]", viaKeys: true },
     { name: "quote", word: "Quoted words", raw: "> Quoted words" },
   ];
   const ALL_MARKS = ["**", "==", "`", "[[", "![[", "# Marks", "> Quoted", "_italic_", "|guide"];
@@ -263,7 +263,12 @@ test.describe("live preview and Source", () => {
       const off = await raw(page);
       for (const m of ALL_MARKS) expect(off, `"${m}" is hidden with the cursor on the last line`).not.toContain(m);
       expect(off).toContain(c.word);
-      await editor(page).getByText(c.word, { exact: true }).click();
+      if (c.viaKeys) {
+        // A click on a [[link]] label opens the target (T5 contract), so put the cursor inside the link with the keyboard (ISSUES 26).
+        for (let i = 0; i < 12 && !(await raw(page)).includes(c.raw); i++) await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("Home");
+        for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowRight"); // "Link [[Li|": inside the link
+      } else await editor(page).getByText(c.word, { exact: true }).click();
       await expect.poll(() => raw(page)).toContain(c.raw);
       await editor(page).getByText("last line", { exact: true }).click();
       await expect.poll(() => raw(page)).not.toContain(c.raw);
