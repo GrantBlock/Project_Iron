@@ -77,3 +77,21 @@ Linux cloud, Chromium pre-installed. My T6 test files and the fakes are unchange
   - [ ] Copy of an image clip pastes into Paint and into Word.
   - [ ] Save to Shared writes the file to /Inbox on the real Netting core.
   - [ ] J9 (later): a clip the real Agent masks or blocks shows only its stub.
+
+## T8 (retest of 5426008, Lydia)
+Linux cloud, Chromium pre-installed. None of my T8 test files (`client/test/`, `app/test/contract/t8-*`, `app/test/reference-host/`, `app/e2e/t8-*`, `app/e2e-electron/t8-picker.spec.ts`, `app/reference/` T8 files, `app/test/T8-CONTRACT.md`) changed since 725d732; the Coder's commits touched only app/client source, ISSUES and the reviews.
+- `client`: install --frozen-lockfile, `pnpm test` 32/32, `tsc --noEmit` clean.
+- `app`: install --frozen-lockfile, build, lint clean; `pnpm test` 424/424.
+- `pnpm e2e --trace off`: 78/78 (12 of them T8).
+- `xvfb-run -a pnpm e2e:electron`: 29/29 (10 of them T8).
+- `pnpm ref --trace off`: 76 pass, 2 fail = the two known prototype failures (ISSUES 5 theme, ISSUES 13 pinned marker); the 11 T8 reference tests pass on both targets.
+- Screenshot of the Electron picker window (820 x 560, scale 1, Frag Add photo, two images, one selected) by eye against the prototype's picker demo: same structure (title with mark, Recent / Clipboard / Local / Shared group, Accepts chip, card grid with name and "PC · app · time", selection line, Cancel and a primary button). Differences:
+  - Cards show an image icon, not a thumbnail, and a narrow stray strip sits at the left of each card's preview box.
+  - No close X at the top right; the primary button says "Select" (the prototype shows the host's verb, "Add to Frag").
+  - Aura grey-green ground instead of the prototype's warm stone; title "Jolt — choose for Frag: Add photo" (the SPEC's) instead of "Jolt · pick for Frag (Add photo)".
+- Windows-only checks (not run here):
+  - [ ] The picker window stays on top of another app (for example Notepad in front of Frag) and takes keyboard focus; Esc and Enter work in it.
+  - [ ] The reference host (`app/test/reference-host/host.ts`) runs on Windows against the real Agent and Jolt: pick a Shared file and a clip in 2 clicks.
+  - [ ] The `localPath` temp copies land in `%TEMP%`, open in the host app, and are gone after 24 h.
+  - [ ] The approval prompt appears in the main window when an app registers for the first time, and the token is kept in Windows Credential Manager.
+  - [ ] J9 (later): the real Agent needs a token or an Origin check on the Jolt-facing picker endpoints (ISSUES 10).
