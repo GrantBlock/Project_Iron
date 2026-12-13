@@ -5,6 +5,7 @@
 import type { Clip, Item, JoltQueuedRequest, PickResult, PinnedClip } from "../contract";
 import { APP_LABELS } from "../explorer/appLabels";
 import { relativeTime } from "../clipboard/time";
+import { safeFileName } from "../clipboard/saveName";
 
 export type PickSource = JoltQueuedRequest["sources"][number];
 export const SOURCE_LABELS: Record<PickSource, string> = { recent: "Recent", clipboard: "Clipboard", local: "Local", shared: "Shared" };
@@ -17,8 +18,14 @@ export type PickerEntry =
 /** "Jolt — choose for Frag: Add photo" (pick) / "Jolt — save for Collide: Save snip" (save, A). */
 export function pickerTitle(req: Pick<JoltQueuedRequest, "hostApp" | "purpose" | "mode">): string {
   const host = APP_LABELS[req.hostApp] ?? req.hostApp;
-  return `Jolt — ${req.mode === "save" ? "save" : "choose"} for ${host}: ${req.purpose}`;
+  return `Jolt — ${req.mode === "save" ? "save" : "choose"} for ${host}: ${capPurpose(req.purpose)}`;
 }
+/** The host's own text, cut at MAX_PURPOSE characters so it cannot push the host's name out of the title (review r1). */
+export const MAX_PURPOSE = 80;
+const capPurpose = (p: string): string => {
+  const chars = Array.from(p.replace(/\s+/g, " ").trim());
+  return chars.length > MAX_PURPOSE ? `${chars.slice(0, MAX_PURPOSE - 1).join("")}…` : chars.join("");
+};
 export const hostLabel = (app: JoltQueuedRequest["hostApp"]): string => APP_LABELS[app] ?? app;
 
 /** True when `mime` matches one glob: `*\/*`, `type/*` or exact (case-insensitive). */
@@ -72,8 +79,8 @@ export function selectionText(e: PickerEntry | null | undefined, names: Readonly
   return e ? `${e.name} · ${SCOPE_WORD[e.scope]} · from ${names.get(e.device) ?? e.device}` : "Nothing selected";
 }
 
-/** The Save picker's name: not empty, no slash or backslash, not "." or "..". */
-export const saveNameOk = (name: string): boolean => name.trim() !== "" && !/[\\/]/.test(name) && name !== "." && name !== "..";
+/** The Save picker's name: one safe file name as typed (src/clipboard/saveName.ts safeFileName; the Agent refuses others). */
+export const saveNameOk = (name: string): boolean => safeFileName(name);
 
 /** The result of choosing `entry` (multiple behaves as false in Run 1, A). */
 export function okResult(requestId: string, e: PickerEntry): PickResult {

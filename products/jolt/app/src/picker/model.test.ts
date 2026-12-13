@@ -26,6 +26,12 @@ const clip = (over: Partial<Clip> = {}): Clip =>
   ({ id: "c-1", deviceId: "dev-2", sourceApp: "other-app", capturedAt: "2026-12-13T09:00:00.000Z", type: "text", content: "synthetic", preview: "synthetic", size: 9, sha256: "", filter: { status: "clean" }, ...over }) as Clip;
 
 describe("picker model", () => {
+  it("a long purpose is cut so the host's name stays in view", () => {
+    const t = pickerTitle({ hostApp: "frag", purpose: "x".repeat(200), mode: "pick" });
+    expect(t.startsWith("Jolt — choose for Frag: ")).toBe(true);
+    expect(Array.from(t.slice("Jolt — choose for Frag: ".length))).toHaveLength(80);
+  });
+
   it("titles name the host by its label and the purpose; save says save", () => {
     expect(pickerTitle({ hostApp: "frag", purpose: "Add photo", mode: "pick" })).toBe("Jolt — choose for Frag: Add photo");
     expect(pickerTitle({ hostApp: "shatter", purpose: "Pin", mode: "save" })).toBe("Jolt — save for Shatter: Pin");
@@ -70,8 +76,8 @@ describe("picker model", () => {
   });
 
   it("save names: not empty, no slash or backslash, not . or ..", () => {
-    for (const bad of ["", "  ", "a/b", "a\\b", ".", ".."]) expect(saveNameOk(bad), bad).toBe(false);
-    expect(saveNameOk("snip (2).png")).toBe(true);
+    for (const bad of ["", "  ", "a/b", "a\\b", ".", "..", "con.txt", "NUL", "com1.log", "x.txt:s", "name.", "name ", "a\u0000b", "a*b", "a\u202eb.txt"]) expect(saveNameOk(bad), bad).toBe(false);
+    for (const good of ["snip (2).png", "console.txt", "com10.txt", "a.b.txt", "Résumé.md"]) expect(saveNameOk(good), good).toBe(true);
   });
 
   it("the result carries one entry; sources keep the host's order without repeats", () => {

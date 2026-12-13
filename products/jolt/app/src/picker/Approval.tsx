@@ -59,7 +59,7 @@ export function ApprovalPrompt({ reg, busy, decide }: { reg: JoltRegistration; b
         </span>
         <div data-testid="approval-grants">
           {grants === null ? (
-            <span className="hint">It names no folders, so it may write anywhere in Shared and on this PC without asking.</span>
+            <span className="hint">It asks for no folders, so it may not write anywhere without asking.</span>
           ) : grants.length === 0 ? (
             <span className="hint">It may not write into any folder without asking.</span>
           ) : (

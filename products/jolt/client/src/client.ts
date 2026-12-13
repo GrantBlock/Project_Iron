@@ -156,7 +156,8 @@ export function createJoltClient(opts: JoltClientOptions = {}): JoltClient {
     let wait = backoffMs;
     for (let attempt = 0; ; attempt++) {
       try {
-        return await doFetch(base + path, init);
+        // The Agent never redirects: a redirect is refused, not followed (review r1).
+        return await doFetch(base + path, { redirect: "error", ...init });
       } catch (e) {
         if (init.signal?.aborted) throw e;
         if (attempt >= retries) throw new JoltUnavailable(`The Netting Agent at ${base} did not answer. Is it running?`, "agent_unreachable");
@@ -328,6 +329,12 @@ function subscribeEvents(a: {
     try {
       const t = a.token();
       const res = await a.doFetch(`${a.base}/v1/events`, { headers: { accept: "text/event-stream", ...(t ? { authorization: `Bearer ${t}` } : {}) }, signal: c.signal });
+      if (res.status === 401 || res.status === 403) {
+        // Not allowed: retrying cannot help; the host hears it once and the subscription ends.
+        closed = true;
+        a.opts.onError?.(errorFor(res.status, res.status === 401 ? "unauthorized" : "forbidden", `The Agent's event stream answered ${res.status}.`));
+        return;
+      }
       if (!res.ok || !res.body) throw errorFor(res.status, "events", `The Agent's event stream answered ${res.status}.`);
       wait = Math.max(a.backoffMs, 50);
       a.opts.onOpen?.();

@@ -9,7 +9,7 @@
 // this module itself listed for that window (the copy it listed is sent, not the page's); a save target is a name and a scope.
 import { JoltRequestsResponseSchema, JoltSaveTargetSchema, PickResultSchema, type JoltQueuedRequest, type PickResult } from "../contract";
 import { createHttpPickerApi, type PickerApi, type PickerFetch } from "../picker/api";
-import { cancelledResult, okResult, pickerTitle, sourcesOf, type PickerEntry, type PickSource } from "../picker/model";
+import { accepts, cancelledResult, okResult, pickerTitle, sourcesOf, type PickerEntry, type PickSource } from "../picker/model";
 import type { JoltEvent } from "./agentClient";
 
 export interface PickerWindow {
@@ -28,8 +28,9 @@ export interface PickerHostDeps {
   closeDelayMs?: number;
 }
 
-/** An answered picker window shows "Done" / "Cancelled" this long before it closes (A). */
-export const CLOSE_DELAY_MS = 1000;
+/** An answered picker window closes after this short pause (A, review r1: 0 lets a window close between the keydown and
+ *  the keyup of the Esc that answered it, which the Electron "Jolt not running" test sees as a closed page). */
+export const CLOSE_DELAY_MS = 250;
 
 export const PICKER_METHODS = ["request", "devices", "list", "answer", "save"] as const;
 export type PickerMethod = (typeof PICKER_METHODS)[number];
@@ -67,7 +68,7 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
   const bySender = new Map<number, string>();
   let offs: (() => void)[] = [];
 
-  /** Answered or gone: the window shows its end state for a moment (A: `closeDelayMs`, 1 s), then closes. */
+  /** Answered or gone: the window closes after `closeDelayMs` (CLOSE_DELAY_MS by default). */
   const finish = (id: string) => {
     const s = sessions.get(id);
     if (!s || s.done) return;
@@ -147,6 +148,8 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
           const entry = parsed.data.items?.[0];
           const chosen = entry ? s.offered.get(key(entry.kind, entry.kind === "item" ? entry.item.id : entry.clip.id)) : undefined;
           if (!chosen) throw new Error("Choose a card this picker listed.");
+          // Defence in depth (review r1): the card must also be of a type the host accepts.
+          if (!accepts(s.req.accept, chosen.mime)) throw new Error("The host does not accept that type.");
           result = okResult(id, chosen);
         } else {
           result = cancelledResult(id);

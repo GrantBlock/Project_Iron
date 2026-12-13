@@ -54,21 +54,22 @@ describe("fake Agent T8 live mode", () => {
     return { status: r.status, json: (await r.json()) as Record<string, unknown> };
   };
 
-  it("Jolt's own registration is never prompted (it is where the user answers); a host app's is", async () => {
-    await call("PUT", "/v1/jolt/test/mode", { jolt: "live", registration: "prompt" });
+  it("Jolt's own token may only list (review r1): never a grant, and pick, open, pin, unpin are 403 list_only", async () => {
+    await call("PUT", "/v1/jolt/test/mode", { jolt: "live", registration: "auto" });
     try {
-      const own = await call("POST", "/v1/apps/register", { app: "jolt", grants: [] });
-      expect(own.status).toBe(200);
-      const host = call("POST", "/v1/apps/register", { app: "frag" });
-      const until = Date.now() + 3000;
-      let pending: { id: string }[] = [];
-      while (Date.now() < until && pending.length === 0) {
-        pending = (await call("GET", "/v1/apps/registrations")).json.registrations as { id: string }[];
-        await new Promise((r) => setTimeout(r, 30));
+      const token = (await call("POST", "/v1/apps/register", { app: "jolt", grants: [{ scope: "shared", folder: "/" }] })).json.token as string;
+      expect((await call("GET", "/v1/jolt/list", undefined, token)).status).toBe(200);
+      expect((await call("POST", "/v1/jolt/put", { name: "x.md", scope: "shared", folder: "/", contentBase64: "eA==" }, token)).json).toMatchObject({ error: { code: "not_granted" } });
+      for (const [path, body] of [
+        ["/v1/jolt/pick", { requestId: "j-1", hostApp: "jolt", purpose: "x", mode: "pick", accept: [], sources: ["recent"], multiple: false }],
+        ["/v1/jolt/open", { itemId: "x" }],
+        ["/v1/jolt/pin", { clipId: "x" }],
+        ["/v1/jolt/unpin", { pinnedId: "x" }],
+      ] as const) {
+        const r = await call("POST", path, body, token);
+        expect(r.status, path).toBe(403);
+        expect(r.json, path).toMatchObject({ error: { code: "list_only" } });
       }
-      expect(pending).toHaveLength(1);
-      await call("POST", `/v1/apps/registrations/${pending[0]!.id}/deny`, {});
-      expect((await host).status).toBe(403);
     } finally {
       await call("POST", "/v1/jolt/test/reset", {});
       await call("PUT", "/v1/jolt/test/mode", { jolt: "stub", registration: "auto" });

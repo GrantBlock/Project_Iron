@@ -6,7 +6,8 @@
 // /v1/core/* (Jolt never calls core directly). Test controls: stop(), start() (same port, same data), capture(clip, blob?).
 // Test code only: the Electron main process loads it only unpackaged with JOLT_FAKES=1 (src/native/shell.ts).
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, existsSync, type Stats } from "node:fs";
+import { closeSync, constants as fsConstants, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync, existsSync, type Stats } from "node:fs";
+import { safeFileName } from "../../src/clipboard/saveName";
 import { z } from "zod";
 import { request, type ClientRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
@@ -74,7 +75,8 @@ const SAVE_FOLDER = "/Inbox";
 /** T8: a registered app and what it may `put` into (grants omitted: no restriction). */
 interface Registered {
   app: SourceApp;
-  grants?: Grant[];
+  /** What it may put into; omitted at registration means none (T8 r1, Planner). */
+  grants: Grant[];
 }
 type PickEntry = NonNullable<PickResult["items"]>[number];
 const CORE_PROBE_MS = 1000;
@@ -298,6 +300,21 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
   let entries: JoltLogEntry[] = [];
   const live = () => mode.jolt === "live";
 
+  /** Jolt's own token lists (Recent) and does nothing else. */
+  const listOnly = (reg: Registered): Registered => {
+    if (reg.app === "jolt") throw forbidden("Jolt's own token may only list.", "list_only");
+    return reg;
+  };
+  /** Writes `p` without following a link at the last step (O_NOFOLLOW where the OS has it). */
+  const writeNoFollow = (p: string, data: Uint8Array) => {
+    const nofollow = fsConstants.O_NOFOLLOW ?? 0;
+    const fd = openSync(p, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | nofollow, 0o644);
+    try {
+      writeSync(fd, data);
+    } finally {
+      closeSync(fd);
+    }
+  };
   const appOf = (ctx: Ctx): Registered => {
     const m = /^Bearer\s+(\S+)$/i.exec(ctx.req.headers.authorization ?? "");
     const reg = m ? tokens.get(m[1]!) : undefined;
@@ -335,10 +352,21 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     return new HttpError(r.status >= 500 ? 502 : r.status, e?.code ?? "core_error", e?.message ?? `Netting core answered ${r.status}.`);
   };
 
-  /** A name, not a path: non-empty, no slash or backslash, not "." or "..". */
+  /** One safe file name as sent (src/clipboard/saveName.ts safeFileName): anything else is refused, never rewritten. */
   const plainName = (name: unknown): string => {
-    if (typeof name !== "string" || name.trim() === "" || /[\\/]/.test(name) || name === "." || name === "..") throw badRequest("name must be a file name, not a path.");
+    if (typeof name !== "string" || !safeFileName(name)) throw new HttpError(400, "bad_name", "name must be one safe file name (no path, no reserved device name, no forbidden or control character, no trailing dot or space).");
     return name;
+  };
+  /** A base name that is safe on every OS for a temp copy: the name itself when it is safe, else `item` plus a plain extension. */
+  const safeBase = (name: string, fallback: string): string => {
+    const base = basename(name.replace(/\\/g, "/"));
+    if (safeFileName(base)) return base;
+    const ext = /\.[A-Za-z0-9]{1,10}$/.exec(base.replace(/[. ]+$/, ""))?.[0] ?? "";
+    return `${fallback}${ext}`;
+  };
+  /** Local writes never go through a link: the folder must be its own real path (no link on the way). */
+  const noLinkDir = (dir: string) => {
+    if (realOf(dir) !== dir) throw forbidden(`${dir} is or passes through a link.`, "not_granted");
   };
   /** `name (n).ext` for n = 2, 3, …: the counter goes before the extension. */
   const numbered = (name: string, n: number) => {
@@ -353,15 +381,16 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     if (segs.some((s) => s === "." || s === "..")) throw badRequest("folder may not contain . or .. segments.");
     return segs;
   };
+  // Omitted grants mean none (Planner, T8 r1): only what the user approved by name may be written without UI.
   const sharedGranted = (reg: Registered, segs: string[]) =>
-    reg.grants === undefined ||
-    reg.grants.some((g) => {
+    (reg.grants ?? []).some((g) => {
       if (g.scope !== "shared" || !g.folder.startsWith("/")) return false;
       const gs = g.folder.split("/").filter(Boolean);
       return gs.length <= segs.length && gs.every((s, i) => s === segs[i]);
     });
+  /** `folder` (already its own real path) is the real path of a granted Local folder or below it. */
   const localGranted = (reg: Registered, folder: string) =>
-    reg.grants === undefined || reg.grants.some((g) => g.scope === "local" && isAbsolute(g.folder) && allowed(resolve(g.folder)) && inside(folder, resolve(g.folder)));
+    (reg.grants ?? []).some((g) => g.scope === "local" && isAbsolute(g.folder) && allowed(resolve(g.folder)) && inside(folder, realOf(resolve(g.folder))));
 
   /** Every missing parent folder of a Shared path, top first, made on core. */
   const mkdirs = async (segs: string[]) => {
@@ -381,6 +410,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     throw new HttpError(409, "exists", "No free name.");
   };
   const writeLocalNew = (dir: string, name: string, data: Uint8Array): Item => {
+    noLinkDir(dir);
     mkdirSync(dir, { recursive: true });
     for (let n = 1; n < 1000; n++) {
       const p = localPath(join(dir, n === 1 ? name : numbered(name, n)));
@@ -398,9 +428,9 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
 
   /** A temp copy for the host (24 h, A): a fresh jolt-pick- folder in os.tmpdir(), the file named like the item. */
   const tempCopy = (name: string, data: Uint8Array): string => {
-    const dir = mkdtempSync(join(tmpdir(), "jolt-pick-"));
-    const p = join(dir, basename(name) || "picked");
-    writeFileSync(p, data);
+    const dir = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), "jolt-pick-")));
+    const p = join(dir, safeBase(name, "item"));
+    writeFileSync(p, data, { flag: "wx" });
     const t = setTimeout(() => rmSync(dir, { recursive: true, force: true }), TEMP_COPY_MS);
     t.unref?.();
     return p;
@@ -451,13 +481,12 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       const { app, grants } = await readJson(ctx, AppRegisterRequestSchema);
       const issue = () => {
         const token = randomBytes(24).toString("hex");
-        tokens.set(token, { app, ...(grants !== undefined ? { grants } : {}) });
+        // Jolt's own identity (its Picker reads Recent) may list only: never any grant, whatever it asked for (review r1).
+        tokens.set(token, { app, grants: app === "jolt" ? [] : (grants ?? []) });
         note(app, "register");
         return { app, token };
       };
-      // Jolt's own registration (its Picker reads Recent through /v1/jolt/list) is never prompted: Jolt is where the user
-      // answers (A, ISSUES 19).
-      if (mode.registration === "auto" || app === "jolt") return issue();
+      if (mode.registration === "auto") return issue();
       // Prompt: the call waits until Jolt approves or denies (or the app gives up).
       const id = "reg-" + randomBytes(6).toString("hex");
       const reg: JoltRegistration = { id, app, ...(grants !== undefined ? { grants } : {}) };
@@ -487,7 +516,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     },
 
     async pick(ctx: Ctx, want: "pick" | "save") {
-      const reg = appOf(ctx);
+      const reg = listOnly(appOf(ctx));
       const body = await readJson(ctx, PickRequestSchema.extend({ contentBase64: z.string().optional() }));
       if (body.mode !== want) throw badRequest(`mode must be "${want}" here.`);
       if (!live()) return { requestId: body.requestId, status: "cancelled" };
@@ -495,6 +524,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       if (want === "save") {
         if (body.contentBase64 === undefined) throw new HttpError(400, "content_required", "A save needs contentBase64.");
         if (!body.saveAs) throw new HttpError(400, "save_as_required", "A save needs saveAs.");
+        plainName(body.saveAs.name);
       }
       if (queue.has(body.requestId)) throw new HttpError(409, "request_exists", `A request with the id ${body.requestId} is already open.`);
       const { contentBase64, ...rest } = body;
@@ -560,9 +590,10 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
 
     async put(ctx: Ctx) {
       const reg = appOf(ctx);
-      const body = await readJson(ctx, JoltPutRequestSchema);
+      // The name is checked here (400 bad_name), not by the schema, so an empty one is bad_name too.
+      const body = await readJson(ctx, JoltPutRequestSchema.extend({ name: z.string() }));
       const data = Buffer.from(body.contentBase64, "base64");
-      if (!live()) return stubPut(reg.app, body, data);
+      if (!live()) return stubPut(reg.app, { ...body, name: body.name || "untitled" }, data);
       const name = plainName(body.name);
       let item: Item;
       if (body.scope === "shared") {
@@ -577,11 +608,20 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
         const folder = body.folder === undefined ? join(localRoot, "Jolt") : body.folder;
         if (!isAbsolute(folder)) throw badRequest("folder must be absolute for a Local put.");
         const dir = resolve(folder);
-        if (!allowed(dir) || !localGranted(reg, dir)) throw forbidden(`${reg.app} may not put into ${dir}.`, "not_granted");
+        // Real paths only: a folder that is or passes through a link is refused, and so is a grant reached through one.
+        if (!allowed(dir) || realOf(dir) !== dir || !localGranted(reg, dir)) throw forbidden(`${reg.app} may not put into ${dir}.`, "not_granted");
         const p = localPath(join(dir, name));
-        if (existsSync(p) && statSync(p).isDirectory()) throw badRequest(`${p} is a folder.`);
+        let existing: Stats | undefined;
+        try {
+          existing = lstatSync(p);
+        } catch {
+          existing = undefined;
+        }
+        if (existing?.isSymbolicLink()) throw forbidden(`${p} is a link; Jolt never writes through one.`, "not_granted");
+        if (existing?.isDirectory()) throw badRequest(`${p} is a folder.`);
         mkdirSync(dir, { recursive: true });
-        writeFileSync(p, data);
+        noLinkDir(dir);
+        writeNoFollow(p, data);
         events.emit({ type: "item.changed", path: p });
         item = localItem(p, statSync(p));
       }
@@ -617,7 +657,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       return { items: cut(items) };
     },
     async open(ctx: Ctx) {
-      const reg = appOf(ctx);
+      const reg = listOnly(appOf(ctx));
       const { itemId } = await readJson(ctx, JoltOpenRequestSchema);
       if (!live()) return { ok: true };
       const item = registry.find((i) => i.id === itemId);
@@ -627,7 +667,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       return { ok: true };
     },
     async pin(ctx: Ctx) {
-      const reg = appOf(ctx);
+      const reg = listOnly(appOf(ctx));
       const body = await readJson(ctx, JoltPinRequestSchema);
       const clip = clips.get(body.clipId);
       // A masked or blocked clip can never be pinned: refused before anything else is looked at.
@@ -647,7 +687,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       return pin;
     },
     async unpin(ctx: Ctx) {
-      const reg = appOf(ctx);
+      const reg = listOnly(appOf(ctx));
       const { pinnedId } = await readJson(ctx, JoltUnpinRequestSchema);
       const r = await coreCall("DELETE", `/v1/pins/${encodeURIComponent(pinnedId)}`);
       if (r.status !== 200) throw coreError(r);
