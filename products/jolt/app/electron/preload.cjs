@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld("jolt", {
   files: {
     upload: (args) => call("jolt:files-upload", args),
     pick: () => call("jolt:files-pick"),
+    // T9b: Add photos / Add snip: the main process's image dialog (or setNextPick under JOLT_E2E).
+    pickImages: (args) => call("jolt:files-pick-images", args),
     save: (args) => call("jolt:files-save", args),
   },
   // T3: resolveConflict's window.

@@ -156,6 +156,16 @@ app.whenReady().then(async () => {
       const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? [] : r.filePaths;
     },
+    // T9b: Add photos (several) / Add snip (one): images only.
+    showOpenImages: async (multiple) => {
+      const opts = {
+        title: multiple ? "Add photos to the session" : "Add a snip to the session",
+        properties: multiple ? ["openFile", "multiSelections"] : ["openFile"],
+        filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp"] }],
+      };
+      const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? [] : r.filePaths;
+    },
     showSave: async (name) => {
       const opts = { title: "Download", defaultPath: name };
       const r = main && !main.isDestroyed() ? await dialog.showSaveDialog(main, opts) : await dialog.showSaveDialog(opts);

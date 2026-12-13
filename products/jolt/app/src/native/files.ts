@@ -5,12 +5,16 @@
 //                              is reported in `failed`, never overwritten).
 //   pick()                     Add files: the native multi-select dialog (or, JOLT_E2E only, the paths of setNextPick) and
 //                              the picked files' bytes for the page, which uploads them with its own listing's versions.
+//   pickImages({ multiple })   T9b Add photos / Add snip: the native open dialog with an image filter (or, JOLT_E2E only, the
+//                              paths of setNextPick); only image files (by extension, at most MAX_IMAGE_BYTES each) are read,
+//                              and their names and bytes go to the page, which writes them into the .jolt with ifVersion.
 //   save({ name, bytes })      Download: the native save dialog, then the bytes are written where the user chose.
 // upload reads only paths the last native open dialog returned (or, JOLT_E2E only, the last setNextPick set); any other
 // path is refused (review r1). Nothing is sent while Netting is unreachable. Every argument is checked here.
 // `fs`, `path` and the dialogs are passed in (nothing here imports Node or Electron).
 import { ApiError, MAX_PUT_BYTES, type SharedApi } from "../explorer/api";
 import { isSharedPath, join } from "../explorer/paths";
+import { MAX_IMAGE_BATCH, MAX_IMAGE_BYTES as IMAGE_CAP, IMAGE_EXTENSIONS as IMAGE_EXT, isImageName } from "../explorer/images";
 
 export interface FilesFs {
   statSync(p: string): { isFile(): boolean; size: number; mtimeMs: number };
@@ -29,6 +33,8 @@ export interface FilesDeps {
   api: SharedApi;
   /** The native open dialog (multi-select); resolves with the chosen paths, [] when cancelled. */
   showOpen(): Promise<string[]>;
+  /** T9b: the native open dialog for images (one, or several with `multiple`); [] when cancelled. Absent: showOpen. */
+  showOpenImages?(multiple: boolean): Promise<string[]>;
   /** The native save dialog with `name` as the default; resolves with the chosen path, or null when cancelled. */
   showSave(name: string): Promise<string | null>;
   /** True while Netting is unreachable (SPEC J2): upload then refuses and sends nothing. */
@@ -51,6 +57,8 @@ export interface UploadResult {
 export interface FilesBridge {
   upload(args: unknown): Promise<UploadResult>;
   pick(): Promise<PickedFile[]>;
+  /** T9b: Add photos ({ multiple: true }) / Add snip ({ multiple: false }). */
+  pickImages(args: unknown): Promise<PickedFile[]>;
   save(args: unknown): Promise<boolean>;
   /** JOLT_E2E only (__joltMain.setNextPick): the next pick() uses these paths instead of the dialog. */
   setNextPick(paths: unknown): void;
@@ -58,6 +66,10 @@ export interface FilesBridge {
 
 /** At most this many files per upload or pick (A). */
 export const MAX_FILES = 100;
+
+/** T9b: the image files Add photos / Add snip read (src/explorer/images.ts: by extension, at most 50 MB each, 20 per pick). */
+export const IMAGE_EXTENSIONS = IMAGE_EXT;
+export const MAX_IMAGE_BYTES = IMAGE_CAP;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -118,6 +130,31 @@ export function createFilesBridge(deps: FilesDeps): FilesBridge {
       const paths = checkPaths(chosen);
       picked = new Set(paths);
       return paths.map(readOne);
+    },
+    async pickImages(args) {
+      if (!isRecord(args) || typeof args.multiple !== "boolean") throw new Error("pickImages takes { multiple }.");
+      const multiple = args.multiple;
+      const chosen = nextPick ?? (await (deps.showOpenImages ? deps.showOpenImages(multiple) : deps.showOpen()));
+      nextPick = null;
+      // These paths are for the page's images only: never for upload.
+      picked = new Set();
+      if (chosen.length === 0) return [];
+      const paths = checkPaths(chosen);
+      if (!multiple && paths.length > 1) throw new Error("Add snip takes one image file.");
+      if (paths.length > MAX_IMAGE_BATCH) throw new Error(`Jolt adds at most ${MAX_IMAGE_BATCH} images at a time.`);
+      const out: PickedFile[] = [];
+      for (const p of paths) {
+        const name = deps.path.basename(p);
+        if (!isImageName(name)) throw new Error(`${name} is not an image file (PNG, JPEG, GIF, WebP or BMP).`);
+        const st = deps.fs.statSync(p);
+        if (!st.isFile()) throw new Error(`${name} is not a file.`);
+        if (st.size > MAX_IMAGE_BYTES) throw new Error(`${name} is larger than Jolt adds to a session (50 MB).`);
+        const f = readOne(p);
+        // The file may have grown since the stat: the bytes read are checked too (review r1).
+        if (f.bytes.byteLength > MAX_IMAGE_BYTES) throw new Error(`${name} is larger than Jolt adds to a session (50 MB).`);
+        out.push(f);
+      }
+      return out;
     },
     async save(args) {
       if (!isRecord(args)) throw new Error("save takes { name, bytes }.");

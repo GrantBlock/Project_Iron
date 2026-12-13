@@ -65,6 +65,8 @@
 .vseg button { height: var(--seg-h); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--t3); font-weight: 600; font-size: var(--fs-xs); }
 .vseg button[aria-pressed="true"] { background: var(--raised); color: var(--t1); }
 .stale { margin: 0 var(--space-2) var(--space-1-5); padding: var(--space-1-5) var(--space-3); border-radius: var(--r-ctl); background: var(--sunk); color: var(--t3); font-size: var(--fs-xs); }
+/* T9b: the line above an archive's list (what it is, read-only or a session Jolt adds photos and snips to). */
+.anote { display: flex; align-items: center; gap: var(--space-1-5); margin: 0 var(--space-2) var(--space-1-5); padding: var(--space-1-5) var(--space-3); border-radius: var(--r-ctl); background: var(--sunk); color: var(--t2); font-size: var(--fs-xs); }
 
 /* Menus (New ▾, •••). */
 .menu { position: fixed; z-index: var(--z-menu); min-width: var(--menu-w); padding: var(--space-1); border-radius: var(--r-card); background: var(--raised); border: var(--border-w) solid var(--line-2); box-shadow: var(--shadow-2, var(--shadow)); display: grid; }

@@ -133,3 +133,15 @@ Windows checks (on real PCs):
   - [ ] Denylist with real password managers (KeePassXC, 1Password, Bitwarden): a copy from each is blocked as app-denylist and shows as a stub; a name added in Settings (for example `notepad.exe`) blocks copies from that app after Save, and removing it lets them through again; the default entries cannot be removed.
   - [ ] Clip limits on a real Agent: history 5 keeps only 5 clips (older ones go at once, new captures keep it at 5); size limit 50 MB drops the oldest large clips; both come back after restarting Jolt and the Agent (the app pushes them again).
   - [ ] Agent address: switching to a second real Agent port reconnects the pill within 5 s; a non-loopback address is refused.
+
+## T9b (Lydia, retest at 59283d1, 2026-12-13)
+
+Counts: `format` `pnpm install --frozen-lockfile`, `pnpm test` 6 files, 123 tests, `tsc --noEmit` clean; `client` `pnpm test` 32; `app` `pnpm test` 47 files, 731 tests, `pnpm lint` and `pnpm build` clean; `pnpm e2e --trace off` 237 on the clean run (236 passed + 1 `t2-status` flake in the second run, see below); `t9b-jolt.spec.ts` alone 20 of 20; `xvfb-run -a pnpm e2e:electron` 48 passed; `pnpm ref --trace off` 98 passed, exactly the 2 known prototype fails (theme, pinned marker). No test file of mine (format tests, `rawzip.ts`, both e2e specs, helpers, T9b-CONTRACT, CONTRACT) changed since dcbbb27. No servers left running.
+
+Flakes (not hidden): full `pnpm e2e` run 1 failed `t9b-jolt` "Update, my version is newer ... create-only" (6 serial tests after it did not run); the same file alone passed 20 of 20 and run 2 passed all T9b tests. Run 2 failed `t2-status` "the pill and state().netting never disagree" (known timing flake, T7 note); that spec alone passed 5 of 5. The T9b one is unexplained (once in 3 runs): the test creates a file in the Trash answer, so a slow Trash/stat is a possible cause; Farengar or Hrongar may want to run it a few times.
+
+Windows checks (on real PCs):
+  - [ ] Open a real `.jolt` made by Collide or Frag and a `.zip` from Netting Shared: they open like folders, `content/` and `assets/` list, a text file shows in Open, an image shows as an image.
+  - [ ] Add photos from the Windows file dialog (several images) into a real app-session `.jolt`: the photos are in `assets/` after a refresh, the file opens in Collide/Frag later, an offline core disables the buttons.
+  - [ ] A zip made by Windows "Send to compressed folder" (and a 7-Zip one) opens read-only with the note and disabled write buttons; a zip with a long or non-ASCII name works; a big zip near the cap is refused with an alert.
+  - [ ] Update and Merge between two real PCs: both add photos to the same `.jolt` while offline, then reconnect; Update keeps the newer and puts the other in Trash (restorable), Merge keeps both and a same-name photo appears as `name (pc-2).ext` with the real device name.

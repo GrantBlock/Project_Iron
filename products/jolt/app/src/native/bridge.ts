@@ -28,6 +28,8 @@ export const INVOKE_CHANNELS = {
   "explorer.save": "jolt:explorer-save",
   "files.upload": "jolt:files-upload",
   "files.pick": "jolt:files-pick",
+  // T9b: Add photos / Add snip (images only).
+  "files.pickImages": "jolt:files-pick-images",
   "files.save": "jolt:files-save",
   "conflict.answer": "jolt:conflict-answer",
   // T6: the Clipboard panel (src/native/clipboard.ts).
@@ -120,6 +122,8 @@ export interface JoltBridge {
     upload(args: { paths: string[]; folder: string }): Promise<UploadResult>;
     /** Add files: the native dialog; the picked files with their bytes. */
     pick(): Promise<PickedFile[]>;
+    /** T9b: Add photos ({ multiple: true }) / Add snip: the native image dialog; the picked images with their bytes. */
+    pickImages(args: { multiple: boolean }): Promise<PickedFile[]>;
     /** Download: the native save dialog; false when cancelled. */
     save(args: { name: string; bytes: Uint8Array }): Promise<boolean>;
   };

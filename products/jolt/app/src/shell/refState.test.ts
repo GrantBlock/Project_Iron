@@ -33,6 +33,8 @@ describe("refState (version 1)", () => {
       history: [],
       // T4: the key-file log (J8), empty
       keyfileLog: [],
+      // T9b: no archive on screen
+      archive: null,
       // T6: the Clipboard panel, with no clips in the snapshot
       clips: { count: 0, filter: "all" },
       // T7: no pins and no other PCs' clips in the snapshot

@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDr
 import { EDITOR_APP, type Item } from "../contract";
 import { APP_LABELS } from "./appLabels";
 import { Icon } from "../ds";
+import { batchProblem } from "./images";
 import { dateText, itemFrom, sizeText, typeLabel, type SortKey } from "./format";
 import { ROOT, SCHEME, ancestors, fromActive, isRoot, nameOf, pcOf, toActive } from "./paths";
 import type { ConflictChoice, ConflictSide } from "./resolve";
@@ -380,9 +381,9 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "status", label: "Status" },
 ];
 
-function ToolButton({ label, icon, disabled, onClick, className }: { label: string; icon: string; disabled?: boolean; onClick: () => void; className?: string }) {
+function ToolButton({ label, icon, disabled, onClick, className, title }: { label: string; icon: string; disabled?: boolean; onClick: () => void; className?: string; title?: string }) {
   return (
-    <button type="button" className={`c i${className ? ` ${className}` : ""}`} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`c i${className ? ` ${className}` : ""}`} aria-label={label} title={title ?? label} disabled={disabled} onClick={onClick}>
       <Icon name={icon} size={16} />
     </button>
   );
@@ -393,7 +394,34 @@ export function Toolbar({ x }: { x: Explorer }) {
   const newBtn = useRef<HTMLButtonElement>(null);
   const moreBtn = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const photosInput = useRef<HTMLInputElement>(null);
+  const snipInput = useRef<HTMLInputElement>(null);
   const close = () => setMenu(null);
+  // T9b: inside an archive the write buttons say why they are off (the reason contains "read-only").
+  const ro = x.readOnlyReason;
+  const why = (label: string) => (ro ? `${label}: ${ro}` : label);
+  const addImages = async (kind: "photo" | "snip") => {
+    if ((await x.addImages(kind)) === "input") (kind === "photo" ? photosInput : snipInput).current?.click();
+  };
+  const onImages = async (kind: "photo" | "snip", el: HTMLInputElement | null) => {
+    const files = [...(el?.files ?? [])];
+    if (el) el.value = "";
+    if (files.length === 0) return;
+    // Count, type and size are checked before any file is read (review r1).
+    const problem = batchProblem(files, kind === "photo");
+    if (problem) {
+      x.warn(`${kind === "photo" ? "Add photos" : "Add snip"}: ${problem}`);
+      return;
+    }
+    let picked;
+    try {
+      picked = await Promise.all(files.map(async (f) => ({ name: f.name, size: f.size, modifiedAt: new Date(f.lastModified || Date.now()).toISOString(), bytes: new Uint8Array(await f.arrayBuffer()) })));
+    } catch (e) {
+      x.warn(`${kind === "photo" ? "Add photos" : "Add snip"}: a picked file could not be read (${e instanceof Error ? e.message : String(e)}). Nothing was added.`);
+      return;
+    }
+    await x.addToArchive(kind, picked);
+  };
 
   const addFiles = async () => {
     if ((await x.addFiles()) === "input") input.current?.click();
@@ -414,19 +442,28 @@ export function Toolbar({ x }: { x: Explorer }) {
   return (
     <>
       <div className="ctool" role="toolbar" aria-label="File commands">
-        <button type="button" className="c new" ref={newBtn} aria-haspopup="menu" aria-expanded={menu === "new"} disabled={!x.can.create} onClick={() => setMenu(menu === "new" ? null : "new")}>
+        <button type="button" className="c new" ref={newBtn} aria-haspopup="menu" aria-expanded={menu === "new"} disabled={!x.can.create} title={ro ? why("New") : undefined} onClick={() => setMenu(menu === "new" ? null : "new")}>
           <Icon name="plus" size={16} />
           New ▾
         </button>
-        <ToolButton label="Add files" icon="upload" disabled={!x.can.add} onClick={() => void addFiles()} />
+        <ToolButton label="Add files" icon="upload" disabled={!x.can.add} title={why("Add files")} onClick={() => void addFiles()} />
+        {/* T9b: an app-session .jolt takes photos and snips into assets/ (a snip is an image file in Run 1, A). */}
+        {x.archive?.writable && (
+          <>
+            <ToolButton label="Add photos" icon="image-plus" disabled={!x.can.addImages} onClick={() => void addImages("photo")} />
+            <ToolButton label="Add snip" icon="crop" disabled={!x.can.addImages} onClick={() => void addImages("snip")} />
+            <input ref={photosInput} type="file" multiple accept="image/*" hidden tabIndex={-1} aria-hidden="true" onChange={(e) => void onImages("photo", e.target)} />
+            <input ref={snipInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden="true" onChange={(e) => void onImages("snip", e.target)} />
+          </>
+        )}
         <span className="dv" />
-        <ToolButton label="Cut" icon="scissors" disabled={!x.can.cut} onClick={() => x.cutOrCopy("cut")} />
-        <ToolButton label="Copy" icon="copy" disabled={!x.can.copy} onClick={() => x.cutOrCopy("copy")} />
-        <ToolButton label="Paste" icon="clipboard-paste" disabled={!x.can.paste} onClick={() => void x.paste()} />
-        <ToolButton label="Rename" icon="text-cursor-input" disabled={!x.can.rename} onClick={x.startRename} />
+        <ToolButton label="Cut" icon="scissors" disabled={!x.can.cut} title={why("Cut")} onClick={() => x.cutOrCopy("cut")} />
+        <ToolButton label="Copy" icon="copy" disabled={!x.can.copy} title={why("Copy")} onClick={() => x.cutOrCopy("copy")} />
+        <ToolButton label="Paste" icon="clipboard-paste" disabled={!x.can.paste} title={why("Paste")} onClick={() => void x.paste()} />
+        <ToolButton label="Rename" icon="text-cursor-input" disabled={!x.can.rename} title={why("Rename")} onClick={x.startRename} />
         {/* T4: Share to Netting copies the selected This PC items into Shared /Inbox. */}
-        <ToolButton label="Share to Netting" icon="share" disabled={!x.can.share} onClick={() => void x.shareSelected()} />
-        <ToolButton label="Delete" icon="trash-2" disabled={!x.can.delete} onClick={() => void x.deleteSelected()} />
+        <ToolButton label="Share to Netting" icon="share" disabled={!x.can.share} title={why("Share to Netting")} onClick={() => void x.shareSelected()} />
+        <ToolButton label="Delete" icon="trash-2" disabled={!x.can.delete} title={why("Delete")} onClick={() => void x.deleteSelected()} />
         <span className="dv" />
         <ToolButton label="Sort" icon="arrow-up-down" onClick={cycleSort} />
         <span className="dv" />
@@ -488,7 +525,7 @@ export function FileList({ x }: { x: Explorer }) {
       <div className="list" data-view="grid">
         <div className="grid">
           {x.rows.map((it) => (
-            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
+            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} data-format={it.format} data-mime={it.mime} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
               <span className="th">
                 <ItemIcon item={it} />
               </span>
@@ -520,12 +557,15 @@ export function FileList({ x }: { x: Explorer }) {
               key={it.path}
               aria-selected={sel.has(it.name)}
               data-kind={it.kind}
+              data-format={it.format}
+              data-mime={it.mime}
               {...dragProps(x, it)}
               {...(it.kind === "folder" ? dropProps(x, it.path) : {})}
               // T4 (A, ISSUES 21): a folder opens from a click on its name (or a double-click anywhere on the row); a click on its
-              // other cells selects it, so a drag that ends where it began (a drop onto itself) opens nothing.
-              onClick={(e) => x.clickItem(it, { ...mods(e), selectOnly: it.kind === "folder" && !(e.target as HTMLElement).closest?.("td:first-child") })}
-              onDoubleClick={() => it.kind === "folder" && x.go(it.path)}
+              // other cells selects it, so a drag that ends where it began (a drop onto itself) opens nothing. T9b: a .jolt or .zip
+              // row opens the same way, like a folder.
+              onClick={(e) => x.clickItem(it, { ...mods(e), selectOnly: (it.kind === "folder" || x.opensAsArchive(it)) && !(e.target as HTMLElement).closest?.("td:first-child") })}
+              onDoubleClick={() => (it.kind === "folder" ? x.go(it.path) : x.opensAsArchive(it) && void x.openArchive(it))}
               title={x.searching ? it.path : undefined}
             >
               <td draggable>
@@ -554,6 +594,22 @@ export function FileList({ x }: { x: Explorer }) {
       </table>
       {x.rows.length === 0 && <p className="empty">{x.searching ? `Nothing in ${x.shownSide === "shared" ? "Shared" : "this folder"} has that name.` : "This folder is empty."}</p>}
     </div>
+  );
+}
+
+/** T9b: the line above an archive's list: what it is and whether Jolt writes it. */
+export function ArchiveNote({ x }: { x: Explorer }) {
+  const a = x.archive;
+  if (!a) return null;
+  const text =
+    a.kind === "app-session"
+      ? "Session archive (.jolt): Add photos and Add snip save into its assets folder. Everything else is read-only here."
+      : `${/\.zip$/i.test(a.path) ? "Zip file" : "Jolt file"}: browsing only, this archive is read-only.`;
+  return (
+    <p className="anote" data-testid="archive-note" data-kind={a.kind} data-writable={String(a.writable)} role="note">
+      <Icon name={a.writable ? "image-plus" : "eye"} size={14} />
+      {text}
+    </p>
   );
 }
 
@@ -758,6 +814,32 @@ export function ConflictDialog({ x }: { x: Explorer }) {
   const c = x.conflict!;
   const v = c.view;
   const choose = (choice: ConflictChoice) => c.choose(choice);
+  if (v.jolt) {
+    return (
+      <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide">
+        <b className="mtitle">Conflict: {v.mine.name} changed on another PC</b>
+        <span className="hint">
+          {v.path} was saved somewhere else since this PC last read it. Update keeps the newer version (the replaced one goes to Trash); Merge combines both file lists and keeps a file changed on both sides twice.
+        </span>
+        <div className="csides">
+          <Side which="mine" side={v.mine} title="This version (mine)" />
+          <Side which="theirs" side={v.theirs} title="The version in Shared (theirs)" />
+        </div>
+        <div className="mfoot">
+          <button type="button" className="btn" disabled={c.busy} onClick={() => choose("cancel")}>
+            Cancel
+          </button>
+          <span className="grow" />
+          <button type="button" className="btn" disabled={c.busy} onClick={() => choose("merge")}>
+            Merge
+          </button>
+          <button type="button" className="btn primary" disabled={c.busy} onClick={() => choose("update")}>
+            Update
+          </button>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide">
       <b className="mtitle">Conflict: {v.mine.name} changed on another PC</b>
