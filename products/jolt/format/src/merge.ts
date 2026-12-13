@@ -3,7 +3,7 @@
 import { JoltFormatError, type Limits } from "./errors";
 import { readArchive, writeJolt } from "./jolt";
 import type { Manifest, ManifestItem } from "./manifest";
-import { pathKey } from "./paths";
+import { isSafePath, pathKey } from "./paths";
 
 export interface MergeResult {
   bytes: Uint8Array;
@@ -41,7 +41,7 @@ export function mergeJolt(
   opts: { theirDevice: string; limits?: Partial<Limits> },
 ): MergeResult {
   const dev = opts?.theirDevice;
-  if (typeof dev !== "string" || dev.trim() === "" || /[/\\\u0000]/.test(dev) || dev.includes("..")) {
+  if (typeof dev !== "string" || dev.trim() === "" || /[/\\\u0000]/.test(dev) || dev.includes("..") || !isSafePath(copyName("a.b", dev))) {
     throw new JoltFormatError("bad_name", `device name ${JSON.stringify(dev)} cannot name a copy`);
   }
   const M = joltOf(mine, opts.limits);
@@ -96,5 +96,5 @@ export function mergeJolt(
     items: items.filter((i) => result.has(i.path)),
   };
   const paths = [...result.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  return { bytes: writeJolt({ manifest, entries: paths.map((p) => ({ path: p, bytes: result.get(p)! })) }), copies };
+  return { bytes: writeJolt({ manifest, limits: opts.limits, entries: paths.map((p) => ({ path: p, bytes: result.get(p)! })) }), copies };
 }

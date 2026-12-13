@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // readJolt, writeJolt, addEntries: .jolt bytes in, .jolt bytes out. Nothing is extracted to disk.
-import { JoltFormatError, limitsOf, type Limits } from "./errors";
+import { JoltFormatError, checkWriteLimits, limitsOf, type Limits } from "./errors";
 import { ManifestSchema, isIsoDate, type Manifest, type ManifestItem } from "./manifest";
 import { MANIFEST_PATH, baseName, checkPath, checkUnique } from "./paths";
 import { crc32, readZip, writeZip } from "./zip";
@@ -70,6 +70,8 @@ export function readJolt(bytes: Uint8Array, opts: ReadOptions = {}): ReadResult 
 export interface WriteInput {
   manifest: Manifest;
   entries: { path: string; bytes: Uint8Array }[];
+  /** Refuse (too_large / too_many_entries) what readJolt with these limits would refuse; DEFAULT_LIMITS otherwise. */
+  limits?: Partial<Limits>;
 }
 
 /** Writes `manifest.json` first, then the entries in the order given. Same input, same bytes. */
@@ -83,6 +85,7 @@ export function writeJolt(input: WriteInput): Uint8Array {
   }
   checkUnique(entries.map((e) => e.path));
   const json = new TextEncoder().encode(JSON.stringify(parsed.data, null, 2));
+  checkWriteLimits([json.length, ...entries.map((e) => e.bytes.length)], input.limits);
   return writeZip([{ name: MANIFEST_PATH, bytes: json }, ...entries.map((e) => ({ name: e.path, bytes: e.bytes }))]);
 }
 
@@ -116,6 +119,7 @@ export function addEntries(bytes: Uint8Array, files: NewFile[], opts: { modified
   const manifest: Manifest = { ...old.manifest, modified: opts.modified, version: old.manifest.version + 1, items };
   return writeJolt({
     manifest,
+    limits: opts.limits,
     entries: [...old.entries.map((e) => ({ path: e.path, bytes: e.bytes! })), ...files.map((f) => ({ path: f.path, bytes: f.bytes }))],
   });
 }

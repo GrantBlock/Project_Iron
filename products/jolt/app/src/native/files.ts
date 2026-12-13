@@ -14,6 +14,7 @@
 // `fs`, `path` and the dialogs are passed in (nothing here imports Node or Electron).
 import { ApiError, MAX_PUT_BYTES, type SharedApi } from "../explorer/api";
 import { isSharedPath, join } from "../explorer/paths";
+import { MAX_IMAGE_BATCH, MAX_IMAGE_BYTES as IMAGE_CAP, IMAGE_EXTENSIONS as IMAGE_EXT, isImageName } from "../explorer/images";
 
 export interface FilesFs {
   statSync(p: string): { isFile(): boolean; size: number; mtimeMs: number };
@@ -66,13 +67,9 @@ export interface FilesBridge {
 /** At most this many files per upload or pick (A). */
 export const MAX_FILES = 100;
 
-/** T9b: the image files Add photos / Add snip read (A: by extension, as the dialog's filter), at most 50 MB each. */
-export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
-export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
-const isImagePath = (name: string): boolean => {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 && IMAGE_EXTENSIONS.includes(name.slice(dot + 1).toLowerCase());
-};
+/** T9b: the image files Add photos / Add snip read (src/explorer/images.ts: by extension, at most 50 MB each, 20 per pick). */
+export const IMAGE_EXTENSIONS = IMAGE_EXT;
+export const MAX_IMAGE_BYTES = IMAGE_CAP;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -144,14 +141,18 @@ export function createFilesBridge(deps: FilesDeps): FilesBridge {
       if (chosen.length === 0) return [];
       const paths = checkPaths(chosen);
       if (!multiple && paths.length > 1) throw new Error("Add snip takes one image file.");
+      if (paths.length > MAX_IMAGE_BATCH) throw new Error(`Jolt adds at most ${MAX_IMAGE_BATCH} images at a time.`);
       const out: PickedFile[] = [];
       for (const p of paths) {
         const name = deps.path.basename(p);
-        if (!isImagePath(name)) throw new Error(`${name} is not an image file (PNG, JPEG, GIF, WebP or BMP).`);
+        if (!isImageName(name)) throw new Error(`${name} is not an image file (PNG, JPEG, GIF, WebP or BMP).`);
         const st = deps.fs.statSync(p);
         if (!st.isFile()) throw new Error(`${name} is not a file.`);
         if (st.size > MAX_IMAGE_BYTES) throw new Error(`${name} is larger than Jolt adds to a session (50 MB).`);
-        out.push(readOne(p));
+        const f = readOne(p);
+        // The file may have grown since the stat: the bytes read are checked too (review r1).
+        if (f.bytes.byteLength > MAX_IMAGE_BYTES) throw new Error(`${name} is larger than Jolt adds to a session (50 MB).`);
+        out.push(f);
       }
       return out;
     },

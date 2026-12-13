@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Entry path rules (zip-slip): relative, forward slashes only, no `.` / `..` / empty segments, no drive letter, no NUL.
+// Entry path rules (zip-slip): relative, forward slashes only, no `.` / `..` / empty segments, no `:` (drive letters, NTFS
+// streams), no NUL, and no segment ending in a dot or a space (Windows strips those, so `.. /x` would become `../x`).
 import { JoltFormatError } from "./errors";
 
 export const MANIFEST_PATH = "manifest.json";
@@ -7,10 +8,9 @@ export const MANIFEST_PATH = "manifest.json";
 /** True when `path` is a safe entry path (a file; no trailing slash). */
 export function isSafePath(path: string): boolean {
   if (typeof path !== "string" || path.length === 0) return false;
-  if (path.startsWith("/") || path.includes("\\") || path.includes("\u0000")) return false;
-  if (/^[A-Za-z]:/.test(path)) return false;
+  if (path.startsWith("/") || path.includes("\\") || path.includes("\u0000") || path.includes(":")) return false;
   for (const seg of path.split("/")) {
-    if (seg === "" || seg === "." || seg === "..") return false;
+    if (seg === "" || seg === "." || seg === ".." || seg.endsWith(".") || seg.endsWith(" ")) return false;
   }
   return true;
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Item } from "../contract";
 import { createFilesBridge } from "../native/files";
-import { archiveItems, assetPaths, cleanName, isArchiveName, locate, mimeOf, openArchiveBytes, refusalText } from "./archive";
+import { archiveItems, assetPaths, batchProblem, cleanName, isArchiveName, locate, mimeOf, openArchiveBytes, refusalText } from "./archive";
 import type { SharedApi } from "./api";
 import { fakePng, joltFixture, sessionFixture, zip } from "../../../format/test/rawzip";
 
@@ -82,6 +82,7 @@ describe("archives open like folders", () => {
     expect(cleanName("C:\\pics\\a.png")).toBe("a.png");
     expect(cleanName("x/y/b:c.png")).toBe("b_c.png");
     expect(cleanName("..")).toBe("image.png");
+    expect(cleanName("shot.png. ")).toBe("shot.png");
     expect(mimeOf("a.PNG")).toBe("image/png");
     expect(mimeOf("s.jolt")).toBe("application/vnd.netting.jolt+zip");
   });
@@ -132,6 +133,18 @@ describe("files.pickImages (main process, Add photos / Add snip)", () => {
     await expect(f.pickImages({ multiple: true })).rejects.toThrow(/not an image/);
     await expect(f.pickImages({})).rejects.toThrow(/multiple/);
     await expect(f.pickImages(null)).rejects.toThrow(/multiple/);
+  });
+
+  it("a pick of more than 20 images is refused (review r1); batchProblem checks count, type and size before any read", async () => {
+    const many = Array.from({ length: 21 }, (_, i) => `/home/u/p${i}.png`);
+    for (const p of many) disk.set(p, fakePng(p));
+    const { f } = make(many);
+    await expect(f.pickImages({ multiple: true })).rejects.toThrow(/at most 20/);
+    expect(batchProblem(many.slice(0, 20).map((n) => ({ name: n, size: 1 })), true)).toBeNull();
+    expect(batchProblem(many.map((n) => ({ name: n, size: 1 })), true)).toMatch(/at most 20/);
+    expect(batchProblem([{ name: "a.png", size: 51 * 1024 * 1024 }], true)).toMatch(/50 MB/);
+    expect(batchProblem([{ name: "a.svg", size: 1 }], true)).toMatch(/not an image/);
+    expect(batchProblem([{ name: "a.png", size: 1 }, { name: "b.png", size: 1 }], false)).toMatch(/one image/);
   });
 
   it("paths picked for images never count as picked for upload", async () => {

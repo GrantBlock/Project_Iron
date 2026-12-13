@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Device, Item } from "../contract";
 import { ApiError, type SharedApi } from "./api";
 import { addEntries, mergeJolt } from "../../../format/src/index";
-import { MAX_ARCHIVE_BYTES, MAX_IMAGE_BYTES, archiveItems, assetPaths, cleanName, isArchiveName, isImageName, locate, openArchiveBytes, refusalText, withBytes, type ArchiveSummary, type OpenArchive } from "./archive";
+import { MAX_ARCHIVE_BYTES, archiveItems, assetPaths, batchProblem, cleanName, isArchiveName, locate, openArchiveBytes, refusalText, withBytes, type ArchiveSummary, type OpenArchive } from "./archive";
 import { findClashes, resolveClash, type ClashChoice } from "./clash";
 import { copyName, dateText, deviceNames, fromLabel, itemFrom, sortItems, fileKind, type DeviceNames, type SortKey } from "./format";
 import { emptyMemory, frequentList, historyList, isPinned, recordOpen, togglePin, type ExplorerMemory } from "./frequent";
@@ -817,7 +817,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         choose: (choice) => {
           if (box.busy) return;
           box.busy = true;
-          setConflicts((q) => q.map((b) => (b === box ? { ...b, busy: true } : b)));
+          // T9b: a .jolt's window closes on the choice (the work is reported by a toast or an alert, and a second 409 opens it
+          // again); a plain file's window stays, busy, until the choice is done (T3).
+          if (view.jolt) setConflicts((q) => q.filter((b) => b.view !== view));
+          else setConflicts((q) => q.map((b) => (b === box ? { ...b, busy: true } : b)));
           void perform(choice).finally(() => {
             setConflicts((q) => q.filter((b) => b.view !== view));
             resolve(choice);
@@ -905,19 +908,33 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         if (choice === "cancel") return;
         try {
           if (choice === "update") {
+            // Newest wins and the replaced version is kept (Grant's Update rule, review r1).
             if (Date.parse(mineArc.modified) > Date.parse(theirsArc.modified)) {
-              // Mine is newer: only the version shown goes to Trash, then mine is written as a new file.
+              // Mine is newer: only the version shown goes to Trash, then mine is written create-only (ifVersion=0): a file
+              // that appeared at the path in between is never overwritten, and the window opens again for it (ISSUES 25).
               const now = await api.stat(a.path);
               if (now.version !== current.version) throw new ApiError(409, "conflict", `${name} was saved again while the window was open. Nothing was replaced.`, now);
               const t = await api.trash(a.path);
               setTrashLog((log) => [{ id: t.id, name, path: a.path }, ...log]);
-              const item = await api.put(a.path, mine);
-              putArchive(withBytes(a, mine, item.version));
-              say(`${name}: your version is newer and was saved; the other one is in Trash.`);
+              try {
+                const item = await api.put(a.path, mine, 0);
+                putArchive(withBytes(a, mine, item.version));
+                say(`${name}: your version is newer and was saved; the other one is in Trash.`);
+              } catch (err) {
+                if (!(err instanceof ApiError && err.code === "conflict" && err.current)) throw err;
+                again = { a, mine, current: err.current };
+              }
             } else {
-              // Theirs is newer (or as new): nothing is written; the view shows theirs (A: no history store for my change).
+              // Theirs is newer (or as new): the path is not written; my version is kept in Trash as a copy beside it
+              // (`name (<this PC>).jolt`, written create-only, then trashed, restorable), and the view shows theirs.
+              const folder = parentOf(a.path);
+              const names = new Set((await api.list(folder)).map((i) => i.name.toLowerCase()));
+              const copy = join(folder, copyName(name, thisPcRef.current, (n) => names.has(n.toLowerCase())));
+              await api.put(copy, mine, 0);
+              const t = await api.trash(copy);
+              setTrashLog((log) => [{ id: t.id, name: nameOf(copy), path: copy }, ...log]);
               putArchive(withBytes(a, theirs, current.version));
-              say(`${name}: the other version is newer, so it is kept and shown. Your change was not saved.`);
+              say(`${name}: the other version is newer, so it is kept and shown. Your version is in Trash as ${nameOf(copy)}.`);
             }
           } else if (choice === "merge") {
             const device = namesRef.current.get(current.sourceDevice) ?? current.sourceDevice;
@@ -959,9 +976,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       if (!at || !at.archive.writable || offlineRef.current || picked.length === 0 || saving.current) return;
       const list = kind === "snip" ? picked.slice(0, 1) : picked;
       const names = list.map((f) => cleanName(f.name));
-      const bad = list.findIndex((f, i) => !isImageName(names[i]!) || f.bytes.byteLength > MAX_IMAGE_BYTES);
-      if (bad >= 0) {
-        warn(`${what}: “${list[bad]!.name}” is not an image Jolt adds (PNG, JPEG, GIF, WebP or BMP, at most 50 MB). Nothing was added.`);
+      // Count, type and size again on the bytes themselves (the batch cap, review r1); the archive's total is addEntries' check.
+      const problem = batchProblem(list.map((f, i) => ({ name: names[i]!, size: f.bytes.byteLength })), kind === "photo");
+      if (problem) {
+        warn(`${what}: ${problem}`);
         return;
       }
       const a = at.archive;

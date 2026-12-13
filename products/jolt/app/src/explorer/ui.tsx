@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDr
 import { EDITOR_APP, type Item } from "../contract";
 import { APP_LABELS } from "./appLabels";
 import { Icon } from "../ds";
+import { batchProblem } from "./images";
 import { dateText, itemFrom, sizeText, typeLabel, type SortKey } from "./format";
 import { ROOT, SCHEME, ancestors, fromActive, isRoot, nameOf, pcOf, toActive } from "./paths";
 import type { ConflictChoice, ConflictSide } from "./resolve";
@@ -405,7 +406,20 @@ export function Toolbar({ x }: { x: Explorer }) {
   const onImages = async (kind: "photo" | "snip", el: HTMLInputElement | null) => {
     const files = [...(el?.files ?? [])];
     if (el) el.value = "";
-    const picked = await Promise.all(files.map(async (f) => ({ name: f.name, size: f.size, modifiedAt: new Date(f.lastModified || Date.now()).toISOString(), bytes: new Uint8Array(await f.arrayBuffer()) })));
+    if (files.length === 0) return;
+    // Count, type and size are checked before any file is read (review r1).
+    const problem = batchProblem(files, kind === "photo");
+    if (problem) {
+      x.warn(`${kind === "photo" ? "Add photos" : "Add snip"}: ${problem}`);
+      return;
+    }
+    let picked;
+    try {
+      picked = await Promise.all(files.map(async (f) => ({ name: f.name, size: f.size, modifiedAt: new Date(f.lastModified || Date.now()).toISOString(), bytes: new Uint8Array(await f.arrayBuffer()) })));
+    } catch (e) {
+      x.warn(`${kind === "photo" ? "Add photos" : "Add snip"}: a picked file could not be read (${e instanceof Error ? e.message : String(e)}). Nothing was added.`);
+      return;
+    }
     await x.addToArchive(kind, picked);
   };
 

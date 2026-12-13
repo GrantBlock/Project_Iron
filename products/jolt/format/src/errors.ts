@@ -35,3 +35,11 @@ export const DEFAULT_LIMITS: Limits = Object.freeze({ maxEntries: 10_000, maxTot
 export function limitsOf(partial?: Partial<Limits>): Limits {
   return { ...DEFAULT_LIMITS, ...(partial ?? {}) };
 }
+
+/** The writers' side of the limits: refuse to write what readJolt with the same limits would refuse. */
+export function checkWriteLimits(sizes: readonly number[], partial?: Partial<Limits>): void {
+  const l = limitsOf(partial);
+  if (sizes.length > l.maxEntries) throw new JoltFormatError("too_many_entries", `${sizes.length} entries, the limit is ${l.maxEntries}`);
+  const total = sizes.reduce((n, s) => n + s, 0);
+  if (total > l.maxTotalBytes) throw new JoltFormatError("too_large", `${total} bytes, the limit is ${l.maxTotalBytes}`);
+}

@@ -6,6 +6,7 @@ import type { Item } from "../contract";
 import { JoltFormatError, kindOf, readArchive, type JoltKind } from "../../../format/src/index";
 import { keepBothName } from "./clash";
 import { extensionOf } from "./merge";
+export { IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, MAX_IMAGE_BATCH, isImageName, batchProblem } from "./images";
 
 export const JOLT_MIME = "application/vnd.netting.jolt+zip";
 
@@ -15,11 +16,6 @@ export const isArchiveName = (name: string): boolean => /\.(jolt|zip)$/i.test(na
 /** Most bytes Jolt reads into memory to open an archive (A: the format's own default total cap). */
 export const MAX_ARCHIVE_BYTES = 512 * 1024 * 1024;
 
-/** An image Add photos / Add snip takes (A: by extension; the page's input also says `accept="image/*"`). */
-export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "bmp"] as const;
-export const isImageName = (name: string): boolean => (IMAGE_EXTENSIONS as readonly string[]).includes(extensionOf(name));
-/** At most this many bytes per added image (A). */
-export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 
 export interface ArchiveSummary {
   path: string;
@@ -149,7 +145,7 @@ export function assetPaths(a: OpenArchive, names: readonly string[]): string[] {
 export function cleanName(name: string): string {
   const last = name.split(/[\\/]/).pop() ?? "";
   // eslint-disable-next-line no-control-regex
-  const clean = last.replace(/[\u0000-\u001f:]/g, "_").trim();
+  const clean = last.replace(/[\u0000-\u001f:]/g, "_").trim().replace(/[. ]+$/, "");
   return clean === "" || clean === "." || clean === ".." ? "image.png" : clean;
 }
 

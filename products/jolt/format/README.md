@@ -25,10 +25,13 @@ const { bytes: merged, copies } = mergeJolt(base, mine, theirs, { theirDevice: "
 
 ## Safety
 Every call works on bytes in memory; nothing is extracted to disk. Refused whole, with `JoltFormatError.code`:
-- `unsafe_path`: `..` or `.` segments, a leading `/`, `\`, a drive letter, NUL, empty segments or names (folder entries too).
+- `unsafe_path`: `..` or `.` segments, a leading `/`, `\`, any `:` (drive letters, NTFS streams), NUL, empty segments or names, and any segment ending in a dot or a space (Windows strips those, so `.. /x` would become `../x`) (folder entries too).
 - `duplicate_path`: a path twice, two paths equal ignoring case (A: Windows), an extra `manifest.json`.
+- The writers (`writeJolt` input `limits`, `addEntries` / `mergeJolt` `opts.limits`) refuse with `too_many_entries` / `too_large` what `readJolt` with the same limits would refuse (count includes `manifest.json`).
 - `too_many_entries` / `too_large`: the entry count and the **declared** uncompressed sizes of the central directory are checked against the limits before anything is inflated; inflating is bounded again by the real output. `DEFAULT_LIMITS` = 10 000 entries, 512 MiB (A); per call with `opts.limits`.
 - `bad_zip` (not a zip, zip64, encryption, a bad CRC or size), `bad_manifest`, `missing_bytes`, `not_jolt` (a plain zip given to `addEntries` / `mergeJolt`), `id_mismatch`, `bad_name`.
+
+Rewriting (`addEntries`, `mergeJolt`) carries files only: empty folder entries of the old zip are not written again. Unknown manifest keys are kept, except `__proto__`, which `JSON.parse` + zod drop (the safe behaviour).
 
 ## Commands
 `pnpm install`, `pnpm test`, `pnpm typecheck` (or `npx tsc --noEmit -p .`).
