@@ -40,3 +40,21 @@ Linux cloud. Test files unchanged by the Coder since aeb7c48 (empty `git diff --
 - Windows-only checks (not run here):
   - [ ] J9 (later): the real Agent applies the filter (OS private flags, denylist, `@netting/clip-filter`) before anything is stored, including locally; a copy from a password manager leaves only a stub.
   - [ ] Confirm the default denylist process names against the real password managers and the Netting/Headscale admin UI (ISSUES 11).
+
+## T3 (retest of 80187cf, Lydia)
+Linux cloud, Chromium pre-installed. My test files are unchanged by the Coder since 7426751 (only the Coder's own `src/explorer/explorer.test.ts` changed). No server left running.
+- install --frozen-lockfile, build, lint: clean.
+- `pnpm test` (vitest): 222/222 in 17 files.
+- `pnpm e2e --trace off`: 44/44.
+- `xvfb-run -a pnpm e2e:electron`: 14/14.
+- `pnpm ref --trace off`: 38 pass, 2 fail = the two known prototype failures (ISSUES 5 theme, ISSUES 13 pinned marker in History).
+- Screenshot (desktop 1440 x 860, scale 1, fakes) compared by eye with the prototype. Visible problems:
+  - The files column (530 px) clips the table: From is cut off ("pc-1 · Claude C") and Status is not visible. The prototype also shows no Status in its first view, but its From column has room.
+  - Open column text is small and wraps the "Read only ... Dec 12, 2026, 09:00 AM" line; acceptable.
+  - This PC and Other devices show a "come in the next update" line (ISSUES 15), where the prototype lists folders and devices.
+  - Clipboard column is empty ("No clips yet"), as expected until its task.
+- Check for Grant (ISSUES 15): Shift-click selects the range from the row the selection began with; a Ctrl-click adds or removes a row without moving that start. Please try Ctrl-click then Shift-click in a folder with several files and say if this is what you expect.
+- Windows-only checks (not run here):
+  - [ ] Add files opens the native Windows file dialog and uploads the picked files.
+  - [ ] Download opens the Windows save dialog.
+  - [ ] Pins and history persist after closing and reopening the installed app.
