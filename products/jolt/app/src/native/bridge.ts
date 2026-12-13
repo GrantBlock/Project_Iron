@@ -50,6 +50,12 @@ export const INVOKE_CHANNELS = {
   "pins.unpin": "jolt:pins-unpin",
   "pins.blob": "jolt:pins-blob",
   "pins.pull": "jolt:pins-pull",
+  // T9: Settings' view of the Agent (src/native/settingsMain.ts; every argument checked there).
+  "agent.info": "jolt:agent-info",
+  "agent.enrolCode": "jolt:agent-enrol-code",
+  "agent.newEnrolCode": "jolt:agent-enrol-new",
+  "agent.denylist": "jolt:agent-denylist",
+  "agent.saveDenylist": "jolt:agent-denylist-save",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -79,8 +85,17 @@ export interface JoltBridge {
   settings: {
     /** settings.json in the user-data folder (%APPDATA%/Jolt/), with the defaults for anything missing. */
     get(): Promise<JoltSettings>;
-    /** Checks and writes settings.json; resolves with what was saved. */
+    /** Checks and writes settings.json; resolves with what was saved. T9: the main process then uses a changed Agent
+     *  address and pushes the clip limits to the Agent. */
     save(settings: JoltSettings): Promise<JoltSettings>;
+  };
+  /** T9: Settings' view of the Agent in use (the enrolment code is handed over, never stored). */
+  agent: {
+    info(): Promise<{ address: string; coreAddress: string | null; enrolled: boolean | null }>;
+    enrolCode(): Promise<string | null>;
+    newEnrolCode(): Promise<string | null>;
+    denylist(): Promise<string[]>;
+    saveDenylist(list: string[]): Promise<string[]>;
   };
   /** T2: the Netting state the main process's Agent client sees (src/native/agentClient.ts). */
   netting: {
@@ -133,4 +148,4 @@ export interface JoltBridge {
 }
 
 /** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"] as const;
+export const BRIDGE_KEYS = ["agent", "clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"] as const;

@@ -27,6 +27,8 @@ import { MASKED_PEER_CLIP, PEER_CLIP, SEED_DEVICES, SEED_FILES, SEED_PEER_FILES,
 export interface FakeCoreOptions {
   /** 0 or omitted: a free port. */
   port?: number;
+  /** T9: false starts with no pins (the Electron app's in-process fakes, test/fakes/index.ts); default true: one seed pin. */
+  seedPin?: boolean;
 }
 
 export interface FakeCore {
@@ -123,7 +125,7 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
     pinnedBy: "dev-1",
     pinnedAt: SEED_TIME,
   };
-  pins.set(seedPin.id, seedPin);
+  if (opts.seedPin !== false) pins.set(seedPin.id, seedPin);
 
   // T4: the other PCs' folders (peer/list, peer/file). The fake keeps its seed as each device's last-known tree, so an offline
   // device answers the same names with `stale: true`.

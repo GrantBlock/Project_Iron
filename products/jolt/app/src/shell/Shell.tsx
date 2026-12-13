@@ -9,7 +9,7 @@
 // state of SPEC J2: Shared and Other devices greyed and marked offline, the location suffix "offline"; This PC stays usable.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, JoltMark } from "../ds";
-import { AURA_GROUNDS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
+import { AURA_GROUNDS, THEME_BUTTONS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
 import { CONNECTING, type NettingSource, type NettingState } from "./netting";
 import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from "./refState";
 import type { ExplorerSource } from "../explorer/source";
@@ -20,17 +20,12 @@ import type { PinSource } from "../clipboard/pinSource";
 import { useClipboard } from "../clipboard/useClipboard";
 import type { HostAppsSource } from "../picker/hostApps";
 import { ApprovalPrompt, useApprovals } from "../picker/Approval";
+import { SettingsView } from "../settings/Settings";
+import type { SettingsSource } from "../settings/source";
 import { AddressBar, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
 
 /** T1: one folder tab, Shared at the root of Netting (A: T3 adds tabs, paths and their history). */
 export const DEFAULT_TABS: readonly FolderTab[] = [{ id: "tab-1", title: "Shared", path: "netting://shared/" }];
-
-const THEME_BUTTONS: { theme: Theme; name: string }[] = [
-  { theme: "system", name: "System" },
-  { theme: "light", name: "Light" },
-  { theme: "dark", name: "Dark" },
-  { theme: "aura", name: "Aura" },
-];
 
 /** The Netting state from `source` (none: "connecting" for good, e.g. the unit tests that do not pass one). */
 function useNetting(source: NettingSource | undefined): NettingState {
@@ -63,13 +58,18 @@ export interface ShellProps {
   pins?: PinSource;
   /** T8: host apps' registrations (the approval prompt) and `open` requests. */
   hostApps?: HostAppsSource;
+  /** T9: where Settings reads and saves (App passes the bridge or localStorage + the browser build's Agent). */
+  settings?: SettingsSource;
 }
 
-export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps }: ShellProps = {}) {
+export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps, settings: settingsSource }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
   const [appearance, setAppearance] = useState(false);
+  // T9: the Settings view in place of the address bar and the columns (their state lives on in the hooks below).
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const netting = useNetting(nettingSource).state;
   const x = useExplorer(explorerSource, netting);
   const refreshDevices = x.refreshDevices;
@@ -77,7 +77,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
   const approvals = useApprovals(hostApps);
-  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || x.ask || appearance || c.confirmClear || approvals.current);
+  const dialogOpen = !!(settingsOpen || x.nameBox || x.moveBox || x.trashBox || x.conflict || x.ask || appearance || c.confirmClear || approvals.current);
 
   // T8: a host app's `open`: the item's folder in front with the item selected (Shared items; Local comes with T4).
   const revealItem = x.revealItem;
@@ -164,24 +164,31 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
         </span>
         <FolderTabs x={x} />
         <Appearance open={appearance} onOpen={setAppearance} prefs={prefs} onTheme={setTheme} onAura={setAura} />
+        <button type="button" className="round ghost setbtn" data-testid="open-settings" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => setSettingsOpen((o) => !o)}>
+          <Icon name="settings" size={16} />
+        </button>
       </header>
 
-      <AddressBar x={x} />
+      {!settingsOpen && <AddressBar x={x} />}
 
       <div className="cols">
-        <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
-          <OpenView x={x} />
-        </Pane>
-        <Sidebar x={x} />
-        <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
-          <Toolbar x={x} />
-          {x.staleText && (
-            <p className="stale" data-testid="stale-banner" role="note">
-              {x.staleText}
-            </p>
-          )}
-          <FileList x={x} />
-        </section>
+        {/* T9: Settings takes the place of Open, the sidebar and the files (kept mounted, hidden); Clipboard stays. */}
+        {settingsOpen && <SettingsView source={settingsSource} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
+        <div className="explore" hidden={settingsOpen}>
+          <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
+            <OpenView x={x} />
+          </Pane>
+          <Sidebar x={x} />
+          <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
+            <Toolbar x={x} />
+            {x.staleText && (
+              <p className="stale" data-testid="stale-banner" role="note">
+                {x.staleText}
+              </p>
+            )}
+            <FileList x={x} />
+          </section>
+        </div>
         <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)} actions={<ClipboardHeaderActions c={c} />}>
           <ClipboardPanel c={c} devices={syncDevices(x.names)} />
         </Pane>

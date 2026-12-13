@@ -10,6 +10,7 @@ export { createClipboardMain } from "./clipboard";
 export { agentAddress, createAgentClient, DEFAULT_AGENT_URL } from "./agentClient";
 export { APP_NAME, SCHEME, agentUrlFromEnv, devServerUrl, distFile, sameOrigin, fakesEnabled, testHookEnabled } from "./shell";
 export { createSettings } from "./settings";
+export { createAgentRoute, createSettingsMain, startAgentUrl } from "./settingsMain";
 export { createTray, WINDOW_ICON_FILE } from "./tray";
 export { createHttpApi } from "../explorer/api";
 export { createExplorerStore } from "./explorerStore";

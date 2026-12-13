@@ -143,7 +143,7 @@ describe("the jolt:clipboard-* channels", () => {
     registerBridge({
       ipcMain: { handle: (c, h) => void handlers.set(c, h) },
       isTrusted: (url) => url.startsWith("jolt://app/"),
-      settings: { get: () => ({}), save: (v) => v as never },
+      settings: { get: () => ({}) as never, save: (v) => v as never },
       netting: { status: () => ({ state: "connected", coreReachable: true }) },
       shared: {} as never,
       explorer: { load: () => ({}) as never, save: (v) => v as never },

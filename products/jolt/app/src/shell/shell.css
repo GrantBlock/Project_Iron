@@ -123,7 +123,9 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 /* The columns, left to right: Open | folder sidebar | files | Clipboard. While Open is expanded the files column is
    530 px and Open takes the rest; with Open collapsed the files column grows. */
 .cols { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; }
-.cols > * { min-height: 0; }
+.cols > .explore { display: contents; }
+.cols > .explore[hidden] { display: none; }
+.cols > *, .cols > .explore > * { min-height: 0; }
 .pane { display: flex; flex-direction: column; flex: none; background: var(--panel); position: relative; }
 .pane.open { flex: 1 1 auto; min-width: var(--col-open-min); border-right: var(--border-w) solid var(--line); }
 .pane.clipboard { width: var(--col-clip-w); background: var(--bg); border-left: var(--border-w) solid var(--line); }

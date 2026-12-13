@@ -10,7 +10,8 @@ import { CLIPBOARD_CHANNEL_PREFIX, EVENT_CHANNELS, INVOKE_CHANNELS, type InvokeM
 import type { ClipboardMain } from "./clipboard";
 import type { ExplorerStore } from "./explorerStore";
 import type { FilesBridge } from "./files";
-import type { SettingsStore } from "./settings";
+import type { JoltSettings } from "./settings";
+import type { AgentSettingsMain } from "./settingsMain";
 import type { PickerHost } from "./picker";
 import type { HostAppsSource } from "../picker/hostApps";
 import { runLocalCall, type LocalApi } from "../explorer/local";
@@ -31,8 +32,10 @@ export interface BridgeDeps {
   ipcMain: IpcMainLike;
   /** True when the frame at `url` is one of Jolt's own pages; any other sender is refused. */
   isTrusted: (url: string) => boolean;
-  /** settings.json in the user-data folder (settings.ts). */
-  settings: SettingsStore;
+  /** settings.json in the user-data folder (settings.ts; T9: settingsMain.ts, which also applies a save). */
+  settings: { get(): JoltSettings; save(value: unknown): JoltSettings | Promise<JoltSettings> };
+  /** T9: Settings' view of the Agent (settingsMain.ts). */
+  agent?: AgentSettingsMain;
   /** T2: the Agent client (agentClient.ts); its status() answers window.jolt.netting.status(). */
   netting: Pick<AgentClient, "status">;
   /** T3: Shared through the Agent (src/explorer/api.ts createHttpApi on the main process's Agent address). */
@@ -148,6 +151,16 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("pins.unpin", (pinId) => pins().unpin(pinId));
   handle("pins.blob", (pinId) => pins().blob(pinId));
   handle("pins.pull", (deviceId, clipId) => pins().pull(deviceId, clipId));
+  // T9: the page's denylist is checked in settingsMain.ts (agentApi.ts checkDenylist); nothing else takes an argument.
+  const agent = (): AgentSettingsMain => {
+    if (!deps.agent) throw new Error("Jolt cannot reach the Agent's settings.");
+    return deps.agent;
+  };
+  handle("agent.info", () => agent().info());
+  handle("agent.enrolCode", () => agent().enrolCode());
+  handle("agent.newEnrolCode", () => agent().newEnrolCode());
+  handle("agent.denylist", () => agent().denylist());
+  handle("agent.saveDenylist", (list) => agent().saveDenylist(list));
   return registered;
 }
 

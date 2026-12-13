@@ -8,6 +8,27 @@ export const AgentStatusSchema = z.object({
   device: DeviceSchema,
   tailnetUp: z.boolean(),
   coreReachable: z.boolean(),
+  /** T9: whether this PC is enrolled with Netting core (optional so older Agents keep parsing; the fake always sends it). */
+  enrolled: z.boolean().optional(),
+  /** T9: `<host>:<port>` of the core this Agent talks to (shown read-only in Settings). */
+  coreAddress: z.string().optional(),
+});
+/** T9: the synthetic one-time enrolment code (A: 4+4 characters without 0/O/1/I, valid 10 minutes; the real one is J9). */
+export const ENROL_CODE_RE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
+export const EnrolCodeSchema = z.object({ code: z.string().regex(ENROL_CODE_RE), expiresAt: IsoDateSchema });
+/** T9: the fake Agent's test control POST /v1/enrol/test/enrolled. */
+export const EnrolTestRequestSchema = z.object({ enrolled: z.boolean() });
+/** T9: GET/PUT /v1/settings/clips: clips kept 5..15 and the size limit in bytes, 50 to 250 MB (1 MB = 1 048 576 bytes),
+ *  a whole number of MB (A: the page sends whole MB; test/contract/t9-settings refuses 100.5 MB). */
+export const CLIP_LIMIT_BYTES = { min: 52_428_800, max: 262_144_000 } as const;
+export const ClipLimitsSchema = z.object({
+  historyMax: z.number().int().min(5).max(15),
+  maxBytes: z
+    .number()
+    .int()
+    .min(CLIP_LIMIT_BYTES.min)
+    .max(CLIP_LIMIT_BYTES.max)
+    .refine((n) => n % 1_048_576 === 0, { message: "a whole number of MB (1 MB = 1 048 576 bytes)" }),
 });
 export const ClipsResponseSchema = z.object({ clips: z.array(ClipSchema) });
 /** T8: a folder an app may `put` into without UI (Shared: a Netting path; Local: an absolute folder in a Local root). */
@@ -127,4 +148,6 @@ export type LocalRootsResponse = z.infer<typeof LocalRootsResponseSchema>;
 export type LocalListResponse = z.infer<typeof LocalListResponseSchema>;
 export type JoltListResponse = z.infer<typeof JoltListResponseSchema>;
 export type FilterSettings = z.infer<typeof FilterSettingsSchema>;
+export type EnrolCode = z.infer<typeof EnrolCodeSchema>;
+export type ClipLimits = z.infer<typeof ClipLimitsSchema>;
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
