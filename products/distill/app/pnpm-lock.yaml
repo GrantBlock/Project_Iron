@@ -14,6 +14,15 @@ importers:
       react-dom:
         specifier: ^18.3.1
         version: 18.3.1(react@18.3.1)
+      ulid:
+        specifier: ^3.0.2
+        version: 3.0.2
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -32,7 +41,7 @@ importers:
         version: 18.3.7(@types/react@18.3.32)
       '@vitejs/plugin-react':
         specifier: ^6.3.0
-        version: 6.3.1(vite@8.4.2(@types/node@26.6.12))
+        version: 6.3.1(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
       electron:
         specifier: ^33.4.11
         version: 33.4.11
@@ -53,10 +62,10 @@ importers:
         version: 8.75.0(eslint@10.17.0)(typescript@5.9.3)
       vite:
         specifier: ^8.3.8
-        version: 8.4.2(@types/node@26.6.12)
+        version: 8.4.2(@types/node@26.6.12)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.0
-        version: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
 
 packages:
 
@@ -2038,6 +2047,10 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
+  ulid@3.0.2:
+    resolution: {integrity: sha512-yu26mwteFYzBAot7KVMqFGCVpsF6g8wXfJzQUHvu1no3+rRRSFcSV2nKeYvNPLD2J4b08jYBDhHUjeH0ygIl9w==}
+    hasBin: true
+
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
@@ -2226,6 +2239,11 @@ packages:
   yallist@4.0.0:
     resolution: {integrity: sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==}
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
@@ -2244,6 +2262,9 @@ packages:
   zip-stream@4.1.1:
     resolution: {integrity: sha512-9qv4rlDiopXg4E69k+vMHjNN63YFMe9sZMrdlvKnCjlCRWeCBswPPMPUfx+ipsAWq1LXHe70RcbaHdJJpS6hyQ==}
     engines: {node: '>= 10'}
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -2677,19 +2698,19 @@ snapshots:
       '@typescript-eslint/types': 8.75.0
       eslint-visitor-keys: 5.0.1
 
-  '@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@26.6.12))':
+  '@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))':
     dependencies:
       '@rolldown/pluginutils': 1.1.2
-      vite: 8.4.2(@types/node@26.6.12)
+      vite: 8.4.2(@types/node@26.6.12)(yaml@2.9.1)
 
-  '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@26.6.12))':
+  '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 8.4.2(@types/node@26.6.12)
+      vite: 8.4.2(@types/node@26.6.12)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
 
@@ -4420,6 +4441,8 @@ snapshots:
 
   typescript@5.9.3: {}
 
+  ulid@3.0.2: {}
+
   undici-types@6.21.0: {}
 
   undici-types@8.9.0: {}
@@ -4453,7 +4476,7 @@ snapshots:
       extsprintf: 1.4.1
     optional: true
 
-  vite@8.4.2(@types/node@26.6.12):
+  vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -4464,11 +4487,12 @@ snapshots:
       '@types/node': 26.6.12
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
+      yaml: 2.9.1
 
-  vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)):
+  vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@26.6.12))
+      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -4479,7 +4503,7 @@ snapshots:
       tinybench: 6.2.5
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
-      vite: 8.4.2(@types/node@26.6.12)
+      vite: 8.4.2(@types/node@26.6.12)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.12
@@ -4543,6 +4567,8 @@ snapshots:
 
   yallist@4.0.0: {}
 
+  yaml@2.9.1: {}
+
   yargs-parser@21.1.1: {}
 
   yargs@17.7.3:
@@ -4567,3 +4593,5 @@ snapshots:
       archiver-utils: 3.0.4
       compress-commons: 4.1.2
       readable-stream: 3.6.2
+
+  zod@4.6.7: {}

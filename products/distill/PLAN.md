@@ -22,6 +22,7 @@ Collide's list (`products/collide/app/package.json`) is allowed. New ones need a
 - T7: `minisearch` (in-memory full-text index, rebuilt from files).
 - T8: `diff-match-patch` or `node-diff3` (three-way merge for the merge pre-fill), one of them, the Coder picks and records it.
 - T12: `@excalidraw/excalidraw` (MIT; React 18) and `lz-string` (the Obsidian Excalidraw plugin's compressed JSON).
+- 2026-12-13 (Planner, T2): `zod` `^4.6.7` is on Collide's list (`products/collide/app/package.json`), so no new approval; Lydia's extra T2 exports `updateFrontMatter`, `stampForSave`, `setBody` accepted (A).
 Any other dependency: ask the Planner (a row in `ISSUES.md`), never install first.
 
 ## Branches

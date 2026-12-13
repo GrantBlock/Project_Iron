@@ -137,7 +137,9 @@ describe("T1 DistillMark", () => {
 });
 
 describe("T1 no Collide in the UI strings", () => {
-  const files = () => sources(at("src"), /\.(ts|tsx)$/).filter((f) => !/\.test\.(ts|tsx)$/.test(f));
+  // src/model/ holds data ids (front-matter source.app), not user-visible strings; skipped as src/contract/ was in Jolt (ISSUES row 8). Planner-approved (A).
+  const files = () =>
+    sources(at("src"), /\.(ts|tsx)$/).filter((f) => !/\.test\.(ts|tsx)$/.test(f) && !f.slice(appDir.length).split("\\").join("/").startsWith("src/model/"));
 
   it("src/ has no 'Collide' outside comments and the string 'Send to Collide'", () => {
     const found: string[] = [];
