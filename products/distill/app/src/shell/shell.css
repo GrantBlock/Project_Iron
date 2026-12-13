@@ -99,3 +99,9 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .dialog { position: fixed; left: 12px; bottom: 40px; width: 260px; padding: 12px; border-radius: var(--r-panel); background: var(--raised); border: var(--border-w) solid var(--line-2); box-shadow: var(--shadow); z-index: 60; display: flex; flex-direction: column; gap: 8px; }
 .dialog .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .ctl[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* T3 minimal library rows (T4 replaces them). Tokens only. */
+.library { margin: 4px 0 8px; }
+.library-name { margin: 4px 0 2px; font-size: var(--fs-sm); font-weight: var(--title-weight); color: var(--t2); }
+.note-rows { list-style: none; margin: 0; padding: 0; }
+.note-row { padding: 2px 6px; font-size: var(--fs-sm); color: var(--t2); border-radius: var(--radius-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-row:hover { background: var(--sunk); }

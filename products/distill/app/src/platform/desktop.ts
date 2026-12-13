@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The desktop implementation of the platform interface (T1): calls the preload bridge window.distill
 // (electron/preload.cjs).
-import type { Platform, PlatformInfo } from "./types";
+import { z } from "zod";
+import type { LibraryView, Platform, PlatformInfo } from "./types";
 
 export interface DistillBridge {
   info(): Promise<PlatformInfo>;
+  libraries(): Promise<unknown>;
 }
 
 declare global {
@@ -18,7 +20,18 @@ const bridge = (): DistillBridge => {
   return window.distill;
 };
 
+const libraryView = z.object({
+  id: z.string(),
+  name: z.string(),
+  scope: z.enum(["local", "shared"]),
+  isObsidianVault: z.boolean(),
+  reachable: z.boolean(),
+  status: z.enum(["local", "online", "offline", "no-host"]),
+  notes: z.array(z.string()),
+});
+
 export const desktop: Platform = {
+  libraries: async (): Promise<LibraryView[]> => z.array(libraryView).parse(await bridge().libraries()),
   info: async () => {
     const i = await bridge().info();
     return { kind: "desktop", version: i.version };

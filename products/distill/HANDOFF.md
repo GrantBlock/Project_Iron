@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | T1 | Scaffold, `platform` interface, icon, reference harness, `__distill` hook | Done (13:53Z): Vitest 16, e2e 22, Electron 6, ref design 8 + app 8, lint/build/build:web clean; review 1 round PASS (7 nits for later tasks: CSP, will-redirect/permission guards, IPC sender check); ISSUES 11-17. **For Grant:** 44 px collapsed strip (ISSUES 11); full-width header vs design's sidebar header (ISSUES 13) |
 | T2 | Note model: front-matter, ULID, title rules, Obsidian parse | Done (14:12Z): Vitest 306, e2e 22, Electron 6, ref design 8 + app 8, lint/build/build:web clean; byte-exact front-matter edits (byte-level splice; 3000-note fuzz in review), ULID, title/file-name rules, Obsidian parse, 50 invented fixtures incl. an Obsidian vault; review 2 rounds (collide id plain, reserved names before the first dot, invalid UTF-8 kept); ISSUES 18 (Resolved), 19. **For Grant:** Lydia's T1 no-Collide check skips `src/model/` (Planner accepted, Jolt precedent); `con.txt` → `con_.txt` (A); ISSUES 19 nit 4 (invalid YAML front-matter + first save) |
-| T3 | Libraries and store, fs adapter + watcher, contract + fake server, trash, no-host mode | **Parked** (14:24Z) on `distill/T3-store` (ad30ec7): tests db64415 + Planner-approved test fix 806bc1a (ISSUES 20, Resolved); build c8089b5/c992aa5/a264b66 (store Local + Shared, Netting contract, fake Netting server, libraries, sidebar rows, `libraries`/`syncState` in `state()`); Vitest 362/362, e2e 22, Electron 7, lint/build clean. **Review r1: CHANGES REQUESTED** (`reviews/T3-review-r1.md`): 4 must-fix in the Local adapter (symlink escape out of the library root; `.obsidian/` protection case-sensitive; watcher reports own move/delete of `.assets/` as external; external edit reported as `create` not `change`). Round 2 is the last allowed. ISSUES 21–22 deferred (A) |
+| T3 | Libraries and store, fs adapter + watcher, contract + fake server, trash, no-host mode | Done (19:08Z): Vitest 378, e2e 22, Electron 7 (xvfb), ref design 8 + app 8, lint/build/build:web clean (423 total, 0 skipped); store Local + Shared, Netting contract + fake server, watcher, trash, no-host mode; review 2 rounds (r1: symlink escape, `.obsidian` case, watcher echo of `.assets/`, `create` vs `change`; r2 PASS); ISSUES 20 (Resolved), 21, 23–25 deferred (A). **For Grant:** defer should-fix 5+6 together (row 21, next write IPC bundles `src/store`); `normPath` refuses `:` and trailing dot/space on every platform (row 25) |
 | T4 | Sidebar: Recent, Pinned, LOCAL / SHARED, badges, Share / Make local | Not started |
 | T5 | Live-preview editor, tabs, Source toggle, autosave, paste image | Not started |
 | T6 | Links, backlinks, tags, Properties, Outline, rename updates links | Not started |
@@ -30,16 +30,12 @@
 
 ## Next task
 
-**Resume T3 review round 1 fixes** on `distill/T3-store` (check it out; do not cut a new branch):
-1. Lydia adds tests for Farengar's must-fixes 1–4 (`reviews/T3-review-r1.md`): symlink leaf and ancestor pointing outside the root refused for read/create/write/move/delete; `.Obsidian/` (any case) protected in every filter, Local and Shared; own `move`/`delete` of a note with `.assets/` not reported as external; an external edit of an existing file reported as `change` (seed `known` at `watch()` start). Planner approval for these test additions is given here.
-2. Hrongar fixes them (and should-fix 8: Shared `read` refuses a reply without ETag; `restore` checks the trash path), runs every suite.
-3. Farengar review round 2 (last). Two failed Coder cycles → Blocked, row in `ISSUES.md`, go on with T5.
-4. Lydia retest, `reports/T3.md`; Planner squash-merges into `distill/run`.
-Then T5 → T4 → T6 → T8 → T7 → T14 (PLAN.md order). The first task that adds a write IPC (T4 or T5) must bundle `src/native/` + `src/store/` into the main process (ISSUES 21), and add the credential method and host config to `platform` (review r1 #5).
+**T4** Sidebar: Recent, Pinned, LOCAL / SHARED, badges, Share / Make local (branch `distill/T4-sidebar` from `distill/run`). Then T5, T6, T7, T8, T14 (board order, Planner's brief 2026-12-13), then stretch T9, T10, T12, T13, T16, and T15 last. The first task that adds a write IPC (T4 or T5) must bundle `src/native/` + `src/store/` into the main process (ISSUES 21) and add the credential method and host config to `platform` (review r1 #5). T4 also takes Farengar's r2 nits: unsupported file names shown, not hidden; `unauthorized` in `status()`; same-day double delete (ISSUES 23).
 
 ## Run log
 
 - **Session 2 start (UTC): 2026-12-13 18:57Z** (12:57 PM Central, daytime run on Grant's 1:00 PM go-ahead). Merged `origin/claude/wizardly-mccarthy-8aivw6` (run-queue + plan log lines; 79b2d8d); push check passed.
+- 19:08Z: T3 round 2 done on `distill/T3-store`: tests b224461 (Lydia, 16 new), fixes c26dff1 (Hrongar), review r2 PASS dbcd85d (Farengar), retest c8a90ba (Lydia, 423 pass); squash-merged into `distill/run`.
 
 - 13:34Z: `distill/run` cut from c349330 + `origin/jolt/run` (merge 8606f1d); push check passed.
 - Run files written: `PLAN.md`, `PROGRESS.md`, `ISSUES.md` (1–10, (A)), `TESTER-NOTES.md`, `tickets/T1.md`–`T16.md`.

@@ -4,9 +4,9 @@
 // sidebars and the Appearance dialog.
 import { useEffect, useLayoutEffect, useState } from "react";
 import { DistillMark } from "./ds";
-import type { Platform } from "./platform/types";
+import type { LibraryView, Platform } from "./platform/types";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, type ColumnState } from "./shell/refState";
+import { ACCENT, report, type ColumnState, type SyncState } from "./shell/refState";
 
 export interface AppProps {
   platform: Platform;
@@ -21,6 +21,7 @@ export function App({ platform, kind }: AppProps) {
   const [right, setRight] = useState<ColumnState>("expanded");
   const [appearance, setAppearance] = useState(false);
   const [version, setVersion] = useState("");
+  const [libraries, setLibraries] = useState<LibraryView[]>([]);
 
   useEffect(() => {
     platform.info().then(
@@ -29,12 +30,26 @@ export function App({ platform, kind }: AppProps) {
     );
   }, [platform]);
 
+  useEffect(() => {
+    // The web build has no libraries yet (T13); a missing or broken settings file is an empty list, not an error.
+    if (kind !== "desktop") return;
+    try {
+      platform.libraries().then(setLibraries, () => setLibraries([]));
+    } catch {
+      setLibraries([]);
+    }
+  }, [platform, kind]);
+
   useLayoutEffect(() => {
     applyTheme(prefs.theme, prefs.aura, document.documentElement, prefersDark());
   }, [prefs]);
 
+  const shared = libraries.filter((l) => l.scope === "shared");
+  const syncState: SyncState = shared.length === 0 || shared.every((l) => l.status === "no-host") ? "no-host" : shared.some((l) => l.status === "online") ? "online" : "offline";
+  const local = libraries.filter((l) => l.scope === "local");
+
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, tabs: [], activeTab: null, syncState: "no-host" });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, tabs: [], activeTab: null, libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState });
 
   const setTheme = (theme: Theme) => {
     savePref("theme", theme);
@@ -74,14 +89,24 @@ export function App({ platform, kind }: AppProps) {
             <button type="button" className="ctl" disabled>
               New note
             </button>
-            <h2 className="label">LOCAL</h2>
-            <p className="empty-line" data-testid="empty-local">
-              No local library yet
-            </p>
-            <h2 className="label">SHARED</h2>
-            <p className="empty-line" data-testid="empty-shared">
-              No shared libraries
-            </p>
+            <div data-testid="library-list">
+              <h2 className="label">LOCAL</h2>
+              {local.length === 0 ? (
+                <p className="empty-line" data-testid="empty-local">
+                  No local library yet
+                </p>
+              ) : (
+                local.map((l) => <LibraryRows key={l.id} lib={l} />)
+              )}
+              <h2 className="label">SHARED</h2>
+              {shared.length === 0 ? (
+                <p className="empty-line" data-testid="empty-shared">
+                  No shared libraries
+                </p>
+              ) : (
+                shared.map((l) => <LibraryRows key={l.id} lib={l} />)
+              )}
+            </div>
             <h2 className="label">Tags</h2>
             <p className="empty-line">No tags</p>
           </div>
@@ -132,5 +157,27 @@ export function App({ platform, kind }: AppProps) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Minimal library rows (T3); T4 replaces them and keeps the test ids. */
+function LibraryRows({ lib }: { lib: LibraryView }) {
+  const noteName = (p: string) => p.slice(p.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+  return (
+    <section className="library" data-testid={`library-${lib.id}`}>
+      <h3 className="library-name">{lib.name}</h3>
+      {lib.scope === "shared" && lib.status !== "online" && (
+        <p className="empty-line" data-testid={`library-${lib.id}-status`}>
+          {lib.status === "offline" ? "Netting host offline" : "No Netting host"}
+        </p>
+      )}
+      <ul className="note-rows">
+        {lib.notes.map((p) => (
+          <li key={p} className="note-row" data-testid="note-row" title={p}>
+            {noteName(p)}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

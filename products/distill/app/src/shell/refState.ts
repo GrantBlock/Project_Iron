@@ -14,7 +14,18 @@ export interface DistillState {
   columns: { left: ColumnState; right: ColumnState };
   tabs: unknown[];
   activeTab: string | null;
-  syncState: "no-host";
+  libraries: LibraryState[];
+  /** No Shared library or no host configured => "no-host". */
+  syncState: SyncState;
+}
+
+export type SyncState = "no-host" | "online" | "offline";
+export interface LibraryState {
+  id: string;
+  name: string;
+  scope: "local" | "shared";
+  isObsidianVault: boolean;
+  reachable: boolean;
 }
 
 /** The slate accent (SPEC O17, ISSUES 5); the same value as --distill-accent in shell.css. */
@@ -22,7 +33,7 @@ export const ACCENT = "#5C7474";
 
 let current: DistillState | null = null;
 
-const copy = (s: DistillState): DistillState => ({ ...s, columns: { ...s.columns }, tabs: [...s.tabs] });
+const copy = (s: DistillState): DistillState => ({ ...s, columns: { ...s.columns }, tabs: [...s.tabs], libraries: s.libraries.map((l) => ({ ...l })) });
 
 /** The shell reports its state here on every render. */
 export function report(s: DistillState): void {

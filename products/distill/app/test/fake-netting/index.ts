@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Fake Netting server for tests and `pnpm dev:fake` (node:http only, localhost, free port). Contract: test/T3-CONTRACT.md.
+import { randomBytes } from "node:crypto";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
+import { BASE_PATH, CLIENT_HEADER, STALE_STATUS, mkdirRequest, moveRequest, restoreRequest, type ChangeEvent } from "../../src/netting/contract";
+
+export interface FakeNetting {
+  url: string;
+  port: number;
+  token: string;
+  stop(): Promise<void>;
+  setOffline(offline: boolean): void;
+  seed(path: string, content: string | Uint8Array): string;
+  externalWrite(path: string, content: string | Uint8Array): string;
+  externalDelete(path: string): void;
+  read(path: string): Uint8Array | null;
+  rev(path: string): string | null;
+  list(prefix: string): string[];
+  cursor(): number;
+}
+
+const toBytes = (c: string | Uint8Array) => (typeof c === "string" ? new TextEncoder().encode(c) : new Uint8Array(c));
+const clean = (p: string) => p.split("/").filter((s) => s && s !== ".").join("/");
+const bad = (p: string) => p.split("/").includes("..");
+const assetsOf = (p: string) => p.replace(/\.md$/i, "") + ".assets";
+const parentOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+
+export async function startFakeNetting(opts: { token?: string } = {}): Promise<FakeNetting> {
+  const token = opts.token ?? randomBytes(16).toString("hex");
+  const files = new Map<string, { bytes: Uint8Array; rev: string }>();
+  const dirs = new Set<string>();
+  const trashMeta = new Map<string, { originalPath: string; deletedAt: string; root: string }>();
+  const events: ChangeEvent[] = [];
+  const streams = new Set<{ res: ServerResponse; paths: string }>();
+  const sockets = new Set<Socket>();
+  let offline = false;
+  let revN = 0;
+  const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
+
+  const emit = (type: ChangeEvent["type"], path: string, client?: string) => {
+    const ev: ChangeEvent = { cursor: events.length + 1, type, path, rev: files.get(path)?.rev, client };
+    events.push(ev);
+    for (const s of streams) if (match(ev.path, s.paths)) send(s.res, ev);
+  };
+  const match = (p: string, paths: string) => !paths || paths.split(",").some((r) => p === r || p.startsWith(clean(r) + "/"));
+  const send = (res: ServerResponse, ev: ChangeEvent) => res.write(`id: ${ev.cursor}\ndata: ${JSON.stringify(ev)}\n\n`);
+  const put = (path: string, bytes: Uint8Array, client?: string) => {
+    const existed = files.has(path);
+    const rev = newRev();
+    files.set(path, { bytes, rev });
+    emit(existed ? "change" : "create", path, client);
+    return rev;
+  };
+  const isDir = (p: string) => !p || dirs.has(p) || [...files.keys()].some((f) => f.startsWith(p + "/"));
+  /** Move a file and every file/dir under `<from>.assets` style prefix. */
+  const moveTree = (from: string, to: string, client?: string) => {
+    for (const [k, v] of [...files]) {
+      if (k === from || k.startsWith(from + "/")) {
+        const nk = to + k.slice(from.length);
+        files.delete(k);
+        emit("delete", k, client);
+        files.set(nk, v);
+        emit("create", nk, client);
+      }
+    }
+    for (const d of [...dirs]) if (d === from || d.startsWith(from + "/")) {
+      dirs.delete(d);
+      dirs.add(to + d.slice(from.length));
+    }
+  };
+  const exists = (p: string) => files.has(p) || isDir(p);
+
+  const body = (req: IncomingMessage) =>
+    new Promise<Uint8Array>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))));
+      req.on("error", reject);
+    });
+  const json = (res: ServerResponse, status: number, obj: unknown) => {
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(obj));
+  };
+  const jsonBody = async (req: IncomingMessage) => JSON.parse(new TextDecoder().decode(await body(req))) as unknown;
+
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.headers.authorization !== `Bearer ${token}`) return json(res, 401, { error: "unauthorized" });
+    const u = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (!u.pathname.startsWith(BASE_PATH + "/")) return json(res, 404, { error: "not found" });
+    const route = u.pathname.slice(BASE_PATH.length);
+    const client = typeof req.headers[CLIENT_HEADER.toLowerCase()] === "string" ? (req.headers[CLIENT_HEADER.toLowerCase()] as string) : undefined;
+    const method = req.method ?? "GET";
+
+    if (route === "/changes" && method === "GET") {
+      const paths = u.searchParams.get("paths") ?? "";
+      const sinceRaw = u.searchParams.get("since");
+      const since = sinceRaw === null || sinceRaw === "" ? events.length : Number(sinceRaw);
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+      res.write(`event: ready\ndata: ${JSON.stringify({ cursor: events.length })}\n\n`);
+      for (const ev of events) if (ev.cursor > since && match(ev.path, paths)) send(res, ev);
+      const s = { res, paths };
+      streams.add(s);
+      req.on("close", () => streams.delete(s));
+      return;
+    }
+    if (route === "/files" && method === "GET") {
+      const dir = clean(u.searchParams.get("path") ?? "");
+      if (bad(dir)) return json(res, 400, { error: "bad-path" });
+      if (dir && !isDir(dir)) return json(res, files.has(dir) ? 400 : 404, { error: "not found" });
+      const seen = new Map<string, { name: string; path: string; kind: "file" | "dir"; rev?: string }>();
+      const pre = dir ? dir + "/" : "";
+      for (const [k, v] of files) if (k.startsWith(pre)) {
+        const rest = k.slice(pre.length);
+        const name = rest.split("/")[0];
+        if (rest.includes("/")) seen.set(name, { name, path: pre + name, kind: "dir" });
+        else seen.set(name, { name, path: k, kind: "file", rev: v.rev });
+      }
+      for (const d of dirs) if (d.startsWith(pre) && d.length > pre.length) {
+        const name = d.slice(pre.length).split("/")[0];
+        if (!seen.has(name)) seen.set(name, { name, path: pre + name, kind: "dir" });
+      }
+      return json(res, 200, { entries: [...seen.values()] });
+    }
+    if (route === "/files/move" && method === "POST") {
+      const r = moveRequest.safeParse(await jsonBody(req));
+      if (!r.success) return json(res, 400, { error: "invalid" });
+      const from = clean(r.data.from);
+      const to = clean(r.data.to);
+      if (bad(from) || bad(to)) return json(res, 400, { error: "bad-path" });
+      if (!files.has(from)) return json(res, 404, { error: "not found" });
+      const hasAssets = from.endsWith(".md") && isDir(assetsOf(from));
+      if (exists(to) || (hasAssets && exists(assetsOf(to)))) return json(res, STALE_STATUS, { error: "exists" });
+      moveTree(from, to, client);
+      if (hasAssets) moveTree(assetsOf(from), assetsOf(to), client);
+      return json(res, 200, { path: to });
+    }
+    if (route === "/files/mkdir" && method === "POST") {
+      const r = mkdirRequest.safeParse(await jsonBody(req));
+      if (!r.success || bad(r.data.path)) return json(res, 400, { error: "invalid" });
+      const p = clean(r.data.path);
+      for (let d = p; d; d = parentOf(d)) dirs.add(d);
+      return json(res, 200, { path: p });
+    }
+    if (route === "/files/restore" && method === "POST") {
+      const r = restoreRequest.safeParse(await jsonBody(req));
+      if (!r.success) return json(res, 400, { error: "invalid" });
+      const t = clean(r.data.trashPath);
+      const meta = trashMeta.get(t);
+      if (!meta || !files.has(t)) return json(res, 404, { error: "not found" });
+      const hasAssets = isDir(assetsOf(t));
+      if (exists(meta.originalPath) || (hasAssets && exists(assetsOf(meta.originalPath)))) return json(res, STALE_STATUS, { error: "exists" });
+      moveTree(t, meta.originalPath, client);
+      if (hasAssets) moveTree(assetsOf(t), assetsOf(meta.originalPath), client);
+      trashMeta.delete(t);
+      return json(res, 200, { path: meta.originalPath });
+    }
+    if (route === "/trash" && method === "GET") {
+      const root = clean(u.searchParams.get("root") ?? "");
+      const entries = [...trashMeta].filter(([, m]) => m.root === root).map(([trashPath, m]) => ({ trashPath, originalPath: m.originalPath, deletedAt: m.deletedAt }));
+      return json(res, 200, { entries });
+    }
+    if (route.startsWith("/files/")) {
+      const path = clean(decodeURIComponent(route.slice("/files/".length)));
+      if (!path || bad(path)) return json(res, 400, { error: "bad-path" });
+      if (method === "GET") {
+        const f = files.get(path);
+        if (!f) return json(res, 404, { error: "not found" });
+        res.writeHead(200, { "Content-Type": "application/octet-stream", ETag: `"${f.rev}"` });
+        return res.end(Buffer.from(f.bytes));
+      }
+      if (method === "PUT") {
+        const bytes = await body(req);
+        const cur = files.get(path);
+        if (req.headers["if-none-match"] === "*") {
+          if (cur || isDir(path)) return json(res, STALE_STATUS, { rev: cur?.rev ?? "" });
+        } else {
+          const ifMatch = String(req.headers["if-match"] ?? "").replace(/^W\//, "").replace(/"/g, "");
+          if (!cur) return json(res, 404, { error: "not found" });
+          if (ifMatch !== cur.rev) return json(res, STALE_STATUS, { rev: cur.rev });
+        }
+        return json(res, 200, { rev: put(path, bytes, client) });
+      }
+      if (method === "DELETE") {
+        const root = clean(u.searchParams.get("root") ?? "");
+        const date = u.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: "invalid" });
+        if (!files.has(path)) return json(res, 404, { error: "not found" });
+        const rel = root && path.startsWith(root + "/") ? path.slice(root.length + 1) : path;
+        const base = root ? `${root}/.distill/trash/${date}` : `.distill/trash/${date}`;
+        const trashPath = `${base}/${rel}`;
+        if (files.has(trashPath)) return json(res, STALE_STATUS, { error: "exists" });
+        const hasAssets = path.endsWith(".md") && isDir(assetsOf(path));
+        moveTree(path, trashPath, client);
+        if (hasAssets) moveTree(assetsOf(path), assetsOf(trashPath), client);
+        trashMeta.set(trashPath, { originalPath: path, deletedAt: new Date(`${date}T00:00:00Z`).toISOString(), root });
+        return json(res, 200, { trashPath });
+      }
+    }
+    return json(res, 404, { error: "not found" });
+  };
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch(() => {
+      if (!res.headersSent) json(res, 500, { error: "server" });
+      else res.end();
+    });
+  });
+  server.on("connection", (s) => {
+    if (offline) {
+      s.destroy();
+      return;
+    }
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  const killAll = () => {
+    for (const s of streams) s.res.destroy();
+    streams.clear();
+    for (const s of sockets) s.destroy();
+    sockets.clear();
+  };
+
+  return {
+    url: `http://127.0.0.1:${port}${BASE_PATH}`,
+    port,
+    token,
+    stop: () =>
+      new Promise<void>((r) => {
+        killAll();
+        server.close(() => r());
+      }),
+    setOffline(o) {
+      offline = o;
+      if (o) killAll();
+    },
+    seed: (path, content) => put(clean(path), toBytes(content)),
+    externalWrite: (path, content) => put(clean(path), toBytes(content)),
+    externalDelete(path) {
+      const p = clean(path);
+      if (files.delete(p)) emit("delete", p);
+    },
+    read: (path) => files.get(clean(path))?.bytes ?? null,
+    rev: (path) => files.get(clean(path))?.rev ?? null,
+    list: (prefix) => [...files.keys()].filter((k) => k.startsWith(prefix)).sort(),
+    cursor: () => events.length,
+  };
+}

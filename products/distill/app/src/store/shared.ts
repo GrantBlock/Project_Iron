@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Shared library adapter over the Netting contract (src/netting/contract.ts). fetch passed in; token read per call, never stored.
+import type { z } from "zod";
+import {
+  CLIENT_HEADER,
+  STALE_STATUS,
+  changeEvent,
+  conflictResponse,
+  deleteResponse,
+  listResponse,
+  moveResponse,
+  putResponse,
+  readyEvent,
+  trashResponse,
+} from "../netting/contract";
+import { dateStamp, isHiddenName, isHiddenPath, normPath, renameTarget, trashOriginal, writable } from "./paths";
+import { StoreError, type Entry, type Store, type StoreStatus, type WatchEvent, type Watcher } from "./types";
+
+/** A copy with its own ArrayBuffer, which fetch accepts as a body. */
+const toBody = (b: Uint8Array): ArrayBuffer => b.slice().buffer as ArrayBuffer;
+const encodePath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
+
+export function createSharedStore(deps: {
+  library: { id: string; root: string };
+  baseUrl: string | null;
+  credentials: { get(): Promise<string | null> };
+  fetch?: typeof fetch;
+  now?: () => Date;
+}): Store {
+  const root = deps.library.root.split("/").filter(Boolean).join("/");
+  const doFetch = deps.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const now = deps.now ?? (() => new Date());
+  const clientId = `distill-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  const full = (rel: string) => (rel ? `${root}/${rel}` : root);
+  /** A host path as a library-relative one, or null if it is outside the library or not a clean path (defence in depth). */
+  const toRel = (hostPath: string): string | null => {
+    if (hostPath === root) return "";
+    if (!hostPath.startsWith(root + "/")) return null;
+    try {
+      return normPath(hostPath.slice(root.length + 1));
+    } catch {
+      return null;
+    }
+  };
+  const watchers = new Set<Watcher>();
+
+  async function call(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Response> {
+    if (!deps.baseUrl) throw new StoreError("no-host");
+    const token = await deps.credentials.get();
+    const headers = new Headers(init.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    headers.set(CLIENT_HEADER, clientId);
+    let res: Response;
+    try {
+      res = await doFetch(deps.baseUrl + path, { ...init, headers, signal });
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      throw new StoreError("offline");
+    }
+    if (res.status === 401) throw new StoreError("unauthorized");
+    return res;
+  }
+  async function parse<T extends z.ZodTypeAny>(res: Response, schema: T): Promise<z.infer<T>> {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new StoreError("invalid", "bad JSON from host");
+    }
+    const r = schema.safeParse(body);
+    if (!r.success) throw new StoreError("invalid", "unexpected reply from host");
+    return r.data;
+  }
+  const fail = (res: Response): never => {
+    if (res.status === 404) throw new StoreError("not-found");
+    if (res.status === STALE_STATUS) throw new StoreError("exists");
+    if (res.status === 400) throw new StoreError("bad-path");
+    throw new StoreError("invalid", `host answered ${res.status}`);
+  };
+  const postJson = (path: string, obj: unknown) =>
+    call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) });
+
+  const store: Store = {
+    async list(folder) {
+      const f = normPath(folder, true);
+      const res = await call(`/files?scope=shared&path=${encodeURIComponent(full(f))}`);
+      if (res.status === 404 && f === "") return [];
+      if (!res.ok) fail(res);
+      const { entries } = await parse(res, listResponse);
+      const out: Entry[] = [];
+      for (const e of entries) {
+        if (isHiddenName(e.name)) continue;
+        const rel = toRel(e.path);
+        if (rel === null || !rel) continue;
+        out.push({ name: e.name, path: rel, kind: e.kind, ...(e.rev ? { rev: e.rev } : {}) });
+      }
+      return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    },
+    async read(path) {
+      const p = normPath(path);
+      const res = await call(`/files/${encodePath(full(p))}`);
+      if (!res.ok) fail(res);
+      const rev = (res.headers.get("etag") ?? "").replace(/^W\//, "").replace(/"/g, "");
+      if (!rev) throw new StoreError("invalid", "no ETag from host"); // a later write would send If-Match: ""
+      return { bytes: new Uint8Array(await res.arrayBuffer()), rev };
+    },
+    async create(path, bytes) {
+      const p = writable(path);
+      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-None-Match": "*" }, body: toBody(bytes) });
+      if (!res.ok) fail(res);
+      return { rev: (await parse(res, putResponse)).rev };
+    },
+    async write(path, bytes, opts) {
+      const p = writable(path);
+      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-Match": opts.baseRev }, body: toBody(bytes) });
+      if (res.status === STALE_STATUS) return { ok: false, conflict: true, serverRev: (await parse(res, conflictResponse)).rev };
+      if (!res.ok) fail(res);
+      return { ok: true, rev: (await parse(res, putResponse)).rev };
+    },
+    async mkdir(path) {
+      const p = writable(path);
+      const res = await postJson("/files/mkdir", { path: full(p) });
+      if (!res.ok) fail(res);
+    },
+    async move(path, to) {
+      const from = writable(path);
+      const dest = writable(to);
+      const res = await postJson("/files/move", { from: full(from), to: full(dest) });
+      if (!res.ok) fail(res);
+      const rel = toRel((await parse(res, moveResponse)).path);
+      if (rel === null) throw new StoreError("invalid");
+      return { path: rel };
+    },
+    async rename(path, newName) {
+      return store.move(path, renameTarget(path, newName));
+    },
+    async delete(path) {
+      const p = writable(path);
+      const res = await call(`/files/${encodePath(full(p))}?root=${encodeURIComponent(root)}&date=${dateStamp(now())}`, { method: "DELETE" });
+      if (!res.ok) fail(res);
+      const rel = toRel((await parse(res, deleteResponse)).trashPath);
+      if (rel === null) throw new StoreError("invalid");
+      return { trashPath: rel };
+    },
+    async restore(trashPath) {
+      const t = normPath(trashPath);
+      writable(trashOriginal(t)); // checked here too, before the host is asked
+      const res = await postJson("/files/restore", { root, trashPath: full(t) });
+      if (!res.ok) fail(res);
+      const rel = toRel((await parse(res, moveResponse)).path);
+      if (rel === null) throw new StoreError("invalid");
+      return { path: rel };
+    },
+    async listTrash() {
+      const res = await call(`/trash?root=${encodeURIComponent(root)}`);
+      if (!res.ok) fail(res);
+      const { entries } = await parse(res, trashResponse);
+      return entries.flatMap((e) => {
+        const t = toRel(e.trashPath);
+        const o = toRel(e.originalPath);
+        return t !== null && o !== null ? [{ trashPath: t, originalPath: o, deletedAt: e.deletedAt }] : [];
+      });
+    },
+    async purge() {
+      throw new StoreError("invalid", "purge is not available on Shared libraries yet");
+    },
+    async status(): Promise<StoreStatus> {
+      if (!deps.baseUrl) return "no-host";
+      try {
+        await call(`/files?scope=shared&path=${encodeURIComponent(root)}`);
+        return "online";
+      } catch (e) {
+        if (e instanceof StoreError && e.code === "unauthorized") return "online";
+        return "offline";
+      }
+    },
+    watch(cb: (e: WatchEvent) => void): Watcher {
+      if (!deps.baseUrl) return { ready: Promise.resolve(), close: () => undefined };
+      let closed = false;
+      let cursor: number | null = null;
+      let ac: AbortController | null = null;
+      let resolveReady: () => void = () => undefined;
+      const ready = new Promise<void>((r) => (resolveReady = r));
+      const handleBlock = (block: string) => {
+        let ev = "message";
+        let data = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) ev = line.slice(6).trim();
+          else if (line.startsWith("data:")) data += line.slice(5).trim();
+        }
+        if (!data) return;
+        let obj: unknown;
+        try {
+          obj = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (ev === "ready") {
+          const r = readyEvent.safeParse(obj);
+          if (r.success && cursor === null) cursor = r.data.cursor;
+          resolveReady();
+          return;
+        }
+        const r = changeEvent.safeParse(obj);
+        if (!r.success) return;
+        cursor = Math.max(cursor ?? 0, r.data.cursor);
+        if (r.data.client === clientId) return;
+        const rel = toRel(r.data.path);
+        if (!rel || isHiddenPath(rel)) return;
+        cb({ type: r.data.type, path: rel });
+      };
+      const loop = async () => {
+        while (!closed) {
+          ac = new AbortController();
+          try {
+            const since = cursor === null ? "" : String(cursor);
+            const res = await call(`/changes?paths=${encodeURIComponent(root)}&since=${since}`, { headers: { Accept: "text/event-stream" } }, ac.signal);
+            if (res.ok && res.body) {
+              const reader = res.body.getReader();
+              const dec = new TextDecoder();
+              let buf = "";
+              for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += dec.decode(value, { stream: true });
+                // SSE lines may end in CRLF, CR or LF; a CR at the end of a chunk waits for the next one (it may be CRLF).
+                const cr = buf.endsWith("\r") ? "\r" : "";
+                buf = buf.slice(0, buf.length - cr.length).replace(/\r\n?/g, "\n") + cr;
+                let i: number;
+                while ((i = buf.indexOf("\n\n")) >= 0) {
+                  handleBlock(buf.slice(0, i));
+                  buf = buf.slice(i + 2);
+                }
+              }
+            }
+          } catch {
+            /* offline or aborted: retry below */
+          }
+          resolveReady();
+          if (!closed) await new Promise((r) => setTimeout(r, 1000));
+        }
+      };
+      void loop();
+      const w: Watcher = {
+        ready,
+        close() {
+          closed = true;
+          ac?.abort();
+          resolveReady();
+          watchers.delete(w);
+        },
+      };
+      watchers.add(w);
+      return w;
+    },
+    async close() {
+      for (const w of [...watchers]) w.close();
+    },
+  };
+  return store;
+}

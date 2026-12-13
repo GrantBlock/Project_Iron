@@ -10,4 +10,5 @@ export const notOnWeb = (what: string): never => {
 
 export const web: Platform = {
   info: async () => ({ kind: "web", version: pkg.version }),
+  libraries: () => notOnWeb("Libraries"),
 };
