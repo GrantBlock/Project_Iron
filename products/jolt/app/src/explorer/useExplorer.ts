@@ -973,7 +973,13 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       const load = drag.current;
       drag.current = null;
       if (!load) return;
-      void transfer(load.items, target, { drag: true, shift });
+      // A drop that did its work leaves nothing selected (A, ISSUES 21); a cancelled or refused one keeps the selection.
+      void transfer(load.items, target, { drag: true, shift }).then((done) => {
+        if (done) {
+          setSelection([]);
+          anchor.current = null;
+        }
+      });
     },
     [transfer],
   );
