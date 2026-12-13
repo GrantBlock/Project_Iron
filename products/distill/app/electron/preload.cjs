@@ -13,4 +13,5 @@ async function call(channel, ...args) {
 
 contextBridge.exposeInMainWorld("distill", {
   info: () => call("distill:info"),
+  libraries: () => call("distill:libraries"),
 });

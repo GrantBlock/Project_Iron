@@ -16,6 +16,8 @@ import {
 import { dateStamp, normPath, renameTarget, writable } from "./paths";
 import { StoreError, type Entry, type Store, type StoreStatus, type WatchEvent, type Watcher } from "./types";
 
+/** A copy with its own ArrayBuffer, which fetch accepts as a body. */
+const toBody = (b: Uint8Array): ArrayBuffer => b.slice().buffer as ArrayBuffer;
 const encodePath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
 export function createSharedStore(deps: {
@@ -94,13 +96,13 @@ export function createSharedStore(deps: {
     },
     async create(path, bytes) {
       const p = writable(path);
-      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-None-Match": "*" }, body: bytes });
+      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-None-Match": "*" }, body: toBody(bytes) });
       if (!res.ok) fail(res);
       return { rev: (await parse(res, putResponse)).rev };
     },
     async write(path, bytes, opts) {
       const p = writable(path);
-      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-Match": opts.baseRev }, body: bytes });
+      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-Match": opts.baseRev }, body: toBody(bytes) });
       if (res.status === STALE_STATUS) return { ok: false, conflict: true, serverRev: (await parse(res, conflictResponse)).rev };
       if (!res.ok) fail(res);
       return { ok: true, rev: (await parse(res, putResponse)).rev };
