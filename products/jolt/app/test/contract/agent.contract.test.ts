@@ -2,7 +2,8 @@
 // @vitest-environment node
 // T2 contract tests for the fake Netting Agent (Lydia, written before the code). Contract: ../CONTRACT-TESTS.md.
 // The Agent is started with the fake core's URL and relays core calls under /v1/core/* (Jolt never calls core).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -315,6 +316,40 @@ describe("fake agent: local files (rooted in a temp folder; protected folders ne
     expect(t.status).toBe(200);
     expect((t.json as { ok?: unknown }).ok).toBe(true);
     expect(await names(join(root(), "Documents"))).not.toContain("renamed.txt");
+  });
+
+  it("symlinks inside the root that point outside it or at a protected folder are 403 on every local call", async () => {
+    const outside = mkdtempSync(join(tmpdir(), "jolt-t2-outside-"));
+    writeFileSync(join(outside, "secret.txt"), "outside the root");
+    symlinkSync(outside, join(root(), "linkout"), "dir");
+    symlinkSync(join(root(), ".ssh"), join(root(), "linkssh"), "dir");
+    symlinkSync(join(root(), "AppData", "Roaming", "Microsoft", "Credentials"), join(root(), "linkcred"), "dir");
+    symlinkSync(join(outside, "secret.txt"), join(root(), "linkfile.txt"), "file");
+    const targets: [string, string][] = [
+      ["linkout", "secret.txt"],
+      ["linkssh", "id_t2_fake"],
+      ["linkcred", "blob"],
+    ];
+    for (const [link, inner] of targets) {
+      const dir = join(root(), link);
+      const file = join(dir, inner);
+      expectError(await get(agent.url, "/v1/local/list" + q({ path: dir })), 403);
+      expectError(await get(agent.url, "/v1/local/file" + q({ path: file })), 403);
+      expectError(await post(agent.url, "/v1/local/write", { path: join(dir, "new-t2.txt"), contentBase64: b64("x") }), 403);
+      expectError(await post(agent.url, "/v1/local/write", { path: file, contentBase64: b64("x") }), 403);
+      expectError(await post(agent.url, "/v1/local/rename", { path: file, newName: "renamed-t2" }), 403);
+      expectError(await post(agent.url, "/v1/local/trash", { path: file }), 403);
+      // The link itself as the target of rename or trash.
+      expectError(await post(agent.url, "/v1/local/rename", { path: dir, newName: "renamed-link" }), 403);
+      expectError(await post(agent.url, "/v1/local/trash", { path: dir }), 403);
+    }
+    expectError(await get(agent.url, "/v1/local/file" + q({ path: join(root(), "linkfile.txt") })), 403);
+    expectError(await post(agent.url, "/v1/local/write", { path: join(root(), "linkfile.txt"), contentBase64: b64("x") }), 403);
+    expectError(await post(agent.url, "/v1/local/trash", { path: join(root(), "linkfile.txt") }), 403);
+    // Nothing was written outside, and the links are not listed as readable folders.
+    expect((await get(agent.url, "/v1/local/list" + q({ path: outside }))).status).toBe(403);
+    const listed = expectSchema(LocalListResponseSchema, (await get(agent.url, "/v1/local/list" + q({ path: root() }))).json).items.map((i) => i.name);
+    for (const n of ["linkout", "linkssh", "linkcred", "linkfile.txt"]) expect(listed).not.toContain(n);
   });
 
   it("bad input is 400", async () => {
