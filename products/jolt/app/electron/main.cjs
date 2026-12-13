@@ -170,6 +170,14 @@ app.whenReady().then(async () => {
       clipboard.writeImage(image);
     },
   });
+  // T7: pins and other PCs' clips through the Agent's core relay; the main process pins its own copy of a clip.
+  const pinsMain = native.createPinsMain({
+    fetch: (url, init) => globalThis.fetch(url, init),
+    agentUrl,
+    clipboard: clips,
+    thisDevice: async () => (await shared.thisDevice()).id,
+    netting: () => agentClient.status().state,
+  });
   const clipLog = [];
   const ipcLog = testHook ? (channel, value) => clipLog.push(Object.freeze({ channel, json: JSON.stringify(value) })) : undefined;
   // T8: one separate always-on-top window per host request (src/native/picker.ts); the approval prompt and `open` go to the
@@ -198,13 +206,14 @@ app.whenReady().then(async () => {
     },
   });
   const hostApps = native.httpHostApps((url, init) => globalThis.fetch(url, init), agentUrl, agentClient);
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, ipcLog });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, pins: pinsMain, ipcLog });
   native.forwardHostApps(hostApps, contents, isAppUrl, () => {
     if (main && !main.isDestroyed()) showMain();
   });
   native.forwardNetting(agentClient, contents, isAppUrl);
   native.forwardItemChanged(agentClient, contents, isAppUrl);
   native.forwardClipChanges(agentClient, clips, contents, isAppUrl, ipcLog);
+  native.forwardPins(agentClient, pinsMain, contents, isAppUrl);
   agentClient.start();
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);

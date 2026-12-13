@@ -24,6 +24,14 @@ export const PeerListResponseSchema = z.object({
   stale: z.boolean().optional(),
   lastSeen: IsoDateSchema.optional(),
 });
+/** T7 (Draft, A): the clean, unpinned clips core knows for another PC (`GET /v1/peer/clips?device=`): metadata only, never
+ *  content, blobRef or a preview; an offline device answers its last-known list with `stale: true`. */
+export const PeerClipsResponseSchema = z.object({
+  device: z.string().min(1),
+  clips: z.array(ClipSchema),
+  stale: z.boolean().optional(),
+  lastSeen: IsoDateSchema.optional(),
+});
 export const QuotaSchema = z.object({ usedBytes: z.number().nonnegative(), limitBytes: z.number().positive() });
 
 export const MkdirRequestSchema = z.object({ path: SharedPathSchema });
@@ -47,6 +55,8 @@ export const CoreEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pin.removed"), id: z.string() }),
   z.object({ type: z.literal("device.online"), deviceId: z.string() }),
   z.object({ type: z.literal("device.offline"), deviceId: z.string() }),
+  // T7 (Draft, A): a device's list of peer clips changed (a capture, a delete, a pin added or removed for one of them).
+  z.object({ type: z.literal("peer.clips.changed"), deviceId: z.string().min(1) }),
 ]);
 
 export type DevicesResponse = z.infer<typeof DevicesResponseSchema>;
@@ -56,5 +66,6 @@ export type SearchResponse = z.infer<typeof SearchResponseSchema>;
 export type PinsResponse = z.infer<typeof PinsResponseSchema>;
 export type PeerPullResponse = z.infer<typeof PeerPullResponseSchema>;
 export type PeerListResponse = z.infer<typeof PeerListResponseSchema>;
+export type PeerClipsResponse = z.infer<typeof PeerClipsResponseSchema>;
 export type Quota = z.infer<typeof QuotaSchema>;
 export type CoreEvent = z.infer<typeof CoreEventSchema>;

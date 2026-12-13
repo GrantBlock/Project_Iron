@@ -16,6 +16,9 @@ export default async function globalSetup(): Promise<(() => Promise<void>) | und
     const { start: startAgent } = await import("../test/fakes/fakeAgent");
     core = await startCore({ port: CORE_PORT });
     agent = await startAgent({ port: AGENT_PORT, coreUrl: `http://127.0.0.1:${CORE_PORT}` });
+    // T7 (Lydia): the fake core seeds one pin (pin-seed-1). From T7 on Pinned lists core pins, and the T6 specs expect `Pinned · 0`, so the
+    // e2e run starts without it (T7-CONTRACT.md section 8). The contract tests use their own fake instances and keep it.
+    await fetch(`http://127.0.0.1:${CORE_PORT}/v1/pins/pin-seed-1`, { method: "DELETE" }).catch(() => undefined);
   } catch (e) {
     console.warn("[e2e global-setup] fakes not available, T2 specs will fail:", e instanceof Error ? e.message : e);
     return undefined;

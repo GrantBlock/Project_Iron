@@ -2,9 +2,10 @@
 // T2: the fake Netting core (SPEC "Netting core", test/CONTRACT-TESTS.md part 3). Node http on 127.0.0.1, everything in
 // memory, synthetic seed (./seed.ts). Every endpoint of the SPEC table: devices, fs (list, stat, file GET with Range, PUT
 // with ifVersion -> 409, mkdir, move, copy, trash, restore, delete from trash), search, pins, peer pull, quota and the
-// SSE stream /v1/events. Test controls: stop(), start() (same port, same data), setOnline(deviceId, online).
+// SSE stream /v1/events; T7 peer/clips and the test hooks /v1/test/peer-clips. Test controls: stop(), start() (same port, same data), setOnline(deviceId, online).
 // Test code only: the Electron main process loads it only unpackaged with JOLT_FAKES=1 (src/native/shell.ts).
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import {
   ClipSchema,
   CopyRequestSchema,
@@ -152,6 +153,11 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
     return { device, tree, path: checked };
   };
 
+  /** T7: a pin added or removed for a clip core knows as another PC's: that device's peer list changed. */
+  const peerChanged = (clipId: string) => {
+    const c = peerClips.get(clipId);
+    if (c) events.emit({ type: "peer.clips.changed", deviceId: c.deviceId });
+  };
   const changed = (path: string) => events.emit({ type: "fs.changed", path });
   const pathParam = (ctx: Ctx): string => {
     const p = ctx.url.searchParams.get("path");
@@ -320,13 +326,16 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
       }
       pins.set(pin.id, pin);
       events.emit({ type: "pin.added", pin });
+      peerChanged(pin.clipId);
       return pin;
     })
     .add("DELETE", "/v1/pins/:id", (ctx) => {
       const pid = ctx.params.id!;
-      if (!pins.delete(pid)) throw notFound(`No pin has the id ${pid}.`);
+      const had = pins.get(pid);
+      if (!had || !pins.delete(pid)) throw notFound(`No pin has the id ${pid}.`);
       pinBlobs.delete(pid);
       events.emit({ type: "pin.removed", id: pid });
+      peerChanged(had.clipId);
       return { ok: true };
     })
     .add("GET", "/v1/pins/:id/blob", (ctx) => {
@@ -344,6 +353,38 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
       if (isBlocked(clip)) throw forbidden("A masked or blocked clip is never pulled.", "clip_refused");
       if (!device.online) throw new HttpError(409, "device_offline", `${device.name} is offline.`);
       return { clip: check(ClipSchema, clip) };
+    })
+    // T7 (Draft, A): the clean, unpinned clips of another PC, metadata only (test/T7-CONTRACT.md section 4).
+    .add("GET", "/v1/peer/clips", (ctx) => {
+      for (const k of ctx.url.searchParams.keys()) if (k !== "device") throw badRequest(`Unknown query parameter ${k}.`);
+      const deviceId = ctx.url.searchParams.get("device");
+      if (deviceId === null || deviceId === "") throw badRequest("device is required.");
+      const device = devices.get(deviceId);
+      if (!device) throw notFound(`${deviceId} is not a PC of this tailnet.`);
+      const pinned = new Set([...pins.values()].map((p) => p.clipId));
+      const list = [...peerClips.values()]
+        .filter((c) => c.deviceId === deviceId && !isBlocked(c) && !pinned.has(c.id))
+        .sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))
+        .map((c) => {
+          const meta: Clip = { id: c.id, deviceId: c.deviceId, sourceApp: c.sourceApp, capturedAt: c.capturedAt, type: c.type, preview: "", size: c.size, sha256: c.sha256, filter: { status: "clean" } };
+          return meta;
+        });
+      return device.online ? { device: deviceId, clips: list } : { device: deviceId, clips: list, stale: true, lastSeen: device.lastSeen };
+    })
+    // T7 test hooks (no auth, loopback, A): another PC's clip joins or leaves the map peer/pull reads.
+    .add("POST", "/v1/test/peer-clips", async (ctx) => {
+      const { clip } = await readJson(ctx, z.object({ clip: ClipSchema }));
+      if (clip.deviceId === THIS_DEVICE_ID || !devices.has(clip.deviceId)) throw badRequest("clip.deviceId must be another seeded PC.");
+      peerClips.set(clip.id, clip);
+      events.emit({ type: "peer.clips.changed", deviceId: clip.deviceId });
+      return { ok: true };
+    })
+    .add("DELETE", "/v1/test/peer-clips/:id", (ctx) => {
+      const c = peerClips.get(ctx.params.id!);
+      if (!c) throw notFound(`No peer clip has the id ${ctx.params.id}.`);
+      peerClips.delete(c.id);
+      events.emit({ type: "peer.clips.changed", deviceId: c.deviceId });
+      return { ok: true };
     })
     .add("GET", "/v1/peer/list", (ctx) => {
       const { device, tree, path } = peerParams(ctx);
@@ -389,7 +430,10 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
       if (!d) throw new Error(`The fake core has no device ${deviceId}.`);
       if (d.online === online) return;
       devices.set(deviceId, { ...d, online, lastSeen: now() });
-      events.emit({ type: online ? "device.online" : "device.offline", deviceId });
+      // On the next turn of the event loop, as fakeAgent.capture: a test may call this through Playwright's app.evaluate, and
+      // a socket write made inside that call left the Electron main process's sockets unserved for seconds under parallel load.
+      // Not dead code: see ISSUES 22.
+      setImmediate(() => events.emit({ type: online ? "device.online" : "device.offline", deviceId }));
     },
     peerClip: PEER_CLIP,
     maskedPeerClip: MASKED_PEER_CLIP,

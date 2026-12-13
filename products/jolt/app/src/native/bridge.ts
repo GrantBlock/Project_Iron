@@ -3,6 +3,7 @@
 // and the IPC channel names behind it (Collide's bridge pattern, renamed). Later tasks add channels.
 
 import type { ClipboardBridge } from "../clipboard/source";
+import type { PinsBridge } from "../clipboard/pinSource";
 import type { PickerBridge } from "../picker/api";
 import type { HostAppsBridge } from "../picker/hostApps";
 import type { SharedOp, SharedReply } from "../explorer/api";
@@ -42,6 +43,13 @@ export const INVOKE_CHANNELS = {
   // T4: This PC through the Agent (src/explorer/local.ts, every argument checked), and the key-file log (src/native/keyfileLog.ts).
   "local.call": "jolt:local-call",
   "keyfile.report": "jolt:keyfile-report",
+  // T7: pins and other PCs' clips (src/native/pins.ts, every argument checked).
+  "pins.list": "jolt:pins-list",
+  "pins.peers": "jolt:pins-peers",
+  "pins.pin": "jolt:pins-pin",
+  "pins.unpin": "jolt:pins-unpin",
+  "pins.blob": "jolt:pins-blob",
+  "pins.pull": "jolt:pins-pull",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -56,6 +64,8 @@ export const EVENT_CHANNELS = {
   // T8: a registration came or went; a host app asked to show an item (main window only).
   "hostApps.changed": "jolt:hostapps-changed",
   "hostApps.open": "jolt:hostapps-open",
+  // T7: pin.added, pin.removed, peer.clips.changed, and {type:"reopen"} when the main process's event stream (re)opened.
+  "pins.changed": "jolt:pins-changed",
 } as const;
 
 /** T6: every channel of window.jolt.clipboard starts with this (the JOLT_E2E IPC log records exactly these). */
@@ -106,6 +116,8 @@ export interface JoltBridge {
   };
   /** T6: the clip history of this PC's Agent; non-clean clips arrive stripped to their stub (test/T6-CONTRACT.md section 4). */
   clipboard: ClipboardBridge;
+  /** T7: pins and other PCs' clips through the main process (peer clips arrive without content until Pull). */
+  pins: PinsBridge;
   /** T8: a picker window's request (bound to the window by the main process; any other window is refused). */
   picker: PickerBridge;
   /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). */
@@ -121,4 +133,4 @@ export interface JoltBridge {
 }
 
 /** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "settings", "shared"] as const;
+export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"] as const;

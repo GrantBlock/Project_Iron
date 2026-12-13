@@ -310,3 +310,26 @@
   new MutationObserver(tag4).observe(document, { childList: true, subtree: true });
   document.addEventListener("DOMContentLoaded", tag4);
 })();
+
+// T7 (merged from test/T7-proto-shim-additions.js.txt, Lydia): the prototype's pin marker (.ci .meta .pin) gets
+// data-testid="clip-pin-marker" (test/T7-CONTRACT.md section 1).
+(function () {
+  "use strict";
+  function tag7() {
+    var body = document.getElementById("cbody");
+    if (!body) return;
+    var marks = body.querySelectorAll(".ci .meta .pin");
+    for (var i = 0; i < marks.length; i++) {
+      if (marks[i].getAttribute("data-testid") !== "clip-pin-marker") marks[i].setAttribute("data-testid", "clip-pin-marker");
+    }
+  }
+  var prev = window.__jolt && window.__jolt.state;
+  window.__jolt = Object.freeze({
+    state: function () {
+      tag7();
+      return prev ? prev() : {};
+    },
+  });
+  new MutationObserver(tag7).observe(document, { childList: true, subtree: true });
+  document.addEventListener("DOMContentLoaded", tag7);
+})();

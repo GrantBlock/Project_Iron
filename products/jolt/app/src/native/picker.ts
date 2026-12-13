@@ -32,6 +32,12 @@ export interface PickerHostDeps {
  *  the keyup of the Esc that answered it, which the Electron "Jolt not running" test sees as a closed page). */
 export const CLOSE_DELAY_MS = 250;
 
+/** ISSUES 22: a failed read of the queue is tried again after this; the queue is also read every POLL_MS. */
+export const RETRY_MS = 300;
+export const POLL_MS = 2000;
+/** How long a finished request id is remembered (it is out of the Agent's queue long before). */
+export const ENDED_KEEP_MS = 60_000;
+
 export const PICKER_METHODS = ["request", "devices", "list", "answer", "save"] as const;
 export type PickerMethod = (typeof PICKER_METHODS)[number];
 
@@ -59,6 +65,8 @@ export interface PickerHost {
   sync(): Promise<void>;
   /** The open requests (tests). */
   open(): string[];
+  /** How many finished request ids are remembered (tests). */
+  ended(): number;
 }
 
 export function createPickerHost(deps: PickerHostDeps): PickerHost {
@@ -66,6 +74,9 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
   const closeDelayMs = deps.closeDelayMs ?? CLOSE_DELAY_MS;
   const sessions = new Map<string, Session>();
   const bySender = new Map<number, string>();
+  /** Finished requests (never shown again), with when they finished; trimmed to ENDED_KEEP_MS on every read of the queue,
+   *  long after the Agent has taken them out of its queue (review r1 nit 1). */
+  const ended = new Map<string, number>();
   let offs: (() => void)[] = [];
 
   /** Answered or gone: the window closes after `closeDelayMs` (CLOSE_DELAY_MS by default). */
@@ -80,13 +91,17 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
   };
   const forget = (id: string) => {
     const s = sessions.get(id);
+    born.delete(id);
+    // Never shown again: a window closed by the user is cancelled, an answered one is done (a read of the queue made before
+    // the Agent took it out must not open it again).
+    ended.set(id, Date.now());
     if (!s) return;
     if (s.win) bySender.delete(s.win.senderId);
     sessions.delete(id);
   };
 
   const show = (req: JoltQueuedRequest) => {
-    if (sessions.has(req.requestId)) return;
+    if (sessions.has(req.requestId) || ended.has(req.requestId)) return;
     const s: Session = { req, win: null, api: createHttpPickerApi(deps.fetch, deps.agentUrl, req.requestId), done: false, offered: new Map() };
     sessions.set(req.requestId, s);
     s.win = deps.openWindow(req, pickerTitle(req), () => {
@@ -100,19 +115,36 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
     bySender.set(s.win.senderId, req.requestId);
   };
 
+  // ISSUES 22: syncs can overlap (start, every stream (re)open, every jolt.pick.requested, the safety poll). Only the newest
+  // sync started may close windows, and never one opened after it started, so a slow, older answer that does not list a new
+  // request yet cannot close that request's window. A sync that fails is tried again shortly, so a request is never left
+  // without a window because one read of the queue failed.
+  let syncSeq = 0;
+  let running = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  let poll: ReturnType<typeof setInterval> | null = null;
+  const born = new Map<string, number>();
   const sync = async () => {
+    const seq = ++syncSeq;
+    const old = Date.now() - ENDED_KEEP_MS;
+    for (const [id, at] of ended) if (at < old) ended.delete(id);
     let list: JoltQueuedRequest[];
     try {
       const res = await deps.fetch(`${base}/v1/jolt/requests`, { headers: { accept: "application/json" } });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`requests ${res.status}`);
       list = JoltRequestsResponseSchema.parse(await res.json()).requests;
     } catch {
+      if (running && !retry) retry = setTimeout(() => ((retry = null), void sync()), RETRY_MS);
       return;
     }
     const open = new Set(list.map((r) => r.requestId));
-    for (const r of list) show(r);
+    for (const r of list) {
+      if (!sessions.has(r.requestId)) born.set(r.requestId, seq);
+      show(r);
+    }
+    if (seq !== syncSeq) return;
     // A window whose request is gone (answered elsewhere, or the host gave up while the stream was down) closes.
-    for (const id of [...sessions.keys()]) if (!open.has(id)) finish(id);
+    for (const id of [...sessions.keys()]) if (!open.has(id) && (born.get(id) ?? 0) < seq) finish(id);
   };
 
   const sessionOf = (senderId: number | undefined): Session => {
@@ -173,6 +205,9 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
   return {
     start() {
       if (offs.length) return;
+      running = true;
+      // A safety net under the events (A): the queue is read again every POLL_MS.
+      poll = setInterval(() => void sync(), POLL_MS);
       offs = [
         deps.events.onJoltEvent((e) => {
           if (e.type === "jolt.pick.requested") void sync();
@@ -183,6 +218,10 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
       void sync();
     },
     stop() {
+      running = false;
+      if (retry) clearTimeout(retry);
+      if (poll) clearInterval(poll);
+      retry = poll = null;
       for (const off of offs) off();
       offs = [];
     },
@@ -194,5 +233,6 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
     isPickerSender: (senderId) => senderId !== undefined && bySender.has(senderId),
     sync,
     open: () => [...sessions.keys()],
+    ended: () => ended.size,
   };
 }

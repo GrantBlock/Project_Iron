@@ -74,6 +74,21 @@ contextBridge.exposeInMainWorld("jolt", {
     delete: (id) => call("jolt:clipboard-delete", id),
     clear: () => call("jolt:clipboard-clear"),
   },
+  // T7: pins and other PCs' clips through the main process (another PC's clip has no content until Pull).
+  pins: {
+    list: () => call("jolt:pins-list"),
+    peers: (deviceId) => call("jolt:pins-peers", deviceId),
+    pin: (clipId, label) => call("jolt:pins-pin", clipId, label),
+    unpin: (pinId) => call("jolt:pins-unpin", pinId),
+    blob: (pinId) => call("jolt:pins-blob", pinId),
+    pull: (deviceId, clipId) => call("jolt:pins-pull", deviceId, clipId),
+    onChanged: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onChanged needs a function.");
+      const listener = (_event, change) => cb(change);
+      ipcRenderer.on("jolt:pins-changed", listener);
+      return () => ipcRenderer.removeListener("jolt:pins-changed", listener);
+    },
+  },
   // T8: a picker window's own request (the main process binds it to this window: no request id crosses from the page).
   picker: {
     request: () => call("jolt:picker-call", "request", []),

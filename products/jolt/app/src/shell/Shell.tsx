@@ -16,6 +16,7 @@ import type { ExplorerSource } from "../explorer/source";
 import { useExplorer } from "../explorer/useExplorer";
 import type { ClipSource } from "../clipboard/source";
 import { ClearDialog, ClipboardHeaderActions, ClipboardPanel } from "../clipboard/ui";
+import type { PinSource } from "../clipboard/pinSource";
 import { useClipboard } from "../clipboard/useClipboard";
 import type { HostAppsSource } from "../picker/hostApps";
 import { ApprovalPrompt, useApprovals } from "../picker/Approval";
@@ -58,11 +59,13 @@ export interface ShellProps {
   explorer?: ExplorerSource;
   /** T6: where the Clipboard panel gets the clip history from (App passes the bridge or the browser build's Agent). */
   clipboard?: ClipSource;
+  /** T7: pins and other PCs' clips (App passes the bridge or the browser build's Agent). */
+  pins?: PinSource;
   /** T8: host apps' registrations (the approval prompt) and `open` requests. */
   hostApps?: HostAppsSource;
 }
 
-export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, hostApps }: ShellProps = {}) {
+export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
@@ -70,7 +73,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const netting = useNetting(nettingSource).state;
   const x = useExplorer(explorerSource, netting);
   const refreshDevices = x.refreshDevices;
-  const c = useClipboard({ source: clipSource, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
+  const c = useClipboard({ source: clipSource, pins: pinSource, devices: x.otherDevices, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
   const approvals = useApprovals(hostApps);
@@ -136,6 +139,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       keyfileLog: x.keyfileLog,
     },
     clips: { count: c.count, filter: c.filters.type },
+    pins: c.pinsState,
   };
   useEffect(() => installHook(() => ({ ...snap.current!, accent: computedAccent() })), []);
 

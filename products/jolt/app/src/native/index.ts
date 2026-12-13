@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Entry of the main-process bundle (`pnpm build:electron` -> dist-electron/native.cjs), loaded by electron/main.cjs.
 // Nothing here imports Electron or Node modules: main.cjs passes them in.
-export { forwardClipChanges, forwardHostApps, forwardItemChanged, forwardNetting, registerBridge, sendConflictRequest } from "./ipc";
+export { forwardClipChanges, forwardHostApps, forwardItemChanged, forwardNetting, forwardPins, registerBridge, sendConflictRequest } from "./ipc";
+export { createPinsMain } from "./pins";
 export { createPickerHost } from "./picker";
 export { httpHostApps } from "../picker/hostApps";
 export { pickerWindowOptions, pickerUrl } from "./shell";

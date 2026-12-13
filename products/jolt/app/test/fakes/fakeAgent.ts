@@ -13,6 +13,7 @@ import { request, type ClientRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  AgentEventSchema,
   AppRegisterRequestSchema,
   ClipSchema,
   ClipsQuerySchema,
@@ -157,6 +158,11 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
           try {
             const ev = JSON.parse(line.slice(5).trim()) as { type?: string; path?: string };
             if (ev.type === "fs.changed") events.emit({ type: "item.changed", ...(typeof ev.path === "string" ? { path: ev.path } : {}) });
+            // T7: pin and peer-clip events are relayed unchanged (checked against the Agent's own event schema first).
+            else if (ev.type === "pin.added" || ev.type === "pin.removed" || ev.type === "peer.clips.changed") {
+              const ok = AgentEventSchema.safeParse(ev);
+              if (ok.success) events.emit(ok.data as { type: string } & Record<string, unknown>);
+            }
           } catch {
             /* not an event */
           }
@@ -920,7 +926,11 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       clips.set(c.id, c);
       if (blob) blobs.set(c.id, blob);
       else blobs.delete(c.id);
-      events.emit({ type: "clip.captured", clip: c });
+      // The event is written on the next turn of the event loop, not inside the caller's own call: a test calls capture()
+      // through Playwright's app.evaluate (the inspector), and socket writes made from inside that call could leave the
+      // Electron main process's sockets unserved for seconds under load (ISSUES 22, A). Not dead code: removing it brings back
+      // the parallel-run flakes of e2e-electron/t6-clipboard and t8-picker (ISSUES 22).
+      setImmediate(() => events.emit({ type: "clip.captured", clip: c }));
       return c;
     },
     localRoot,

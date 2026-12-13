@@ -46,6 +46,14 @@ export interface ShellSnapshot {
   explorer?: ExplorerSnapshot;
   /** T6: the Clipboard panel (absent: no clips, filter "all"). */
   clips?: ClipsSnapshot;
+  /** T7: the Pinned and Other PCs rows (absent: none). */
+  pins?: PinsSnapshot;
+}
+
+/** T7: `pins` of the hook (test/T7-CONTRACT.md section 2): ids and flags only, never content, labels or previews. */
+export interface PinsSnapshot {
+  pinned: string[];
+  peers: { clipId: string; deviceId: string; pulled: boolean }[];
 }
 
 /** T6: `clips` of the hook (test/T6-CONTRACT.md section 2): the rows after the filters, and the type filter in force. */
@@ -67,6 +75,8 @@ export interface RefStateV1 extends ExplorerSnapshot {
   netting: NettingStatus;
   /** T6: exactly { count, filter }. */
   clips: ClipsSnapshot;
+  /** T7: exactly { pinned, peers }. */
+  pins: PinsSnapshot;
 }
 
 /** A CSS colour value as #RRGGBB upper case when it is a hex colour; an empty value is ACCENT (no stylesheet, e.g. the unit
@@ -98,6 +108,10 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     history: (e?.history ?? []).map((h) => ({ name: h.name, path: h.path })),
     keyfileLog: (e?.keyfileLog ?? []).map((k) => ({ at: k.at, pattern: k.pattern, action: k.action })),
     clips: { count: s.clips?.count ?? 0, filter: s.clips?.filter ?? "all" },
+    pins: {
+      pinned: [...(s.pins?.pinned ?? [])],
+      peers: (s.pins?.peers ?? []).map((p) => ({ clipId: p.clipId, deviceId: p.deviceId, pulled: p.pulled })),
+    },
   };
 }
 

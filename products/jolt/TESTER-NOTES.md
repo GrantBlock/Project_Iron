@@ -109,3 +109,16 @@ Windows checks (on a real PC, J9):
   - [ ] The `.jolt-new-folder` placeholder: New folder and copying an empty folder into This PC leave no visible placeholder, and what lands in the Recycle Bin is acceptable (ISSUES 21; Grant: add `POST /v1/local/mkdir`).
   - [ ] Key-file warning with real `.env`, `*.pem`, `*.key`, `id_rsa` files (Add files, drag, Copy/Paste, a folder holding one); the log holds patterns only.
   - [ ] Other devices on a real tailnet: expand, copy a file to Shared, an offline PC shows its last-known list.
+
+## T7 (Lydia, retest at 47bfff0, 2026-12-13)
+
+Counts: `pnpm test` 40 files, 565 tests; `pnpm lint` and `pnpm build` clean; `pnpm e2e --trace off` 152 passed (the first run had 1 failure, `t2-status` "the pill and state().netting never disagree across a stop and a start"; it passed alone and in the full rerun, so one timing flake, not reproduced; a leftover dev server of an earlier run of mine had also to be stopped); `xvfb-run -a pnpm e2e:electron` 36 passed twice; `pnpm ref --trace off` 98 passed, 2 failed (exactly ISSUES 5 and 13, prototype project; the 4 T7 reference tests pass on both targets); `client` `pnpm test` 32 passed. None of Lydia's test files changed since 1003ef8 (the Coder changed only `reference/HOOK.md` and merged the T7 shim into `reference/proto-shim.js`, as the contract asks).
+
+Race check (ISSUES 22): 8 runs of `t8-picker t6-clipboard t7-pins` in Electron, 4 in parallel twice (logs in `app/test-results/race/`): 8 of 8 clean, 18 passed each. The earlier flake (about 1 run in 4) did not come back. The browser `t7-race` regression (stream held closed or reopening, 6 tests) passes.
+
+Windows checks (on real PCs):
+  - [ ] Pin a clip on one real PC: it shows under Pinned on another real PC within 2 s over the tailnet; Unpin on either removes it on both; a pin survives restarting Jolt and the Agent.
+  - [ ] Pull from a real peer: a clip copied on PC 2 is listed on PC 1 under Other PCs without its text; Pull fetches it through core, Copy puts it on the Windows clipboard; with PC 2 switched off the row greys and Pull is disabled.
+  - [ ] A password-manager copy and a key-shaped copy never show a Pin button and never appear under Other PCs on another PC.
+  - [ ] Pinned image: pin a screenshot, check the thumbnail and Copy as an image on another PC.
+  - [ ] Unplug Netting (stop the core or the tailnet): Pinned and Other PCs grey with their last rows, this PC's clips keep working, everything is current within 5 s of the return.

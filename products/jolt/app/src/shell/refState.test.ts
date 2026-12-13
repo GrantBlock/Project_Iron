@@ -35,6 +35,8 @@ describe("refState (version 1)", () => {
       keyfileLog: [],
       // T6: the Clipboard panel, with no clips in the snapshot
       clips: { count: 0, filter: "all" },
+      // T7: no pins and no other PCs' clips in the snapshot
+      pins: { pinned: [], peers: [] },
     });
     expect(refState(snap({ clips: { count: 3, filter: "code" } })).clips).toEqual({ count: 3, filter: "code" });
     expect(refState(snap({ netting: "unreachable" })).netting).toBe("unreachable");

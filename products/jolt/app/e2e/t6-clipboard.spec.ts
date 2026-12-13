@@ -479,19 +479,9 @@ test("the stub that arrives live (clip.captured) is also shown without a leaked 
   expect(await wholePage(page)).not.toContain(secret);
 });
 
-test("Pin is disabled until T7 and does nothing", async ({ page }) => {
-  const a = mkClip({ content: "pin me later" });
-  await seed(a);
-  await openPanel(page);
-  const row = await selectClip(page, a.id);
-  const pin = row.getByRole("button", { name: "Pin", exact: true });
-  await expect(pin).toBeDisabled();
-  const requests = watchRequests(page);
-  await pin.click({ force: true });
-  await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · 0");
-  await expect(row).toHaveAttribute("data-section", "recent");
-  expect(requests.all.filter((r) => r.method !== "GET")).toEqual([]);
-});
+// T7 (Lydia): the T6 test "Pin is disabled until T7 and does nothing" is replaced. From T7 on a clean row's Pin works (e2e/t7-pins.spec.ts
+// "Pin on a recent clip moves it into Pinned"); a stub has no Pin button at all (tested above and in e2e/t7-pins.spec.ts), and Pin is
+// disabled while Netting is unreachable (the offline test below). test/T7-CONTRACT.md section 8.
 
 test("the sync switch toggles on and off and sends nothing in T6", async ({ page }) => {
   const a = mkClip({ content: "stays on this PC" });
