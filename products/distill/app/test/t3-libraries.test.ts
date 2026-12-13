@@ -102,7 +102,19 @@ describe("the invented Obsidian vault", () => {
     const vault = copyVault();
     const before = treeHash(join(vault, ".obsidian"));
     const store = createLocalStore({ library: { id: "v", root: vault }, fs: nodeFs, now: () => FIXED_NOW, debounceMs: 50 });
-    const first = (await store.list("")).find((e) => e.kind === "file" && e.name.endsWith(".md"))!;
+    // The vault has no note at its root: walk into folders for the first note.
+    const findFirst = async (dir: string): Promise<{ path: string } | undefined> => {
+      const entries = await store.list(dir);
+      const note = entries.find((e) => e.kind === "file" && e.name.endsWith(".md"));
+      if (note) return note;
+      for (const e of entries.filter((x) => x.kind !== "file")) {
+        const hit = await findFirst(e.path);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    const first = (await findFirst(""))!;
+    expect(first).toBeDefined();
     const r = await store.read(first.path);
     await store.write(first.path, enc("edited by the test\n"), { baseRev: r.rev });
     await store.create("New note.md", enc("new"));
