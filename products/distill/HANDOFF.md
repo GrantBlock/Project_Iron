@@ -53,3 +53,4 @@ Then T5 → T4 → T6 → T8 → T7 → T14 (PLAN.md order). The first task that
 - **Test edits accepted by the Planner (Grant, please confirm):** T1's no-Collide check skips `src/model/` (data ids; the Jolt precedent, ISSUES 18); T3 test finds its first note by walking into folders (ISSUES 20). Neither weakens an assertion.
 - **(A) decisions for Grant:** ISSUES 1–10 (run start), 11–17 (T1 design vs spec: 44 px strip, header placement, populated design, CSS-mask mark), 19 (T2 deferred nits; nit 4 invalid YAML front-matter + first save), `con.txt` → `con_.txt`, 21–22 (T3 deferred, on the T3 branch).
 - **Report:** this short session posted its own report on issue #2 although the Jolt report for 2026-12-13 was already there (`docs/morning-report.md` allows one per night). Grant: say whether short morning sessions should post their own report or skip it.
+- 14:25Z: draft pull request #18 (distill/run → development) opened; report posted on issue #2.
