@@ -31,3 +31,12 @@ Linux cloud, Chromium pre-installed. Test files unchanged by the Coder since e2b
 - Windows-only checks (not run here):
   - [ ] J9 (later): the real Agent on Windows paths: protected folders (`%USERPROFILE%\.ssh`, `%APPDATA%\Microsoft\Credentials`, the Agent data folder), junctions and symlinks, drive roots.
   - [ ] T10: `JOLT_FAKES=1` on the installed app shows the pill connected.
+
+## T5 (retest of 7821915, Lydia)
+Linux cloud. Test files unchanged by the Coder since aeb7c48 (empty `git diff --stat` on `clip-filter/test`).
+- `pnpm install --frozen-lockfile` clean; `npx tsc --noEmit -p .` clean.
+- `clip-filter` `pnpm test`: 385/385 in 6 files (rules, fixtures 33 positive + 30 negative, privacy, repo-scan, purity, fail-closed).
+- `app` `pnpm test`: 124/124 in 12 files.
+- Windows-only checks (not run here):
+  - [ ] J9 (later): the real Agent applies the filter (OS private flags, denylist, `@netting/clip-filter`) before anything is stored, including locally; a copy from a password manager leaves only a stub.
+  - [ ] Confirm the default denylist process names against the real password managers and the Netting/Headscale admin UI (ISSUES 11).
