@@ -11,7 +11,11 @@ export function useApprovals(source: HostAppsSource | undefined) {
   const [busy, setBusy] = useState(false);
   const reload = useCallback(() => {
     if (!source) return;
-    source.registrations().then(setList, () => undefined);
+    // Only a real change re-renders the window.
+    source.registrations().then(
+      (next) => setList((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next)),
+      () => undefined,
+    );
   }, [source]);
   useEffect(() => {
     if (!source) return;

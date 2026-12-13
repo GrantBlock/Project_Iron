@@ -11,7 +11,29 @@ import { Icon, JoltMark } from "../ds";
 import type { PickerApi } from "./api";
 import { SOURCE_LABELS, accepts, cancelledResult, cardMeta, hostLabel, okResult, pickerTitle, saveNameOk, selectionText, sourcesOf, type PickerEntry, type PickSource } from "./model";
 
-type Phase = { kind: "loading" } | { kind: "gone" } | { kind: "open"; req: JoltQueuedRequest } | { kind: "done"; status: "ok" | "cancelled" };
+/** What the dialog shows from its first paint: the first source's cards (or why they could not be read) and the PC names. */
+interface Initial {
+  lists: Partial<Record<PickSource, PickerEntry[]>>;
+  failed: Partial<Record<PickSource, string>>;
+  names: ReadonlyMap<string, string>;
+}
+type Phase = { kind: "loading" } | { kind: "gone" } | { kind: "open"; req: JoltQueuedRequest; initial: Initial } | { kind: "done"; status: "ok" | "cancelled" };
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The request, the PC names and the first source's cards, read before the dialog shows (so it opens complete). */
+async function load(api: PickerApi): Promise<Phase> {
+  const req = await api.request();
+  if (!req) return { kind: "gone" };
+  const first = req.mode === "pick" ? sourcesOf(req)[0] : undefined;
+  const [devices, entries] = await Promise.allSettled([api.devices(), first ? api.list(first) : Promise.resolve([])]);
+  const initial: Initial = {
+    lists: first && entries.status === "fulfilled" ? { [first]: entries.value } : {},
+    failed: first && entries.status === "rejected" ? { [first]: messageOf(entries.reason) } : {},
+    names: devices.status === "fulfilled" ? new Map(devices.value.map((d: Device) => [d.id, d.name])) : new Map(),
+  };
+  return { kind: "open", req, initial };
+}
 
 const iconOf = (e: PickerEntry): string => {
   if (e.mime.startsWith("image/")) return "image";
@@ -30,8 +52,8 @@ export function PickerPage({ api, now = Date.now }: PickerPageProps) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   useEffect(() => {
     let live = true;
-    api.request().then(
-      (req) => live && setPhase(req ? { kind: "open", req } : { kind: "gone" }),
+    load(api).then(
+      (p) => live && setPhase(p),
       () => live && setPhase({ kind: "gone" }),
     );
     return () => {
@@ -62,7 +84,7 @@ export function PickerPage({ api, now = Date.now }: PickerPageProps) {
     );
   return (
     <div className="app pickpage">
-      <Picker api={api} req={phase.req} now={now} onDone={(status) => setPhase({ kind: "done", status })} />
+      <Picker api={api} req={phase.req} initial={phase.initial} now={now} onDone={(status) => setPhase({ kind: "done", status })} />
     </div>
   );
 }
@@ -70,19 +92,20 @@ export function PickerPage({ api, now = Date.now }: PickerPageProps) {
 interface PickerProps {
   api: PickerApi;
   req: JoltQueuedRequest;
+  initial: Initial;
   now: () => number;
   onDone: (status: "ok" | "cancelled") => void;
 }
 
-function Picker({ api, req, now, onDone }: PickerProps) {
+function Picker({ api, req, initial, now, onDone }: PickerProps) {
   const save = req.mode === "save";
   const title = pickerTitle(req);
   const host = hostLabel(req.hostApp);
   const sources = useMemo(() => sourcesOf(req), [req]);
   const [source, setSource] = useState<PickSource>(sources[0]!);
-  const [lists, setLists] = useState<Partial<Record<PickSource, PickerEntry[]>>>({});
-  const [failed, setFailed] = useState<Partial<Record<PickSource, string>>>({});
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [lists, setLists] = useState<Partial<Record<PickSource, PickerEntry[]>>>(initial.lists);
+  const [failed, setFailed] = useState<Partial<Record<PickSource, string>>>(initial.failed);
+  const names = initial.names;
   const [chosen, setChosen] = useState<string | null>(null);
   const [name, setName] = useState(req.saveAs?.name ?? "");
   const [dest, setDest] = useState<"shared" | "local">("shared");
@@ -90,29 +113,18 @@ function Picker({ api, req, now, onDone }: PickerProps) {
   const [error, setError] = useState<string | null>(null);
   const finished = useRef(false);
 
-  useEffect(() => {
-    let live = true;
-    api.devices().then(
-      (list: Device[]) => live && setNames(new Map(list.map((d) => [d.id, d.name]))),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-
   // The cards of the source in front (read once per source while the Picker is open).
   useEffect(() => {
-    if (save || lists[source]) return;
+    if (save || lists[source] || failed[source]) return;
     let live = true;
     api.list(source).then(
       (entries) => live && setLists((l) => ({ ...l, [source]: entries })),
-      (e: unknown) => live && setFailed((f) => ({ ...f, [source]: e instanceof Error ? e.message : String(e) })),
+      (e: unknown) => live && setFailed((f) => ({ ...f, [source]: messageOf(e) })),
     );
     return () => {
       live = false;
     };
-  }, [api, source, save, lists]);
+  }, [api, source, save, lists, failed]);
 
   const shown = useMemo(() => (lists[source] ?? []).filter((e) => accepts(req.accept, e.mime)), [lists, source, req.accept]);
   const selected = shown.find((e) => e.id === chosen) ?? null;
