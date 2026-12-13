@@ -104,25 +104,42 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   handle("distill:store:write", z.tuple([lib, relPath, bytes, z.object({ baseRev: z.string().min(1).max(200) }).strict()]), async ([l, p, b, o]) =>
     (await storeFor(l)).write(p, b, { baseRev: o.baseRev }),
   );
-  handle("distill:store:rename", z.tuple([lib, relPath, z.string().min(1).max(255)]), async ([l, p, n]) => (await storeFor(l)).rename(p, n));
+  // A note's rename keeps it a note: the new name ends in .md (review r1 item 6); the store refuses folders, "..", etc.
+  handle("distill:store:rename", z.tuple([lib, relPath, z.string().min(1).max(255)]), async ([l, p, n]) => {
+    if (!/\.md$/i.test(n)) throw new StoreError("bad-path", n);
+    return (await storeFor(l)).rename(p, n);
+  });
+  // Subscription ids are the page's own (w1, w2 …): the map is keyed by the sender too, so one window can never close or
+  // replace another window's watcher (review r1 item 7).
+  const watchKey = (event: IpcMainInvokeEvent, id: string) => `${event.sender.id}\n${id}`;
   handle("distill:watch", z.tuple([lib, subId]), async ([l, id], event) => {
     const store = await storeFor(l);
     const sender = event.sender;
-    watchers.get(id)?.w.close();
+    const key = watchKey(event, id);
+    watchers.get(key)?.w.close();
     const w = store.watch((e) => {
       if (!sender.isDestroyed()) sender.send("distill:watch-event", id, { type: e.type, path: e.path });
     });
-    watchers.set(id, { w, sender });
+    const entry = { w, sender };
+    watchers.set(key, entry);
     sender.once("destroyed", () => {
-      watchers.get(id)?.w.close();
-      watchers.delete(id);
+      if (watchers.get(key) !== entry) return;
+      w.close();
+      watchers.delete(key);
     });
-    await w.ready;
+    try {
+      await w.ready;
+    } catch (e) {
+      w.close();
+      if (watchers.get(key) === entry) watchers.delete(key);
+      throw e;
+    }
     return true;
   });
-  handle("distill:unwatch", z.tuple([subId]), ([id]) => {
-    watchers.get(id)?.w.close();
-    watchers.delete(id);
+  handle("distill:unwatch", z.tuple([subId]), ([id], event) => {
+    const key = watchKey(event, id);
+    watchers.get(key)?.w.close();
+    watchers.delete(key);
     return true;
   });
 

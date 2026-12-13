@@ -19,4 +19,5 @@ export const web: Platform = {
     rename: () => notOnWeb("The store"),
   },
   watch: () => notOnWeb("Watching files"),
+  onFlushRequest: () => notOnWeb("Flush on close"),
 };

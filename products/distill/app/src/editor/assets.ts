@@ -17,18 +17,32 @@ function numbered(name: string, taken: Iterable<string>): string {
   }
 }
 
-/** "paste-2026-12-12-0912.png" in local time; a taken name gets -2, -3 (A: the first has no number). */
-export function pasteImageName(now: Date, taken: Iterable<string>): string {
-  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-  return numbered(`paste-${stamp}.png`, taken);
+/** A pasted image's extension from its MIME type: png, jpg (A: not .jpeg), webp, gif, …; png when unknown. */
+export function imageExtension(type: string | undefined): string {
+  const sub = /^image\/([a-z0-9.+-]+)$/i.exec(type ?? "")?.[1].toLowerCase() ?? "";
+  if (sub === "jpeg" || sub === "pjpeg" || sub === "jpg") return "jpg";
+  if (sub === "svg+xml") return "svg";
+  return /^(png|webp|gif|bmp|avif)$/.test(sub) ? sub : "png";
 }
 
-// eslint-disable-next-line no-control-regex
-const ILLEGAL = /[\\/:*?"<>|\u0000-\u001f]/g;
+/** "paste-2026-12-12-0912.png" in local time; a taken name gets -2, -3 (A: the first has no number). `type` is the
+ * clipboard file's MIME type: `image/jpeg` => ".jpg", `image/webp` => ".webp" (review r1 item 5); default ".png". */
+export function pasteImageName(now: Date, taken: Iterable<string>, type = "image/png"): string {
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return numbered(`paste-${stamp}.${imageExtension(type)}`, taken);
+}
 
-/** A dropped file's own name: folder part and illegal characters removed, numbered when taken; never empty (A). */
+// Characters a file name cannot hold on Windows, and those that break an `![[embed]]` (`[`, `]`, `#`, `^`, `|`).
+// eslint-disable-next-line no-control-regex
+const ILLEGAL = /[\\/:*?"<>|[\]#^\u0000-\u001f]/g;
+/** Windows device names (with any extension): CON, PRN, AUX, NUL, COM1-9, LPT1-9. */
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+
+/** A dropped file's own name: folder part and illegal characters removed, numbered when taken; never empty (A). A
+ * Windows device name gets a leading "_" ("CON.png" => "_CON.png", A). */
 export function assetFileName(name: string, taken: Iterable<string>): string {
-  const base = (name.split(/[\\/]/).pop() ?? "").replace(ILLEGAL, "").replace(/^[. ]+|[. ]+$/g, "");
+  let base = (name.split(/[\\/]/).pop() ?? "").replace(ILLEGAL, "").replace(/^[. ]+|[. ]+$/g, "");
+  if (RESERVED.test(base)) base = `_${base}`;
   return numbered(base === "" ? "file" : base, taken);
 }
 

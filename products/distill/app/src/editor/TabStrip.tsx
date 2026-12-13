@@ -24,7 +24,7 @@ export function TabStrip({ ws }: { ws: Workspace }) {
             onAuxClick={(e) => {
               if (e.button === 1) {
                 e.preventDefault();
-                ws.close(t.id);
+                void ws.close(t.id);
               }
             }}
           >
@@ -37,7 +37,7 @@ export function TabStrip({ ws }: { ws: Workspace }) {
               aria-label="Close tab"
               onClick={(e) => {
                 e.stopPropagation();
-                ws.close(t.id);
+                void ws.close(t.id);
               }}
             >
               ×

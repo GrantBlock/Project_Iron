@@ -43,6 +43,16 @@ export function App({ platform, kind }: AppProps) {
   }, [ws]);
 
   useEffect(() => {
+    // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
+    if (kind !== "desktop") return;
+    try {
+      return platform.onFlushRequest(() => ws.flushAll());
+    } catch {
+      return undefined;
+    }
+  }, [platform, kind, ws]);
+
+  useEffect(() => {
     // The editor's keys work wherever the focus is (T5): Ctrl+N, Ctrl+E, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+Shift+T.
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

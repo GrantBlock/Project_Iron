@@ -79,4 +79,21 @@ describe("T5 main-process IPC", () => {
     expect((await call("distill:store:create", APP, "l1", "Y.md", "not bytes")).error).toBe("invalid: bad arguments");
     expect((await call("distill:store:read", APP, "s1", "A.md")).error).toMatch(/^no-host: /);
   });
+
+  it("binds watch ids to the sending window: another window's unwatch or same id never closes this one (review r1 item 7)", async () => {
+    type Sent = [string, string, { type: string; path: string }];
+    const make = (id: number) => {
+      const sent: Sent[] = [];
+      return { sent, s: { id, isDestroyed: () => false, send: (...a: unknown[]) => void sent.push(a as Sent), once: () => undefined } };
+    };
+    const a = make(1);
+    const b = make(2);
+    const as = (s: unknown, channel: string, ...args: unknown[]) => handlers.get(channel)!({ senderFrame: { url: APP }, sender: s }, ...args);
+    expect((await as(a.s, "distill:watch", "l1", "w1")).ok).toBe(true);
+    expect((await as(b.s, "distill:watch", "l1", "w1")).ok).toBe(true);
+    expect((await as(b.s, "distill:unwatch", "w1")).ok).toBe(true);
+    writeFileSync(join(root, "Outside.md"), "# from another program\n");
+    await expect.poll(() => a.sent.some(([, id, e]) => id === "w1" && e.path === "Outside.md"), { timeout: 5000 }).toBe(true);
+    expect(b.sent.some(([, , e]) => e.path === "Outside.md")).toBe(false);
+  });
 });

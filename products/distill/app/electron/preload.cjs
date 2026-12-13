@@ -19,6 +19,19 @@ ipcRenderer.on("distill:watch-event", (_event, id, e) => {
   if (cb && e && typeof e.type === "string" && typeof e.path === "string") cb({ type: e.type, path: e.path });
 });
 
+// Close/quit flush (T5, review r1 must-fix 1): the main process holds the window's close, sends "distill:flush" with a
+// token and waits (bounded) for "distill:flushed" with the same token and whether every note's text is on disk.
+let flushHandler = null;
+ipcRenderer.on("distill:flush", async (_event, token) => {
+  let clean = true;
+  try {
+    if (flushHandler) clean = (await flushHandler()) === true;
+  } catch {
+    clean = false;
+  }
+  ipcRenderer.send("distill:flushed", token, clean);
+});
+
 contextBridge.exposeInMainWorld("distill", {
   info: () => call("distill:info"),
   libraries: () => call("distill:libraries"),
@@ -29,14 +42,24 @@ contextBridge.exposeInMainWorld("distill", {
     write: (library, path, bytes, opts) => call("distill:store:write", library, path, bytes, { baseRev: opts && opts.baseRev }),
     rename: (library, path, newName) => call("distill:store:rename", library, path, newName),
   },
-  watch: (library, cb) => {
+  watch: (library, cb, onError) => {
     if (typeof cb !== "function") throw new Error("invalid: watch needs a callback");
     const id = `w${++nextSub}`;
     subs.set(id, cb);
-    call("distill:watch", library, id).catch(() => subs.delete(id));
+    call("distill:watch", library, id).catch((e) => {
+      // The watch did not start: drop it and tell the page, so it can try again (review r1 item 7).
+      if (subs.delete(id) && typeof onError === "function") onError(e instanceof Error ? e.message : String(e));
+    });
     return () => {
       if (!subs.delete(id)) return;
       call("distill:unwatch", id).catch(() => undefined);
+    };
+  },
+  onFlush: (fn) => {
+    if (typeof fn !== "function") throw new Error("invalid: onFlush needs a function");
+    flushHandler = fn;
+    return () => {
+      if (flushHandler === fn) flushHandler = null;
     };
   },
 });

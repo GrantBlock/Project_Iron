@@ -14,7 +14,9 @@ export interface DistillBridge {
     write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string }): Promise<unknown>;
     rename(library: string, path: string, newName: string): Promise<unknown>;
   };
-  watch(library: string, cb: (e: unknown) => void): () => void;
+  watch(library: string, cb: (e: unknown) => void, onError?: (message: string) => void): () => void;
+  /** Electron's preload only (the browser e2e's fake bridge has none): the close/quit flush. */
+  onFlush?(flush: () => Promise<boolean>): () => void;
 }
 
 declare global {
@@ -58,12 +60,20 @@ export const desktop: Platform = {
     write: async (library, path, b, opts): Promise<StoreWriteResult> => written.parse(await bridge().store.write(library, path, b, { baseRev: opts.baseRev })),
     rename: async (library, path, newName) => moved.parse(await bridge().store.rename(library, path, newName)),
   },
-  watch: (library, cb) =>
-    bridge().watch(library, (e) => {
-      const r = watchEvent.safeParse(e);
-      if (r.success) cb(r.data as StoreWatchEvent);
-    }),
+  watch: (library, cb, onError) =>
+    bridge().watch(
+      library,
+      (e) => {
+        const r = watchEvent.safeParse(e);
+        if (r.success) cb(r.data as StoreWatchEvent);
+      },
+      (message) => onError?.(new Error(typeof message === "string" ? message : "invalid: watch failed")),
+    ),
+  onFlushRequest: (flush) => {
+    const b = bridge();
+    return typeof b.onFlush === "function" ? b.onFlush(async () => (await flush()) === true) : () => undefined;
+  },
 };
 
 /** True inside the Electron window (the preload bridge is there). */
-export const hasDesktopBridge = (): boolean => typeof window === "undefined" ? false : typeof window.distill === "object" && window.distill !== null;
+export const hasDesktopBridge = (): boolean => typeof window !== "undefined" && typeof window.distill === "object" && window.distill !== null;

@@ -42,6 +42,14 @@ export interface Platform {
   libraries(): Promise<LibraryView[]>;
   /** T5. Web: every member throws "not available on web". */
   store: PlatformStore;
-  /** T5: changes made by other programs under a library; returns the unsubscribe. Own writes are not reported. */
-  watch(library: string, cb: (e: StoreWatchEvent) => void): () => void;
+  /**
+   * T5: changes made by other programs under a library; returns the unsubscribe. Own writes are not reported.
+   * `onError` is called (once) when the watch could not start; the subscription is then gone.
+   */
+  watch(library: string, cb: (e: StoreWatchEvent) => void, onError?: (e: Error) => void): () => void;
+  /**
+   * T5 (review r1 must-fix 1): before the window closes or the app quits, the desktop shell calls `flush` and waits
+   * (bounded) for it; it resolves true when every note's text is on disk. Returns the unsubscribe. Web: throws.
+   */
+  onFlushRequest(flush: () => Promise<boolean>): () => void;
 }

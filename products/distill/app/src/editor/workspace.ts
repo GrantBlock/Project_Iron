@@ -38,7 +38,23 @@ export interface Tab {
   /** The title the rename question is asked for, or null. */
   renameAsk: string | null;
   error: string | null;
+  /** The note's line separator (review r1 must-fix 3): the editor holds LF text, a save writes the body with this. */
+  eol: Eol;
+  /** A close is waiting for its flush. */
+  closing: boolean;
 }
+
+export type Eol = "\n" | "\r\n";
+/** A body's line separator: CRLF when at least half its line ends are CRLF (A: a mixed file takes the majority). */
+export function eolOf(body: string): Eol {
+  const crlf = body.split("\r\n").length - 1;
+  const lf = body.split("\n").length - 1 - crlf;
+  return crlf > 0 && crlf >= lf ? "\r\n" : "\n";
+}
+/** The editor's text of a body: every line end "\n", as CodeMirror's own text model joins lines. */
+export const toEditorText = (body: string): string => body.replace(/\r\n?/g, "\n");
+/** The body a save writes: the editor's text with the note's separator. */
+export const toFileText = (text: string, eol: Eol): string => (eol === "\r\n" ? text.replace(/\n/g, "\r\n") : text);
 
 export interface TabInfo { id: string; path: string | null; title: string; dirty: boolean; view: TabView }
 
@@ -82,6 +98,9 @@ export class Workspace {
   private pendingSeq = 0;
   private watched = new Map<string, () => void>();
   private fileUrls = new Map<string, string>();
+  /** `<library>\n<path>` of attachments being created now (names reserved across concurrent pastes). */
+  private reserved = new Set<string>();
+  private watchTries = new Map<string, number>();
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   version = 0;
 
@@ -109,12 +128,22 @@ export class Workspace {
     for (const l of this.libraries) {
       if (l.scope !== "local" || !l.reachable || this.watched.has(l.id)) continue;
       try {
-        this.watched.set(l.id, this.platform.watch(l.id, (e) => void this.onExternal(l.id, e)));
+        const id = l.id;
+        const off = this.platform.watch(id, (e) => void this.onExternal(id, e), (err) => this.watchFailed(id, off, err));
+        this.watched.set(id, off);
       } catch {
         /* no watcher on this platform */
       }
     }
     this.emit();
+  }
+  /** The main process refused a watch (review r1 item 7): try again a few times, then say so. */
+  private watchFailed(library: string, off: () => void, err: Error) {
+    if (this.watched.get(library) === off) this.watched.delete(library);
+    const tries = (this.watchTries.get(library) ?? 0) + 1;
+    this.watchTries.set(library, tries);
+    if (tries <= 3) setTimeout(() => void this.refreshLibraries(), 2000 * tries);
+    else this.showNotice("info", `Changes made by other programs are not seen in ${this.libraries.find((l) => l.id === library)?.name ?? library}: ${err.message}`);
   }
   private defaultLibrary(): string | null {
     return this.libraries.find((l) => l.reachable && l.scope === "local")?.id ?? this.libraries.find((l) => l.reachable)?.id ?? null;
@@ -146,7 +175,7 @@ export class Workspace {
 
   private makeTab(init: { library: string | null; path: string | null; bytes: Uint8Array | null; rev: string | null; view?: TabView }): Tab {
     const note = init.bytes ? parseNote(init.bytes) : null;
-    const text = note ? note.body : "";
+    const text = note ? toEditorText(note.body) : "";
     const id = `tab-${++this.seq}`;
     const tab = {
       id,
@@ -161,6 +190,8 @@ export class Workspace {
       declined: new Set<string>(),
       renameAsk: null,
       error: null,
+      eol: note ? eolOf(note.body) : "\n",
+      closing: false,
     } as unknown as Tab;
     tab.autosave = createAutosave({ initial: text, save: (t) => this.save(tab, t), onState: () => this.emit() });
     tab.state = this.makeState(tab, text);
@@ -205,7 +236,6 @@ export class Workspace {
         },
       }),
     ];
-    if (text.includes("\r\n")) ext.push(EditorState.lineSeparator.of("\r\n"));
     return EditorState.create({ doc: text, extensions: ext });
   }
 
@@ -252,28 +282,73 @@ export class Workspace {
     queueMicrotask(() => this.view?.focus());
   }
 
-  close(id: string) {
-    const i = this.tabs.findIndex((t) => t.id === id);
-    if (i < 0) return;
-    const tab = this.tabs[i];
+  /**
+   * Close a tab. Its unsaved text is saved first (flush). If it is still unsaved afterwards (the save failed, or the note
+   * is in "Changed on disk" conflict), the tab stays open and dirty with a notice (review r1 must-fix 2, A: no confirm
+   * dialog); closing it again once the cause is gone saves and closes it.
+   */
+  async close(id: string): Promise<void> {
+    const tab = this.tabs.find((t) => t.id === id);
+    if (!tab || tab.closing) return;
+    if (this.view && this.activeId === id) tab.state = this.view.state;
+    tab.closing = true;
+    let failure: unknown = null;
+    try {
+      if (tab.conflict) throw new Error("conflict: changed on disk");
+      await tab.autosave.flush();
+    } catch (e) {
+      failure = e;
+    } finally {
+      tab.closing = false;
+    }
+    if (!this.tabs.includes(tab)) return;
+    if (tab.autosave.dirty || tab.conflict) {
+      this.showNotice("info", this.unsavedText(tab, failure));
+      return;
+    }
+    const i = this.tabs.indexOf(tab);
     if (this.view && this.activeId === id) tab.state = this.view.state;
     this.tabs.splice(i, 1);
-    const hadPath = tab.path !== null;
+    tab.autosave.dispose();
     if (tab.library && tab.path) this.closed.push({ library: tab.library, path: tab.path, view: tab.view });
-    // Unsaved text is saved first (flush), then the tab's timers are dropped. A new note saved by this flush can be reopened too.
-    void tab.autosave
-      .flush()
-      .catch(() => undefined)
-      .finally(() => {
-        tab.autosave.dispose();
-        if (!hadPath && tab.library && tab.path) this.closed.push({ library: tab.library, path: tab.path, view: tab.view });
-      });
+    if (tab.library && !this.tabs.some((t) => t.library === tab.library)) this.revokeFiles(tab.library);
     if (this.activeId === id) {
       const next = this.tabs[i] ?? this.tabs[i - 1] ?? null;
       this.activeId = null;
       if (next) this.activate(next.id);
     }
     this.emit();
+  }
+
+  /** The notice for a tab whose text did not land. */
+  private unsavedText(tab: Tab, failure: unknown): string {
+    const title = this.titleOf(tab);
+    if (tab.conflict) return `"${title}" was not saved: it changed on disk. Choose Keep mine or Load theirs, then close the tab.`;
+    const why = failure ?? tab.autosave.error;
+    return `"${title}" was not saved${why ? ` (${errText(why)})` : ""}. The tab stays open with your text.`;
+  }
+
+  /**
+   * Before the window closes or the app quits (review r1 must-fix 1): every tab's unsaved text is saved now. Resolves
+   * true when every tab is clean; false (with a notice) when a tab's text could not be saved.
+   */
+  async flushAll(): Promise<boolean> {
+    if (this.view && this.active && this.view.state.facet(tabId) === this.active.id) this.active.state = this.view.state;
+    const unsaved: Tab[] = [];
+    await Promise.all(
+      this.tabs.map(async (t) => {
+        try {
+          if (!t.conflict) await t.autosave.flush();
+        } catch {
+          /* listed below */
+        }
+        if (t.autosave.dirty || t.conflict) unsaved.push(t);
+      }),
+    );
+    if (!unsaved.length) return true;
+    const names = unsaved.map((t) => `"${this.titleOf(t)}"`).join(", ");
+    this.showNotice("info", `Not saved: ${names}. Fix it and close again, or close again to quit without that text.`);
+    return false;
   }
 
   /** Ctrl+Shift+T: the last closed tab (a stack). */
@@ -338,7 +413,7 @@ export class Workspace {
     }
     tab.library = library;
     const now = new Date().toISOString();
-    const plan = prepareSave({ body: text, current: tab.bytes, fileName: tab.path ? baseName(tab.path) : null, now });
+    const plan = prepareSave({ body: toFileText(text, tab.eol), current: tab.bytes, fileName: tab.path ? baseName(tab.path) : null, now });
     if (!plan) return;
     try {
       if (tab.bytes === null || tab.path === null) {
@@ -359,7 +434,9 @@ export class Workspace {
         tab.baseTitle = this.titleOf({ ...tab, text });
         void this.refreshLibraries();
       } else {
-        const r = await this.platform.store.write(library, tab.path, plan.bytes, { baseRev: tab.rev ?? "" });
+        // bytes and rev are set together by every read and write; a tab without a rev cannot say what it overwrites.
+        if (!tab.rev) throw new Error("invalid: no revision for this note; reopen it");
+        const r = await this.platform.store.write(library, tab.path, plan.bytes, { baseRev: tab.rev });
         if (!r.ok) {
           tab.conflict = true;
           this.emit();
@@ -424,7 +501,7 @@ export class Workspace {
       const { bytes, rev } = await this.platform.store.read(tab.library, tab.path);
       const text = tab.text;
       const now = new Date().toISOString();
-      const plan = prepareSave({ body: text, current: bytes, fileName: baseName(tab.path), now });
+      const plan = prepareSave({ body: toFileText(text, tab.eol), current: bytes, fileName: baseName(tab.path), now });
       if (plan) {
         const r = await this.platform.store.write(tab.library, tab.path, plan.bytes, { baseRev: rev });
         if (!r.ok) throw new Error("conflict: changed on disk again");
@@ -468,8 +545,10 @@ export class Workspace {
     tab.rev = rev;
     tab.note = note;
     tab.error = null;
-    tab.autosave.markSaved(note.body);
-    if (note.body !== tab.text) this.replaceText(tab, note.body);
+    tab.eol = eolOf(note.body);
+    const text = toEditorText(note.body);
+    tab.autosave.markSaved(text);
+    if (text !== tab.text) this.replaceText(tab, text);
   }
   private replaceText(tab: Tab, next: string) {
     const cur = tab.text;
@@ -486,6 +565,7 @@ export class Workspace {
   }
 
   private async onExternal(library: string, e: StoreWatchEvent) {
+    this.revokeFiles(library, e.path);
     if (e.type === "delete") return; // (A) not handled in T5
     for (const tab of this.tabs.filter((t) => t.library === library && t.path === e.path)) {
       if (tab.autosave.dirty || tab.conflict) {
@@ -548,6 +628,15 @@ export class Workspace {
     }
     return null;
   }
+  /** Drop the cached blob URL of one file (it changed on disk), or of every file of a library (its last tab closed). */
+  private revokeFiles(library: string, path?: string) {
+    for (const [k, url] of [...this.fileUrls]) {
+      if (k === `${library}\n${path}` || (path === undefined && k.startsWith(`${library}\n`))) {
+        URL.revokeObjectURL(url);
+        this.fileUrls.delete(k);
+      }
+    }
+  }
   private async loadNote(tab: Tab, target: string): Promise<string | null> {
     const path = this.resolveNote(tab.library, target);
     if (!path || !tab.library) return null;
@@ -580,39 +669,83 @@ export class Workspace {
     if (tab && files.length) void this.attach(tab, files, "own-name");
   }
 
-  /** Save each file into `<note>.assets/` and put an embed for it at the cursor (or `at`), cursor after it. */
+  /**
+   * Save each file into `<note>.assets/` and put an embed for it at the cursor (or `at`), cursor after it. Names are
+   * reserved before the first await on them, so two pastes at once get distinct names (review r1 item 4); a file that
+   * does not land gets no embed, the ones that did keep theirs, and a notice says which failed.
+   */
   private async attach(tab: Tab, files: File[], naming: "paste" | "own-name", at?: number) {
     const key = ++this.pendingSeq;
     const pos = at ?? (this.view && this.activeId === tab.id ? this.view.state : tab.state).selection.main.head;
     this.dispatchTo(tab, { effects: addPending.of({ key, pos }) });
+    const embeds: string[] = [];
+    const failed: { name: string; error: unknown }[] = [];
     try {
       // A note's attachment first saves the note if it has never been saved.
-      if (!tab.path) await tab.autosave.flush();
+      if (!tab.path) {
+        try {
+          await tab.autosave.flush();
+        } catch (e) {
+          throw new Error(`the note is not saved yet (${errText(e)})`, { cause: e });
+        }
+      }
       if (!tab.path || !tab.library) throw new Error("Type a title first: the note is not saved yet");
-      const folder = assetsFolderOf(tab.path);
-      let taken: string[] = [];
+      const library = tab.library;
+      const notePath = tab.path;
+      const folder = assetsFolderOf(notePath);
+      let listed: string[] = [];
       try {
-        taken = (await this.platform.store.list(tab.library, folder)).map((x) => x.name);
+        listed = (await this.platform.store.list(library, folder)).map((x) => x.name);
       } catch {
-        taken = [];
+        listed = [];
       }
-      const embeds: string[] = [];
       for (const f of files) {
-        const name = naming === "paste" && f.type.startsWith("image/") ? pasteImageName(new Date(), taken) : assetFileName(f.name, taken);
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        await this.platform.store.create(tab.library, `${folder}/${name}`, bytes);
-        taken.push(name);
-        embeds.push(assetEmbed(tab.path, name));
+        try {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          const pick = (taken: Set<string>) => (naming === "paste" && f.type.startsWith("image/") ? pasteImageName(new Date(), taken, f.type) : assetFileName(f.name, taken));
+          const name = await this.createAsset(library, folder, listed, pick, bytes);
+          listed.push(name);
+          embeds.push(assetEmbed(notePath, name));
+        } catch (e) {
+          failed.push({ name: f.name || "file", error: e });
+        }
       }
-      const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+    } catch (e) {
+      failed.push({ name: "", error: e });
+    }
+    const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+    if (embeds.length) {
       const p = state.field(pendingField).get(key) ?? state.selection.main.head;
       const insert = embeds.join(naming === "paste" ? "" : "\n");
       this.dispatchTo(tab, { changes: { from: p, insert }, selection: EditorSelection.cursor(p + insert.length), effects: dropPending.of(key) });
-    } catch (e) {
-      this.dispatchTo(tab, { effects: dropPending.of(key) });
-      tab.error = `Not attached: ${errText(e)}`;
-      this.emit();
+    } else this.dispatchTo(tab, { effects: dropPending.of(key) });
+    if (failed.length) {
+      const what = failed.map((x) => (x.name ? `${x.name} (${errText(x.error)})` : errText(x.error))).join(", ");
+      tab.error = `Not attached: ${what}`;
+      this.showNotice("info", embeds.length ? `Not attached: ${what}. ${embeds.length === 1 ? "The other file was" : `The other ${embeds.length} files were`} attached.` : `Not attached: ${what}`);
     }
+  }
+
+  /** Create `<folder>/<name>` with a name nobody else is creating now; a name taken on disk moves to the next one. */
+  private async createAsset(library: string, folder: string, listed: string[], pick: (taken: Set<string>) => string, bytes: Uint8Array): Promise<string> {
+    const prefix = `${library}\n${folder}/`;
+    const taken = new Set(listed);
+    for (let tries = 0; tries < 100; tries++) {
+      for (const r of this.reserved) if (r.startsWith(prefix)) taken.add(r.slice(prefix.length));
+      const name = pick(taken);
+      const k = prefix + name;
+      this.reserved.add(k);
+      try {
+        await this.platform.store.create(library, `${folder}/${name}`, bytes);
+        return name;
+      } catch (e) {
+        if (codeOf(e) !== "exists") throw e;
+        taken.add(name);
+      } finally {
+        this.reserved.delete(k);
+      }
+    }
+    throw new Error(`exists: ${folder}`);
   }
   private dispatchTo(tab: Tab, spec: Parameters<EditorView["dispatch"]>[0]) {
     if (this.view && this.activeId === tab.id) this.view.dispatch(spec);
