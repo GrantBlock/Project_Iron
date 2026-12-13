@@ -17,7 +17,7 @@ Netting is the hub every other app depends on: an always-on, self-hosted private
 - **Remote view:** VNC servers on each PC run only on request and are viewed through noVNC; the websockify bridge runs on core.
 - **Agent:** Windows and Linux first, macOS later. Jobs: registration and auth, online status, CPU/GPU/RAM/storage, authorized drives and folders, app launch and window streaming, local clip capture for Jolt with the password/key filter, AI workload hosting.
 - **3D on the host:** parametric modeling plus opening and manipulating mesh files only.
-- **Storage:** about 2 TB at the start; backups deferred to a later phase.
+- **Storage:** about 2 TB at the start; backups deferred to a later phase. **On the Boxx: the two 1 TB drives mirrored (RAID 1), about 0.8 TB usable for Shared** (Grant 2026-12-12).
 - **AI:** core does all AI processing for every app; the service is configurable per user; offline, apps show no AI actions unless connected to Claude.
 - **Voice:** built into core, self-hosted only (Parakeet on the host), for talking through open issues from Hoard; no ElevenLabs or other providers.
 - **Licensing:** core, Collide, Frag, Jolt AGPLv3 with dual licensing (commercial licence only from Grant); Agent, SDK and API Apache-2.0; Shatter and designengineering.ai proprietary. Enterprise is supplied on hardware as a completely private AI orchestrator that custom apps are built to use.
@@ -27,7 +27,7 @@ Netting is the hub every other app depends on: an always-on, self-hosted private
 
 - **Contract:** `https://[netting-host]/api/v1` on 443, private-CA HTTPS. PC apps call only their Agent at `127.0.0.1:3800`. Pairing codes give scoped device tokens. One SSE event feed. 412 on stale writes.
 - **Storage:** sessions, pins and Shared files on core; 10 versions per file; Trash 30 days.
-- **Host:** Ubuntu Server 24.04 on the Boxx. The 2 TB LUKS data disk is at `/srv/netting`. Headscale is the only public listener, with Let's Encrypt on `[headscale-url]`.
+- **Host:** Ubuntu Server 24.04 on the Boxx. The two 1 TB drives are a LUKS-encrypted mirror; Shared data is at `/srv/netting`. Headscale is the only public listener, with Let's Encrypt on `[headscale-url]`.
 - **Run split:** Run 1a is core, Agent, desktop app and install; Run 1b is voice.
 
 ## Run 1 scope vs later phases
@@ -140,7 +140,7 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 | NA12 | Core and the Agent contact only: the configured AI service, tailnet peers and DERP, Let's Encrypt, and package and model sources at install | Egress test |
 | NA13 | The desktop app shows the taskbar in the agreed order and the active app's tabs, and a clear unreachable state | Playwright + reference screenshots |
 | NA14 | No secret is in the repo, logs, settings, Shared, events or URLs | Secrets scan + log tests |
-| NA15 | Used, free and per-user quota on the 2 TB disk are reported | Integration |
+| NA15 | Used, free and per-user quota on the mirror are reported, and a degraded mirror (one drive dropped) shows red on the Services tab | Integration |
 | NA16 | The Windows and Linux Agent builds install and uninstall cleanly; Windows by the resedit route (no Wine) | Build + Windows check |
 
 ## Risks
@@ -159,7 +159,7 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 
 ## For Grant
 
-- **Have ready before the host check:** a dynamic-DNS name for `[headscale-url]` *(Grant 2026-12-12)*; a router per `SPEC.md` §7.0 (today the Nest Wifi Pro, option A; recommended B, an OPNsense appliance); the two forwards (443/TCP, 3478/UDP); a public WAN IPv4 (no CGNAT); and the 2 TB data disk in the Boxx.
+- **Have ready before the host check:** a dynamic-DNS name for `[headscale-url]` *(Grant 2026-12-12)*; a router per `SPEC.md` §7.0 (today the Nest Wifi Pro, option A; recommended B, an OPNsense appliance); the two forwards (443/TCP, 3478/UDP); a public WAN IPv4 (no CGNAT); and the two 1 TB drives in the Boxx cleared for Linux (mirrored, `SPEC.md` §7.1).
 - **Netting icon:** still Draft (`design/app-icons/Netting/`); the run uses it as is.
 - **After your feedback on the built apps:** the Planner adds the `SPEC.md` §10 changes to each app's next run, with your feedback first.
 

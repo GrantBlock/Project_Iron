@@ -32,7 +32,7 @@ Netting is an always-on, self-hosted private server and AI orchestrator. It conn
              │ Headscale control + embedded DERP relay + STUN     │  public name [headscale-url], Let's Encrypt cert (N5)
              └────────────────────────┬──────────────────────────┘
  ┌────────────────────────────────────┼────────────────────────────────────────────────────┐
- │ NETTING HOST — the Boxx booted into Linux (Grant), Ubuntu Server 24.04 LTS (N4), 2 TB data disk │
+ │ NETTING HOST — the Boxx booted into Linux (Grant), Ubuntu Server 24.04, mirrored 2×1 TB (N14) │
  │                                    │ local API                                           │
  │  NETTING CORE  (binds the host's tailnet IP :443 + 127.0.0.1 only; private-CA HTTPS)       │
  │   identity & auth · device registry · session store · Shared file store · pinned clips     │
@@ -111,7 +111,7 @@ Decided *(Grant 2026-12-11)*: Jolt owns clipboard history and sync. The Agent ca
 
 ### 2.5 Shared file storage
 
-- **Volume** (N14): a dedicated 2 TB data disk in the Boxx, LUKS-encrypted, ext4, mounted at `/srv/netting`. Shared root: `/srv/netting/shared/<userId>/`. Quota per user, set by the admin.
+- **Volume** (N14): *(Grant 2026-12-12: mirrored)* the Boxx's two 1 TB Samsung 980 PRO drives as a RAID 1 mirror, LUKS-encrypted, LVM, ext4: about 100 GB for Ubuntu and about 0.8 TB at `/srv/netting`. One drive can fail without data loss or downtime. This replaces the about-2 TB start for this host; more space means adding drives later. Shared root: `/srv/netting/shared/<userId>/`. Quota per user, set by the admin.
 - **Addressing** (C5): every item has an `id` and a `path`. Reads work by either (`GET /files/{id}`, `GET /files/by-path?path=`). Writes are by id.
 - **Writes** (C5): `If-Match: <etag>`, where the etag is the item's `version`. A stale write gets **412**. Then:
   - On a **PC**, the app calls Jolt's conflict window through the Agent.
@@ -393,7 +393,7 @@ Decided *(Grant 2026-12-12)*: a copy of the Shatter design, with a Windows-style
 | --- | --- | --- |
 | D1 | Desktop | Above. Taskbar: NETTING launcher button; one tile per app (icon on its ground); open and active bars; right side: host and tailnet state (green, amber relayed, red unreachable), this PC's name, clock and date |
 | D2 | Launcher | Search apps and screens, recent items, tile or close all, sign out |
-| D3 | Netting hub | Tabs: **Devices** (online, path, figures, authorized folders, capabilities, Revoke) · **Services** (core, Headscale, DERP, speech, CalDAV, CA, fail2ban, data disk: green/amber/red) · **Storage** (used of 2 TB, per-user quotas, Trash) · **AI** (this user's service, model, Test, queue, where data goes) · **Remote** (live VNC sessions, End) · **Users** (admin: add, role, quota) |
+| D3 | Netting hub | Tabs: **Devices** (online, path, figures, authorized folders, capabilities, Revoke) · **Services** (core, Headscale, DERP, speech, CalDAV, CA, fail2ban, data disk: green/amber/red) · **Storage** (used of the mirror, per-user quotas, Trash, mirror health) · **AI** (this user's service, model, Test, queue, where data goes) · **Remote** (live VNC sessions, End) · **Users** (admin: add, role, quota) |
 | D4 | Add device | PC, phone or browser → pairing code; phones also get the Headscale QR and the CA profile → waits → name it |
 | D5 | First-run setup | On the host only (§7.1 step 6): admin user, names, CA, Headscale, data disk, AI service, speech models, fail2ban; ends on D4 |
 | D6 | Host unreachable | Tray turns red; each app follows its own offline rule (Jolt J2, Distill O5, Frag "waiting for host"); AI actions hidden unless the PC has the Claude Code CLI signed in |
@@ -454,7 +454,7 @@ Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-
 | R3 | A public WAN IPv4 (no CGNAT) | Without it, port forwarding can't work | Yes: public IPv4 by DHCP, checked 2026-12-12 (it can change, so dynamic DNS) |
 | R4 | Built-in dynamic-DNS client | Keeps `[headscale-url]` current without a host job | No (use `ddclient` on the host) |
 | R5 | Local admin, no vendor account or cloud management | The off-Google/Apple/Microsoft goal; the same for Netting hardware buyers | No: needs a Google account; managed through Google's services |
-| R6 | Wired 2.5GbE or faster to the host | Shared file transfers to and from the 2 TB store | No: 1 Gbps ports |
+| R6 | Wired 2.5GbE or faster to the host | Shared file transfers to and from the Shared store | No: 1 Gbps ports |
 | R7 | VLANs or a separate network segment for the host | Isolates the internet-facing host from the home LAN | Limited |
 | R8 | Firewall logs and rules the admin can read | Pairs with fail2ban; shows what reaches 443 | Limited |
 | R9 | Open firmware with long-term updates | Security over the host's life; a known base for Netting hardware sales | No |
@@ -473,7 +473,12 @@ Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-
 
 ### 7.1 Host (the Boxx, Linux)
 
-1. **Disks.** The Boxx has *(Grant 2026-12-12, Windows Disk Management)*: Disk 0 Samsung 980 PRO 500 GB (Windows: EFI, C:, Recovery; leave it alone), Disk 1 Samsung 980 PRO 1 TB (one partition, unknown file system), Disk 2 Samsung 980 PRO 1 TB (two RAW partitions). Disks 1 and 2 go to Linux and are erased. The layout (one about 1.8 TB volume across both, a mirror, or a split) waits on Grant. Keep Windows on its own disk (the Boxx is partly dedicated). Install **Ubuntu Server 24.04 LTS** on a separate disk with LUKS full-disk encryption (the installer's "encrypt" option). Put the 2 TB data disk on LUKS too, as ext4, mounted at `/srv/netting`.
+1. **Disks** *(Grant 2026-12-12)*. The Boxx has Disk 0 Samsung 980 PRO 500 GB (Windows: EFI, C:, Recovery; **leave it alone**), and Disks 1 and 2, Samsung 980 PRO 1 TB each. Disks 1 and 2 are erased and mirrored. Check first that nothing on them is needed (Windows shows one "unknown" and two RAW partitions, likely an earlier Linux or encrypted install).
+   - In the Ubuntu Server installer choose **Custom storage layout** and select only Disks 1 and 2 (never Disk 0).
+   - On each of Disks 1 and 2: a 1 GB EFI partition (mark both as boot devices) and the rest as one unformatted partition.
+   - Create a **software RAID 1** (md) from the two large partitions.
+   - On the RAID: **LVM volume group** with **encryption (LUKS)**, then logical volumes: `/` 100 GB ext4, and `/srv/netting` the rest ext4 (about 0.8 TB).
+   - After install: `cat /proc/mdstat` shows `[UU]` (both drives in sync). Core's Services tab reports the mirror and warns if a drive drops.
 2. **Boot.** Set the BIOS boot order to Linux by default. Set it to power on after power loss (always-on).
 3. **GPU.** `sudo ubuntu-drivers install`, reboot, then check `nvidia-smi` shows the card.
 4. **Network** (router per §7.0).
@@ -606,7 +611,7 @@ Fixtures are synthetic: no real keys, tailnet names, device names or customer da
 | N11 | Voice scope | `VOICE.md` as written (STT, VAD, TTS, Pipecat), in Run 1b |
 | N12 | 3D on the host | Run 2: FreeCAD and MeshLab on the host through VNC on request; speech has GPU priority |
 | N13 | Users | See C18; quota per user |
-| N14 | Storage | 2 TB data disk, LUKS, ext4, `/srv/netting` |
+| N14 | Storage | *(Grant 2026-12-12: B)* mirror (RAID 1) of the two 1 TB drives, LUKS + LVM, ext4; about 100 GB system, about 0.8 TB at `/srv/netting` |
 | N15 | Host secrets | 0600 files in `/etc/netting/secrets/` + systemd `LoadCredential`; TPM later |
 | N16 | Figures | 10 s watched / 60 s; 7 days; NVIDIA only |
 | N17 | Ports | Core 443 (tailnet IP); Agent `127.0.0.1:3800` |

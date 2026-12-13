@@ -192,6 +192,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: Queue order unchanged; Netting OS is the feature to nail down first. Grant gives feedback on the built apps, and the Netting changes per app (`products/netting/SPEC.md` §10) are made in those apps' next runs (Grant).
 - [stated] 2026-12-12: Netting public name: a dynamic-DNS name for `[headscale-url]`. Current router: Google Nest Wifi Pro; a router is to be specified (requirements and options in `products/netting/SPEC.md` §7.0, Draft recommendation: OPNsense appliance in front). No changes to the Netting defaults (Grant).
 - [stated] 2026-12-12: Netting router: option B, an OPNsense appliance in front (`products/netting/SPEC.md` §7.0; box not picked yet). Boxx disks: Disk 0 Samsung 980 PRO 500 GB (Windows), Disks 1 and 2 Samsung 980 PRO 1 TB each (to Linux); no single 2 TB disk, so the data layout is open. WAN IP check passed: a public IPv4 by DHCP, not CGNAT (address not recorded; public repo); IPv6 is off and UPnP is on in the Nest today (Grant).
+- [stated] 2026-12-12: Boxx storage: option B, the two 1 TB drives as a RAID 1 mirror with LUKS + LVM (about 100 GB Ubuntu, about 0.8 TB Shared at `/srv/netting`); Windows Disk 0 untouched. This replaces the about-2 TB start for this host (Grant).
 
 ## Roles
 
