@@ -13,6 +13,7 @@ import { request, type ClientRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  AgentEventSchema,
   AppRegisterRequestSchema,
   ClipSchema,
   ClipsQuerySchema,
@@ -157,6 +158,11 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
           try {
             const ev = JSON.parse(line.slice(5).trim()) as { type?: string; path?: string };
             if (ev.type === "fs.changed") events.emit({ type: "item.changed", ...(typeof ev.path === "string" ? { path: ev.path } : {}) });
+            // T7: pin and peer-clip events are relayed unchanged (checked against the Agent's own event schema first).
+            else if (ev.type === "pin.added" || ev.type === "pin.removed" || ev.type === "peer.clips.changed") {
+              const ok = AgentEventSchema.safeParse(ev);
+              if (ok.success) events.emit(ok.data as { type: string } & Record<string, unknown>);
+            }
           } catch {
             /* not an event */
           }

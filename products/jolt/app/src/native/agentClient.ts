@@ -13,6 +13,9 @@ import { clipChangeOf, type ClipChange } from "../clipboard/strip";
 /** T8: the Agent's Jolt-internal events (a host's pick or save, a registration, an open). */
 export type JoltEvent = Extract<AgentEvent, { type: `jolt.${string}` }>;
 
+/** T7: core's pin and peer-clip events, relayed by the Agent. */
+export type PinEvent = Extract<AgentEvent, { type: "pin.added" | "pin.removed" | "peer.clips.changed" }>;
+
 export interface NettingState {
   state: NettingStatus;
   coreReachable: boolean;
@@ -58,8 +61,12 @@ export interface AgentClient {
   onItemChanged(cb: (path: string | undefined) => void): () => void;
   /** T6: `cb` on every clip.captured (the clip already stripped to its stub when it is not clean) and clip.deleted. */
   onClipChanged(cb: (change: ClipChange) => void): () => void;
-  /** T6: `cb` each time the event stream (re)opens, so a listener can read the clip list again. */
+  /** T6: `cb` each time the event stream (re)opens, so a listener can read the clip list again. T7 (ISSUES 22): also when the
+   *  Agent reports core reachable again on the stream (its own core subscription came back), since events may have been
+   *  missed in either gap: every listener lists again. */
   onStreamOpen(cb: () => void): () => void;
+  /** T7: `cb` on every pin.added, pin.removed and peer.clips.changed. */
+  onPinEvent(cb: (e: PinEvent) => void): () => void;
   /** T8: `cb` on every jolt.* event (jolt.pick.requested/closed, jolt.registration.requested/closed, jolt.open.requested). */
   onJoltEvent(cb: (e: JoltEvent) => void): () => void;
 }
@@ -104,6 +111,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
   const clipListeners = new Set<(change: ClipChange) => void>();
   const openListeners = new Set<() => void>();
   const joltListeners = new Set<(e: JoltEvent) => void>();
+  const pinListeners = new Set<(e: PinEvent) => void>();
   const emit = <A extends unknown[]>(set: Set<(...a: A) => void>, ...args: A) => {
     for (const l of [...set]) {
       try {
@@ -207,8 +215,13 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
             }
           }
           if (ev.success && ev.data.type.startsWith("jolt.") && gen === generation && running) emit(joltListeners, ev.data as JoltEvent);
+          if (ev.success && (ev.data.type === "pin.added" || ev.data.type === "pin.removed" || ev.data.type === "peer.clips.changed") && gen === generation && running) {
+            emit(pinListeners, ev.data as PinEvent);
+          }
           if (ev.success && ev.data.type === "core.status" && gen === generation && running) {
             set(fromReachable(ev.data.coreReachable));
+            // ISSUES 22: the Agent's own core subscription is back; what core said meanwhile was never relayed.
+            if (ev.data.coreReachable) emit(openListeners);
             // Confirm with a status call (the stream may run ahead of the probe).
             void refresh();
           }
@@ -265,6 +278,10 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
     onJoltEvent(cb) {
       joltListeners.add(cb);
       return () => void joltListeners.delete(cb);
+    },
+    onPinEvent(cb) {
+      pinListeners.add(cb);
+      return () => void pinListeners.delete(cb);
     },
   };
 }

@@ -3,10 +3,15 @@
 // switch, the type filters All / Text / Images / Code with the Device and App selects, Pinned (empty until T7) then Recent,
 // one card per clip (preview or thumbnail, or the stub's reason; type; PC · app · time), the actions on the selected card,
 // and the Clear dialog. A stub shows its reason only and has only Delete.
-import type { KeyboardEvent, MouseEvent } from "react";
-import type { Clip, SourceApp } from "../contract";
+// T7 (test/T7-CONTRACT.md section 1): Pinned rows (the pin marker, the label, Copy / Unpin / Save to Shared), the optional
+// label field and Pin on a selected clean Recent row, and Other PCs (metadata only until Pull, then the text and Copy).
+// Pinned and peer rows are greyed with their last-known data while Netting (or their PC) is offline (J2).
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import type { Clip, PinnedClip, SourceApp } from "../contract";
+import { Icon } from "../ds";
 import { Modal } from "../explorer/ui";
 import { TYPE_FILTERS, clipKind, type TypeFilter } from "./filters";
+import { LABEL_MAX, PREVIEW_MAX } from "./pins";
 import { canSaveToShared } from "./saveName";
 import { isStub, stubText } from "./stub";
 import { relativeTime } from "./time";
@@ -64,32 +69,53 @@ export function ClipboardPanel({ c, devices }: { c: Clipboard; devices: string }
 
       <div className="ph" data-testid="clip-section" data-section="pinned">{`Pinned · ${c.pinned.length}`}</div>
       {c.pinned.length === 0 && <p className="hint cempty">No pinned items.</p>}
-      {c.pinned.map((clip) => (
-        <ClipRow key={clip.id} c={c} clip={clip} section="pinned" />
+      {c.pinned.map((p) => (
+        <ClipRow key={p.id} c={c} clip={c.pinClip(p)} pin={p} section="pinned" />
       ))}
       <div className="ph" data-testid="clip-section" data-section="recent">{`Recent · ${c.recent.length}`}</div>
       {c.recent.length === 0 && <p className="hint cempty">Nothing recent.</p>}
       {c.recent.map((clip) => (
         <ClipRow key={clip.id} c={c} clip={clip} section="recent" />
       ))}
+      <div className="ph" data-testid="clip-section" data-section="peers">{`Other PCs · ${c.peers.length}`}</div>
+      {c.peers.length === 0 && <p className="hint cempty">No clips on other PCs.</p>}
+      {c.peers.map((clip) => (
+        <PeerRow key={`${clip.deviceId}/${clip.id}`} c={c} clip={clip} />
+      ))}
     </div>
   );
 }
 
-function ClipRow({ c, clip, section }: { c: Clipboard; clip: Clip; section: "pinned" | "recent" }) {
+function Meta({ c, clip, testId }: { c: Clipboard; clip: Clip; testId: string }) {
+  return (
+    <span className="meta" data-testid={testId}>
+      <span data-field="device">{c.deviceName(clip.deviceId)}</span>
+      {" · "}
+      <span data-field="app">{c.appLabel(clip.sourceApp)}</span>
+      <span className="g" />{" "}
+      <time data-field="time" dateTime={clip.capturedAt}>
+        {relativeTime(clip.capturedAt, c.now)}
+      </time>
+    </span>
+  );
+}
+
+function ClipRow({ c, clip, section, pin }: { c: Clipboard; clip: Clip; section: "pinned" | "recent"; pin?: PinnedClip }) {
   const stub = isStub(clip);
-  const selected = c.selected === clip.id;
+  const selected = c.isSelected(clip.id, section);
   const kind = clipKind(clip);
   const image = clip.type === "image" || clip.type === "snip";
-  const thumb = !stub && image ? c.thumbs.get(clip.id) : undefined;
+  const thumb = !stub && image ? (pin ? c.pinThumbs.get(pin.id) : c.thumbs.get(clip.id)) : undefined;
+  const greyed = !!pin && c.offline;
+  const [label, setLabel] = useState("");
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest("button")) return;
-    c.toggleSelect(clip.id);
+    if ((e.target as HTMLElement).closest("button, input")) return;
+    c.toggleSelect(clip.id, section);
   };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
     e.preventDefault();
-    c.toggleSelect(clip.id);
+    c.toggleSelect(clip.id, section);
   };
   return (
     <div
@@ -97,6 +123,8 @@ function ClipRow({ c, clip, section }: { c: Clipboard; clip: Clip; section: "pin
       data-testid="clip-row"
       data-clip-id={clip.id}
       data-section={section}
+      {...(pin ? { "data-pin-id": pin.id } : {})}
+      data-offline={greyed ? "true" : "false"}
       data-kind={kind}
       data-type={clip.type}
       data-status={stub ? (clip.filter.status === "masked" ? "masked" : "blocked") : "clean"}
@@ -107,6 +135,11 @@ function ClipRow({ c, clip, section }: { c: Clipboard; clip: Clip; section: "pin
       onKeyDown={onKey}
     >
       {thumb && <img data-testid="clip-thumb" className="cthumb" src={thumb} alt="" />}
+      {pin?.label !== undefined && (
+        <span className="clabel" data-testid="clip-label">
+          {pin.label}
+        </span>
+      )}
       <div className="ctop">
         {stub ? (
           <span className="tx stub" data-testid="clip-stub">
@@ -124,6 +157,7 @@ function ClipRow({ c, clip, section }: { c: Clipboard; clip: Clip; section: "pin
         </span>
       </div>
       <span className="meta" data-testid="clip-meta">
+        {pin && <Icon name="pin" size={12} className="cpin" data-testid="clip-pin-marker" />}
         <span data-field="device">{c.deviceName(clip.deviceId)}</span>
         {" · "}
         <span data-field="app">{c.appLabel(clip.sourceApp)}</span>
@@ -132,33 +166,114 @@ function ClipRow({ c, clip, section }: { c: Clipboard; clip: Clip; section: "pin
           {relativeTime(clip.capturedAt, c.now)}
         </time>
       </span>
+      {selected && !stub && !pin && (
+        <input
+          type="text"
+          className="cpinlabel"
+          data-testid="clip-pin-label"
+          aria-label="Pin label (optional)"
+          placeholder="Pin label (optional)"
+          maxLength={LABEL_MAX}
+          value={label}
+          disabled={!c.connected}
+          onChange={(e) => setLabel(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && c.canPin(clip)) void c.pin(clip, label);
+          }}
+        />
+      )}
       {selected && (
         <span className="cia">
           {!stub && (
             <>
-              <button type="button" className="btn sm primary" data-testid="clip-action-copy" disabled={clip.type === "file"} onClick={() => void c.copy(clip)}>
+              <button
+                type="button"
+                className="btn sm primary"
+                data-testid="clip-action-copy"
+                disabled={clip.type === "file"}
+                onClick={() => void (pin ? c.copyPinned(pin) : c.copy(clip))}
+              >
                 Copy
               </button>
-              <button type="button" className="btn sm" data-testid="clip-action-pin" disabled title="Pin comes with the next update">
-                Pin
-              </button>
+              {pin ? (
+                <button type="button" className="btn sm" data-testid="clip-action-pin" disabled={!c.connected} title={c.connected ? undefined : "Netting is offline"} onClick={() => void c.unpin(pin)}>
+                  Unpin
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn sm"
+                  data-testid="clip-action-pin"
+                  disabled={!c.canPin(clip)}
+                  title={c.connected ? undefined : "Netting is offline"}
+                  onClick={() => void c.pin(clip, label)}
+                >
+                  Pin
+                </button>
+              )}
               <button
                 type="button"
                 className="btn sm"
                 data-testid="clip-action-save"
                 disabled={c.offline || !canSaveToShared(clip)}
                 title={c.offline ? "Netting is offline" : undefined}
-                onClick={() => void c.save(clip)}
+                onClick={() => void (pin ? c.savePinned(pin) : c.save(clip))}
               >
                 Save to Shared
               </button>
             </>
           )}
-          <button type="button" className="btn sm" data-testid="clip-action-delete" onClick={() => void c.remove(clip)}>
-            Delete
-          </button>
+          {!pin && (
+            <button type="button" className="btn sm" data-testid="clip-action-delete" onClick={() => void c.remove(clip)}>
+              Delete
+            </button>
+          )}
         </span>
       )}
+    </div>
+  );
+}
+
+/** Another PC's clip: its PC, app, type and time; the content only after Pull (SPEC screen 3 "Pull from <PC>"). */
+function PeerRow({ c, clip }: { c: Clipboard; clip: Clip }) {
+  const got = c.pulled.get(clip.id);
+  const offline = c.peerOffline(clip.deviceId);
+  const pullable = clip.type === "text" || clip.type === "markdown";
+  return (
+    <div className="ci peer" data-testid="peer-row" data-clip-id={clip.id} data-device-id={clip.deviceId} data-pulled={got ? "true" : "false"} data-offline={offline ? "true" : "false"}>
+      <div className="ctop">
+        {got ? (
+          <span className="tx" data-testid="peer-text">
+            {(got.content ?? "").slice(0, PREVIEW_MAX)}
+          </span>
+        ) : (
+          <span className="grow" />
+        )}
+        <span className="ctype" data-testid="peer-type">
+          {TYPE_NAMES[clip.type] ?? "Text"}
+        </span>
+      </div>
+      <Meta c={c} clip={clip} testId="peer-meta" />
+      <span className="cia">
+        {got ? (
+          <button type="button" className="btn sm primary" onClick={() => void c.copyPulled(clip.id)}>
+            Copy
+          </button>
+        ) : (
+          pullable && (
+            <button
+              type="button"
+              className="btn sm"
+              data-testid="peer-pull"
+              disabled={offline || !c.connected}
+              title={offline ? "This PC or Netting is offline" : undefined}
+              onClick={() => void c.pull(clip)}
+            >
+              {`Pull from ${c.deviceName(clip.deviceId)}`}
+            </button>
+          )
+        )}
+      </span>
     </div>
   );
 }

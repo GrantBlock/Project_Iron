@@ -34,3 +34,11 @@
 .ci .meta { display: flex; align-items: center; gap: var(--space-1-5); margin-top: var(--space-1); font-size: var(--fs-xs); color: var(--t4); white-space: nowrap; min-width: 0; }
 .ci .meta .g { flex: 1; }
 .ci .cia { display: flex; flex-wrap: wrap; gap: var(--space-1-5); margin-top: var(--space-2); }
+
+/* T7: pinned rows (marker, label), the label field, Other PCs; greyed while offline (J2, T4's meaning). */
+.ci .cpin { color: var(--accent); }
+.ci .clabel { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--t2); margin-bottom: var(--space-1); overflow-wrap: anywhere; min-width: 0; }
+.ci .cpinlabel { display: block; width: 100%; min-width: 0; box-sizing: border-box; margin-top: var(--space-2); height: var(--seg-h); padding: 0 var(--space-2); border-radius: var(--radius-pill); border: var(--border-w) solid var(--line-2); background: var(--bg); color: var(--t1); font: inherit; font-size: var(--fs-xs); }
+.ci.peer { cursor: default; }
+.ci .grow { flex: 1; }
+.ci[data-offline="true"] { opacity: var(--opacity-offline-row); }

@@ -107,6 +107,10 @@ export const AgentEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("clip.deleted"), id: z.string() }),
   z.object({ type: z.literal("item.changed"), path: z.string().optional() }),
   z.object({ type: z.literal("core.status"), coreReachable: z.boolean() }),
+  // T7: core's pin and peer-clip events, relayed unchanged.
+  z.object({ type: z.literal("pin.added"), pin: PinnedClipSchema }),
+  z.object({ type: z.literal("pin.removed"), id: z.string().min(1) }),
+  z.object({ type: z.literal("peer.clips.changed"), deviceId: z.string().min(1) }),
   // T8: Jolt-internal events (the client kit drops them): a host's pick or save waits, closes; a registration waits,
   // closes; a host asked to show an item.
   z.object({ type: z.literal("jolt.pick.requested"), requestId: z.string().min(1), hostApp: SourceAppSchema, purpose: z.string(), mode: z.enum(["pick", "save"]) }),

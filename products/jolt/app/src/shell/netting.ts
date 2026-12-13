@@ -4,6 +4,7 @@
 //   Browser build (no window.jolt.netting): the page runs the same Agent client itself, against the address in the query
 //   parameter `agent` (?agent=http%3A%2F%2F127.0.0.1%3A17811), else VITE_JOLT_AGENT, else the default (A, ISSUES 2).
 // T3: the browser build's explorer uses the same Agent client (item.changed) and address (the /v1/core/* relay).
+import { bridgePinSource, httpPinSource, type PinsBridge, type PinSource } from "../clipboard/pinSource";
 import { bridgeClipSource, httpClipSource, type ClipboardBridge, type ClipSource } from "../clipboard/source";
 import { createHttpApi, type FetchFn } from "../explorer/api";
 import { createHttpLocalApi } from "../explorer/local";
@@ -80,6 +81,15 @@ export function defaultClipSource(win: Window = window): ClipSource {
     clipboard: () => win.navigator.clipboard,
     makeItem: (png) => new (win as unknown as { ClipboardItem: typeof ClipboardItem }).ClipboardItem({ "image/png": new Blob([png as BlobPart], { type: "image/png" }) }),
   });
+}
+
+/** T7: pins and other PCs' clips: window.jolt.pins in Electron, else the browser build's Agent (its /v1/core/* relay and its
+ *  event stream). */
+export function defaultPinSource(win: Window = window): PinSource {
+  const bridge = (win as unknown as { jolt?: { pins?: PinsBridge } }).jolt?.pins;
+  if (bridge) return bridgePinSource(bridge);
+  const { client, url } = browserAgent(win);
+  return httpPinSource({ fetch: (u, init) => win.fetch(u, init), agentUrl: url, events: client });
 }
 
 /** T8: host apps' registrations and `open`: window.jolt.hostApps in Electron, else the browser build's Agent client. */
