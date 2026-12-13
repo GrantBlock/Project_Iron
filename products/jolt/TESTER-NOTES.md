@@ -122,3 +122,14 @@ Windows checks (on real PCs):
   - [ ] A password-manager copy and a key-shaped copy never show a Pin button and never appear under Other PCs on another PC.
   - [ ] Pinned image: pin a screenshot, check the thumbnail and Copy as an image on another PC.
   - [ ] Unplug Netting (stop the core or the tailnet): Pinned and Other PCs grey with their last rows, this PC's clips keep working, everything is current within 5 s of the return.
+
+## T9 (Lydia, retest at 49ce6dc, 2026-12-13)
+
+Counts: `pnpm test` 46 files, 720 tests; client `pnpm test` 32 tests; `pnpm lint` and `pnpm build` clean; `pnpm e2e --trace off` 218 passed (66 of them T9); `xvfb-run -a pnpm e2e:electron` 46 passed (10 of them T9); `pnpm ref --trace off` 98 passed, 2 failed (exactly ISSUES 5 and 13, prototype project, as known). No flake this run. The Coder edited none of Lydia's files since 2fb9f5a (checked with `git diff --stat 2fb9f5a HEAD` over the specs, helpers, contract tests, unit tests and T9-CONTRACT.md). The prototype has no Settings screen, so T9 has no reference spec. No servers left running.
+
+Windows checks (on real PCs):
+  - [ ] `%APPDATA%\Jolt\settings.json` holds only `agentAddress`, `historyMax` and `maxMb` after changing every field, an address change and a restart; no code, token or key-shaped text; a hand-corrupted file starts Jolt on the defaults.
+  - [ ] Enrolment code with a real Agent (J9): the code from the Agent shows in Device, one use only, expires; after enrolling the card says Enrolled and shows no code; the code is in no file under `%APPDATA%\Jolt`.
+  - [ ] Denylist with real password managers (KeePassXC, 1Password, Bitwarden): a copy from each is blocked as app-denylist and shows as a stub; a name added in Settings (for example `notepad.exe`) blocks copies from that app after Save, and removing it lets them through again; the default entries cannot be removed.
+  - [ ] Clip limits on a real Agent: history 5 keeps only 5 clips (older ones go at once, new captures keep it at 5); size limit 50 MB drops the oldest large clips; both come back after restarting Jolt and the Agent (the app pushes them again).
+  - [ ] Agent address: switching to a second real Agent port reconnects the pill within 5 s; a non-loopback address is refused.
