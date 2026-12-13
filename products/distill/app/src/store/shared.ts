@@ -13,7 +13,7 @@ import {
   readyEvent,
   trashResponse,
 } from "../netting/contract";
-import { dateStamp, normPath, renameTarget, writable } from "./paths";
+import { dateStamp, isHiddenName, isHiddenPath, normPath, renameTarget, trashOriginal, writable } from "./paths";
 import { StoreError, type Entry, type Store, type StoreStatus, type WatchEvent, type Watcher } from "./types";
 
 /** A copy with its own ArrayBuffer, which fetch accepts as a body. */
@@ -32,7 +32,16 @@ export function createSharedStore(deps: {
   const now = deps.now ?? (() => new Date());
   const clientId = `distill-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
   const full = (rel: string) => (rel ? `${root}/${rel}` : root);
-  const toRel = (hostPath: string): string | null => (hostPath === root ? "" : hostPath.startsWith(root + "/") ? hostPath.slice(root.length + 1) : null);
+  /** A host path as a library-relative one, or null if it is outside the library or not a clean path (defence in depth). */
+  const toRel = (hostPath: string): string | null => {
+    if (hostPath === root) return "";
+    if (!hostPath.startsWith(root + "/")) return null;
+    try {
+      return normPath(hostPath.slice(root.length + 1));
+    } catch {
+      return null;
+    }
+  };
   const watchers = new Set<Watcher>();
 
   async function call(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Response> {
@@ -80,7 +89,7 @@ export function createSharedStore(deps: {
       const { entries } = await parse(res, listResponse);
       const out: Entry[] = [];
       for (const e of entries) {
-        if (e.name === ".obsidian" || e.name === ".distill") continue;
+        if (isHiddenName(e.name)) continue;
         const rel = toRel(e.path);
         if (rel === null || !rel) continue;
         out.push({ name: e.name, path: rel, kind: e.kind, ...(e.rev ? { rev: e.rev } : {}) });
@@ -92,6 +101,7 @@ export function createSharedStore(deps: {
       const res = await call(`/files/${encodePath(full(p))}`);
       if (!res.ok) fail(res);
       const rev = (res.headers.get("etag") ?? "").replace(/^W\//, "").replace(/"/g, "");
+      if (!rev) throw new StoreError("invalid", "no ETag from host"); // a later write would send If-Match: ""
       return { bytes: new Uint8Array(await res.arrayBuffer()), rev };
     },
     async create(path, bytes) {
@@ -134,6 +144,7 @@ export function createSharedStore(deps: {
     },
     async restore(trashPath) {
       const t = normPath(trashPath);
+      writable(trashOriginal(t)); // checked here too, before the host is asked
       const res = await postJson("/files/restore", { root, trashPath: full(t) });
       if (!res.ok) fail(res);
       const rel = toRel((await parse(res, moveResponse)).path);
@@ -195,7 +206,7 @@ export function createSharedStore(deps: {
         cursor = Math.max(cursor ?? 0, r.data.cursor);
         if (r.data.client === clientId) return;
         const rel = toRel(r.data.path);
-        if (!rel || rel.split("/").some((s) => s === ".obsidian" || s === ".distill")) return;
+        if (!rel || isHiddenPath(rel)) return;
         cb({ type: r.data.type, path: rel });
       };
       const loop = async () => {
@@ -212,6 +223,9 @@ export function createSharedStore(deps: {
                 const { value, done } = await reader.read();
                 if (done) break;
                 buf += dec.decode(value, { stream: true });
+                // SSE lines may end in CRLF, CR or LF; a CR at the end of a chunk waits for the next one (it may be CRLF).
+                const cr = buf.endsWith("\r") ? "\r" : "";
+                buf = buf.slice(0, buf.length - cr.length).replace(/\r\n?/g, "\n") + cr;
                 let i: number;
                 while ((i = buf.indexOf("\n\n")) >= 0) {
                   handleBlock(buf.slice(0, i));

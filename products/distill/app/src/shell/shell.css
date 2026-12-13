@@ -101,7 +101,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .ctl[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 /* T3 minimal library rows (T4 replaces them). Tokens only. */
 .library { margin: 4px 0 8px; }
-.library-name { margin: 4px 0 2px; font-size: var(--fs-sm, 13px); font-weight: var(--title-weight); color: var(--t2); }
+.library-name { margin: 4px 0 2px; font-size: var(--fs-sm); font-weight: var(--title-weight); color: var(--t2); }
 .note-rows { list-style: none; margin: 0; padding: 0; }
-.note-row { padding: 2px 6px; font-size: var(--fs-sm, 13px); color: var(--t2); border-radius: var(--r-sm, 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-row { padding: 2px 6px; font-size: var(--fs-sm); color: var(--t2); border-radius: var(--radius-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-row:hover { background: var(--sunk); }

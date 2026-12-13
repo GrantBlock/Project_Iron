@@ -84,7 +84,7 @@ ipcMain.handle("distill:info", () => ({ ok: true, value: { kind: "desktop", vers
 // T3 (A, ISSUES row): a read-only view of <userData>/libraries.json for the sidebar. The full store
 // (src/native/libraries.ts, src/store/) is TypeScript; bundling it into the main process is the next step, so this
 // mirrors its checks in plain CommonJS. No Netting host is configured in T3, so Shared libraries are unreachable.
-const HIDDEN_DIRS = new Set([".obsidian", ".distill"]);
+const HIDDEN_DIRS = new Set([".obsidian", ".distill"]); // compared lower-case, as src/store/paths.ts does
 function readLibraries() {
   let raw;
   try {
@@ -105,7 +105,7 @@ function listNotes(root) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        if (!HIDDEN_DIRS.has(e.name)) walk(path.join(dir, e.name), r, depth + 1);
+        if (!HIDDEN_DIRS.has(e.name.toLowerCase())) walk(path.join(dir, e.name), r, depth + 1);
       } else if (e.isFile() && e.name.toLowerCase().endsWith(".md")) out.push(r);
     }
   };
