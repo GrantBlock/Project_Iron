@@ -131,6 +131,7 @@ function memoryApi() {
       files.set(path, { bytes, version: (f?.version ?? 0) + 1 });
       return item(path);
     },
+    stat: async (path: string) => item(path, { version: files.get(path)?.version }),
     trash: async (path: string) => {
       files.delete(path);
       trashed.push(path);
@@ -170,6 +171,14 @@ describe("conflict actions (performChoice)", () => {
     expect(m.trashed).toEqual(["/d/note.md"]);
     expect(r.trashed).toEqual({ id: "t-1", name: "note.md", path: "/d/note.md" });
     expect(dec(m.files.get("/d/note.md")?.bytes)).toBe("mine\n");
+  });
+
+  it("Overwrite refuses when the other version was saved again since the window opened", async () => {
+    const m = memoryApi();
+    m.files.set("/d/note.md", { bytes: enc("newer\n"), version: 3 });
+    await expect(performChoice(m.api, "overwrite", { ...base, mine: enc("mine\n"), theirs: enc("theirs\n") })).rejects.toMatchObject({ status: 409 });
+    expect(m.trashed).toEqual([]);
+    expect(dec(m.files.get("/d/note.md")?.bytes)).toBe("newer\n");
   });
 
   it("Cancel writes nothing; the view refuses Merge for binary with a reason", async () => {

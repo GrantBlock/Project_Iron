@@ -147,6 +147,7 @@ app.whenReady().then(async () => {
       const r = main && !main.isDestroyed() ? await dialog.showSaveDialog(main, opts) : await dialog.showSaveDialog(opts);
       return r.canceled || !r.filePath ? null : r.filePath;
     },
+    isOffline: () => agentClient.status().state === "unreachable",
   });
   const contents = () => (main && !main.isDestroyed() ? main.webContents : null);
   const asker = native.createConflictAsker((id, view) => native.sendConflictRequest(contents, isAppUrl, id, view));

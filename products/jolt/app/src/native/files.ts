@@ -6,7 +6,8 @@
 //   pick()                     Add files: the native multi-select dialog (or, JOLT_E2E only, the paths of setNextPick) and
 //                              the picked files' bytes for the page, which uploads them with its own listing's versions.
 //   save({ name, bytes })      Download: the native save dialog, then the bytes are written where the user chose.
-// Only paths the user picked, or that Jolt's own page passed to upload, are read. Every argument is checked here.
+// upload reads only paths the last native open dialog returned (or, JOLT_E2E only, the last setNextPick set); any other
+// path is refused (review r1). Nothing is sent while Netting is unreachable. Every argument is checked here.
 // `fs`, `path` and the dialogs are passed in (nothing here imports Node or Electron).
 import { ApiError, MAX_PUT_BYTES, type SharedApi } from "../explorer/api";
 import { isSharedPath, join } from "../explorer/paths";
@@ -30,6 +31,8 @@ export interface FilesDeps {
   showOpen(): Promise<string[]>;
   /** The native save dialog with `name` as the default; resolves with the chosen path, or null when cancelled. */
   showSave(name: string): Promise<string | null>;
+  /** True while Netting is unreachable (SPEC J2): upload then refuses and sends nothing. */
+  isOffline(): boolean;
 }
 
 export interface PickedFile {
@@ -60,6 +63,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 export function createFilesBridge(deps: FilesDeps): FilesBridge {
   let nextPick: string[] | null = null;
+  /** The paths the user picked last (the native dialog, or setNextPick): the only ones upload may read. */
+  let picked = new Set<string>();
 
   const checkPaths = (v: unknown): string[] => {
     if (!Array.isArray(v) || v.length === 0 || v.length > MAX_FILES) throw new Error(`Pass between 1 and ${MAX_FILES} file paths.`);
@@ -84,6 +89,10 @@ export function createFilesBridge(deps: FilesDeps): FilesBridge {
       const paths = checkPaths(args.paths);
       const folder = args.folder;
       if (!isSharedPath(folder)) throw new Error("folder must be an absolute Shared path.");
+      if (deps.isOffline()) throw new Error("Netting is offline: nothing was uploaded. Try again when it is back.");
+      const outside = paths.filter((p) => !picked.has(p));
+      if (outside.length) throw new Error("Jolt uploads only files you picked in its Add files dialog.");
+      if (nextPick && paths.every((p) => nextPick!.includes(p))) nextPick = null;
       const listed = new Map((await deps.api.list(folder)).filter((i) => i.kind === "file").map((i) => [i.name, i.version]));
       const out: UploadResult = { uploaded: [], failed: [] };
       for (const p of paths) {
@@ -102,8 +111,13 @@ export function createFilesBridge(deps: FilesDeps): FilesBridge {
     async pick() {
       const chosen = nextPick ?? (await deps.showOpen());
       nextPick = null;
-      if (chosen.length === 0) return [];
-      return checkPaths(chosen).map(readOne);
+      if (chosen.length === 0) {
+        picked = new Set();
+        return [];
+      }
+      const paths = checkPaths(chosen);
+      picked = new Set(paths);
+      return paths.map(readOne);
     },
     async save(args) {
       if (!isRecord(args)) throw new Error("save takes { name, bytes }.");
@@ -117,6 +131,7 @@ export function createFilesBridge(deps: FilesDeps): FilesBridge {
     },
     setNextPick(paths) {
       nextPick = checkPaths(paths);
+      picked = new Set(nextPick);
     },
   };
 }

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "../contract";
 import { ApiError, type SharedApi } from "./api";
-import { deviceNames, fromLabel, itemFrom, sortItems, fileKind, type DeviceNames, type SortKey } from "./format";
+import { copyName, deviceNames, fromLabel, itemFrom, sortItems, fileKind, type DeviceNames, type SortKey } from "./format";
 import { emptyMemory, frequentList, historyList, isPinned, recordOpen, togglePin, type ExplorerMemory } from "./frequent";
 import { activeNav, backActive, canBack, canForward, closeTab, createTabs, forwardActive, navigateActive, openTab, selectTab, type Tabs } from "./history";
 import { ROOT, ancestors, fromActive, join, isSharedPath, nameOf, nameProblem, parentOf, parseDestination, toActive, under } from "./paths";
@@ -354,10 +354,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const clickItem = useCallback(
     (item: Item, mods: { ctrl: boolean; shift: boolean }) => {
       if (item.kind === "folder" && !mods.ctrl && !mods.shift) {
-        // A folder opens on a click, except the one folder already selected (the folder this window just made or renamed,
-        // as Windows selects a new folder): a click keeps it selected, ready for Rename (A, ISSUES 14).
-        const sel = selectionRef.current;
-        if (!(sel.length === 1 && sel[0] === item.name)) go(item.path);
+        // A plain click opens a folder, always (contract section 3); Ctrl-click selects it without opening (section 4).
+        go(item.path);
         return;
       }
       const list = rowsRef.current.map((r) => r.name);
@@ -368,9 +366,17 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         setSelection(list.slice(lo, hi + 1));
         return;
       }
-      anchor.current = item.name;
-      if (mods.ctrl) setSelection((sel) => (sel.includes(item.name) ? list.filter((n) => sel.includes(n) && n !== item.name) : list.filter((n) => sel.includes(n) || n === item.name)));
-      else setSelection([item.name]);
+      if (mods.ctrl) {
+        // Ctrl-click adds or removes one row. The range start of Shift-click stays where the selection began, unless there
+        // is none or that row was just removed (A, ISSUES 15).
+        const sel = selectionRef.current;
+        const removing = sel.includes(item.name);
+        if (!anchor.current || !sel.includes(anchor.current) || (removing && anchor.current === item.name)) anchor.current = removing ? null : item.name;
+        setSelection((cur) => (cur.includes(item.name) ? list.filter((n) => cur.includes(n) && n !== item.name) : list.filter((n) => cur.includes(n) || n === item.name)));
+      } else {
+        anchor.current = item.name;
+        setSelection([item.name]);
+      }
     },
     [go],
   );
@@ -501,7 +507,6 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     for (const from of clip.paths) {
       let name = nameOf(from);
       if (clip.mode === "copy" && taken.has(name)) {
-        const { copyName } = await import("./format");
         name = copyName(name, "copy", (n) => taken.has(n));
       }
       const to = join(folder, name);

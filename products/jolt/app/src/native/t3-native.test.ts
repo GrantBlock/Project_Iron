@@ -97,9 +97,13 @@ describe("files bridge", () => {
     },
   } as unknown as SharedApi;
 
-  it("upload reads each file, PUTs it, sends the listed version for a name that exists and reports failures", async () => {
-    const f = createFilesBridge({ fs, path: path.posix, api, showOpen: async () => [], showSave: async () => null });
-    const r = await f.upload({ paths: ["/home/u/a.txt", "/home/u/b.md", "/home/u/dir", "/home/u/missing"], folder: "/S" });
+  it("upload reads only the picked files, PUTs each, sends the listed version for a name that exists and reports failures", async () => {
+    let offline = false;
+    const f = createFilesBridge({ fs, path: path.posix, api, showOpen: async () => [], showSave: async () => null, isOffline: () => offline });
+    const all = ["/home/u/a.txt", "/home/u/b.md", "/home/u/dir", "/home/u/missing"];
+    await expect(f.upload({ paths: ["/home/u/a.txt"], folder: "/S" })).rejects.toThrow(/only files you picked/);
+    f.setNextPick(all);
+    const r = await f.upload({ paths: all, folder: "/S" });
     expect(r.uploaded).toEqual(["/S/a.txt"]);
     expect(r.failed.map((x) => x.path)).toEqual(["/home/u/b.md", "/home/u/dir", "/home/u/missing"]);
     expect(r.failed[0]!.error).toMatch(/conflict/);
@@ -107,14 +111,29 @@ describe("files bridge", () => {
       ["/S/a.txt", "a\n", undefined],
       ["/S/b.md", "b\n", 4],
     ]);
+    // a path the user did not pick is refused, even beside picked ones; nothing is sent
+    await expect(f.upload({ paths: ["/home/u/a.txt", "/etc/other"], folder: "/S" })).rejects.toThrow(/only files you picked/);
+    // offline: refused, nothing sent
+    offline = true;
+    await expect(f.upload({ paths: ["/home/u/a.txt"], folder: "/S" })).rejects.toThrow(/offline/);
+    expect(puts).toHaveLength(2);
+    offline = false;
     await expect(f.upload({ paths: ["relative.txt"], folder: "/S" })).rejects.toThrow(/absolute/);
     await expect(f.upload({ paths: ["/home/u/a.txt"], folder: "../x" })).rejects.toThrow(/Shared path/);
     await expect(f.upload({ paths: [], folder: "/S" })).rejects.toThrow(/between 1 and/);
   });
 
+  it("a dialog pick replaces what upload may read", async () => {
+    const f = createFilesBridge({ fs, path: path.posix, api, showOpen: async () => ["/home/u/b.md"], showSave: async () => null, isOffline: () => false });
+    f.setNextPick(["/home/u/a.txt"]);
+    await f.pick(); // uses the e2e pick: a.txt
+    await f.pick(); // the dialog: b.md
+    await expect(f.upload({ paths: ["/home/u/a.txt"], folder: "/S" })).rejects.toThrow(/only files you picked/);
+  });
+
   it("pick uses the dialog, or once the e2e pick; save writes only where the user chose", async () => {
     let saved: string | null = "/home/u/out.txt";
-    const f = createFilesBridge({ fs, path: path.posix, api, showOpen: async () => ["/home/u/a.txt"], showSave: async () => saved });
+    const f = createFilesBridge({ fs, path: path.posix, api, showOpen: async () => ["/home/u/a.txt"], showSave: async () => saved, isOffline: () => false });
     expect((await f.pick()).map((p) => [p.name, p.size, p.modifiedAt])).toEqual([["a.txt", 2, "2026-12-13T08:00:00.000Z"]]);
     f.setNextPick(["/home/u/b.md"]);
     expect((await f.pick()).map((p) => p.name)).toEqual(["b.md"]);
@@ -139,17 +158,22 @@ describe("resolveConflict", () => {
 
   function setup() {
     const writes: string[] = [];
+    const state = { version: 2 };
     const api = {
       read: async () => new TextEncoder().encode("theirs\n"),
-      stat: async (p: string) => item(p, 2),
+      stat: async (p: string) => item(p, state.version),
       list: async () => [item("/d/note.md", 2)],
-      put: async (p: string, b: Uint8Array, v?: number) => (writes.push(`put ${p} ${new TextDecoder().decode(b).trim()} ${v ?? "-"}`), item(p)),
+      put: async (p: string, b: Uint8Array, v?: number) => {
+        if (v !== undefined && v !== state.version) throw new ApiError(409, "conflict", "changed", item(p, state.version));
+        writes.push(`put ${p} ${new TextDecoder().decode(b).trim()} ${v ?? "-"}`);
+        return item(p);
+      },
       trash: async (p: string) => (writes.push(`trash ${p}`), { id: "t1", item: item(p) }),
     } as unknown as SharedApi;
     const shown: unknown[] = [];
     const asker = createConflictAsker((id, view) => (shown.push([id, view]), true));
     const resolve = createResolveConflict({ api, ask: asker.ask });
-    return { writes, shown, asker, resolve };
+    return { writes, shown, asker, resolve, state };
   }
 
   it("shows the request's data, waits for the choice, performs it and resolves with it", async () => {
@@ -183,5 +207,29 @@ describe("resolveConflict", () => {
     await expect(u.asker.answer("nope", "copy")).rejects.toThrow(/No conflict/);
     await expect(u.resolve({ ...request, path: "../etc" })).rejects.toThrow();
     await expect(u.resolve({ ...request, mine: { ...request.mine, sourceApp: "evil" } })).rejects.toThrow();
+  });
+
+  it("Merge and Overwrite act only on the version the window showed: a save in between is a 409, nothing overwritten", async () => {
+    for (const choice of ["merge", "overwrite"] as const) {
+      const t = setup();
+      const p = t.resolve(request);
+      await new Promise((r) => setTimeout(r, 0));
+      t.state.version = 3; // a third PC saves while the window is open
+      const answered = await t.asker.answer((t.shown[0] as [string])[0], choice);
+      expect(answered).toMatch(/changed|saved again/);
+      await expect(p).rejects.toMatchObject({ status: 409 });
+      expect(t.writes).toEqual([]);
+    }
+  });
+
+  it("Merge writes with ifVersion = the version of the bytes it merged", async () => {
+    const t = setup();
+    const p = t.resolve(request);
+    await new Promise((r) => setTimeout(r, 0));
+    await t.asker.answer((t.shown[0] as [string])[0], "merge");
+    expect(await p).toBe("merge");
+    expect(t.writes).toHaveLength(1);
+    expect(t.writes[0]!.startsWith("put /d/note.md ")).toBe(true);
+    expect(t.writes[0]!.endsWith(" 2")).toBe(true);
   });
 });

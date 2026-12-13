@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T3: how the explorer writes an item's cells (README "Prototype layout": Name, Date modified, Type, Size, From, Status).
 import type { Device, Item, SourceApp } from "../contract";
-import { APP_LABELS } from "../contract/appLabels";
+import { APP_LABELS } from "./appLabels";
 
 export { APP_LABELS };
 import { extensionOf } from "./merge";

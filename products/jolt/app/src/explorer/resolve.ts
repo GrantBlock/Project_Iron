@@ -6,7 +6,7 @@
 //   Overwrite: the other version goes to Trash, then mine is written to the path as a new file.
 //   Cancel: nothing is written.
 import type { Item } from "../contract";
-import type { SharedApi } from "./api";
+import { ApiError, type SharedApi } from "./api";
 import { copyName } from "./format";
 import { canMerge, lineDiff, merge3 } from "./merge";
 import { join, nameOf, parentOf } from "./paths";
@@ -42,7 +42,7 @@ export interface ConflictCase {
   mine: Uint8Array;
   /** The other version's bytes. */
   theirs: Uint8Array;
-  /** The other version's current version number (Merge writes with ifVersion = this). */
+  /** The version of exactly the `theirs` bytes: Merge writes with ifVersion = this, Overwrite trashes only this version. */
   theirsVersion: number;
   /** The merge base: the text the page last loaded for this path at baseRev (empty when none). */
   baseText: string;
@@ -91,6 +91,9 @@ export async function performChoice(api: SharedApi, choice: ConflictChoice, c: C
       return { written: c.path };
     }
     case "overwrite": {
+      // Only the version the user was shown goes to Trash: a newer save in between is a conflict again, never trashed unseen.
+      const now = await api.stat(c.path);
+      if (now.version !== c.theirsVersion) throw new ApiError(409, "conflict", `${nameOf(c.path)} was saved again (version ${now.version}) while the window was open. Nothing was overwritten.`, now);
       const t = await api.trash(c.path);
       await api.put(c.path, c.mine);
       return { written: c.path, trashed: { id: t.id, name: nameOf(c.path), path: c.path } };

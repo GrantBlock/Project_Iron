@@ -5,7 +5,7 @@
 // ids: test/T3-CONTRACT.md section 1. State and actions: useExplorer.ts.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { EDITOR_APP, type Item } from "../contract";
-import { APP_LABELS } from "../contract/appLabels";
+import { APP_LABELS } from "./appLabels";
 import { Icon } from "../ds";
 import { dateText, itemFrom, sizeText, statusText, typeLabel, type SortKey } from "./format";
 import { ROOT, SCHEME, ancestors, nameOf, toActive } from "./paths";
@@ -359,6 +359,7 @@ export function Toolbar({ x }: { x: Explorer }) {
         <ToolButton label="Copy" icon="copy" disabled={!x.can.copy} onClick={() => x.cutOrCopy("copy")} />
         <ToolButton label="Paste" icon="clipboard-paste" disabled={!x.can.paste} onClick={() => void x.paste()} />
         <ToolButton label="Rename" icon="text-cursor-input" disabled={!x.can.rename} onClick={x.startRename} />
+        {/* Share to Netting is for local items: always disabled here (everything is in Shared); T4 wires it. */}
         <ToolButton label="Share to Netting" icon="share" disabled={!x.can.share} onClick={() => undefined} />
         <ToolButton label="Delete" icon="trash-2" disabled={!x.can.delete} onClick={() => void x.deleteSelected()} />
         <span className="dv" />
@@ -457,15 +458,18 @@ export function FileList({ x }: { x: Explorer }) {
                   <b>{it.name}</b>
                 </span>
               </td>
-              <td>{dateText(it.modifiedAt)}</td>
+              {/* Folders leave Date modified and Status empty, as the prototype does. */}
+              <td>{it.kind === "folder" ? "" : dateText(it.modifiedAt)}</td>
               <td>{typeLabel(it)}</td>
               <td>{it.kind === "folder" ? "" : sizeText(it.size)}</td>
               <td className="from">{it.kind === "folder" ? "" : itemFrom(it, x.names)}</td>
               <td>
-                <span className="st net">
-                  <i />
-                  {statusText(it)}
-                </span>
+                {it.kind === "file" && (
+                  <span className="st net">
+                    <i />
+                    {statusText(it)}
+                  </span>
+                )}
               </td>
             </tr>
           ))}

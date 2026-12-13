@@ -38,6 +38,18 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+/** The other version's bytes (given, or read from the core) and the version they belong to. */
+async function theirsWithVersion(api: SharedApi, path: string, given: string | undefined): Promise<{ theirs: Uint8Array; version: number | undefined }> {
+  if (given !== undefined) return { theirs: base64ToBytes(given), version: (await api.stat(path)).version };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const before = (await api.stat(path)).version;
+    const theirs = await api.read(path);
+    const after = (await api.stat(path)).version;
+    if (before === after) return { theirs, version: after };
+  }
+  throw new Error(`${path} keeps changing; try again in a moment.`);
+}
+
 export interface ConflictDeps {
   api: SharedApi;
   /** Show the window with `view` and resolve with the user's choice; `done` is called once the choice was performed
@@ -49,7 +61,9 @@ export function createResolveConflict(deps: ConflictDeps): (request: unknown) =>
   return async (request) => {
     const r = ConflictRequestSchema.parse(request);
     const mine = base64ToBytes(r.mine.contentBase64);
-    const theirs = r.theirs.contentBase64 !== undefined ? base64ToBytes(r.theirs.contentBase64) : await deps.api.read(r.path);
+    // The other version's bytes together with their version: stat, read, stat again until both stats agree, so Merge
+    // (ifVersion) and Overwrite (version check) act on exactly what the window showed; a newer save later is a 409.
+    const { theirs, version } = await theirsWithVersion(deps.api, r.path, r.theirs.contentBase64);
     const view = conflictView(
       r.path,
       { name: r.mine.name, size: r.mine.size, modifiedAt: r.mine.modifiedAt, from: fromLabel(r.mine.sourceDevice, r.mine.sourceApp) },
@@ -63,12 +77,11 @@ export function createResolveConflict(deps: ConflictDeps): (request: unknown) =>
       return choice;
     }
     try {
-      const current = await deps.api.stat(r.path);
       await performChoice(deps.api, choice, {
         path: r.path,
         mine,
         theirs,
-        theirsVersion: current.version ?? r.baseRev,
+        theirsVersion: version ?? r.baseRev,
         baseText: "",
         pc: r.mine.sourceDevice,
         theirsPc: r.theirs.sourceDevice,
