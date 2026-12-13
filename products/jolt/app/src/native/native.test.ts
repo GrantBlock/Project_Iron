@@ -199,7 +199,7 @@ describe("preload", () => {
     const channels = [...Object.values(INVOKE_CHANNELS), ...Object.values(EVENT_CHANNELS)];
     for (const channel of channels) expect(preload).toContain(`"${channel}"`);
     expect([...new Set([...preload.matchAll(/"(jolt:[a-z-]+)"/g)].map((m) => m[1]))].sort()).toEqual(channels.sort());
-    expect(BRIDGE_KEYS).toEqual(["clipboard", "conflict", "explorer", "files", "hostApps", "netting", "picker", "settings", "shared"]);
+    expect(BRIDGE_KEYS).toEqual(["clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "settings", "shared"]);
     for (const key of BRIDGE_KEYS) expect(preload).toMatch(new RegExp(`^  ${key}: \\{`, "m"));
   });
 });

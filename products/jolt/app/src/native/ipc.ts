@@ -13,6 +13,8 @@ import type { FilesBridge } from "./files";
 import type { SettingsStore } from "./settings";
 import type { PickerHost } from "./picker";
 import type { HostAppsSource } from "../picker/hostApps";
+import { runLocalCall, type LocalApi } from "../explorer/local";
+import type { KeyfileLog } from "./keyfileLog";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -46,6 +48,10 @@ export interface BridgeDeps {
   picker?: Pick<PickerHost, "call" | "isPickerSender">;
   /** T8: host apps' registrations (src/picker/hostApps.ts over the main process's Agent address). */
   hostApps?: Pick<HostAppsSource, "registrations" | "decide">;
+  /** T4: This PC through the Agent (src/explorer/local.ts createHttpLocalApi on the main process's Agent address). */
+  local?: LocalApi;
+  /** T4: the key-file log (keyfileLog.ts). */
+  keyfile?: Pick<KeyfileLog, "report">;
   /** T6, JOLT_E2E only: called with every reply of a jolt:clipboard-* channel, exactly as it crosses. */
   ipcLog?: (channel: string, value: unknown) => void;
 }
@@ -118,6 +124,15 @@ export function registerBridge(deps: BridgeDeps): string[] {
     if (!deps.hostApps) throw new Error("Jolt cannot reach the Agent's registrations.");
     if (typeof id !== "string" || id === "" || id.length > 200 || typeof allow !== "boolean") throw new Error("decide needs a registration id and true or false.");
     return deps.hostApps.decide(id, allow);
+  });
+  // T4: paths below the Local root only, never an OS path or a protected folder (checkLocalCall); the Agent does the disk work.
+  handle("local.call", (op, args) => {
+    if (!deps.local) throw new Error("Jolt cannot reach this PC's Agent.");
+    return runLocalCall(deps.local, op, args);
+  });
+  handle("keyfile.report", (entry) => {
+    if (!deps.keyfile) throw new Error("Jolt's key-file log is not running.");
+    return deps.keyfile.report(entry);
   });
   return registered;
 }

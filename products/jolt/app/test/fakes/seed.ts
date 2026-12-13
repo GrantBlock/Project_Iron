@@ -65,6 +65,16 @@ export const SEED_LOCAL_FILES: readonly { path: string[]; text: string }[] = [
   { path: ["Desktop", "cell-layout.png"], text: "synthetic png bytes" },
 ];
 
+/** T4: the folders of the other PCs that core serves through `GET /v1/peer/list` / `peer/file` (test/T4-CONTRACT.md section 3).
+ * Virtual absolute paths of each device; folders come from the paths. Texts are synthetic. */
+export const SEED_PEER_FILES: readonly { device: string; path: string; text: string }[] = [
+  { device: "dev-2", path: "/Documents/pc2-notes.md", text: "# pc-2 notes\n- Synthetic notes on another PC\n" },
+  { device: "dev-2", path: "/Documents/Reports/weekly.txt", text: "Weekly report (synthetic)\n" },
+  { device: "dev-2", path: "/Pictures/Screenshots/pc2-shot.png", text: "synthetic png bytes" },
+  { device: "dev-3", path: "/Desktop/line3-layout.png", text: "synthetic png bytes" },
+  { device: "dev-3", path: "/Documents/shop-log.txt", text: "Shop log (synthetic)\n" },
+];
+
 /** The default app denylist of the clip filter (SPEC "Security": password managers, the credential UI, admin UIs). */
 export const DEFAULT_DENYLIST: readonly string[] = ["CredentialUIBroker.exe", "KeePassXC.exe", "Bitwarden.exe", "password-manager.exe"];
 

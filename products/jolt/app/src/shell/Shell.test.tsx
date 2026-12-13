@@ -128,7 +128,8 @@ describe("Shell (T2 Netting status)", () => {
     expect(pill().textContent).toBe("unreachable");
     expect(state().netting).toBe("unreachable");
     expect([offline("sidebar-shared"), offline("sidebar-devices"), offline("sidebar-pc")]).toEqual(["true", "true", "false"]);
-    expect(screen.getByTestId("sidebar-shared").getAttribute("aria-disabled")).toBe("true");
+    // T4: greyed but not aria-disabled: its rows still take a drop, answered with the offline alert (test/T4-CONTRACT.md section 7).
+    expect(screen.getByTestId("sidebar-shared").getAttribute("aria-disabled")).toBeNull();
     expect(screen.getByTestId("location-suffix").textContent).toBe("offline");
     s.push({ state: "connected", coreReachable: true });
     expect([offline("sidebar-shared"), offline("sidebar-devices")]).toEqual(["false", "false"]);

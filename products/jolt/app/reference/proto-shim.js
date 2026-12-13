@@ -239,3 +239,74 @@
   new MutationObserver(tag6).observe(document, { childList: true, subtree: true });
   document.addEventListener("DOMContentLoaded", tag6);
 })();
+
+// T4 (Lydia, test/T4-proto-shim-additions.js.txt, merged by the Coder): the This PC / Other devices ids of test/T4-CONTRACT.md
+// section 1 (side-toggle, data-path with the device name, data-online/data-offline, stale-banner, data-stale).
+(function () {
+  "use strict";
+  var SECTIONS = { freq: "frequent", history: "history", shared: "shared", pc: "pc", other: "devices" };
+  var base = window.__jolt && window.__jolt.state;
+
+  function txt(el) {
+    return ((el && el.textContent) || "").replace(/\s+/g, " ").trim();
+  }
+  function setAttr(el, name, value) {
+    if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+
+  function tag4() {
+    var side = document.getElementById("side");
+    if (side) {
+      var section = "";
+      var pcName = "";
+      var devName = "";
+      var devOnline = "true";
+      for (var el = side.firstElementChild; el; el = el.nextElementSibling) {
+        if (el.classList.contains("shd")) {
+          var toggle = el.querySelector(".shc");
+          section = SECTIONS[toggle ? toggle.getAttribute("data-sec") : ""] || "";
+          if (section === "pc") pcName = txt(el.querySelector(".shl")).replace(/^This PC\s*·\s*/, "");
+          continue;
+        }
+        if (!el.classList.contains("nav")) continue;
+        var chev = el.querySelector(":scope > .chev");
+        if (chev && txt(chev)) {
+          setAttr(chev, "data-testid", "side-toggle");
+          setAttr(chev, "aria-expanded", txt(chev).indexOf("▾") >= 0 ? "true" : "false");
+        }
+        var r = el.getAttribute("data-r") || "";
+        var p = el.getAttribute("data-p") || "";
+        if (r.indexOf("dev:") !== 0) continue;
+        if (section === "pc") {
+          setAttr(el, "data-path", pcName + ":/" + p);
+        } else if (section === "devices") {
+          if (!p) {
+            devName = txt(el.querySelector(":scope > span:not([class])"));
+            devOnline = el.querySelector("i.dev.off") ? "false" : "true";
+          }
+          setAttr(el, "data-path", devName + ":/" + p);
+          setAttr(el, "data-online", devOnline);
+          setAttr(el, "data-offline", devOnline === "true" ? "false" : "true");
+        } else if (section === "frequent" || section === "history") {
+          setAttr(el, "data-path", txt(el.querySelector("small")) + ":/" + p);
+        }
+      }
+    }
+    var banner = null;
+    document.querySelectorAll("#list .empty").forEach(function (e) {
+      if (/last known/i.test(txt(e))) banner = e;
+    });
+    if (banner) setAttr(banner, "data-testid", "stale-banner");
+    setAttr(document.getElementById("mainSec"), "data-stale", banner ? "true" : "false");
+  }
+
+  function state() {
+    var s = base ? base() : {};
+    tag4();
+    return s;
+  }
+
+  window.__jolt = Object.freeze({ state: state });
+  new MutationObserver(tag4).observe(document, { childList: true, subtree: true });
+  document.addEventListener("DOMContentLoaded", tag4);
+})();

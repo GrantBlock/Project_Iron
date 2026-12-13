@@ -14,3 +14,5 @@ export { createHttpApi } from "../explorer/api";
 export { createExplorerStore } from "./explorerStore";
 export { createFilesBridge } from "./files";
 export { createConflictAsker, createResolveConflict } from "./conflict";
+export { createHttpLocalApi } from "../explorer/local";
+export { createKeyfileLog } from "./keyfileLog";

@@ -7,6 +7,8 @@ import { ipcApi, type SharedApi } from "./api";
 import { emptyMemory, parseMemory, type ExplorerMemory } from "./frequent";
 import type { ConflictChoice, ConflictView } from "./resolve";
 import type { JoltBridge } from "../native/bridge";
+import { ipcLocalApi, type LocalApi } from "./local";
+import type { KeyfileLogEntry } from "../native/keyfileLog";
 
 export interface PickedFile {
   name: string;
@@ -18,6 +20,10 @@ export interface PickedFile {
 
 export interface ExplorerSource {
   api: SharedApi;
+  /** T4: This PC through the Agent (absent: no This PC, e.g. the unit tests). */
+  local?: LocalApi;
+  /** T4 (J8): Electron: each key-file log entry also goes to the main process (`__joltMain.keyfileLog()`). */
+  reportKeyfile?: (entry: KeyfileLogEntry) => void;
   /** `cb` on every Agent item.changed. Returns the unsubscribe. */
   onChanged(cb: (path: string | undefined) => void): () => void;
   /** The memory at start (read before the first render). */
@@ -60,7 +66,7 @@ type WithBridge = { jolt?: Partial<JoltBridge> };
 export async function bridgeSource(win: Window = window): Promise<ExplorerSource | null> {
   const j = (win as unknown as WithBridge).jolt;
   if (!j?.shared || !j.explorer || !j.files) return null;
-  const { shared, explorer, files, conflict } = j;
+  const { shared, explorer, files, conflict, local, keyfile } = j;
   let memory = emptyMemory();
   try {
     memory = parseMemory(await explorer.load());
@@ -69,6 +75,8 @@ export async function bridgeSource(win: Window = window): Promise<ExplorerSource
   }
   return {
     api: ipcApi((op, args) => shared.call(op, args)),
+    local: local ? ipcLocalApi((op, args) => local.call(op, args)) : undefined,
+    reportKeyfile: keyfile ? (entry) => void keyfile.report(entry).catch(() => undefined) : undefined,
     onChanged: (cb) => shared.onChanged(cb),
     memory,
     saveMemory: (m) => void explorer.save(m).catch(() => undefined),

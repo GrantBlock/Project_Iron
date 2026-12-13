@@ -3,12 +3,12 @@
 // address bar, the folder sidebar (Frequent, History, Shared · Netting, This PC, Other devices), the files toolbar and
 // list/grid, the Open column, the dialogs (name box, Move to…, Trash, Conflict) and the toasts. Roles, names and test
 // ids: test/T3-CONTRACT.md section 1. State and actions: useExplorer.ts.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { EDITOR_APP, type Item } from "../contract";
 import { APP_LABELS } from "./appLabels";
 import { Icon } from "../ds";
-import { dateText, itemFrom, sizeText, statusText, typeLabel, type SortKey } from "./format";
-import { ROOT, SCHEME, ancestors, nameOf, toActive } from "./paths";
+import { dateText, itemFrom, sizeText, typeLabel, type SortKey } from "./format";
+import { ROOT, SCHEME, ancestors, fromActive, isRoot, nameOf, pcOf, toActive } from "./paths";
 import type { ConflictChoice, ConflictSide } from "./resolve";
 import type { Explorer, SectionKey } from "./useExplorer";
 
@@ -60,6 +60,8 @@ export function AddressBar({ x }: { x: Explorer }) {
   const path = x.shownPath;
   const parts = ancestors(path);
   const title = path === ROOT ? "Shared · Netting" : nameOf(path);
+  const shared = x.shownSide === "shared";
+  const rootText = shared ? SCHEME : x.rootPath;
   return (
     <div className="addr">
       <button type="button" className="round" aria-label="Back" title="Back" disabled={!x.can.back} onClick={x.back}>
@@ -82,8 +84,8 @@ export function AddressBar({ x }: { x: Explorer }) {
           {title}
         </b>
         <span className="apath" data-testid="address-path">
-          <button type="button" disabled={path === ROOT} onClick={() => x.go(ROOT)}>
-            {SCHEME}
+          <button type="button" disabled={isRoot(path)} onClick={() => x.go(x.rootPath)}>
+            {rootText}
           </button>
           {parts.map((p, i) => (
             <span key={p} className="aseg">
@@ -95,8 +97,8 @@ export function AddressBar({ x }: { x: Explorer }) {
           ))}
           <i className="aloc">
             {" · "}
-            <span data-testid="location-suffix" data-offline={x.offline}>
-              {x.offline ? "offline" : "Netting"}
+            <span data-testid="location-suffix" data-offline={x.suffix === "offline"}>
+              {x.suffix}
             </span>
           </i>
         </span>
@@ -114,17 +116,53 @@ export function AddressBar({ x }: { x: Explorer }) {
 
 const SECTION_LABELS: Record<SectionKey, string> = { frequent: "Frequent", history: "History", shared: "Shared · Netting", pc: "This PC", devices: "Other devices" };
 
-function SectionHead({ x, k, label }: { x: Explorer; k: SectionKey; label?: string }) {
+function SectionHead({ x, k, label, onOpen }: { x: Explorer; k: SectionKey; label?: string; onOpen?: () => void }) {
   const open = x.sections[k];
-  const name = SECTION_LABELS[k];
+  const name = label ?? SECTION_LABELS[k];
   return (
     <div className="shd" data-testid="side-section" data-section={k}>
       <button type="button" className="shc" aria-label={`${open ? "Collapse" : "Expand"} ${name}`} aria-expanded={open} onClick={() => x.toggleSection(k)}>
         <Icon name="chevron-right" size={12} className={open ? "chev open" : "chev"} />
       </button>
-      <span className="shl">{label ?? name}</span>
+      {onOpen ? (
+        <button type="button" className="shl shb" onClick={onOpen}>
+          {name}
+        </button>
+      ) : (
+        <span className="shl">{name}</span>
+      )}
     </div>
   );
+}
+
+/** T4: a drop target (a sidebar row, a folder row or tile): accepts a drag from the file area, Shift = move. */
+export function dropProps(x: Explorer, loc: string) {
+  return {
+    onDragOver: (e: ReactDragEvent) => {
+      if (!x.dragging()) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
+    },
+    onDrop: (e: ReactDragEvent) => {
+      if (!x.dragging()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      x.dropOn(loc, e.shiftKey);
+    },
+  };
+}
+
+/** T4: a row or tile of the file area starts a drag (an unselected one drags only itself). */
+function dragProps(x: Explorer, it: Item) {
+  return {
+    draggable: true,
+    onDragStart: (e: ReactDragEvent) => {
+      x.startDrag(it);
+      e.dataTransfer.effectAllowed = "copyMove";
+      e.dataTransfer.setData("text/plain", it.name);
+    },
+    onDragEnd: () => x.endDrag(),
+  };
 }
 
 interface RowProps {
@@ -135,16 +173,20 @@ interface RowProps {
   depth?: number;
   tree?: { open: boolean; hasKids: boolean; onToggle: () => void };
   note?: string;
+  /** T4: a device's row: whether that device is reachable now. */
+  online?: boolean;
 }
 
-function SideRow({ x, section, path, name, depth = 0, tree, note }: RowProps) {
+function SideRow({ x, section, path, name, depth = 0, tree, note, online }: RowProps) {
   const key = toActive(path);
   const pinned = x.isPinned(key);
   const current = x.shownPath === path;
   const openIt = () => x.go(path);
   return (
     <div
-      className={`srow${pinned && section === "frequent" ? " pinned" : ""}`}
+      className={`srow${pinned && section === "frequent" ? " pinned" : ""}${online === false ? " off" : ""}`}
+      {...(online === undefined ? {} : { "data-online": online, "data-offline": !online })}
+      {...dropProps(x, path)}
       role="button"
       tabIndex={0}
       data-testid="side-row"
@@ -162,16 +204,17 @@ function SideRow({ x, section, path, name, depth = 0, tree, note }: RowProps) {
         }
       }}
     >
-      {tree ? (
+      {tree && tree.hasKids ? (
         <span
           className="tchev"
-          aria-hidden="true"
+          data-testid="side-toggle"
+          aria-expanded={tree.open}
           onClick={(e) => {
             e.stopPropagation();
             tree.onToggle();
           }}
         >
-          {tree.hasKids || !tree.open ? <Icon name="chevron-right" size={12} className={tree.open ? "chev open" : "chev"} /> : null}
+          <Icon name="chevron-right" size={12} className={tree.open ? "chev open" : "chev"} />
         </span>
       ) : (
         <span className="tchev" aria-hidden="true" />
@@ -195,17 +238,19 @@ function SideRow({ x, section, path, name, depth = 0, tree, note }: RowProps) {
   );
 }
 
-function Tree({ x, path, depth }: { x: Explorer; path: string; depth: number }) {
+/** A row "has or may have" children (contract section 1): its list was never read, or it holds a folder. */
+const mayHaveKids = (x: Explorer, path: string) => !x.treeKnown(path) || x.treeChildren(path).length > 0;
+
+function Tree({ x, path, depth, section = "shared", online }: { x: Explorer; path: string; depth: number; section?: SectionKey; online?: boolean }) {
   const kids = x.treeChildren(path);
   return (
     <>
       {kids.map((f) => {
         const open = x.expanded.has(f.path);
-        const sub = x.treeChildren(f.path);
         return (
           <div key={f.path} className="tnode">
-            <SideRow x={x} section="shared" path={f.path} name={f.name} depth={depth} tree={{ open, hasKids: sub.length > 0, onToggle: () => x.toggleTree(f.path) }} />
-            {open && <Tree x={x} path={f.path} depth={depth + 1} />}
+            <SideRow x={x} section={section} path={f.path} name={f.name} depth={depth} online={online} tree={{ open, hasKids: mayHaveKids(x, f.path), onToggle: () => x.toggleTree(f.path) }} />
+            {open && <Tree x={x} path={f.path} depth={depth + 1} section={section} online={online} />}
           </div>
         );
       })}
@@ -213,19 +258,21 @@ function Tree({ x, path, depth }: { x: Explorer; path: string; depth: number }) 
   );
 }
 
+const noteOf = (key: string): string => pcOf(fromActive(key)) ?? "Netting";
+
 export function Sidebar({ x }: { x: Explorer }) {
   const offlineNote = x.offline ? <p className="hint placeholder soff">offline · the last known folders</p> : null;
   return (
     <aside className="side" data-col="sidebar" data-testid="col-sidebar" aria-label="Folders">
       <section className="ssec" aria-label="Frequent">
         <SectionHead x={x} k="frequent" />
-        {x.sections.frequent && (x.frequent.length ? x.frequent.map((f) => <SideRow key={f.key} x={x} section="frequent" path={"/" + f.key.slice(SCHEME.length)} name={f.name} note="Netting" />) : <p className="hint placeholder">Pin a folder, or open one, to see it here.</p>)}
+        {x.sections.frequent && (x.frequent.length ? x.frequent.map((f) => <SideRow key={f.key} x={x} section="frequent" path={fromActive(f.key)} name={f.name} note={noteOf(f.key)} />) : <p className="hint placeholder">Pin a folder, or open one, to see it here.</p>)}
       </section>
       <section className="ssec" aria-label="History">
         <SectionHead x={x} k="history" />
-        {x.sections.history && (x.history.length ? x.history.map((h) => <SideRow key={h.key} x={x} section="history" path={"/" + h.key.slice(SCHEME.length)} name={h.name} note="Netting" />) : <p className="hint placeholder">No folders opened yet.</p>)}
+        {x.sections.history && (x.history.length ? x.history.map((h) => <SideRow key={h.key} x={x} section="history" path={fromActive(h.key)} name={h.name} note={noteOf(h.key)} />) : <p className="hint placeholder">No folders opened yet.</p>)}
       </section>
-      <section className="ssec" data-testid="sidebar-shared" data-offline={x.offline} aria-disabled={x.offline || undefined} aria-label="Shared · Netting">
+      <section className="ssec" data-testid="sidebar-shared" data-offline={x.offline} aria-label={x.offline ? "Shared · Netting (offline)" : "Shared · Netting"}>
         <SectionHead x={x} k="shared" />
         {x.sections.shared && (
           <>
@@ -235,15 +282,33 @@ export function Sidebar({ x }: { x: Explorer }) {
         )}
       </section>
       <section className="ssec" data-testid="sidebar-pc" data-offline={false} aria-label="This PC">
-        <SectionHead x={x} k="pc" label={`This PC · ${x.thisPc}`} />
-        {x.sections.pc && <p className="hint placeholder">This PC's folders come in the next update.</p>}
+        <SectionHead x={x} k="pc" label={`This PC · ${x.thisPc}`} onOpen={x.pcReady ? () => x.go(`${x.thisPc}:/`) : undefined} />
+        {x.sections.pc &&
+          (!x.pcReady ? (
+            <p className="hint placeholder">Waiting for the Netting Agent on this PC…</p>
+          ) : x.treeChildren(`${x.thisPc}:/`).length ? (
+            <Tree x={x} path={`${x.thisPc}:/`} depth={0} section="pc" />
+          ) : (
+            <p className="hint placeholder">No folders yet.</p>
+          ))}
       </section>
-      <section className="ssec" data-testid="sidebar-devices" data-offline={x.offline} aria-disabled={x.offline || undefined} aria-label="Other devices">
+      <section className="ssec" data-testid="sidebar-devices" data-offline={x.offline} aria-label={x.offline ? "Other devices (offline)" : "Other devices"}>
         <SectionHead x={x} k="devices" />
         {x.sections.devices && (
           <>
-            {x.offline && <p className="hint placeholder soff">offline</p>}
-            <p className="hint placeholder">Other devices' folders come in the next update.</p>
+            {x.offline && <p className="hint placeholder soff">offline · the last known folders</p>}
+            {x.otherDevices.length === 0 && <p className="hint placeholder">No other PCs yet.</p>}
+            {x.otherDevices.map((d) => {
+              const root = `${d.name}:/`;
+              const online = x.deviceOnline(d.name);
+              const open = x.expanded.has(root);
+              return (
+                <div key={d.id} className="tnode">
+                  <SideRow x={x} section="devices" path={root} name={d.name} online={online} note={online ? "online" : `offline · ${dateText(d.lastSeen)}`} tree={{ open, hasKids: mayHaveKids(x, root), onToggle: () => x.toggleTree(root) }} />
+                  {open && <Tree x={x} path={root} depth={1} section="devices" online={online} />}
+                </div>
+              );
+            })}
           </>
         )}
       </section>
@@ -359,8 +424,8 @@ export function Toolbar({ x }: { x: Explorer }) {
         <ToolButton label="Copy" icon="copy" disabled={!x.can.copy} onClick={() => x.cutOrCopy("copy")} />
         <ToolButton label="Paste" icon="clipboard-paste" disabled={!x.can.paste} onClick={() => void x.paste()} />
         <ToolButton label="Rename" icon="text-cursor-input" disabled={!x.can.rename} onClick={x.startRename} />
-        {/* Share to Netting is for local items: always disabled here (everything is in Shared); T4 wires it. */}
-        <ToolButton label="Share to Netting" icon="share" disabled={!x.can.share} onClick={() => undefined} />
+        {/* T4: Share to Netting copies the selected This PC items into Shared /Inbox. */}
+        <ToolButton label="Share to Netting" icon="share" disabled={!x.can.share} onClick={() => void x.shareSelected()} />
         <ToolButton label="Delete" icon="trash-2" disabled={!x.can.delete} onClick={() => void x.deleteSelected()} />
         <span className="dv" />
         <ToolButton label="Sort" icon="arrow-up-down" onClick={cycleSort} />
@@ -423,7 +488,7 @@ export function FileList({ x }: { x: Explorer }) {
       <div className="list" data-view="grid">
         <div className="grid">
           {x.rows.map((it) => (
-            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} onMouseDown={(e) => e.shiftKey && e.preventDefault()} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
+            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
               <span className="th">
                 <ItemIcon item={it} />
               </span>
@@ -432,7 +497,7 @@ export function FileList({ x }: { x: Explorer }) {
             </button>
           ))}
         </div>
-        {x.rows.length === 0 && <p className="empty">{x.searching ? "Nothing in Shared has that name." : "This folder is empty."}</p>}
+        {x.rows.length === 0 && <p className="empty">{x.searching ? `Nothing in ${x.shownSide === "shared" ? "Shared" : "this folder"} has that name.` : "This folder is empty."}</p>}
       </div>
     );
   }
@@ -451,23 +516,35 @@ export function FileList({ x }: { x: Explorer }) {
         </thead>
         <tbody>
           {x.rows.map((it) => (
-            <tr key={it.path} aria-selected={sel.has(it.name)} data-kind={it.kind} onMouseDown={(e) => e.shiftKey && e.preventDefault()} onClick={(e) => x.clickItem(it, mods(e))} title={x.searching ? it.path : undefined}>
-              <td>
+            <tr
+              key={it.path}
+              aria-selected={sel.has(it.name)}
+              data-kind={it.kind}
+              {...dragProps(x, it)}
+              {...(it.kind === "folder" ? dropProps(x, it.path) : {})}
+              // T4 (A, ISSUES 21): a folder opens from a click on its name (or a double-click anywhere on the row); a click on its
+              // other cells selects it, so a drag that ends where it began (a drop onto itself) opens nothing.
+              onClick={(e) => x.clickItem(it, { ...mods(e), selectOnly: it.kind === "folder" && !(e.target as HTMLElement).closest?.("td:first-child") })}
+              onDoubleClick={() => it.kind === "folder" && x.go(it.path)}
+              title={x.searching ? it.path : undefined}
+            >
+              <td draggable>
                 <span className="nm">
                   <ItemIcon item={it} />
                   <b>{it.name}</b>
                 </span>
               </td>
-              {/* Folders leave Date modified and Status empty, as the prototype does. */}
-              <td>{it.kind === "folder" ? "" : dateText(it.modifiedAt)}</td>
-              <td>{typeLabel(it)}</td>
-              <td>{it.kind === "folder" ? "" : sizeText(it.size)}</td>
-              <td className="from">{it.kind === "folder" ? "" : itemFrom(it, x.names)}</td>
-              <td>
+              {/* Folders leave Date modified and Status empty, as the prototype does. Every cell is draggable too: Chromium
+                  starts no drag from a table cell with Shift held otherwise (Shift+drag moves). */}
+              <td draggable>{it.kind === "folder" ? "" : dateText(it.modifiedAt)}</td>
+              <td draggable>{typeLabel(it)}</td>
+              <td draggable>{it.kind === "folder" ? "" : sizeText(it.size)}</td>
+              <td className="from" draggable>{it.kind === "folder" ? "" : itemFrom(it, x.names)}</td>
+              <td draggable>
                 {it.kind === "file" && (
-                  <span className="st net">
+                  <span className={`st ${x.shownSide === "shared" ? "net" : "loc"}`}>
                     <i />
-                    {statusText(it)}
+                    {x.statusOf(it)}
                   </span>
                 )}
               </td>
@@ -475,7 +552,7 @@ export function FileList({ x }: { x: Explorer }) {
           ))}
         </tbody>
       </table>
-      {x.rows.length === 0 && <p className="empty">{x.searching ? "Nothing in Shared has that name." : "This folder is empty."}</p>}
+      {x.rows.length === 0 && <p className="empty">{x.searching ? `Nothing in ${x.shownSide === "shared" ? "Shared" : "this folder"} has that name.` : "This folder is empty."}</p>}
     </div>
   );
 }
@@ -720,6 +797,68 @@ export function ConflictDialog({ x }: { x: Explorer }) {
         </button>
         <button type="button" className="btn primary" disabled={c.busy} onClick={() => choose("overwrite")}>
           Overwrite
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** T4: the questions of a transfer: the key-file warning (J8), the Move question, the name clash (test/T4-CONTRACT.md section 1). */
+export function AskDialog({ x }: { x: Explorer }) {
+  const box = x.ask!;
+  const a = box.ask;
+  if (a.kind === "key") {
+    return (
+      <Modal label="This looks like a key or secrets file" onCancel={() => box.answer("cancel")} className="small">
+        <b className="mtitle">This looks like a key or secrets file</b>
+        <span className="hint">Files like these often hold passwords or keys. Everyone with access to Shared can read what you copy there.</span>
+        <ul className="klist">
+          {a.names.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+        <div className="mfoot">
+          <button type="button" className="btn" onClick={() => box.answer("cancel")}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" onClick={() => box.answer("copy-anyway")}>
+            Copy anyway
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+  if (a.kind === "move") {
+    return (
+      <Modal label={a.title} onCancel={() => box.answer("cancel")} className="small">
+        <b className="mtitle">{a.title}</b>
+        <span className="hint">{a.text}</span>
+        <div className="mfoot">
+          <button type="button" className="btn" onClick={() => box.answer("cancel")}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" onClick={() => box.answer("move")}>
+            Move
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+  return (
+    <Modal label="File already exists" onCancel={() => box.answer("skip")} className="small">
+      <b className="mtitle">File already exists</b>
+      <span className="hint">
+        “{a.name}” is already in {a.folder}. Keep both, replace the one there (it goes to the trash), or skip this one.
+      </span>
+      <div className="mfoot">
+        <button type="button" className="btn" onClick={() => box.answer("skip")}>
+          Skip
+        </button>
+        <button type="button" className="btn" onClick={() => box.answer("replace")}>
+          Replace
+        </button>
+        <button type="button" className="btn primary" onClick={() => box.answer("keep-both")}>
+          Keep both
         </button>
       </div>
     </Modal>

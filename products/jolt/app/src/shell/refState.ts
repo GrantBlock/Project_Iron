@@ -26,6 +26,8 @@ export interface ExplorerSnapshot {
   view: "list" | "grid";
   frequent: { name: string; path: string; pinned: boolean }[];
   history: { name: string; path: string }[];
+  /** T4 (J8): the key-file log, oldest first: `{ at, pattern, action }` only (test/T4-CONTRACT.md section 6). */
+  keyfileLog?: { at: string; pattern: string; action: string }[];
 }
 
 export interface ShellSnapshot {
@@ -94,6 +96,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     view: e?.view ?? "list",
     frequent: (e?.frequent ?? []).map((f) => ({ name: f.name, path: f.path, pinned: f.pinned })),
     history: (e?.history ?? []).map((h) => ({ name: h.name, path: h.path })),
+    keyfileLog: (e?.keyfileLog ?? []).map((k) => ({ at: k.at, pattern: k.pattern, action: k.action })),
     clips: { count: s.clips?.count ?? 0, filter: s.clips?.filter ?? "all" },
   };
 }

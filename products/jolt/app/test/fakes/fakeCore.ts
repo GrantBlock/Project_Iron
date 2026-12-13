@@ -21,7 +21,7 @@ import {
   type PinnedClip,
 } from "../../src/contract";
 import { HttpError, Router, SseHub, badRequest, check, forbidden, notFound, readBody, readJson, sendBytes, sendRange, serve, type Ctx } from "./http";
-import { MASKED_PEER_CLIP, PEER_CLIP, SEED_DEVICES, SEED_FILES, SEED_TIME, THIS_DEVICE_ID, mimeOf } from "./seed";
+import { MASKED_PEER_CLIP, PEER_CLIP, SEED_DEVICES, SEED_FILES, SEED_PEER_FILES, SEED_TIME, THIS_DEVICE_ID, mimeOf } from "./seed";
 
 export interface FakeCoreOptions {
   /** 0 or omitted: a free port. */
@@ -123,6 +123,34 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
     pinnedAt: SEED_TIME,
   };
   pins.set(seedPin.id, seedPin);
+
+  // T4: the other PCs' folders (peer/list, peer/file). The fake keeps its seed as each device's last-known tree, so an offline
+  // device answers the same names with `stale: true`.
+  const peerTrees = new Map<string, Map<string, Node>>();
+  for (const f of SEED_PEER_FILES) {
+    let tree = peerTrees.get(f.device);
+    if (!tree) peerTrees.set(f.device, (tree = new Map()));
+    const parts = f.path.split("/").filter(Boolean);
+    for (let i = 1; i < parts.length; i++) {
+      const p = "/" + parts.slice(0, i).join("/");
+      if (!tree.has(p)) tree.set(p, { item: { ...folderItem(p, f.device, SEED_TIME), scope: "local" } });
+    }
+    const data = new TextEncoder().encode(f.text);
+    const item = fileItem(f.path, data, f.device, "other-app", SEED_TIME);
+    delete item.version;
+    tree.set(f.path, { item: { ...item, scope: "local" }, data });
+  }
+  const peerParams = (ctx: Ctx): { device: Device; tree: Map<string, Node>; path: string } => {
+    const deviceId = ctx.url.searchParams.get("device");
+    const path = ctx.url.searchParams.get("path");
+    if (deviceId === null || deviceId === "") throw badRequest("device is required.");
+    if (path === null) throw badRequest("path is required.");
+    const checked = check(SharedPathSchema, path);
+    const device = devices.get(deviceId);
+    const tree = peerTrees.get(deviceId);
+    if (!device || !tree || deviceId === THIS_DEVICE_ID) throw notFound(`${deviceId} is not another PC of this tailnet.`);
+    return { device, tree, path: checked };
+  };
 
   const changed = (path: string) => events.emit({ type: "fs.changed", path });
   const pathParam = (ctx: Ctx): string => {
@@ -316,6 +344,27 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
       if (isBlocked(clip)) throw forbidden("A masked or blocked clip is never pulled.", "clip_refused");
       if (!device.online) throw new HttpError(409, "device_offline", `${device.name} is offline.`);
       return { clip: check(ClipSchema, clip) };
+    })
+    .add("GET", "/v1/peer/list", (ctx) => {
+      const { device, tree, path } = peerParams(ctx);
+      if (path !== "/") {
+        const n = tree.get(path);
+        if (!n) throw notFound(`${device.name} has no folder ${path}.`);
+        if (n.item.kind !== "folder") throw badRequest(`${path} is a file, not a folder.`);
+      }
+      const items = [...tree.entries()]
+        .filter(([p]) => p !== path && parentOf(p) === path)
+        .map(([, n]) => n.item)
+        .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "folder" ? -1 : 1));
+      return device.online ? { path, items } : { path, items, stale: true, lastSeen: device.lastSeen };
+    })
+    .add("GET", "/v1/peer/file", (ctx) => {
+      const { device, tree, path } = peerParams(ctx);
+      const n = tree.get(path);
+      if (!n) throw notFound(`${device.name} has no file ${path}.`);
+      if (n.item.kind !== "file") throw badRequest(`${path} is a folder.`);
+      if (!device.online) throw new HttpError(409, "device_offline", `${device.name} is offline.`);
+      sendRange(ctx, n.data ?? new Uint8Array(), n.item.mime);
     })
     .add("GET", "/v1/quota", () => {
       let used = 0;

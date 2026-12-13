@@ -18,18 +18,21 @@ Read-only hooks for the acceptance tests and the reference harness. They change 
 | `activeTab` | number: the index in `tabs` of the tab in front | `0` |
 | `netting` (T2) | `"connected" \| "connecting" \| "unreachable"` | always the status pill's `data-state` (`data-testid="netting-pill"`); `"connecting"` until the first Agent answer |
 
-| `activePath` (T3) | string | the folder in the tab in front, `netting://shared/` + its path without the leading slash (root `netting://shared/`); changes only in the render that shows that folder's list; never URL-encoded |
+| `activePath` (T3) | string | the folder in the tab in front, `netting://shared/` + its path without the leading slash (root `netting://shared/`); changes only in the render that shows that folder's list; never URL-encoded. T4: a This PC folder is `<pc>:/` + its path below the Local root (`pc-1:/Documents`, root `pc-1:/`), another device's folder `<device>:/…` (`pc-2:/Documents`); `frequent` and `history` paths use the same forms |
 | `selection` (T3) | `string[]` | names of the selected rows, in list order |
 | `view` (T3) | `"list" \| "grid"` | the files column's view |
 | `frequent` (T3) | `{ name, path, pinned }[]` | the Frequent rows: pins (pin order), then at most 3 automatic folders by open count (`src/explorer/frequent.ts`) |
 | `history` (T3) | `{ name, path }[]` | the last 12 opened folders, newest first; always the full list, also while History is collapsed |
+| `keyfileLog` (T4) | `{ at, pattern, action }[]`, exactly these three keys | the key-file log of J8, oldest first: `at` ISO, `pattern` one of `".env"`, `"*.pem"`, `"*.key"`, `"id_*"`, `action` `"warned"` (one per matching file when the warning opens), `"copy-anyway"` or `"cancelled"` (one per matching file when it is answered). Never a file name, folder name, path, size or content. In memory per page load; `[]` at start |
 | `clips` (T6) | `{ count, filter }`, exactly these two keys | `count`: the `clip-row`s the Clipboard panel holds after its filters (Pinned + Recent, stubs included), also while the column is collapsed or hidden (narrow window); follows live captures and deletes. `filter`: the type filter in force, `"all" \| "text" \| "images" \| "code"` (the Device and App selects are not part of it). `{ count: 0, filter: "all" }` at start |
 
 T3: each `tabs` entry also has `back` and `forward` (that tab's history as activePath strings, oldest first in `back`, the nearest last in both); a tab's `title` is its folder's name (`Shared` at the root), its `path` the tab's activePath. Test ids, roles and names of the explorer: `test/T3-CONTRACT.md` section 1 (`address-title`, `address-path`, `side-section`, `side-row`, `grid-item`, `stale-banner`, `data-stale` on `col-files`, `conflict-mine`/`conflict-theirs` with `data-field`, `conflict-diff`, `conflict-merge-reason`, `data-trash-id`).
 
+T4: test ids, roles and names of This PC and Other devices: `test/T4-CONTRACT.md` section 1. `side-toggle` (with `aria-expanded`) inside a `side-row` that has or may have children (Shared, This PC and device rows); `side-row[data-section="pc"]` and `[data-section="devices"]` with `data-path` `<pc>:/…`; device rows carry `data-online` and `data-offline` (opposite values; `data-offline="true"` also while Netting is unreachable); `data-stale` on `col-files` and `stale-banner` also for a device that is offline; the This PC header's label is a button `This PC · <pc>` that opens `<pc>:/`; list rows and grid tiles are `draggable="true"` (every cell too); dialogs **File already exists**, **Move …**, **This looks like a key or secrets file**. The prototype shim derives the shared ones (`test/T4-proto-shim-additions.js.txt`, merged into `proto-shim.js`).
+
 T6: the Clipboard column's test ids, roles and names are in `test/T6-CONTRACT.md` section 1 (`clip-sync`, `clip-filters`, `clip-device-filter`, `clip-app-filter`, `clip-clear`, `clip-section` with `data-section`, `clip-row` with `data-clip-id`, `data-section`, `data-kind`, `data-type`, `data-status`, `data-reason`, `aria-selected`; `clip-text`, `clip-thumb`, `clip-stub`, `clip-type`, `clip-meta` with `data-field` device/app/time, `clip-action-copy`/`-pin`/`-save`/`-delete`). The prototype shim derives the shared ones and `state().clips` from its DOM (`test/T6-proto-shim-additions.js.txt`, merged into `proto-shim.js`).
 
-T2 test ids: `netting-pill` (status bar; text and `data-state` the state), `sidebar-shared`, `sidebar-pc`, `sidebar-devices` (sidebar sections; `data-offline="true"` on Shared and Other devices while unreachable, else `"false"`; also `aria-disabled`), `location-suffix` (address bar: `Netting`, or `offline` while unreachable). The prototype shim reports no `netting` (the prototype has no Netting state).
+T2 test ids: `netting-pill` (status bar; text and `data-state` the state), `sidebar-shared`, `sidebar-pc`, `sidebar-devices` (sidebar sections; `data-offline="true"` on Shared and Other devices while unreachable, else `"false"`; T4: greyed by `opacity`, no longer `aria-disabled`, so their rows still take a drop and answer it with the offline alert), `location-suffix` (address bar: `Netting`, or `offline` while unreachable). The prototype shim reports no `netting` (the prototype has no Netting state).
 
 On the prototype the same fields come from `reference/proto-shim.js`, which reads the prototype's DOM (`SPECS.md`). The prototype has no Aura grounds: there `theme` is its `data-theme` (`"system"` when unset) and `aura` is `""` (ISSUES 5).
 
@@ -63,6 +66,12 @@ T6, with `JOLT_E2E=1` (`src/native/clipboard.ts`, `electron/main.cjs`):
 | --- | --- |
 | `lastClipboardWrite()` | `null` until a Copy; then a copy of what the main process last handed to Electron's clipboard: `{ kind: "text", text }` or `{ kind: "image", mime: "image/png", base64 }` (the base64 of the PNG bytes written) |
 | `clipboardIpcLog()` | a copy of the log of every reply to a `jolt:clipboard-*` invoke and every `jolt:clipboard-changed` message sent to the page: `{ channel, json }[]`, `json` = `JSON.stringify` of exactly what crossed. Recorded only with `JOLT_E2E=1` |
+
+T4, with `JOLT_E2E=1` (`src/native/keyfileLog.ts`, `electron/main.cjs`):
+
+| Field | What |
+| --- | --- |
+| `keyfileLog()` | a copy of the main process's key-file log: the same `{ at, pattern, action }[]` entries as the page's `state().keyfileLog` (the page reports each one over `jolt:keyfile-report`; the main process keeps only those three keys, a known pattern and action). Never a name, a path or content |
 
 With `JOLT_AGENT_URL` set, no fakes start, so there is no `fakes` field.
 

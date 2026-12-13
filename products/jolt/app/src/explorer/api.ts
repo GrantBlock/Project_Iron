@@ -12,10 +12,12 @@ import {
   ErrorSchema,
   FsListResponseSchema,
   ItemSchema,
+  PeerListResponseSchema,
   SearchResponseSchema,
   TrashResponseSchema,
   type Device,
   type Item,
+  type PeerListResponse,
 } from "../contract";
 import { isSharedPath } from "./paths";
 
@@ -47,6 +49,10 @@ export interface SharedApi {
   devices(): Promise<Device[]>;
   /** The Agent's own device (this PC), from GET /v1/status. */
   thisDevice(): Promise<Device>;
+  /** T4: a folder of another PC through core (`GET /v1/peer/list`); an offline device answers its last-known list (`stale`). */
+  peerList(deviceId: string, path: string): Promise<PeerListResponse>;
+  /** T4: a file of another PC through core (`GET /v1/peer/file`); 409 `device_offline` while it is offline. */
+  peerRead(deviceId: string, path: string): Promise<Uint8Array>;
 }
 
 /** Most bytes one PUT may carry through Jolt (A: 512 MiB; the core's own limit is its quota). */
@@ -118,12 +124,14 @@ export function createHttpApi(fetchFn: FetchFn, agentUrl: string): SharedApi {
       call("GET", `${base}/v1/status`)
         .then((r) => parsed(r, AgentStatusSchema))
         .then((s) => s.device),
+    peerList: (device, path) => json("GET", `/peer/list?device=${enc(device)}&path=${enc(path)}`, PeerListResponseSchema),
+    peerRead: async (device, path) => new Uint8Array(await (await call("GET", `${core}/peer/file?device=${enc(device)}&path=${enc(path)}`)).arrayBuffer()),
   };
 }
 
 // ---- The Electron bridge: one invoke channel, every argument checked in the main process ----
 
-export const SHARED_OPS = ["list", "stat", "read", "put", "mkdir", "move", "copy", "trash", "restore", "search", "devices", "thisDevice"] as const;
+export const SHARED_OPS = ["list", "stat", "read", "put", "mkdir", "move", "copy", "trash", "restore", "search", "devices", "thisDevice", "peerList", "peerRead"] as const;
 export type SharedOp = (typeof SHARED_OPS)[number];
 
 /** What the main process answers to window.jolt.shared.call: the value, or the ApiError as data. */
@@ -165,6 +173,10 @@ export function checkSharedCall(op: unknown, args: unknown): { op: SharedOp; arg
     case "search":
       if (a.length !== 1 || typeof a[0] !== "string" || a[0].length === 0 || a[0].length > 500) bad("search takes a non-empty text.");
       return { op: o, args: [a[0]] };
+    case "peerList":
+    case "peerRead":
+      if (a.length !== 2 || typeof a[0] !== "string" || !/^[A-Za-z0-9._-]{1,100}$/.test(a[0])) bad(`${o} takes a device id and a path.`);
+      return { op: o, args: [a[0], path(a[1])] };
     default:
       if (a.length !== 0) bad(`${o} takes no arguments.`);
       return { op: o, args: [] };
@@ -203,5 +215,7 @@ export function ipcApi(call: (op: SharedOp, args: unknown[]) => Promise<SharedRe
     search: (q) => run("search", q),
     devices: () => run("devices"),
     thisDevice: () => run("thisDevice"),
+    peerList: (d, p) => run("peerList", d, p),
+    peerRead: async (d, p) => new Uint8Array(await run<Uint8Array>("peerRead", d, p)),
   };
 }

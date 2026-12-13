@@ -5,29 +5,75 @@
 export const SCHEME = "netting://shared/";
 export const ROOT = "/";
 
-/** "/a/b" -> "netting://shared/a/b"; "/" -> "netting://shared/". */
-export const toActive = (path: string): string => SCHEME + path.replace(/^\/+/, "");
+// T4: a location is a Shared path ("/a/b") or a folder of a PC: "<pc>:/a/b" (This PC, or another device), the activePath form
+// of test/T4-CONTRACT.md section 1. The helpers below take either; a PC location keeps its "<pc>:" prefix.
+const PC_LOC = /^([^:/\\\s]+):(\/(?!\/).*)$/;
 
-/** "netting://shared/a/b" -> "/a/b"; a Shared path is returned as it is. */
+/** ["pc-1:", "/a/b"] for a PC location, ["", "/a/b"] for a Shared path. */
+export function splitLoc(p: string): [string, string] {
+  const m = PC_LOC.exec(p);
+  return m ? [`${m[1]}:`, m[2]!] : ["", p];
+}
+
+/** The PC's name of a PC location, or null for a Shared path. */
+export const pcOf = (p: string): string | null => {
+  const [pre] = splitLoc(p);
+  return pre ? pre.slice(0, -1) : null;
+};
+
+/** The path inside its side: "pc-1:/a" -> "/a", "/a" -> "/a". */
+export const innerOf = (p: string): string => splitLoc(p)[1];
+
+/** "/a/b" -> "netting://shared/a/b"; "/" -> "netting://shared/"; a PC location is its own activePath. */
+export const toActive = (path: string): string => (pcOf(path) !== null ? path : SCHEME + path.replace(/^\/+/, ""));
+
+/** "netting://shared/a/b" -> "/a/b"; a Shared path or a PC location is returned as it is. */
 export function fromActive(key: string): string {
   if (key.startsWith(SCHEME)) return "/" + key.slice(SCHEME.length);
   return key;
 }
 
-export const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
-export const parentOf = (path: string): string => path.slice(0, path.lastIndexOf("/")) || ROOT;
-export const join = (folder: string, name: string): string => (folder === ROOT ? `/${name}` : `${folder}/${name}`);
-/** True when `p` is `dir` or below it. */
-export const under = (p: string, dir: string): boolean => p === dir || p.startsWith(dir === ROOT ? ROOT : `${dir}/`);
+/** The root of the side a location is on: "/" or "<pc>:/". */
+export const rootOf = (p: string): string => `${splitLoc(p)[0]}${ROOT}`;
+export const isRoot = (p: string): boolean => splitLoc(p)[1] === ROOT;
+
+export const nameOf = (path: string): string => {
+  const [pre, r] = splitLoc(path);
+  if (pre && r === ROOT) return pre.slice(0, -1);
+  return r.slice(r.lastIndexOf("/") + 1);
+};
+export const parentOf = (path: string): string => {
+  const [pre, r] = splitLoc(path);
+  return pre + (r.slice(0, r.lastIndexOf("/")) || ROOT);
+};
+export const join = (folder: string, name: string): string => {
+  const [pre, r] = splitLoc(folder);
+  return pre + (r === ROOT ? `/${name}` : `${r}/${name}`);
+};
+/** True when `p` is `dir` or below it (on the same side). */
+export const under = (p: string, dir: string): boolean => {
+  const [a, ra] = splitLoc(p);
+  const [b, rb] = splitLoc(dir);
+  return a === b && (ra === rb || ra.startsWith(rb === ROOT ? ROOT : `${rb}/`));
+};
 /** The folders from the root down to `path`, without the root: "/a/b" -> ["/a", "/a/b"]. */
 export function ancestors(path: string): string[] {
+  const [pre, r] = splitLoc(path);
   const out: string[] = [];
   let acc = "";
-  for (const part of path.split("/").filter(Boolean)) {
+  for (const part of r.split("/").filter(Boolean)) {
     acc += `/${part}`;
-    out.push(acc);
+    out.push(pre + acc);
   }
   return out;
+}
+
+/** A location the app may open: a Shared path, or "<pc>:" + a Shared-shaped path. */
+export function isLocation(p: unknown): p is string {
+  if (typeof p !== "string") return false;
+  const [pre, r] = splitLoc(p);
+  if (pre && pre.length > 65) return false;
+  return isSharedPath(r);
 }
 
 /** A Shared path the app may send: absolute, "/"-separated, no empty, "." or ".." segment, no backslash or NUL. */

@@ -95,3 +95,17 @@ Linux cloud, Chromium pre-installed. None of my T8 test files (`client/test/`, `
   - [ ] The `localPath` temp copies land in `%TEMP%`, open in the host app, and are gone after 24 h.
   - [ ] The approval prompt appears in the main window when an app registers for the first time, and the token is kept in Windows Credential Manager.
   - [ ] J9 (later): the real Agent needs a token or an Origin check on the Jolt-facing picker endpoints (ISSUES 10).
+
+## T4 (Lydia, retest at 09f371f, 2026-12-13)
+
+Counts: `pnpm test` 37 files, 528 tests; `pnpm lint` and `pnpm build` clean; `pnpm e2e --trace off` 125 passed; `xvfb-run -a pnpm e2e:electron` 33 passed (one clean run; the first run after the build had 1 flake, see below); `pnpm ref --trace off` 90 passed, 2 failed (exactly ISSUES 5 and 13, prototype project); `client` `pnpm test` 32 passed. None of Lydia's files changed since 2d07085.
+
+Flake triage (ISSUES 22): no test was changed. Under 3 to 4 parallel Electron runs two timing failures reproduced, both of the same shape: something that happens right after launch or after the previous request is not seen. (1) T8 "a clip comes back in 2 clicks": the second request's picker window did not open within 10 s (`pickerPage`). (2) T6 clipboard (Copy, masked/blocked): after `capture()` the Clipboard panel stayed at 0 rows for 5 s. Not reproduced: T2 status pill, T6 Save to Shared. Both look like a missed `jolt.pick.requested` / `clip.captured` event with the relist on stream (re)open arriving late, so they are written for the Coder, not hidden in the tests.
+
+Windows checks (on a real PC, J9):
+  - [ ] Real drag from Windows Explorer into Jolt and from Jolt to Explorer (the specs only drag between Jolt's own rows).
+  - [ ] Replace in the clash dialog puts the old file in the real Recycle Bin (This PC) and the old version in Netting's Trash (Shared); a newer change from another PC opens the conflict window.
+  - [ ] Protected folders on a real PC: `%USERPROFILE%\.ssh`, `%APPDATA%\Microsoft\Credentials` and the Agent's own data folder never appear in the tree, list, search or History; also through a junction or symlink and with short (8.3) names.
+  - [ ] The `.jolt-new-folder` placeholder: New folder and copying an empty folder into This PC leave no visible placeholder, and what lands in the Recycle Bin is acceptable (ISSUES 21; Grant: add `POST /v1/local/mkdir`).
+  - [ ] Key-file warning with real `.env`, `*.pem`, `*.key`, `id_rsa` files (Add files, drag, Copy/Paste, a folder holding one); the log holds patterns only.
+  - [ ] Other devices on a real tailnet: expand, copy a file to Shared, an offline PC shows its last-known list.

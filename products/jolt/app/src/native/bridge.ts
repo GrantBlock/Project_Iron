@@ -6,6 +6,8 @@ import type { ClipboardBridge } from "../clipboard/source";
 import type { PickerBridge } from "../picker/api";
 import type { HostAppsBridge } from "../picker/hostApps";
 import type { SharedOp, SharedReply } from "../explorer/api";
+import type { LocalOp, LocalReply } from "../explorer/local";
+import type { KeyfileLogEntry } from "./keyfileLog";
 import type { ExplorerMemory } from "../explorer/frequent";
 import type { ConflictChoice, ConflictView } from "../explorer/resolve";
 import type { NettingState } from "./agentClient";
@@ -37,6 +39,9 @@ export const INVOKE_CHANNELS = {
   "picker.call": "jolt:picker-call",
   "hostApps.registrations": "jolt:hostapps-list",
   "hostApps.decide": "jolt:hostapps-decide",
+  // T4: This PC through the Agent (src/explorer/local.ts, every argument checked), and the key-file log (src/native/keyfileLog.ts).
+  "local.call": "jolt:local-call",
+  "keyfile.report": "jolt:keyfile-report",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -105,7 +110,15 @@ export interface JoltBridge {
   picker: PickerBridge;
   /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). */
   hostApps: HostAppsBridge;
+  /** T4: This PC through the main process's Agent client: paths below the Local root only (src/explorer/local.ts). */
+  local: {
+    call(op: LocalOp, args: unknown[]): Promise<LocalReply>;
+  };
+  /** T4 (J8): one entry of the page's key-file log for the main process's copy (pattern and action only). */
+  keyfile: {
+    report(entry: KeyfileLogEntry): Promise<true>;
+  };
 }
 
 /** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "hostApps", "netting", "picker", "settings", "shared"] as const;
+export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "settings", "shared"] as const;
