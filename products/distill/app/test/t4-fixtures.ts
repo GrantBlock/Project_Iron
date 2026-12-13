@@ -22,6 +22,7 @@ export const DRIVE = "# Drive spec\n\nTwo horsepower. Curve: ![[Drive spec.asset
 export const HANDBOOK = "# Handbook\n\nStart here.\n";
 export const SITE = "# 2026-12-11 site visit\n\nWalked the line.\n";
 export const FILAMENT = "# Filament\n\nPLA, 1.75 mm.\n";
+export const SHOP_RULES = "# Shop rules\n\nSafety glasses on at the bench.\n";
 
 /** Files of the Local library "Plant Notes". Binary files: { base64 }. */
 export const localFiles = (): Record<string, string | { base64: string }> => ({
@@ -41,7 +42,7 @@ export const sharedFiles = (): Record<string, string | { base64: string }> => ({
   "Specs/Drive spec.assets/curve.png": { base64: PNG_BLUE.toString("base64") },
   "Meetings/2026-12-11 site visit.md": SITE,
 });
-export const shopFiles = (): Record<string, string | { base64: string }> => ({ "Printers/Filament.md": FILAMENT });
+export const shopFiles = (): Record<string, string | { base64: string }> => ({ "Printers/Filament.md": FILAMENT, "Shop rules.md": SHOP_RULES });
 
 /** Names Distill refuses (":" and trailing dot/space, ISSUES 25): on disk (Linux) but never openable. */
 export const ODD_NAMES = { colon: "Spec: draft.md", space: "Trailing.md ", folder: "Old stuff." } as const;
