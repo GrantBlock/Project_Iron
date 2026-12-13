@@ -143,7 +143,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .pane.open .canvas { flex: 1; min-height: 0; display: grid; place-items: center; border-radius: var(--r-card); background-color: var(--canvas); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1.2px); background-size: 16px 16px; padding: var(--space-4); text-align: center; }
 .side { width: var(--col-side-w); flex: none; display: flex; flex-direction: column; padding: var(--space-2) var(--space-1-5) var(--space-3); overflow: auto; border-right: var(--border-w) solid var(--line); background: var(--bg); }
 .files { flex: none; width: var(--col-files-w); display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
-.cols:has(> .pane.open.col) > .files { flex: 1 1 auto; width: auto; }
+.cols > .explore:has(> .pane.open.col) > .files { flex: 1 1 auto; width: auto; }
 .placeholder { margin: 0; padding: var(--space-3) var(--space-2); }
 /* T2: sidebar sections (prototype: Shared · Netting, This PC, Other devices). SPEC J2: while Netting is unreachable,
    Shared and Other devices are greyed and marked offline; This PC stays as it is. */
