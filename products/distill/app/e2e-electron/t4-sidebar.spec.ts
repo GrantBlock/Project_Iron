@@ -179,16 +179,21 @@ test("[T4-1] share, make local, delete and restore on real disk and the fake hos
     await expect(item(page, LOCAL.id, "Archive/Pump skid notes.md")).toHaveCount(0);
     expect(c.disk("Archive/Pump skid notes.md")).toBeNull();
     const trashed = c.diskTrash();
-    expect(trashed).toHaveLength(1);
+    // Round 2 rule 4 (ISSUES 43): the Share step left its Local trash copy of Projects/Pump skid notes.md (with .assets/); this delete adds the Archive one.
+    const day = trashed[0].split("/")[2];
+    expect(day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(trashed).toEqual([`.distill/trash/${day}/Archive/Pump skid notes.md`, `.distill/trash/${day}/Projects/Pump skid notes.md`]);
     expect(trashed[0]).toMatch(/^\.distill\/trash\/\d{4}-\d{2}-\d{2}\/Archive\/Pump skid notes\.md$/);
+    expect(c.diskBytes(trashed[1].replace(/\.md$/, ".assets/pic.png"))!.equals(PNG_RED)).toBe(true);
     expect(c.diskBytes(trashed[0].replace(/\.md$/, ".assets/pic.png"))!.equals(PNG_RED)).toBe(true);
     await page.getByRole("button", { name: "Trash", exact: true }).click();
-    await page.getByRole("dialog", { name: "Trash" }).getByTestId("trash-item").filter({ hasText: "Pump skid notes" }).getByRole("button", { name: "Restore" }).click();
+    // Two trash rows now carry this name (the Share copy and this one): pick the Archive copy by its trash path.
+    await page.getByRole("dialog", { name: "Trash" }).locator('[data-testid="trash-item"][data-trash-path$="/Archive/Pump skid notes.md"]').getByRole("button", { name: "Restore" }).click();
     await page.keyboard.press("Escape");
     await expect(item(page, LOCAL.id, "Archive/Pump skid notes.md")).toBeVisible();
     expect(c.disk("Archive/Pump skid notes.md")).toBe(text0);
     expect(c.diskBytes("Archive/Pump skid notes.assets/pic.png")!.equals(PNG_RED)).toBe(true);
-    expect(c.diskTrash()).toEqual([]);
+    expect(c.diskTrash()).toEqual([`.distill/trash/${day}/Projects/Pump skid notes.md`]);
     expect((await followLink(page, { lib: LOCAL.id, path: "Index.md" }, "Pump skid notes")).path).toBe("Archive/Pump skid notes.md");
   });
 });
