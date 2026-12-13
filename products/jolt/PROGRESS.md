@@ -2,7 +2,7 @@
 
 | Task | State | Notes |
 |---|---|---|
-| T1 Scaffold, icons, reference harness, `__jolt` hook | Not started | |
+| T1 Scaffold, icons, reference harness, `__jolt` hook | Done 2026-12-13 | Done (03:25Z): Vitest 37, e2e 12, Electron 5, ref 13 + 1 known prototype fail (ISSUES 5), lint/build clean; review 1 round (prototype skip removed); ISSUES 5–7 |
 | T2 Fake Netting core + fake Agent, zod schemas, status pill, unreachable state | Not started | |
 | T3 Shared explorer, conflict window, live updates | Not started | |
 | T4 This PC + Other devices, copy across, key-file warning, offline | Not started | |

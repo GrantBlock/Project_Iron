@@ -12,7 +12,7 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 
 | ID | Task | Result |
 | --- | --- | --- |
-| T1 | Scaffold from the Collide shell + flame icons + reference harness + `__jolt` hook | Not started |
+| T1 | Scaffold from the Collide shell + flame icons + reference harness + `__jolt` hook | Done (03:25Z): Vitest 37, e2e 12, Electron 5, ref 13 + 1 known prototype fail (ISSUES 5), lint/build clean; review 1 round (prototype skip removed); ISSUES 5–7 |
 | T2 | Fake Netting core + fake Agent (`/v1` contracts), zod schemas, status pill, unreachable state | Not started |
 | T3 | Shared explorer (prototype layout), conflict window, live updates | Not started |
 | T4 | This PC + Other devices, copy across, key-file warning, offline state | Not started |

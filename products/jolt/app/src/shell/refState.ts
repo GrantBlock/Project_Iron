@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// T1: what `window.__jolt.state()` returns, the read-only test hook (reference/HOOK.md, version 1).
+// A fresh plain object on every call: changing it never changes the app. Later tasks add fields.
+import type { AuraGround, Theme } from "./prefs";
+
+/** The flame accent (SPEC "Screens and layout"); the app's token layer sets --jolt-accent to it (shell.css). */
+export const ACCENT = "#E25822";
+
+export type ColumnState = "expanded" | "collapsed";
+
+export interface FolderTab {
+  id: string;
+  title: string;
+  /** The tab's own path (README "Prototype layout": netting://shared/… or <pc>:/…). */
+  path: string;
+}
+
+export interface ShellSnapshot {
+  theme: Theme;
+  aura: AuraGround;
+  /** The accent in use (the computed --jolt-accent), or null to report ACCENT. */
+  accent: string | null;
+  openCollapsed: boolean;
+  clipboardCollapsed: boolean;
+  tabs: readonly FolderTab[];
+  /** The index of the tab in front. */
+  activeTab: number;
+}
+
+export interface RefStateV1 {
+  version: 1;
+  theme: Theme;
+  aura: AuraGround;
+  /** #RRGGBB, upper case. */
+  accent: string;
+  columns: { open: ColumnState; clipboard: ColumnState };
+  tabs: FolderTab[];
+  activeTab: number;
+}
+
+/** A CSS colour value as #RRGGBB upper case when it is a hex colour; an empty value is ACCENT (no stylesheet, e.g. the unit
+ *  tests); any other value is passed on as it is, so a wrong token shows in the hook instead of being hidden. */
+export function hexColour(value: string | null | undefined): string {
+  const v = (value ?? "").trim();
+  const long = /^#([0-9a-f]{6})$/i.exec(v);
+  if (long) return `#${long[1].toUpperCase()}`;
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(v);
+  if (short) return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`.toUpperCase();
+  return v === "" ? ACCENT : v;
+}
+
+export function refState(s: ShellSnapshot): RefStateV1 {
+  return {
+    version: 1,
+    theme: s.theme,
+    aura: s.aura,
+    accent: hexColour(s.accent),
+    columns: { open: s.openCollapsed ? "collapsed" : "expanded", clipboard: s.clipboardCollapsed ? "collapsed" : "expanded" },
+    tabs: s.tabs.map((t) => ({ id: t.id, title: t.title, path: t.path })),
+    activeTab: s.activeTab,
+  };
+}
+
+/** The accent the page really paints with: the computed --jolt-accent on <html> (null when unknown, e.g. without CSS). */
+export function computedAccent(root: HTMLElement = document.documentElement): string | null {
+  try {
+    const v = getComputedStyle(root).getPropertyValue("--jolt-accent").trim();
+    return v || null;
+  } catch {
+    return null;
+  }
+}
+
+export interface JoltHook {
+  state(): RefStateV1;
+}
+
+/** Put the hook on window (once); `read` gives the shell's latest snapshot. Returns a function that removes it. */
+export function installHook(read: () => ShellSnapshot, target: Window = window): () => void {
+  const hook: JoltHook = Object.freeze({ state: () => refState(read()) });
+  (target as unknown as { __jolt?: JoltHook }).__jolt = hook;
+  return () => {
+    const w = target as unknown as { __jolt?: JoltHook };
+    if (w.__jolt === hook) delete w.__jolt;
+  };
+}
