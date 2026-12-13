@@ -462,3 +462,5 @@ Do not create the role files, labels or scheduled tasks until I approve them. Lo
 ```
 - [stated] 2026-12-12: Grant's working hours are 9:00 AM – 9:00 PM Central. Agents run 9:00 PM – 9:00 AM; during working hours only when Grant says so that day.
 - [stated] 2026-12-12: Queue the runs to use the whole weekly limit (resets Monday 7:00 AM Central); whatever is next moves up to the next open window. Queue in docs/run-queue.md.
+- [stated] 2026-12-13: Every queue run session posts its own report on issue #2, even a short one (Grant: "post the report"). The queue keeps going without waiting for Grant's review of earlier runs' pull requests (Grant: "keep the queue going").
+- [stated] 2026-12-13: Daytime run today: start the queue now (Grant, 1:00 PM Central: "Go ahead and start now"). Distill Run 1 continues from the parked T3.
