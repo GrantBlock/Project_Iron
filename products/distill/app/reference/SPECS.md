@@ -21,7 +21,7 @@ For the design it loads `reference/proto-shim.js` with `page.addInitScript` befo
 | --- | --- | --- | --- |
 | `col-left`, `col-view`, `col-right` | the three column containers, in DOM order | next to `data-col="left"` etc. (both attributes) | LeftNav root (280 px), the centre column (header, ribbon and body), RightPanel root (300 px) |
 | `collapse-left`, `collapse-right` | each sidebar's collapse/expand button, toggling | yes (also `aria-expanded`) | the `aria-label="Collapse sidebar"` and `"Collapse panel"` buttons |
-| `app-header` | the strip that holds the mark and the name "Distill" | the header across the top | the top row of LeftNav (mark and "Distill") |
+| `app-header` | the strip that holds the mark and the name "Distill" | T4 (ISSUES 13, Grant 2026-12-13): the top row of the left sidebar, inside `col-left`, 280 px wide at most, no header across the window (T1 built a full-width header; the T1 header tests were changed to this) | the top row of LeftNav (mark and "Distill") |
 | `distill-mark` | the mark, visible, inside `app-header` | inline `DistillMark` svg | `.dmark` |
 
 ## `state()` on the design (derived from the DOM)

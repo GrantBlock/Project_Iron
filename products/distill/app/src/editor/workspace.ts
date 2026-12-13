@@ -11,6 +11,8 @@ import { assetEmbed, assetFileName, assetsFolderOf, pasteImageName } from "./ass
 import { createAutosave, type Autosave } from "./autosave";
 import { editorContext, isImageTarget, livePreview, revealed, sourceView, type EditorContext } from "./livePreview";
 import { obsidianMarkdown } from "./markdownExt";
+import { joltMarkerMode, joltMarkers } from "./joltMarks";
+import { findJoltLinks, newLocalJoltLinks } from "../sidebar/joltLinks";
 import { prepareSave } from "./save";
 
 export type TabView = "live" | "source";
@@ -42,6 +44,22 @@ export interface Tab {
   eol: Eol;
   /** A close is waiting for its flush. */
   closing: boolean;
+  /** T4: the folder a new note is first saved in ("" = the library root). */
+  folder: string;
+  /** T4 (O4): Local Jolt targets this note's session already has or was warned about. */
+  joltSeen: Set<string>;
+}
+
+/** T4: what the sidebar hears from the open notes. */
+export interface WorkspaceListener {
+  /** A note was opened (click, link, Recent) or a new note was first saved. */
+  opened(library: string, path: string): void;
+  /** The app itself created or renamed a note (a watcher does not report own writes). */
+  changed(library: string, paths: string[]): void;
+  /** A note's file was renamed from the editor (title-driven): Recent, Pinned and selected follow it (T4 review r1 should-fix 3). */
+  moved(library: string, from: string, to: string): void;
+  /** Another program changed something in a library. */
+  external(library: string, e: StoreWatchEvent): void;
 }
 
 export type Eol = "\n" | "\r\n";
@@ -91,6 +109,11 @@ export class Workspace {
   libraries: LibraryView[] = [];
   lastSavedAt: string | null = null;
   notice: { kind: "split" | "info"; text: string } | null = null;
+  /** T4 (O4): the one-time warning for a Local Jolt link typed into a Shared note. */
+  joltWarning: { tabId: string; target: string } | null = null;
+  listener: WorkspaceListener | null = null;
+  /** T4: Ctrl+N, New note and the New tab button go through the sidebar's rule (selected folder, default scope). */
+  onNewNote: (() => void) | null = null;
   private closed: { library: string; path: string; view: TabView }[] = [];
   private listeners = new Set<() => void>();
   private view: EditorView | null = null;
@@ -126,7 +149,7 @@ export class Workspace {
       this.libraries = [];
     }
     for (const l of this.libraries) {
-      if (l.scope !== "local" || !l.reachable || this.watched.has(l.id)) continue;
+      if (!l.reachable || this.watched.has(l.id)) continue;
       try {
         const id = l.id;
         const off = this.platform.watch(id, (e) => void this.onExternal(id, e), (err) => this.watchFailed(id, off, err));
@@ -146,9 +169,24 @@ export class Workspace {
     else this.showNotice("info", `Changes made by other programs are not seen in ${this.libraries.find((l) => l.id === library)?.name ?? library}: ${err.message}`);
   }
   private defaultLibrary(): string | null {
-    return this.libraries.find((l) => l.reachable && l.scope === "local")?.id ?? this.libraries.find((l) => l.reachable)?.id ?? null;
+    return this.libraries.find((l) => l.reachable && l.scope === "shared")?.id ?? this.libraries.find((l) => l.reachable && l.scope === "local")?.id ?? null;
   }
-  /** A `[[link]]` target by file name (T6 does aliases and headings): the note path in the library, or null. */
+  isShared(library: string | null): boolean {
+    return this.libraries.find((l) => l.id === library)?.scope === "shared";
+  }
+  /**
+   * A `[[link]]` target by file name (T6 does aliases and headings): in the note's own library first, then in the other
+   * reachable libraries in their order (T4, A: links keep resolving after Share / Make local).
+   */
+  resolveLink(library: string | null, target: string): { library: string; path: string } | null {
+    const order = [...this.libraries.filter((l) => l.id === library), ...this.libraries.filter((l) => l.id !== library && l.reachable)];
+    for (const l of order) {
+      const path = this.resolveNote(l.id, target);
+      if (path) return { library: l.id, path };
+    }
+    return null;
+  }
+  /** A `[[link]]` target by file name in one library: the note path, or null. */
   resolveNote(library: string | null, target: string): string | null {
     const lib = this.libraries.find((l) => l.id === library);
     if (!lib) return null;
@@ -173,7 +211,7 @@ export class Workspace {
     };
   }
 
-  private makeTab(init: { library: string | null; path: string | null; bytes: Uint8Array | null; rev: string | null; view?: TabView }): Tab {
+  private makeTab(init: { library: string | null; path: string | null; bytes: Uint8Array | null; rev: string | null; view?: TabView; folder?: string }): Tab {
     const note = init.bytes ? parseNote(init.bytes) : null;
     const text = note ? toEditorText(note.body) : "";
     const id = `tab-${++this.seq}`;
@@ -192,6 +230,8 @@ export class Workspace {
       error: null,
       eol: note ? eolOf(note.body) : "\n",
       closing: false,
+      folder: init.folder ?? "",
+      joltSeen: new Set(findJoltLinks(text).filter((l) => l.scope === "local").map((l) => l.target)),
     } as unknown as Tab;
     tab.autosave = createAutosave({ initial: text, save: (t) => this.save(tab, t), onState: () => this.emit() });
     tab.state = this.makeState(tab, text);
@@ -217,6 +257,7 @@ export class Workspace {
       keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.contentAttributes.of({ "data-testid": "editor", "aria-label": "Note text", spellcheck: "true" }),
       viewMode.of(tab.view === "live" ? livePreview : sourceView),
+      joltMarkerMode.of(joltMarkers(this.isShared(tab.library))),
       EditorView.updateListener.of((u) => {
         if (!u.docChanged && !u.selectionSet && !u.transactions.some((tr) => tr.reconfigured)) return;
         const t = this.tabs.find((x) => x.id === u.state.facet(tabId));
@@ -244,21 +285,34 @@ export class Workspace {
     this.activate(tab.id);
   }
 
-  /** Ctrl+N and the New tab button: an untitled note in the first reachable library's root (A). */
-  newNote() {
-    this.add(this.makeTab({ library: this.defaultLibrary(), path: null, bytes: null, rev: null }));
+  /**
+   * An untitled note, saved on its first save in `folder` of `library` (T4: the sidebar picks them; the default is the
+   * first reachable Shared library's root, else the first Local one).
+   */
+  newNote(target?: { library: string | null; folder: string }) {
+    this.add(this.makeTab({ library: target ? target.library : this.defaultLibrary(), path: null, bytes: null, rev: null, folder: target?.folder ?? "" }));
+  }
+  /** Ctrl+N and the New tab button. */
+  requestNewNote() {
+    if (this.onNewNote) this.onNewNote();
+    else this.newNote();
   }
 
-  /** Open a note, or focus its tab if it is open (A). Opening reads, never writes. */
-  async open(library: string, path: string, view?: TabView): Promise<void> {
-    const open = this.tabs.find((t) => t.library === library && t.path === path);
+  /**
+   * Open a note, or focus its tab if it is open (A; a sidebar click). `newTab` (a link click, T5 contract: "opens the
+   * target in a new tab") always opens one more tab. Opening reads, never writes.
+   */
+  async open(library: string, path: string, view?: TabView, newTab = false): Promise<void> {
+    const open = newTab ? undefined : this.tabs.find((t) => t.library === library && t.path === path);
     if (open) {
       this.activate(open.id);
+      this.listener?.opened(library, path);
       return;
     }
     try {
       const { bytes, rev } = await this.platform.store.read(library, path);
-      const again = this.tabs.find((t) => t.library === library && t.path === path);
+      const again = newTab ? undefined : this.tabs.find((t) => t.library === library && t.path === path);
+      this.listener?.opened(library, path);
       if (again) return this.activate(again.id);
       this.add(this.makeTab({ library, path, bytes, rev, view }));
     } catch (e) {
@@ -379,6 +433,59 @@ export class Workspace {
     if (this.activeId === tab.id) this.focusSoon();
   }
 
+  // ---- T4: the sidebar moves and deletes notes -----------------------------------------------------------------
+  /** Save an open note's text before the sidebar moves it (a failed save rejects, and the move does not happen). */
+  async flushNote(library: string, path: string): Promise<void> {
+    if (this.view && this.active && this.view.state.facet(tabId) === this.active.id) this.active.state = this.view.state;
+    for (const t of this.tabs.filter((x) => x.library === library && x.path === path)) {
+      if (t.conflict) throw new Error("conflict: the note changed on disk; choose Keep mine or Load theirs first");
+      await t.autosave.flush();
+    }
+  }
+  /**
+   * The sidebar moved a note (rename, move, Share / Make local): open tabs follow it, with no "Changed on disk" and no
+   * write; the file is read again for its new revision (a move may give it one).
+   */
+  async retarget(fromLibrary: string, fromPath: string, toLibrary: string, toPath: string): Promise<void> {
+    const tabs = this.tabs.filter((t) => t.library === fromLibrary && t.path === fromPath);
+    for (const t of tabs) {
+      t.library = toLibrary;
+      t.path = toPath;
+      this.dispatchTo(t, { effects: joltMarkerMode.reconfigure(joltMarkers(this.isShared(toLibrary))) });
+    }
+    if (fromLibrary !== toLibrary) this.revokeFiles(fromLibrary);
+    this.closed = this.closed.map((c) => (c.library === fromLibrary && c.path === fromPath ? { ...c, library: toLibrary, path: toPath } : c));
+    await this.refreshLibraries();
+    for (const t of tabs) {
+      try {
+        const { bytes, rev } = await this.platform.store.read(toLibrary, toPath);
+        if (t.autosave.dirty) {
+          t.rev = rev;
+          t.bytes = bytes;
+        } else this.applyFile(t, bytes, rev);
+      } catch {
+        /* the next save says what is wrong */
+      }
+    }
+    this.emit();
+  }
+  /** The sidebar deleted a note: its tabs close without writing (A). */
+  dropNote(library: string, path: string) {
+    for (const t of this.tabs.filter((x) => x.library === library && x.path === path)) {
+      const i = this.tabs.indexOf(t);
+      this.tabs.splice(i, 1);
+      t.autosave.dispose();
+      if (this.activeId === t.id) {
+        const next = this.tabs[i] ?? this.tabs[i - 1] ?? null;
+        this.activeId = null;
+        if (next) this.activate(next.id);
+      }
+    }
+    this.closed = this.closed.filter((c) => !(c.library === library && c.path === path));
+    this.revokeFiles(library);
+    this.emit();
+  }
+
   // ---- the view ------------------------------------------------------------------------------------------------
   /** Mount the one editor view into `parent` (the page column). Returns the unmount. */
   mount(parent: HTMLElement): () => void {
@@ -399,8 +506,25 @@ export class Workspace {
 
   // ---- edits and saves -----------------------------------------------------------------------------------------
   private change(tab: Tab, text: string) {
+    const before = tab.text;
     tab.text = text;
     tab.autosave.change(text);
+    this.checkJoltLinks(tab, before, text);
+  }
+
+  /** O4 (T4): a Local Jolt link newly typed into a Shared note warns once per target for this note's session. */
+  private checkJoltLinks(tab: Tab, before: string, text: string) {
+    if (!this.isShared(tab.library) || !text.includes("jolt://local/")) return;
+    const fresh = newLocalJoltLinks(before, text).filter((l) => !tab.joltSeen.has(l.target));
+    if (!fresh.length) return;
+    for (const l of fresh) tab.joltSeen.add(l.target);
+    this.joltWarning = { tabId: tab.id, target: fresh[0].target };
+    this.emit();
+  }
+  dismissJoltWarning() {
+    this.joltWarning = null;
+    this.emit();
+    this.focusSoon();
   }
 
   private async save(tab: Tab, text: string): Promise<void> {
@@ -419,7 +543,7 @@ export class Workspace {
       if (tab.bytes === null || tab.path === null) {
         const stem = plan.fileName.replace(/\.md$/i, "");
         for (let n = 1; ; n++) {
-          const path = n === 1 ? plan.fileName : `${stem} ${n}.md`;
+          const path = join(tab.folder, n === 1 ? plan.fileName : `${stem} ${n}.md`);
           try {
             const { rev } = await this.platform.store.create(library, path, plan.bytes);
             tab.path = path;
@@ -432,6 +556,8 @@ export class Workspace {
         tab.bytes = plan.bytes;
         tab.note = parseNote(plan.bytes);
         tab.baseTitle = this.titleOf({ ...tab, text });
+        this.listener?.changed(library, [tab.path!]);
+        this.listener?.opened(library, tab.path!);
         void this.refreshLibraries();
       } else {
         // bytes and rev are set together by every read and write; a tab without a rev cannot say what it overwrites.
@@ -446,6 +572,8 @@ export class Workspace {
         tab.bytes = plan.bytes;
         tab.note = parseNote(plan.bytes);
         this.askRename(tab, text);
+        // Another tab of the same note (a link opens a new tab) takes the saved text unless it has its own edits.
+        for (const o of this.tabs) if (o !== tab && o.library === library && o.path === tab.path && !o.autosave.dirty && !o.conflict) this.applyFile(o, plan.bytes, r.rev);
       }
       tab.error = null;
       this.lastSavedAt = now;
@@ -480,13 +608,18 @@ export class Workspace {
       return;
     }
     if (!tab.library || !tab.path) return;
+    const library = tab.library;
     try {
-      await tab.autosave.flush();
-      const { path } = await this.platform.store.rename(tab.library, tab.path, fileNameFor(title) + ".md");
-      tab.path = path;
+      // Every tab of the note is saved first, then all of them follow the file (review r1 should-fix 3), as the sidebar's
+      // own rename does: no write to the old path, each reads the new revision.
+      const from = tab.path;
+      await this.flushNote(library, from);
+      if (tab.library !== library || tab.path !== from) return;
+      const { path } = await this.platform.store.rename(library, from, fileNameFor(title) + ".md");
       tab.baseTitle = title;
       tab.error = null;
-      await this.refreshLibraries();
+      this.listener?.moved(library, from, path);
+      await this.retarget(library, from, library, path);
     } catch (e) {
       tab.error = `Not renamed: ${errText(e)}`;
       this.emit();
@@ -566,6 +699,7 @@ export class Workspace {
 
   private async onExternal(library: string, e: StoreWatchEvent) {
     this.revokeFiles(library, e.path);
+    this.listener?.external(library, e);
     if (e.type === "delete") return; // (A) not handled in T5
     for (const tab of this.tabs.filter((t) => t.library === library && t.path === e.path)) {
       if (tab.autosave.dirty || tab.conflict) {
@@ -583,7 +717,7 @@ export class Workspace {
       }
       this.emit();
     }
-    if (e.type === "create") void this.refreshLibraries();
+    if (e.type !== "change") void this.refreshLibraries();
   }
 
   // ---- links and embeds ----------------------------------------------------------------------------------------
@@ -592,12 +726,12 @@ export class Workspace {
       this.showNotice("split", "Split view is not built yet: the link stays closed and this note stays open.");
       return;
     }
-    const path = this.resolveNote(tab.library, target);
-    if (!path || !tab.library) {
+    const hit = this.resolveLink(tab.library, target);
+    if (!hit) {
       this.showNotice("info", `No note named "${target}"`);
       return;
     }
-    void this.open(tab.library, path);
+    void this.open(hit.library, hit.path, undefined, true);
   }
   showNotice(kind: "split" | "info", text: string) {
     this.notice = { kind, text };
@@ -638,10 +772,10 @@ export class Workspace {
     }
   }
   private async loadNote(tab: Tab, target: string): Promise<string | null> {
-    const path = this.resolveNote(tab.library, target);
-    if (!path || !tab.library) return null;
+    const hit = this.resolveLink(tab.library, target);
+    if (!hit) return null;
     try {
-      return parseNote((await this.platform.store.read(tab.library, path)).bytes).body;
+      return parseNote((await this.platform.store.read(hit.library, hit.path)).bytes).body;
     } catch {
       return null;
     }

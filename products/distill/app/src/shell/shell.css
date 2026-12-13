@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* The Distill shell (T1): app tokens per theme, copied from the Jolt/Collide shell, and the empty window frame of the
-   design (products/netting/desktop/apps/distill/Main.dc.html): header, left sidebar, viewing area, right sidebar, status bar.
+   design (products/netting/desktop/apps/distill/Main.dc.html): left sidebar (its top row: mark, name, collapse; ISSUES 13),
+   viewing area headed by the tab strip and the sync pill, right sidebar, status bar.
    Themes: Light (the base), Dark and Aura (aura.css grounds). <html data-app-theme="light|dark|aura"> is set by prefs.ts.
    Colours come only from tokens; the Distill mark takes currentColor and is never themed by hand. */
 
@@ -17,6 +18,8 @@
   --label-case: uppercase; --label-track: .14em; --label-size: 10.5px; --label-weight: 500;
   --title-weight: 600; --title-track: -.02em;
   --r-ctl: 6px; --r-card: 10px; --r-panel: 14px; --r-btn: 6px; --r-tab: 9px;
+  /* The design's small sizes (LeftNav.dc.html, Main.dc.html), as tokens (T4 review r1 nit). */
+  --fs-badge: 9px; --fs-flag: 10px; --fs-brand: 15px; --r-badge: 3px;
   --border-w: 1px;
   --scrim: color-mix(in srgb, var(--ink-950) 38%, transparent);
   /* Scroll bars follow the theme (Collide, Grant 2026-11-15): thin, transparent track, pill thumb at 24 % of the text colour, 42 % on hover. */
@@ -71,15 +74,21 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 
 /* ---------- Window frame ---------- */
 .app { height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
-.header { flex: none; height: var(--header-h); display: flex; align-items: center; gap: var(--space-2, 8px); padding: 0 var(--space-3, 12px); border-bottom: var(--border-w) solid var(--line); background: var(--side); color: var(--t1); min-width: 0; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: var(--title-weight); letter-spacing: var(--title-track); color: var(--t1); }
+/* The top row of the left sidebar (LeftNav: mark, "Distill", collapse button) and the head of the viewing area (TabBar). */
+.side-top { flex: none; height: var(--header-h); display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; color: var(--t1); min-width: 0; }
+.col.left.collapsed .side-top { padding: 0; justify-content: center; }
+.col.left.collapsed .side-top .brand, .col.left.collapsed .side-top .grow { display: none; }
+.view-top { flex: none; height: var(--header-h); display: flex; align-items: stretch; gap: 8px; padding: 0 12px 0 8px; border-bottom: var(--border-w) solid var(--line); background: var(--side); min-width: 0; }
+.view-top .pill { align-self: center; }
+.pill.online { color: var(--on-accent); background: var(--accent); }
+.brand { font-size: var(--fs-brand); display: flex; align-items: center; gap: 8px; font-weight: var(--title-weight); letter-spacing: var(--title-track); color: var(--t1); }
 .brand svg { width: var(--mark); height: var(--mark); flex: none; }
 .tabs { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
 .ctl { border: var(--border-w) solid var(--line-2); background: var(--raised); border-radius: var(--r-btn); padding: 4px 10px; color: var(--t2); }
 .ctl:hover:not(:disabled) { background: var(--hover); }
 .ctl:disabled { color: var(--t4); cursor: default; }
 .ctl.icon { padding: 4px 8px; }
-.pill { border-radius: 999px; padding: 3px 10px; font-size: var(--fs-xs, 12px); color: var(--t3); background: var(--sunk); white-space: nowrap; }
+.pill { border-radius: var(--radius-pill); padding: 3px 10px; font-size: var(--fs-xs, 12px); color: var(--t3); background: var(--sunk); white-space: nowrap; }
 .cols { flex: 1; display: flex; min-height: 0; min-width: 0; }
 .col { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .col.left { flex: none; width: var(--col-left-w); background: var(--side); border-right: var(--border-w) solid var(--line); }

@@ -20,7 +20,11 @@ export interface DistillState {
   libraries: LibraryState[];
   /** No Shared library or no host configured => "no-host". */
   syncState: SyncState;
+  /** T4: the left sidebar; keys are `<libraryId>:<path>`, a library root `<libraryId>:`, groups `group:local|shared`. */
+  sidebar: SidebarState;
 }
+
+export interface SidebarState { selected: string | null; expanded: string[]; recent: string[]; pinned: string[] }
 
 export interface TabState { id: string; path: string | null; title: string; dirty: boolean; view: "live" | "source" }
 export type SyncState = "no-host" | "online" | "offline";
@@ -39,7 +43,21 @@ let current: DistillState | null = null;
 type TabsSource = () => Pick<DistillState, "tabs" | "activeTab" | "lastSavedAt">;
 let tabsSource: TabsSource | null = null;
 
-const copy = (s: DistillState): DistillState => ({ ...s, columns: { ...s.columns }, tabs: s.tabs.map((t) => ({ ...t })), libraries: s.libraries.map((l) => ({ ...l })) });
+const copy = (s: DistillState): DistillState => ({
+  ...s,
+  columns: { ...s.columns },
+  tabs: s.tabs.map((t) => ({ ...t })),
+  libraries: s.libraries.map((l) => ({ ...l })),
+  sidebar: { selected: s.sidebar.selected, expanded: [...s.sidebar.expanded], recent: [...s.sidebar.recent], pinned: [...s.sidebar.pinned] },
+});
+let sidebarSource: (() => SidebarState) | null = null;
+/** T4: the sidebar's state is read live too, so a click's `selected` shows before React re-renders. */
+export function setSidebarSource(fn: () => SidebarState): () => void {
+  sidebarSource = fn;
+  return () => {
+    if (sidebarSource === fn) sidebarSource = null;
+  };
+}
 
 /** T5: the editor's tabs are read live from the workspace, so a keystroke's `dirty` shows before React re-renders. */
 export function setTabsSource(fn: TabsSource): () => void {
@@ -57,7 +75,8 @@ export function report(s: DistillState): void {
 export function snapshot(): DistillState | null {
   if (!current) return null;
   const live = tabsSource ? tabsSource() : null;
-  return copy(live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current);
+  const withTabs = live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current;
+  return copy(sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */
