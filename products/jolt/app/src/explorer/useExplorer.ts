@@ -559,8 +559,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
 
   // ---- selection ----
   const clickItem = useCallback(
-    (item: Item, mods: { ctrl: boolean; shift: boolean }) => {
-      if (item.kind === "folder" && !mods.ctrl && !mods.shift) {
+    (item: Item, mods: { ctrl: boolean; shift: boolean; selectOnly?: boolean }) => {
+      if (item.kind === "folder" && !mods.ctrl && !mods.shift && !mods.selectOnly) {
         // A plain click opens a folder, always (contract section 3); Ctrl-click selects it without opening (section 4).
         go(item.path);
         return;
@@ -860,8 +860,11 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
 
       // Clashes against a fresh list of the target folder, one prompt per clashing item, in list order.
       let existing: string[] = [];
+      const existingKind = new Map<string, Item["kind"]>();
       try {
-        existing = (await listLoc(target)).items.map((i) => i.name);
+        const there = (await listLoc(target)).items;
+        existing = there.map((i) => i.name);
+        for (const i of there) existingKind.set(i.name.toLowerCase(), i.kind);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) {
           fail(e, "Copy");
@@ -903,7 +906,9 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         }
         for (const w of writes) {
           const dest = join(target, w.name);
-          if (w.replace) await trashLoc(dest);
+          // Replace overwrites in place (A, ISSUES 21: no moment without the file); only a file replacing a folder, or the other
+          // way round, sends the old one to the trash of its side first.
+          if (w.replace && existingKind.get(w.name.toLowerCase()) !== w.item.kind) await trashLoc(dest);
           for (const e of w.entries) {
             const to = join(target, w.name + e.rel.slice(w.item.name.length));
             if (e.kind === "folder") {

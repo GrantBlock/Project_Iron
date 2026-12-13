@@ -272,7 +272,7 @@ export function Sidebar({ x }: { x: Explorer }) {
         <SectionHead x={x} k="history" />
         {x.sections.history && (x.history.length ? x.history.map((h) => <SideRow key={h.key} x={x} section="history" path={fromActive(h.key)} name={h.name} note={noteOf(h.key)} />) : <p className="hint placeholder">No folders opened yet.</p>)}
       </section>
-      <section className="ssec" data-testid="sidebar-shared" data-offline={x.offline} aria-disabled={x.offline || undefined} aria-label="Shared · Netting">
+      <section className="ssec" data-testid="sidebar-shared" data-offline={x.offline} aria-label="Shared · Netting">
         <SectionHead x={x} k="shared" />
         {x.sections.shared && (
           <>
@@ -292,7 +292,7 @@ export function Sidebar({ x }: { x: Explorer }) {
             <p className="hint placeholder">No folders yet.</p>
           ))}
       </section>
-      <section className="ssec" data-testid="sidebar-devices" data-offline={x.offline} aria-disabled={x.offline || undefined} aria-label="Other devices">
+      <section className="ssec" data-testid="sidebar-devices" data-offline={x.offline} aria-label="Other devices">
         <SectionHead x={x} k="devices" />
         {x.sections.devices && (
           <>
@@ -516,19 +516,31 @@ export function FileList({ x }: { x: Explorer }) {
         </thead>
         <tbody>
           {x.rows.map((it) => (
-            <tr key={it.path} aria-selected={sel.has(it.name)} data-kind={it.kind} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} onClick={(e) => x.clickItem(it, mods(e))} title={x.searching ? it.path : undefined}>
-              <td>
+            <tr
+              key={it.path}
+              aria-selected={sel.has(it.name)}
+              data-kind={it.kind}
+              {...dragProps(x, it)}
+              {...(it.kind === "folder" ? dropProps(x, it.path) : {})}
+              // T4 (A, ISSUES 21): a folder opens from a click on its name (or a double-click anywhere on the row); a click on its
+              // other cells selects it, so a drag that ends where it began (a drop onto itself) opens nothing.
+              onClick={(e) => x.clickItem(it, { ...mods(e), selectOnly: it.kind === "folder" && !(e.target as HTMLElement).closest?.("td:first-child") })}
+              onDoubleClick={() => it.kind === "folder" && x.go(it.path)}
+              title={x.searching ? it.path : undefined}
+            >
+              <td draggable>
                 <span className="nm">
                   <ItemIcon item={it} />
                   <b>{it.name}</b>
                 </span>
               </td>
-              {/* Folders leave Date modified and Status empty, as the prototype does. */}
-              <td>{it.kind === "folder" ? "" : dateText(it.modifiedAt)}</td>
-              <td>{typeLabel(it)}</td>
-              <td>{it.kind === "folder" ? "" : sizeText(it.size)}</td>
-              <td className="from">{it.kind === "folder" ? "" : itemFrom(it, x.names)}</td>
-              <td>
+              {/* Folders leave Date modified and Status empty, as the prototype does. Every cell is draggable too: Chromium
+                  starts no drag from a table cell with Shift held otherwise (Shift+drag moves). */}
+              <td draggable>{it.kind === "folder" ? "" : dateText(it.modifiedAt)}</td>
+              <td draggable>{typeLabel(it)}</td>
+              <td draggable>{it.kind === "folder" ? "" : sizeText(it.size)}</td>
+              <td className="from" draggable>{it.kind === "folder" ? "" : itemFrom(it, x.names)}</td>
+              <td draggable>
                 {it.kind === "file" && (
                   <span className={`st ${x.shownSide === "shared" ? "net" : "loc"}`}>
                     <i />
