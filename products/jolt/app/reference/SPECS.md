@@ -49,3 +49,7 @@ Note: the prototype has three tabs by default, the app one (T1); the spec only n
 ## T6 additions (Lydia)
 
 `specs/t6-clipboard.spec.ts` (+ `t6-helpers.ts`) runs on both targets. Its test ids, roles and names and `state().clips` are in `../test/T6-CONTRACT.md` sections 1, 2 and 6; `../test/T6-proto-shim-additions.js.txt` is the shim code that gives the prototype the same ids and field (merge it into `proto-shim.js`; with it all 8 tests pass on the prototype). The app project starts its own fake core and Agent per test (the shared fakes of `global-setup.ts` cannot be seeded with clips from a spec).
+
+## T8 additions (Lydia)
+
+`specs/t8-picker.spec.ts` (+ `t8-helpers.ts`) runs on both targets. The prototype opens at `#picker` (Frag); the app opens `?agent=…&picker=<id>` after a pick request made through the fake Agent in live mode. Test ids: `../test/T8-CONTRACT.md` section 4. `proto-shim-t8.js` gives the prototype its `picker-*` ids (loaded by `t8-helpers.ts` for the prototype only; `proto-shim.js` is unchanged).
