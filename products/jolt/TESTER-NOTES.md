@@ -148,6 +148,10 @@ Windows checks (on real PCs):
 
 ## T10 (Hrongar, test build, 2026-12-13)
 
+Counts (final run, 2026-12-13): `format` `pnpm test` 6 files, 123 tests, `tsc --noEmit` clean; `client` `pnpm test` 32, `tsc --noEmit` clean; `app` `pnpm test` 48 files, 741 tests (10 new in `src/native/demo.test.ts`), `pnpm lint` and `pnpm build` clean; `pnpm e2e --trace off` 238 passed; `xvfb-run -a pnpm e2e:electron` 48 passed; `pnpm ref --trace off` 98 passed, exactly the 2 known prototype fails (theme, pinned marker). No test file of Lydia's changed. No servers left running.
+
+Flakes (T10 triage, ISSUES 27): of 3 full `pnpm e2e` runs, run 1 failed `t4-devices` "a device set offline …" once (it ran while a Linux package build loaded the box; that test alone passed 6 of 6 with `--repeat-each 6`; the failure text was not kept), run 2 did not start (the previous run's Vite dev server had not exited yet: "Found another Vite dev process"; wait a few seconds between runs), run 3 passed 238. The T9b one reproduced 2 of 10 with `--repeat-each 10`: `core get …/session.jolt: 404` thrown inside `expect.poll` in the gap between the Trash and the create-only write; a test timing issue, cause and a suggested test change in ISSUES 27 for Lydia.
+
 Build config only; no Windows build was run in the cloud (run rule). Linux check: `pnpm dist:linux-dir` built `release/linux-unpacked/`; started under `xvfb-run -a … --no-sandbox` it opened one visible 1440×900 window titled Jolt with the title bar; `JOLT_FAKES=1` and `--jolt-demo` were both ignored (no fakes, no test hook, pill unreachable, no badge). The demo flavour (`--config electron-builder.demo.cjs`, linux dir) carried `dist-electron/fakes.cjs` and `joltDemo: true`; without the switch it was the normal app, with `--jolt-demo` or `JOLT_DEMO=1` it showed the "Demo data" badge and the pill went connected on the fakes. Output deleted after the checks.
 
 Windows checks for Grant (build on the Windows PC: `pnpm install`, then the command):
