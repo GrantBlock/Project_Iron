@@ -157,6 +157,16 @@ describe("mergeJolt: files", () => {
   });
 });
 
+describe("mergeJolt: writer-side limits (review r1)", () => {
+  it("a merge whose result is over the limits is refused, not written", () => {
+    const mine = withFiles({ "assets/m1.png": fakePng("m1"), "assets/m2.png": fakePng("m2") });
+    const theirs = withFiles({ "assets/t1.png": fakePng("t1"), "assets/t2.png": fakePng("t2") });
+    expect(() => mergeJolt(base(), mine, theirs, { theirDevice: T, limits: { maxEntries: 6 } })).toThrowError(expect.objectContaining({ code: "too_many_entries" }));
+    expect(() => mergeJolt(base(), mine, theirs, { theirDevice: T, limits: { maxTotalBytes: 100 } })).toThrowError(expect.objectContaining({ code: "too_large" }));
+    expect(readJolt(mergeJolt(base(), mine, theirs, { theirDevice: T, limits: { maxEntries: 8 } }).bytes, { limits: { maxEntries: 8 } }).entries.length).toBe(7);
+  });
+});
+
 describe("mergeJolt: manifest", () => {
   const mineM = { modified: "2026-03-01T00:00:00.000Z", version: 3 };
   const theirsM = { modified: "2026-04-01T00:00:00.000Z", version: 5 };

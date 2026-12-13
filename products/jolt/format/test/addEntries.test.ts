@@ -98,4 +98,14 @@ describe("addEntries", () => {
     const lie = zip([{ path: "manifest.json", data: JSON.stringify({ formatVersion: 1, id: "x", title: "t", sourceDevice: "pc-1", created: MODIFIED, modified: MODIFIED, version: 1, items: [] }) }, { path: "content/huge.bin", data: "t", declaredSize: 0xf0000000 }]);
     expect(() => addEntries(lie, [], { modified: MODIFIED })).toThrowError(code("too_large"));
   });
+
+  it("writer-side limits (review r1): refuses what readJolt with the same limits would refuse", () => {
+    const before = sessionFixture();
+    expect(() => addEntries(before, [{ path: "assets/big.bin", bytes: new Uint8Array(2000) }], { modified: MODIFIED, limits: { maxTotalBytes: 1000 } })).toThrowError(code("too_large"));
+    const fifty = Array.from({ length: 50 }, (_, i) => ({ path: `assets/f${i}.png`, bytes: fakePng(String(i)) }));
+    expect(() => addEntries(before, fifty, { modified: MODIFIED, limits: { maxEntries: 10 } })).toThrowError(code("too_many_entries"));
+    // within the limits: the result reads with the same limits
+    const ok = addEntries(before, [{ path: "assets/ok.png", bytes: fakePng("ok") }], { modified: MODIFIED, limits: { maxEntries: 10 } });
+    expect(readJolt(ok, { limits: { maxEntries: 10 } }).entries.length).toBe(4);
+  });
 });

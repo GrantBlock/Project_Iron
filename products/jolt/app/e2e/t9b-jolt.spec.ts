@@ -273,6 +273,27 @@ test.describe("Add photos and Add snip", () => {
     expect(j.manifest.version).toBe(3);
   });
 
+  // review r1 (3): the app caps a batch: at most 20 files (A), and the archive's total must stay within DEFAULT_LIMITS.
+  test("Add photos with a batch over the cap (21 files) shows an alert and PUTs nothing", async ({ page }) => {
+    const { dir, path } = await setup("t9b-cap");
+    const puts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "PUT") puts.push(r.url());
+    });
+    await openApp(page);
+    await openArchive(page, dir, NAME);
+    await chooseFiles(page, "Add photos", Array.from({ length: 21 }, (_, i) => ({ name: `p${i}.png`, bytes: fakePng(`p${i}`) })));
+    await expect(page.getByRole("alert")).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(puts).toEqual([]);
+    expect((await core.stat(path))?.version).toBe(1);
+    expect(await archiveOf(page)).toMatchObject({ writable: true });
+    // exactly 20 is fine
+    await chooseFiles(page, "Add photos", Array.from({ length: 20 }, (_, i) => ({ name: `q${i}.png`, bytes: fakePng(`q${i}`) })));
+    await expect.poll(async () => (await core.stat(path))?.version).toBe(2);
+    expect((await readCoreJolt(path)).names.filter((n) => n.startsWith("assets/q"))).toHaveLength(20);
+  });
+
   test("a frag session is writable too; photos go to assets/ whatever the owner", async ({ page }) => {
     const { dir, path } = await setup("t9b-frag", sessionFixture({ ownerApp: "frag", sessionRef: "talk-1" }));
     await openApp(page);
@@ -355,7 +376,7 @@ test.describe("a .jolt conflict: Update / Merge", () => {
     expect((await core.stat(path))?.version).toBe(2);
   });
 
-  test("Update, my version is newer (manifest.modified): mine is written, the replaced version goes to Trash and can be restored", async ({ page }) => {
+  test("Update, my version is newer (manifest.modified): mine is written (create-only), the replaced version goes to Trash and can be restored", async ({ page }) => {
     const theirs = theirsWith("2026-02-01T00:00:00.000Z"); // older than the photo added now
     const { win, path, dir, mineBytes } = await forceJoltConflict(page, { prefix: "t9b-upd-mine", theirs });
     await win.getByRole("button", { name: "Update", exact: true }).click();
@@ -380,22 +401,55 @@ test.describe("a .jolt conflict: Update / Merge", () => {
     expect(Array.from(await core.bytes(path))).toEqual(Array.from(theirs));
   });
 
-  test("Update, their version is newer (manifest.modified): the core keeps theirs untouched, my change is dropped, the view shows theirs", async ({ page }) => {
+  // UPDATED T9b r1 (Planner: replaced version kept, Grant's Update rule): when theirs is newer, MY version goes to Trash instead of being dropped.
+  test("Update, their version is newer (manifest.modified): the core keeps theirs untouched, MY version goes to Trash (restorable), the view shows theirs", async ({ page }) => {
     const theirs = theirsWith("2099-01-01T00:00:00.000Z");
-    const { win, path, dir } = await forceJoltConflict(page, { prefix: "t9b-upd-theirs", theirs });
+    const { win, path, dir, mineName } = await forceJoltConflict(page, { prefix: "t9b-upd-theirs", theirs });
     await win.getByRole("button", { name: "Update", exact: true }).click();
     await expect(win).toHaveCount(0);
 
     const now = await readCoreJolt(path);
     expect(Array.from(now.bytes)).toEqual(Array.from(theirs));
-    expect((await core.stat(path))?.version).toBe(2); // nothing was written
-    expect(now.names).not.toContain("assets/mine.png");
-    // the page now shows their version
+    expect((await core.stat(path))?.version).toBe(2); // the path itself is not written
+    expect(now.names).not.toContain(`assets/${mineName}`);
     await expect.poll(async () => (await listed(page)).sort()).toEqual(["start.png", "theirs.png"]);
-    // nothing went to Trash for it
+
+    // my version is in Trash: a trashed copy (name is the Coder's choice (A), it contains "session"), restorable through the core
     await goTo(page, dir.slice(1), at(dir));
     await moreItem(page, /Restore from Trash/);
-    await expect(dialog(page, "Trash").locator("[data-trash-id]").filter({ hasText: NAME })).toHaveCount(0);
+    const entry = dialog(page, "Trash").locator("[data-trash-id]").filter({ hasText: /session/ });
+    await expect(entry).toHaveCount(1);
+    const id = (await entry.getAttribute("data-trash-id"))!;
+    await page.keyboard.press("Escape");
+    expect(await core.restore(id)).toBe(200);
+    const restored = (await core.names(dir)).filter((n) => n.endsWith(".jolt") && n !== NAME);
+    expect(restored).toHaveLength(1);
+    const mine = await readCoreJolt(`${dir}/${restored[0]}`);
+    expect(mine.names).toContain(`assets/${mineName}`);
+    expect(mine.names).not.toContain("assets/theirs.png");
+  });
+
+  // UPDATED T9b r1: "mine is newer" writes create-only. If another PC creates the path between the Trash and my write, nothing is overwritten and the window reopens.
+  test("Update, my version is newer: the write after the Trash is create-only; a file that appears at the path in between is not overwritten and the Conflict window reopens", async ({ page }) => {
+    const theirs = theirsWith("2026-02-01T00:00:00.000Z");
+    const { win, path, dir } = await forceJoltConflict(page, { prefix: "t9b-upd-race", theirs });
+    const other = sessionFixture({ version: 7, modified: "2026-05-05T00:00:00.000Z" }, { "assets/other-pc.png": fakePng("other-pc") });
+    let raced = false;
+    await page.route("**/v1/**/fs/trash", async (route) => {
+      const res = await route.fetch();
+      if (!raced) {
+        raced = true;
+        await core.put(path, other); // another PC creates the path right after the Trash call
+      }
+      await route.fulfill({ response: res });
+    });
+    await win.getByRole("button", { name: "Update", exact: true }).click();
+    await expect(dialog(page, "Conflict")).toBeVisible(); // the window is back (or never left)
+    expect(raced).toBe(true);
+    expect(Array.from(await core.bytes(path))).toEqual(Array.from(other)); // not overwritten
+    await dialog(page, "Conflict").getByRole("button", { name: "Cancel", exact: true }).click();
+    expect(Array.from(await core.bytes(path))).toEqual(Array.from(other));
+    expect(dir).toBeTruthy();
   });
 
   test("Merge: both file lists are combined, manifest items are the union, version = higher + 1, saved over their version", async ({ page }) => {

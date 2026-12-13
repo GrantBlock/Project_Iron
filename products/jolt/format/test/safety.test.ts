@@ -28,6 +28,15 @@ describe("zip-slip: unsafe entry paths are refused", () => {
     ["a NUL byte", "content/a\u0000.txt"],
     ["an empty segment", "content//a.txt"],
     ["an empty name", ""],
+    ["a segment `.. ` (dots and a space: Windows makes it ..)", ".. /x"],
+    ["a segment `.. ` in the middle", "a/.. /x"],
+    ["a segment `. ` in the middle", "a/. /x"],
+    ["a name ending in a dot", "x."],
+    ["a folder segment ending in a dot", "a./b.txt"],
+    ["a name ending in a space", "x "],
+    ["a segment ending in a space", "a /b"],
+    ["a colon after the first segment (NTFS stream)", "a/b:stream"],
+    ["a colon in a file name", "content/notes: draft.md"],
   ])("refuses %s (%j)", (_label, path) => {
     expect(() => readJolt(withEntry(path))).toThrowError(code("unsafe_path"));
   });
@@ -37,7 +46,7 @@ describe("zip-slip: unsafe entry paths are refused", () => {
   });
 
   it("does not refuse names that merely contain dots, colons after the start or backslash look-alikes", () => {
-    for (const ok of ["content/my..file.txt", "content/..hidden", "content/a.b.c", "content/v1.2/readme", "assets/photo (pc-2).png", "content/.env", "assets/ünï cödé.png"]) {
+    for (const ok of ["content/my..file.txt", "content/..hidden", "content/a.b.c", "content/v1.2/readme", "assets/photo (pc-2).png", "content/.env", "assets/ünï cödé.png", "a b/c (1).txt", "content/a. b.txt"]) {
       expect(readJolt(withEntry(ok)).entries.map((e) => e.path)).toEqual([ok]);
     }
   });
@@ -47,6 +56,16 @@ describe("zip-slip: unsafe entry paths are refused", () => {
     for (const bad of ["../x", "/x", "a\\b", "C:/x", "a\u0000b", "a/../b"]) {
       expect(() => writeJolt({ manifest, entries: [{ path: bad, bytes: new Uint8Array(1) }] })).toThrowError(code("unsafe_path"));
     }
+  });
+});
+
+describe("writers refuse what readJolt would refuse: limits (review r1, finding 3)", () => {
+  const manifest = ManifestSchema.parse(manifestOf());
+  it("writeJolt: too many entries and too many bytes, with the limits given", () => {
+    const four = Array.from({ length: 4 }, (_, i) => ({ path: `content/${i}.bin`, bytes: new Uint8Array(300) }));
+    expect(() => writeJolt({ manifest, entries: four, limits: { maxTotalBytes: 1000 } })).toThrowError(code("too_large"));
+    expect(() => writeJolt({ manifest, entries: four, limits: { maxEntries: 4 } })).toThrowError(code("too_many_entries")); // + manifest.json = 5
+    expect(readJolt(writeJolt({ manifest, entries: four, limits: { maxEntries: 5, maxTotalBytes: 1200 + M.length * 2 } }), { limits: { maxEntries: 5 } }).entries.length).toBe(4);
   });
 });
 

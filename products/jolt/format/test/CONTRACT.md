@@ -70,11 +70,13 @@ zod object, **unknown keys kept** (A, newer writers). Fields (rev 3 names from t
 
 ## Safety (readJolt, writeJolt, addEntries, mergeJolt all check; `bytes` in, nothing extracted to disk)
 
-- Refused with `unsafe_path`: a `..` or `.` segment, a leading `/`, any `\`, a drive letter start (`^[A-Za-z]:`), a NUL character, an empty segment (`a//b`), an empty name. Allowed: names that only *contain* dots (`my..file.txt`, `..hidden`, `.env`), spaces, parentheses, non-ASCII.
+- Refused with `unsafe_path`: a `..` or `.` segment, a leading `/`, any `\`, a **`:` anywhere** (drive letters, NTFS streams `a/b:stream`; review r1, Planner-approved tighter rule, recorded for Grant), a NUL character, an empty segment (`a//b`), an empty name, and **any segment ending in a dot or a space** (`.. /x`, `a/. /x`, `x.`, `x `, `a /b`: Windows strips them, so `.. /x` would become `../x`). Allowed: names that only *contain* dots or spaces (`my..file.txt`, `..hidden`, `.env`, `a b/c (1).txt`), parentheses, non-ASCII.
 - `duplicate_path`: the same path twice, or two paths equal ignoring case (A: Windows only), or an extra `manifest.json`.
 - Zip bomb: the total **declared** uncompressed size over all entries is checked against `maxTotalBytes` from the central directory **before anything is inflated** (`too_large`), and the real inflated size is checked again while reading; the number of entries (folders included) over `maxEntries` is `too_many_entries`. Limits per call via `opts.limits`; `DEFAULT_LIMITS` otherwise. Exactly the cap is allowed.
 
 ## Writing
+
+**Writer-side limits (review r1).** `writeJolt`, `addEntries` and `mergeJolt` take `limits?: Partial<Limits>` (in `opts`; `writeJolt`'s input object) and refuse with `too_large` / `too_many_entries` (count includes folders and `manifest.json`, total = uncompressed bytes of the entries) rather than return bytes that `readJolt` with the same limits would refuse.
 
 `writeJolt`: validates the manifest (`bad_manifest`), every entry has `bytes` (`missing_bytes`), paths (above); `manifest.json` is written **first** (pretty or compact JSON, any), then the entries in the order given; an entry named `manifest.json` is `duplicate_path`; fixed zip timestamps so the same input gives the same bytes (A); deflate or store as the Coder likes. `readJolt(writeJolt(x))` returns the same manifest (deep equal, unknown keys kept) and the same entries byte for byte.
 
