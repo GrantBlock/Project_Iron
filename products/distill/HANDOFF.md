@@ -43,6 +43,7 @@
 - 13:53Z: T1 squash-merged (bd10395).
 - 14:12Z: T2 squash-merged (82b1c47).
 - 14:12Z–14:24Z: T3 tests, build, test fix, review r1 (changes requested); parked at 14:24Z (no time for round 2 before the 15:00Z finish).
+- 19:10Z: T5 before T4 (A: PLAN.md order and T4's dependency on T5); `distill/T4-sidebar` cut and pushed, unused for now. T5 tests f340900 (Lydia: Vitest 39, e2e 55, Electron 10, ref app 9, all red; contract `app/test/T5-CONTRACT.md`); Hrongar building on `distill/T5-editor`.
 
 ## Stop note (2026-12-13 ~14:30Z, 8:30 AM Central, Planner)
 
