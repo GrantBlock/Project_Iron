@@ -135,7 +135,9 @@ describe("T1 JoltMark", () => {
 });
 
 describe("T1 no Collide in the UI strings", () => {
-  const files = () => sources(at("src"), /\.(ts|tsx)$/).filter((f) => !/\.test\.(ts|tsx)$/.test(f));
+  // UPDATED T2 (ISSUES 8, Planner-approved): src/contract/ is skipped; the SourceApp id "collide" is fixed by the SPEC and never shown.
+  const files = () =>
+    sources(at("src"), /\.(ts|tsx)$/).filter((f) => !/\.test\.(ts|tsx)$/.test(f) && !/[\\/]src[\\/]contract[\\/]/.test(f));
 
   it("src/ has no 'Collide' outside comments and the string 'Open in Collide to edit'", () => {
     const found: string[] = [];

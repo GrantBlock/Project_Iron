@@ -13,7 +13,7 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 | ID | Task | Result |
 | --- | --- | --- |
 | T1 | Scaffold from the Collide shell + flame icons + reference harness + `__jolt` hook | Done (03:25Z): Vitest 37, e2e 12, Electron 5, ref 13 + 1 known prototype fail (ISSUES 5), lint/build clean; review 1 round (prototype skip removed); ISSUES 5–7 |
-| T2 | Fake Netting core + fake Agent (`/v1` contracts), zod schemas, status pill, unreachable state | Not started |
+| T2 | Fake Netting core + fake Agent (`/v1` contracts), zod schemas, status pill, unreachable state | Done (03:55Z): Vitest 124, e2e 17, Electron 9, ref 13 + 1 known prototype fail, lint/build clean; zod schemas, fake core + Agent (/v1, relay /v1/core/*), status pill, unreachable state; review 2 rounds (symlink escape in the fake Agent fixed, collide id plain); ISSUES 8 (Resolved), 9–10. **For Grant:** Lydia's T1 'no Collide' check now skips `src/contract/` (Planner accepted) |
 | T3 | Shared explorer (prototype layout), conflict window, live updates | Not started |
 | T4 | This PC + Other devices, copy across, key-file warning, offline state | Not started |
 | T5 | `@netting/clip-filter` with synthetic fixtures | Not started |

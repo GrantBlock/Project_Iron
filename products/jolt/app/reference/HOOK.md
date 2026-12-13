@@ -16,6 +16,9 @@ Read-only hooks for the acceptance tests and the reference harness. They change 
 | `columns` | `{ open, clipboard }`, each `"expanded" \| "collapsed"` | both `"expanded"` |
 | `tabs` | `[{ id, title, path }]` | `[{ id: "tab-1", title: "Shared", path: "netting://shared/" }]` |
 | `activeTab` | number: the index in `tabs` of the tab in front | `0` |
+| `netting` (T2) | `"connected" \| "connecting" \| "unreachable"` | always the status pill's `data-state` (`data-testid="netting-pill"`); `"connecting"` until the first Agent answer |
+
+T2 test ids: `netting-pill` (status bar; text and `data-state` the state), `sidebar-shared`, `sidebar-pc`, `sidebar-devices` (sidebar sections; `data-offline="true"` on Shared and Other devices while unreachable, else `"false"`; also `aria-disabled`), `location-suffix` (address bar: `Netting`, or `offline` while unreachable). The prototype shim reports no `netting` (the prototype has no Netting state).
 
 On the prototype the same fields come from `reference/proto-shim.js`, which reads the prototype's DOM (`SPECS.md`). The prototype has no Aura grounds: there `theme` is its `data-theme` (`"system"` when unset) and `aura` is `""` (ISSUES 5).
 
@@ -33,6 +36,16 @@ Only when the app is not packaged and was started with `JOLT_E2E=1` (`e2e-electr
 | `trayToolTip` | the text given to `tray.setToolTip` (`"Jolt"`) |
 | `trayIcon` | the absolute path given to `new Tray(...)` (`electron/icons/icon.png`; `icon.ico` on Windows) |
 | `windowIcon` | the absolute path given to `new BrowserWindow({ icon })` (`electron/icons/icon.png`) |
+
+With `JOLT_FAKES=1` as well (T2), `fakes`: `{ core, agent }`, the very controllers returned by `start()` of `test/fakes/fakeCore.ts` and `fakeAgent.ts` (`url`, `port`, `stop()`, `start()`; core `setOnline(deviceId, online)`, `peerClip`, `maskedPeerClip`; Agent `capture(clip, blob?)`, `localRoot`, `dataDir`). No `fakes` field without `JOLT_FAKES=1`.
+
+## `JOLT_FAKES` (T2)
+
+Unpackaged only (`fakesEnabled` in `src/native/shell.ts`): the main process requires `dist-electron/fakes.cjs` (built from `test/fakes/index.ts`; `package.json` `build.files` leaves it out of every packaged app), starts the fake core and the fake Agent on free ports of 127.0.0.1 and points its Agent client at the fake Agent. Without it the Agent client uses `http://127.0.0.1:3800` (A, ISSUES 2).
+
+## Browser build: `?agent=` / `VITE_JOLT_AGENT` (T2)
+
+With no `window.jolt.netting`, the page runs the Agent client itself against `?agent=<url>` (e.g. `/?agent=http%3A%2F%2F127.0.0.1%3A17811`), else `VITE_JOLT_AGENT`, else `http://127.0.0.1:3800`. Loopback `http` only.
 
 ## `JOLT_DEV_URL`
 

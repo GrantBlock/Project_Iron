@@ -10,6 +10,7 @@ const snap = (over: Partial<ShellSnapshot> = {}): ShellSnapshot => ({
   clipboardCollapsed: false,
   tabs: [{ id: "tab-1", title: "Shared", path: "netting://shared/" }],
   activeTab: 0,
+  netting: "connecting",
   ...over,
 });
 
@@ -23,7 +24,9 @@ describe("refState (version 1)", () => {
       columns: { open: "expanded", clipboard: "expanded" },
       tabs: [{ id: "tab-1", title: "Shared", path: "netting://shared/" }],
       activeTab: 0,
+      netting: "connecting",
     });
+    expect(refState(snap({ netting: "unreachable" })).netting).toBe("unreachable");
     expect(refState(snap({ openCollapsed: true, clipboardCollapsed: true })).columns).toEqual({ open: "collapsed", clipboard: "collapsed" });
   });
 

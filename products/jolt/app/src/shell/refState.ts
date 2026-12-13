@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T1: what `window.__jolt.state()` returns, the read-only test hook (reference/HOOK.md, version 1).
 // A fresh plain object on every call: changing it never changes the app. Later tasks add fields.
+import type { NettingStatus } from "../contract";
 import type { AuraGround, Theme } from "./prefs";
 
 /** The flame accent (SPEC "Screens and layout"); the app's token layer sets --jolt-accent to it (shell.css). */
@@ -25,6 +26,8 @@ export interface ShellSnapshot {
   tabs: readonly FolderTab[];
   /** The index of the tab in front. */
   activeTab: number;
+  /** T2: the Netting state the status pill shows. */
+  netting: NettingStatus;
 }
 
 export interface RefStateV1 {
@@ -36,6 +39,8 @@ export interface RefStateV1 {
   columns: { open: ColumnState; clipboard: ColumnState };
   tabs: FolderTab[];
   activeTab: number;
+  /** T2: always the status pill's data-state. */
+  netting: NettingStatus;
 }
 
 /** A CSS colour value as #RRGGBB upper case when it is a hex colour; an empty value is ACCENT (no stylesheet, e.g. the unit
@@ -58,6 +63,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     columns: { open: s.openCollapsed ? "collapsed" : "expanded", clipboard: s.clipboardCollapsed ? "collapsed" : "expanded" },
     tabs: s.tabs.map((t) => ({ id: t.id, title: t.title, path: t.path })),
     activeTab: s.activeTab,
+    netting: s.netting,
   };
 }
 

@@ -36,6 +36,17 @@ const startUrl = devUrl || APP_URL;
 // globalThis.__joltMain (reference/HOOK.md). A packaged app never reads it.
 const testHook = native.testHookEnabled(app.isPackaged, process.env);
 
+// T2, tests and dev only: JOLT_FAKES=1 starts the fake Netting core and Agent in this process (test/fakes, bundled to
+// dist-electron/fakes.cjs, which a packaged app does not contain) and points the Agent client at the fake Agent.
+const useFakes = native.fakesEnabled(app.isPackaged, process.env);
+function loadFakes() {
+  try {
+    return require("../dist-electron/fakes.cjs");
+  } catch (e) {
+    throw new Error('JOLT_FAKES=1 needs dist-electron/fakes.cjs: run "pnpm build:electron" and start Jolt again.', { cause: e });
+  }
+}
+
 // The Vite build uses absolute asset paths (/assets/...), so it is served from its own secure origin instead of file://.
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
@@ -53,6 +64,8 @@ const isAppUrl = (url) => native.sameOrigin(url, startUrl);
 
 let main = null;
 let tray = null;
+let agentClient = null;
+let fakes = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
 function createMainWindow() {
@@ -102,15 +115,20 @@ app.on("web-contents-created", (_event, contents) => {
 
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   protocol.handle(SCHEME, serveDist);
+  if (useFakes) fakes = await loadFakes().startFakes();
+  // The Agent on this PC: the fake one with JOLT_FAKES=1, else the default address (A, ISSUES 2; T9 makes it a Setting).
+  agentClient = native.createAgentClient({ fetch: (url, init) => globalThis.fetch(url, init), agentUrl: fakes ? fakes.agent.url : native.DEFAULT_AGENT_URL });
   // Jolt's own session downloads nothing and grants no permission (Jolt asks for none in T1).
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on("will-download", (event) => event.preventDefault());
   // settings.json sits in the user-data folder (%APPDATA%/Jolt/, from productName).
   const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient });
+  native.forwardNetting(agentClient, () => (main && !main.isDestroyed() ? main.webContents : null), isAppUrl);
+  agentClient.start();
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
@@ -125,11 +143,19 @@ app.whenReady().then(() => {
   });
   tray = created.tray;
   if (testHook) {
-    globalThis.__joltMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon });
+    const hook = { tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon };
+    // T2: the fakes' own controllers (stop/start/setOnline, capture), only with JOLT_FAKES=1 as well.
+    if (fakes) hook.fakes = Object.freeze({ core: fakes.core, agent: fakes.agent });
+    globalThis.__joltMain = Object.freeze(hook);
   }
 });
 
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   if (tray && !tray.isDestroyed()) tray.destroy();
+  agentClient?.stop();
+  if (fakes) {
+    void fakes.agent.stop();
+    void fakes.core.stop();
+  }
 });

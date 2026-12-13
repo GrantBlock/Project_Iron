@@ -6,6 +6,8 @@ const preinstalled = "/opt/pw-browsers/chromium";
 
 export default defineConfig({
   testDir: "e2e",
+  // T2: starts the fake core and Agent for the browser specs (e2e/global-setup.ts, ports in e2e/fakes-control.ts).
+  globalSetup: "./e2e/global-setup.ts",
   use: {
     baseURL: "http://localhost:1420",
     trace: "off",

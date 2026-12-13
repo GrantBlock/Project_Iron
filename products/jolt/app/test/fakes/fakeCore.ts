@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// T2: the fake Netting core (SPEC "Netting core", test/CONTRACT-TESTS.md part 3). Node http on 127.0.0.1, everything in
+// memory, synthetic seed (./seed.ts). Every endpoint of the SPEC table: devices, fs (list, stat, file GET with Range, PUT
+// with ifVersion -> 409, mkdir, move, copy, trash, restore, delete from trash), search, pins, peer pull, quota and the
+// SSE stream /v1/events. Test controls: stop(), start() (same port, same data), setOnline(deviceId, online).
+// Test code only: the Electron main process loads it only unpackaged with JOLT_FAKES=1 (src/native/shell.ts).
+import { createHash } from "node:crypto";
+import {
+  ClipSchema,
+  CopyRequestSchema,
+  FsTrashRequestSchema,
+  MkdirRequestSchema,
+  MoveRequestSchema,
+  PeerPullRequestSchema,
+  PinRequestSchema,
+  RestoreRequestSchema,
+  SharedPathSchema,
+  type Clip,
+  type Device,
+  type Item,
+  type PinnedClip,
+} from "../../src/contract";
+import { HttpError, Router, SseHub, badRequest, check, forbidden, notFound, readBody, readJson, sendBytes, sendRange, serve, type Ctx } from "./http";
+import { MASKED_PEER_CLIP, PEER_CLIP, SEED_DEVICES, SEED_FILES, SEED_TIME, THIS_DEVICE_ID, mimeOf } from "./seed";
+
+export interface FakeCoreOptions {
+  /** 0 or omitted: a free port. */
+  port?: number;
+}
+
+export interface FakeCore {
+  readonly url: string;
+  readonly port: number;
+  stop(): Promise<void>;
+  start(): Promise<void>;
+  setOnline(deviceId: string, online: boolean): void;
+  /** A clean text clip of an online device other than the Agent's (pc-1), known to peer/pull. */
+  readonly peerClip: Clip;
+  /** A masked stub of an online device, known to peer/pull (which refuses it). */
+  readonly maskedPeerClip: Clip;
+}
+
+interface Node {
+  item: Item;
+  data?: Uint8Array;
+}
+
+const LIMIT_BYTES = 2 * 1024 ** 4;
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+const under = (p: string, dir: string) => p === dir || p.startsWith(dir === "/" ? "/" : dir + "/");
+const isBlocked = (c: Clip) => c.filter.status !== "clean";
+
+export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
+  let seq = 0;
+  const id = (prefix: string) => `${prefix}-${(++seq).toString(36)}`;
+  const now = () => new Date().toISOString();
+
+  const devices = new Map<string, Device>(SEED_DEVICES.map((d) => [d.id, { ...d }]));
+  const nodes = new Map<string, Node>();
+  const trash = new Map<string, { path: string; nodes: Node[] }>();
+  const pins = new Map<string, PinnedClip>();
+  const pinBlobs = new Map<string, Uint8Array>();
+  const peerClips = new Map<string, Clip>([PEER_CLIP, MASKED_PEER_CLIP].map((c) => [c.id, c]));
+  const events = new SseHub();
+
+  const folderItem = (path: string, device = THIS_DEVICE_ID, at = now()): Item => ({
+    id: id("item"),
+    scope: "shared",
+    name: nameOf(path),
+    kind: "folder",
+    mime: "inode/directory",
+    size: 0,
+    sha256: "",
+    path,
+    sourceDevice: device,
+    sourceApp: "jolt",
+    createdAt: at,
+    modifiedAt: at,
+    trashed: false,
+    tags: [],
+    format: "plain",
+  });
+  const fileItem = (path: string, data: Uint8Array, device: string, app: Item["sourceApp"], at = now()): Item => ({
+    id: id("item"),
+    scope: "shared",
+    name: nameOf(path),
+    kind: "file",
+    mime: mimeOf(path),
+    size: data.byteLength,
+    sha256: sha(data),
+    path,
+    sourceDevice: device,
+    sourceApp: app,
+    createdAt: at,
+    modifiedAt: at,
+    version: 1,
+    trashed: false,
+    tags: [],
+    format: path.toLowerCase().endsWith(".jolt") ? "jolt" : "plain",
+  });
+
+  // Seed: the folders of every file, then the files.
+  for (const f of SEED_FILES) {
+    const parts = f.path.split("/").filter(Boolean);
+    for (let i = 1; i < parts.length; i++) {
+      const p = "/" + parts.slice(0, i).join("/");
+      if (!nodes.has(p)) nodes.set(p, { item: folderItem(p, f.device, SEED_TIME) });
+    }
+    const data = new TextEncoder().encode(f.text);
+    nodes.set(f.path, { item: fileItem(f.path, data, f.device, f.app, SEED_TIME), data });
+  }
+  const seedPin: PinnedClip = {
+    id: "pin-seed-1",
+    clipId: "clip-seed-1",
+    type: "text",
+    content: "Jolt flame #E25822",
+    sourceDevice: "dev-1",
+    sourceApp: "jolt",
+    capturedAt: SEED_TIME,
+    pinnedBy: "dev-1",
+    pinnedAt: SEED_TIME,
+  };
+  pins.set(seedPin.id, seedPin);
+
+  const changed = (path: string) => events.emit({ type: "fs.changed", path });
+  const pathParam = (ctx: Ctx): string => {
+    const p = ctx.url.searchParams.get("path");
+    if (p === null) throw badRequest("path is required.");
+    return check(SharedPathSchema, p);
+  };
+  const live = (path: string): Node => {
+    const n = nodes.get(path);
+    if (!n) throw notFound(`${path} is not in Shared.`);
+    return n;
+  };
+  const needFolder = (path: string) => {
+    if (path === "/") return;
+    const n = nodes.get(path);
+    if (!n) throw notFound(`The folder ${path} is not in Shared.`);
+    if (n.item.kind !== "folder") throw badRequest(`${path} is a file, not a folder.`);
+  };
+  const free = (path: string) => {
+    if (path === "/" || nodes.has(path)) throw new HttpError(409, "exists", `${path} already exists.`);
+  };
+  /** Every node at `path` or below it, the top one first. */
+  const subtree = (path: string): [string, Node][] =>
+    [...nodes.entries()].filter(([p]) => under(p, path)).sort(([a], [b]) => a.length - b.length);
+
+  const router = new Router()
+    .add("GET", "/v1/devices", () => ({ devices: [...devices.values()] }))
+    .add("GET", "/v1/fs/list", (ctx) => {
+      const path = pathParam(ctx);
+      needFolder(path);
+      const items = [...nodes.entries()]
+        .filter(([p]) => p !== path && parentOf(p) === path)
+        .map(([, n]) => n.item)
+        .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "folder" ? -1 : 1));
+      return { path, items };
+    })
+    .add("GET", "/v1/fs/stat", (ctx) => live(pathParam(ctx)).item)
+    .add("GET", "/v1/fs/file", (ctx) => {
+      const n = live(pathParam(ctx));
+      if (n.item.kind !== "file") throw badRequest(`${n.item.path} is a folder.`);
+      sendRange(ctx, n.data ?? new Uint8Array(), n.item.mime);
+    })
+    .add("PUT", "/v1/fs/file", async (ctx) => {
+      const path = pathParam(ctx);
+      const raw = ctx.url.searchParams.get("ifVersion");
+      if (raw !== null && !/^\d+$/.test(raw)) throw badRequest("ifVersion must be an integer.");
+      const data = new Uint8Array(await readBody(ctx.req));
+      const existing = nodes.get(path);
+      if (existing?.item.kind === "folder") throw badRequest(`${path} is a folder.`);
+      if (raw !== null && Number(raw) !== (existing?.item.version ?? 0)) {
+        if (!existing) throw notFound(`${path} is not in Shared, so there is no version ${raw}.`);
+        throw new HttpError(409, "conflict", `${path} changed since version ${raw}: it is at version ${existing.item.version}.`, { current: existing.item });
+      }
+      needFolder(parentOf(path));
+      let item: Item;
+      if (existing) {
+        item = { ...existing.item, size: data.byteLength, sha256: sha(data), modifiedAt: now(), version: (existing.item.version ?? 0) + 1 };
+      } else {
+        item = fileItem(path, data, THIS_DEVICE_ID, "jolt");
+      }
+      nodes.set(path, { item, data });
+      changed(path);
+      return item;
+    })
+    .add("POST", "/v1/fs/mkdir", async (ctx) => {
+      const { path } = await readJson(ctx, MkdirRequestSchema);
+      const existing = nodes.get(path);
+      if (existing) {
+        if (existing.item.kind === "folder") return existing.item;
+        throw new HttpError(409, "exists", `${path} is a file.`);
+      }
+      needFolder(parentOf(path));
+      const item = folderItem(path);
+      nodes.set(path, { item });
+      changed(path);
+      return item;
+    })
+    .add("POST", "/v1/fs/move", async (ctx) => {
+      const { from, to } = await readJson(ctx, MoveRequestSchema);
+      live(from);
+      if (under(to, from)) throw badRequest("A folder cannot move into itself.");
+      free(to);
+      needFolder(parentOf(to));
+      const at = now();
+      for (const [p, n] of subtree(from)) {
+        nodes.delete(p);
+        const np = to + p.slice(from.length);
+        nodes.set(np, { ...n, item: { ...n.item, path: np, name: nameOf(np), modifiedAt: p === from ? at : n.item.modifiedAt } });
+      }
+      changed(from);
+      changed(to);
+      return nodes.get(to)!.item;
+    })
+    .add("POST", "/v1/fs/copy", async (ctx) => {
+      const { from, to } = await readJson(ctx, CopyRequestSchema);
+      live(from);
+      if (under(to, from)) throw badRequest("A folder cannot be copied into itself.");
+      free(to);
+      needFolder(parentOf(to));
+      const at = now();
+      for (const [p, n] of subtree(from)) {
+        const np = to + p.slice(from.length);
+        const item: Item = { ...n.item, id: id("item"), path: np, name: nameOf(np), createdAt: at, modifiedAt: at, tags: [...n.item.tags] };
+        if (item.kind === "file") item.version = 1;
+        nodes.set(np, { item, data: n.data });
+      }
+      changed(to);
+      return nodes.get(to)!.item;
+    })
+    .add("POST", "/v1/fs/trash", async (ctx) => {
+      const { path } = await readJson(ctx, FsTrashRequestSchema);
+      live(path);
+      const moved = subtree(path).map(([p, n]) => {
+        nodes.delete(p);
+        return { ...n, item: { ...n.item, trashed: true } };
+      });
+      const tid = id("trash");
+      trash.set(tid, { path, nodes: moved });
+      changed(path);
+      return { id: tid, item: moved[0]!.item };
+    })
+    .add("POST", "/v1/fs/restore", async (ctx) => {
+      const { id: tid } = await readJson(ctx, RestoreRequestSchema);
+      const t = trash.get(tid);
+      if (!t) throw notFound(`Nothing in the trash has the id ${tid}.`);
+      free(t.path);
+      needFolder(parentOf(t.path));
+      trash.delete(tid);
+      for (const n of t.nodes) nodes.set(n.item.path, { ...n, item: { ...n.item, trashed: false } });
+      changed(t.path);
+      return nodes.get(t.path)!.item;
+    })
+    .add("DELETE", "/v1/fs/trash/:id", (ctx) => {
+      if (!trash.delete(ctx.params.id!)) throw notFound(`Nothing in the trash has the id ${ctx.params.id}.`);
+      return { ok: true };
+    })
+    .add("GET", "/v1/fs/search", (ctx) => {
+      const q = ctx.url.searchParams.get("q");
+      if (q === null || q === "") throw badRequest("q is required.");
+      const needle = q.toLowerCase();
+      return { q, items: [...nodes.values()].map((n) => n.item).filter((i) => i.name.toLowerCase().includes(needle)) };
+    })
+    .add("GET", "/v1/pins", () => ({ pins: [...pins.values()] }))
+    .add("POST", "/v1/pins", async (ctx) => {
+      const body = await readJson(ctx, PinRequestSchema);
+      const clip = body.clip;
+      // A masked or blocked clip can never be pinned (SPEC "Security"); checked before anything else is looked at.
+      if (isBlocked(clip)) throw forbidden("A masked or blocked clip can never be pinned.", "clip_refused");
+      const pin: PinnedClip = {
+        id: id("pin"),
+        clipId: clip.id,
+        type: clip.type,
+        sourceDevice: clip.deviceId,
+        sourceApp: clip.sourceApp,
+        capturedAt: clip.capturedAt,
+        pinnedBy: body.pinnedBy,
+        pinnedAt: now(),
+        ...(body.label !== undefined ? { label: body.label } : {}),
+        ...(body.sessionRef !== undefined ? { sessionRef: body.sessionRef } : {}),
+      };
+      if (clip.type === "text" || clip.type === "markdown") {
+        if (clip.content === undefined) throw badRequest("clip.content is required for a text or markdown clip.");
+        pin.content = clip.content;
+      } else {
+        pin.blobRef = id("pinblob");
+        if (body.blobBase64 !== undefined) pinBlobs.set(pin.id, new Uint8Array(Buffer.from(body.blobBase64, "base64")));
+      }
+      pins.set(pin.id, pin);
+      events.emit({ type: "pin.added", pin });
+      return pin;
+    })
+    .add("DELETE", "/v1/pins/:id", (ctx) => {
+      const pid = ctx.params.id!;
+      if (!pins.delete(pid)) throw notFound(`No pin has the id ${pid}.`);
+      pinBlobs.delete(pid);
+      events.emit({ type: "pin.removed", id: pid });
+      return { ok: true };
+    })
+    .add("GET", "/v1/pins/:id/blob", (ctx) => {
+      const pid = ctx.params.id!;
+      if (!pins.has(pid)) throw notFound(`No pin has the id ${pid}.`);
+      const blob = pinBlobs.get(pid);
+      if (!blob) throw notFound(`The pin ${pid} has no blob.`);
+      sendBytes(ctx, 200, blob);
+    })
+    .add("POST", "/v1/peer/pull", async (ctx) => {
+      const { deviceId, clipId } = await readJson(ctx, PeerPullRequestSchema);
+      const clip = peerClips.get(clipId);
+      const device = devices.get(deviceId);
+      if (!clip || !device || clip.deviceId !== deviceId) throw notFound(`${deviceId} has no clip ${clipId}.`);
+      if (isBlocked(clip)) throw forbidden("A masked or blocked clip is never pulled.", "clip_refused");
+      if (!device.online) throw new HttpError(409, "device_offline", `${device.name} is offline.`);
+      return { clip: check(ClipSchema, clip) };
+    })
+    .add("GET", "/v1/quota", () => {
+      let used = 0;
+      for (const n of nodes.values()) used += n.item.size;
+      return { usedBytes: used, limitBytes: LIMIT_BYTES };
+    })
+    .add("GET", "/v1/events", (ctx) => events.open(ctx));
+
+  const server = await serve({ port: opts.port, router, beforeStop: () => events.closeAll() });
+
+  return {
+    get url() {
+      return server.url;
+    },
+    get port() {
+      return server.port;
+    },
+    stop: () => server.stop(),
+    start: () => server.start(),
+    setOnline(deviceId, online) {
+      const d = devices.get(deviceId);
+      if (!d) throw new Error(`The fake core has no device ${deviceId}.`);
+      if (d.online === online) return;
+      devices.set(deviceId, { ...d, online, lastSeen: now() });
+      events.emit({ type: online ? "device.online" : "device.offline", deviceId });
+    },
+    peerClip: PEER_CLIP,
+    maskedPeerClip: MASKED_PEER_CLIP,
+  };
+}

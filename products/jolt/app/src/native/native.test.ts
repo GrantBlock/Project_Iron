@@ -3,10 +3,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { BRIDGE_KEYS, INVOKE_CHANNELS } from "./bridge";
-import { registerBridge, UNTRUSTED_SENDER, type IpcEventLike } from "./ipc";
+import { BRIDGE_KEYS, EVENT_CHANNELS, INVOKE_CHANNELS } from "./bridge";
+import type { NettingState } from "./agentClient";
+import { forwardNetting, registerBridge, UNTRUSTED_SENDER, type IpcEventLike } from "./ipc";
 import { createSettings, FILE_NAME } from "./settings";
-import { APP_NAME, devServerUrl, distFile, sameOrigin, SCHEME, testHookEnabled } from "./shell";
+import { APP_NAME, devServerUrl, distFile, fakesEnabled, sameOrigin, SCHEME, testHookEnabled } from "./shell";
 import { createTray, trayIconFile, WINDOW_ICON_FILE } from "./tray";
 
 describe("shell guards", () => {
@@ -44,6 +45,17 @@ describe("shell guards", () => {
     expect(testHookEnabled(true, { JOLT_E2E: "1" })).toBe(false);
     expect(testHookEnabled(false, {})).toBe(false);
     expect(testHookEnabled(false, { JOLT_E2E: "true" })).toBe(false);
+  });
+
+  it("starts the in-process fakes only unpackaged with JOLT_FAKES=1, and never ships them", () => {
+    expect(fakesEnabled(false, { JOLT_FAKES: "1" })).toBe(true);
+    expect(fakesEnabled(true, { JOLT_FAKES: "1" })).toBe(false);
+    expect(fakesEnabled(false, {})).toBe(false);
+    expect(fakesEnabled(false, { JOLT_FAKES: "yes" })).toBe(false);
+    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { build: { files: string[] } };
+    expect(pkg.build.files).toContain("!dist-electron/fakes.cjs");
+    const main = readFileSync(new URL("../../electron/main.cjs", import.meta.url), "utf8");
+    expect(main).toMatch(/native\.fakesEnabled\(app\.isPackaged, process\.env\)/);
   });
 });
 
@@ -101,6 +113,7 @@ describe("IPC table", () => {
       ipcMain: { handle: (c, h) => void handlers.set(c, h) },
       isTrusted: (url) => url.startsWith("jolt://app/"),
       settings: createSettings({ fs, path: path.posix, userData: () => "/ud" }),
+      netting: { status: () => ({ state: "connected", coreReachable: true }) },
     });
     return { handlers, registered };
   };
@@ -118,6 +131,30 @@ describe("IPC table", () => {
     expect(await get({})).toEqual({ ok: false, error: UNTRUSTED_SENDER });
     const save = handlers.get(INVOKE_CHANNELS["settings.save"])!;
     expect(await save({ senderFrame: { url: "jolt://app/" } }, "bad")).toMatchObject({ ok: false, error: expect.stringMatching(/could not save/) });
+    const netting = handlers.get(INVOKE_CHANNELS["netting.status"])!;
+    expect(await netting({ senderFrame: { url: "jolt://app/" } })).toEqual({ ok: true, value: { state: "connected", coreReachable: true } });
+    expect(await netting({ senderFrame: { url: "https://example.com/" } })).toEqual({ ok: false, error: UNTRUSTED_SENDER });
+  });
+
+  it("forwards Netting changes to the window only while it shows Jolt's own page", () => {
+    let cb: ((s: NettingState) => void) | null = null;
+    const sent: unknown[][] = [];
+    let url = "jolt://app/";
+    let wc: { isDestroyed(): boolean; getURL(): string; send(...a: unknown[]): void } | null = {
+      isDestroyed: () => false,
+      getURL: () => url,
+      send: (...a) => void sent.push(a),
+    };
+    const off = forwardNetting({ onStatus: (fn) => ((cb = fn), () => (cb = null)) }, () => wc, (u) => u.startsWith("jolt://app/"));
+    cb!({ state: "unreachable", coreReachable: false });
+    expect(sent).toEqual([[EVENT_CHANNELS["netting.status"], { state: "unreachable", coreReachable: false }]]);
+    url = "https://example.com/";
+    cb!({ state: "connected", coreReachable: true });
+    wc = null;
+    cb!({ state: "connected", coreReachable: true });
+    expect(sent).toHaveLength(1);
+    off();
+    expect(cb).toBeNull();
   });
 });
 
@@ -152,8 +189,10 @@ describe("preload", () => {
     expect(preload).toContain('exposeInMainWorld("jolt"');
     expect(preload.match(/exposeInMainWorld\(/g)).toHaveLength(1);
     expect(preload).not.toMatch(/collide/i);
-    for (const channel of Object.values(INVOKE_CHANNELS)) expect(preload).toContain(`"${channel}"`);
-    expect([...preload.matchAll(/"(jolt:[a-z-]+)"/g)].map((m) => m[1]).sort()).toEqual(Object.values(INVOKE_CHANNELS).sort());
-    expect(BRIDGE_KEYS).toEqual(["settings"]);
+    const channels = [...Object.values(INVOKE_CHANNELS), ...Object.values(EVENT_CHANNELS)];
+    for (const channel of channels) expect(preload).toContain(`"${channel}"`);
+    expect([...new Set([...preload.matchAll(/"(jolt:[a-z-]+)"/g)].map((m) => m[1]))].sort()).toEqual(channels.sort());
+    expect(BRIDGE_KEYS).toEqual(["netting", "settings"]);
+    for (const key of BRIDGE_KEYS) expect(preload).toMatch(new RegExp(`^  ${key}: \\{`, "m"));
   });
 });

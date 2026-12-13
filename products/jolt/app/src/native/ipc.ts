@@ -2,7 +2,8 @@
 // T1: the main-process side of `window.jolt` (Collide's IPC table, renamed). `registerBridge` wires every channel of the
 // preload bridge; Electron's modules are passed in, so the whole table is unit-tested with a fake `ipcMain`.
 
-import { INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
+import type { AgentClient, NettingState } from "./agentClient";
+import { EVENT_CHANNELS, INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
 import type { SettingsStore } from "./settings";
 
 export interface IpcEventLike {
@@ -19,6 +20,8 @@ export interface BridgeDeps {
   isTrusted: (url: string) => boolean;
   /** settings.json in the user-data folder (settings.ts). */
   settings: SettingsStore;
+  /** T2: the Agent client (agentClient.ts); its status() answers window.jolt.netting.status(). */
+  netting: Pick<AgentClient, "status">;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Jolt's desktop features. Restart Jolt.";
@@ -47,5 +50,25 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("settings.get", () => deps.settings.get());
   // The value comes from the page: settings.ts checks every field.
   handle("settings.save", (value) => deps.settings.save(value));
+  handle("netting.status", () => deps.netting.status());
   return registered;
+}
+
+/** The part of a BrowserWindow's webContents that `forwardNetting` uses. */
+export interface WebContentsLike {
+  isDestroyed(): boolean;
+  getURL(): string;
+  send(channel: string, ...args: unknown[]): void;
+}
+
+/**
+ * T2: every change of the Agent client's state goes to the window (window.jolt.netting.onStatus), only while the window
+ * shows one of Jolt's own pages. `target` gives the current window's webContents (or null). Returns the unsubscribe.
+ */
+export function forwardNetting(client: Pick<AgentClient, "onStatus">, target: () => WebContentsLike | null, isTrusted: (url: string) => boolean): () => void {
+  return client.onStatus((s: NettingState) => {
+    const wc = target();
+    if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return;
+    wc.send(EVENT_CHANNELS["netting.status"], { state: s.state, coreReachable: s.coreReachable });
+  });
 }
