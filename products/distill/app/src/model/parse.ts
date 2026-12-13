@@ -98,8 +98,16 @@ function decode(s: string): string {
   }
 }
 
+/** A link and where it starts: `col` is the UTF-16 offset of `raw` in its line (the line as written, no line end; T6). */
+export interface LinkSpan extends Link { col: number }
+
 export function parseLinks(src: Note | string): Link[] {
-  const out: Link[] = [];
+  return parseLinkSpans(src).map(({ col, ...link }) => (void col, link));
+}
+
+/** `parseLinks` with each link's column, for edits that must touch only the link text (T6 rename). */
+export function parseLinkSpans(src: Note | string): LinkSpan[] {
+  const out: LinkSpan[] = [];
   for (const l of scan(src)) {
     if (l.code) continue;
     const found: { col: number; link: Link }[] = [];
@@ -128,7 +136,7 @@ export function parseLinks(src: Note | string): Link[] {
       found.push({ col: m.index, link: { type: "markdown", embed: m[1] === "!", target: decode(path), heading, block: null, label: m[2] === "" ? null : m[2], line: l.n, raw: l.text.slice(m.index, m.index + m[0].length) } });
     }
     found.sort((a, b) => a.col - b.col);
-    for (const f of found) out.push(f.link);
+    for (const f of found) out.push({ ...f.link, col: f.col });
   }
   return out;
 }
