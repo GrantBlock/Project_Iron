@@ -397,6 +397,7 @@ export class Workspace {
     const title = tab.renameAsk;
     tab.renameAsk = null;
     this.emit();
+    if (this.activeId === tab.id) this.focusSoon();
     if (!rename) {
       tab.declined.add(title);
       return;
@@ -442,6 +443,7 @@ export class Workspace {
       tab.error = `Not saved: ${errText(e)}`;
     }
     this.emit();
+    if (this.activeId === tab.id) this.focusSoon();
   }
 
   /** The banner's Load theirs: the file's text, my unsaved text dropped. */
@@ -456,6 +458,7 @@ export class Workspace {
       tab.error = `Could not read: ${errText(e)}`;
     }
     this.emit();
+    if (this.activeId === tab.id) this.focusSoon();
   }
 
   /** Put the file's bytes into the tab: text replaced (only the part that differs), saved state follows. */

@@ -107,10 +107,10 @@ export function EditorArea({ ws, tab }: Props) {
           <span>Changed on disk</span>
           <span className="hint">Another program changed this note while it had unsaved text here.</span>
           <span className="grow" />
-          <button type="button" className="ctl" onClick={() => void ws.keepMine(tab.id)}>
+          <button type="button" className="ctl" onMouseDown={(e) => e.preventDefault()} onClick={() => void ws.keepMine(tab.id)}>
             Keep mine
           </button>
-          <button type="button" className="ctl" onClick={() => void ws.loadTheirs(tab.id)}>
+          <button type="button" className="ctl" onMouseDown={(e) => e.preventDefault()} onClick={() => void ws.loadTheirs(tab.id)}>
             Load theirs
           </button>
         </div>
@@ -130,10 +130,10 @@ export function EditorArea({ ws, tab }: Props) {
             The title is now “{tab.renameAsk}”. Rename the file to match?
           </p>
           <div className="row">
-            <button type="button" className="ctl primary" onClick={() => void ws.answerRename(tab.id, true)}>
+            <button type="button" className="ctl primary" onMouseDown={(e) => e.preventDefault()} onClick={() => void ws.answerRename(tab.id, true)}>
               Rename file
             </button>
-            <button type="button" className="ctl" onClick={() => void ws.answerRename(tab.id, false)}>
+            <button type="button" className="ctl" onMouseDown={(e) => e.preventDefault()} onClick={() => void ws.answerRename(tab.id, false)}>
               Keep file name
             </button>
           </div>
