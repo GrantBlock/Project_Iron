@@ -272,7 +272,7 @@ export function Sidebar({ x }: { x: Explorer }) {
         <SectionHead x={x} k="history" />
         {x.sections.history && (x.history.length ? x.history.map((h) => <SideRow key={h.key} x={x} section="history" path={fromActive(h.key)} name={h.name} note={noteOf(h.key)} />) : <p className="hint placeholder">No folders opened yet.</p>)}
       </section>
-      <section className="ssec" data-testid="sidebar-shared" data-offline={x.offline} aria-label="Shared · Netting">
+      <section className="ssec" data-testid="sidebar-shared" data-offline={x.offline} aria-label={x.offline ? "Shared · Netting (offline)" : "Shared · Netting"}>
         <SectionHead x={x} k="shared" />
         {x.sections.shared && (
           <>
@@ -292,7 +292,7 @@ export function Sidebar({ x }: { x: Explorer }) {
             <p className="hint placeholder">No folders yet.</p>
           ))}
       </section>
-      <section className="ssec" data-testid="sidebar-devices" data-offline={x.offline} aria-label="Other devices">
+      <section className="ssec" data-testid="sidebar-devices" data-offline={x.offline} aria-label={x.offline ? "Other devices (offline)" : "Other devices"}>
         <SectionHead x={x} k="devices" />
         {x.sections.devices && (
           <>

@@ -369,7 +369,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   // The devices' online marks follow core within a few seconds (the Agent's stream carries no device events, A).
   useEffect(() => {
     if (netting !== "connected") return;
-    const t = setInterval(() => void refreshDevices(), 2000);
+    // Not while the window is hidden (review r1 nit 4).
+    const t = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) void refreshDevices();
+    }, 2000);
     return () => clearInterval(t);
   }, [netting, refreshDevices]);
 
@@ -721,6 +724,68 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     [say, warn, sideOfLoc],
   );
 
+  // ---- conflicts ----
+  const showConflict = useCallback((view: ConflictView, perform: (choice: ConflictChoice) => Promise<void>): Promise<ConflictChoice> => {
+    return new Promise((resolve) => {
+      const box: ConflictBox = {
+        view,
+        busy: false,
+        choose: (choice) => {
+          if (box.busy) return;
+          box.busy = true;
+          setConflicts((q) => q.map((b) => (b === box ? { ...b, busy: true } : b)));
+          void perform(choice).finally(() => {
+            setConflicts((q) => q.filter((b) => b.view !== view));
+            resolve(choice);
+          });
+        },
+      };
+      setConflicts((q) => [...q, box]);
+    });
+  }, []);
+
+
+  /** A Shared write refused with 409 `conflict`: the Conflict window (T3 section 7) for `mine` against the version in Shared. */
+  const conflictOnPut = useCallback(
+    async (path: string, mine: { name: string; bytes: Uint8Array; modifiedAt: string }, current: Item, knownVersion: number | undefined, what: string): Promise<void> => {
+      let theirs: Uint8Array;
+      try {
+        theirs = await api.read(path);
+      } catch (err) {
+        fail(err, what);
+        return;
+      }
+      const pc = thisPcRef.current;
+      const theirsPc = namesRef.current.get(current.sourceDevice) ?? current.sourceDevice;
+      const view = conflictView(
+        path,
+        { name: mine.name, size: mine.bytes.byteLength, modifiedAt: mine.modifiedAt, from: fromLabel(pc, "jolt") },
+        { name: current.name, size: current.size, modifiedAt: current.modifiedAt, from: itemFrom(current, namesRef.current) },
+        mine.bytes,
+        theirs,
+      );
+      const base = baseTexts.current.get(path);
+      await showConflict(view, async (choice) => {
+        if (choice === "cancel") return;
+        try {
+          const r = await performChoice(api, choice, {
+            path,
+            mine: mine.bytes,
+            theirs,
+            theirsVersion: current.version ?? 0,
+            baseText: base && base.version === knownVersion ? base.text : "",
+            pc,
+            theirsPc,
+          });
+          if (r.trashed) setTrashLog((log) => [r.trashed!, ...log]);
+        } catch (err) {
+          fail(err, choice === "copy" ? "Save as a copy" : choice === "merge" ? "Merge" : "Overwrite");
+        }
+      });
+    },
+    [api, fail, showConflict],
+  );
+
   // ---- T4: copy and move across the sides (test/T4-CONTRACT.md section 4) ----
   const askUser = useCallback((ask: Ask): Promise<string> => new Promise((resolve) => setAskBox({ ask, answer: (choice) => {
     setAskBox(null);
@@ -731,7 +796,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     (patterns: KeyPattern[], action: KeyfileEntry["action"]) => {
       const at = new Date().toISOString();
       const entries = patterns.map((pattern) => ({ at, pattern, action }));
-      setKeyfileLog((log) => [...log, ...entries]);
+      setKeyfileLog((log) => [...log, ...entries].slice(-1000));
       for (const e of entries) source?.reportKeyfile?.(e);
     },
     [source],
@@ -778,6 +843,25 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       afterWrite(folder, ...items.map((i) => parentOf(i.path)));
     },
     [api, afterWrite, fail, warn],
+  );
+
+  /** Replace, a file over a file: the old version into the Trash of its side before the new bytes go in place. */
+  const keepOldVersion = useCallback(
+    async (dest: string, old: Item): Promise<"ok" | Item> => {
+      const hidden = join(parentOf(dest), `.${nameOf(dest)}.replaced-${Date.now().toString(36)}`);
+      if (sideOfLoc(dest) === "pc") {
+        const l = needLocal();
+        await l.write(innerOf(hidden), await l.read(innerOf(dest)));
+        await l.trash(innerOf(hidden));
+        return "ok";
+      }
+      const now = await api.stat(dest);
+      if (now.version !== old.version) return now;
+      await api.copy(dest, hidden);
+      await trashLoc(hidden);
+      return "ok";
+    },
+    [api, sideOfLoc, needLocal, trashLoc],
   );
 
   const sideLabel = (loc: string): string => (sideOfLoc(loc) === "shared" ? (loc === ROOT ? "Shared" : `Shared · ${nameOf(loc)}`) : nameOf(loc));
@@ -860,11 +944,11 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
 
       // Clashes against a fresh list of the target folder, one prompt per clashing item, in list order.
       let existing: string[] = [];
-      const existingKind = new Map<string, Item["kind"]>();
+      const existingItem = new Map<string, Item>();
       try {
         const there = (await listLoc(target)).items;
         existing = there.map((i) => i.name);
-        for (const i of there) existingKind.set(i.name.toLowerCase(), i.kind);
+        for (const i of there) existingItem.set(i.name.toLowerCase(), i);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) {
           fail(e, "Copy");
@@ -906,16 +990,39 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         }
         for (const w of writes) {
           const dest = join(target, w.name);
-          // Replace overwrites in place (A, ISSUES 21: no moment without the file); only a file replacing a folder, or the other
-          // way round, sends the old one to the trash of its side first.
-          if (w.replace && existingKind.get(w.name.toLowerCase()) !== w.item.kind) await trashLoc(dest);
+          // Replace (contract section 5, review r1): the old version goes to the Trash of its side. A file over a file: a hidden
+          // copy of the old bytes is trashed, then the new bytes are written in place (no moment without the file); in Shared
+          // the write carries the version seen when the clash was found, so a change made since opens the Conflict window.
+          // Anything else (a folder on either side): the old one is trashed first.
+          const old = w.replace ? existingItem.get(w.name.toLowerCase()) : undefined;
+          if (old && (old.kind !== "file" || w.item.kind !== "file")) await trashLoc(dest);
+          else if (old) {
+            const keep = await keepOldVersion(dest, old);
+            if (keep !== "ok") {
+              // Changed by another PC since the clash was found: the Conflict window; the original (of a move) stays.
+              const bytes = await readLoc(w.item.path);
+              await conflictOnPut(dest, { name: w.name, bytes, modifiedAt: w.item.modifiedAt }, keep, old.version, "Replace");
+              continue;
+            }
+          }
+          let conflicted = false;
           for (const e of w.entries) {
             const to = join(target, w.name + e.rel.slice(w.item.name.length));
             if (e.kind === "folder") {
               if (tgt === "shared") await mkdirLoc(to);
               else if (e.empty) await mkdirLoc(to);
+            } else if (old && tgt === "shared") {
+              const bytes = await readLoc(e.src);
+              try {
+                await api.put(to, bytes, old.version ?? 0);
+              } catch (err) {
+                if (!(err instanceof ApiError && err.code === "conflict" && err.current)) throw err;
+                await conflictOnPut(to, { name: w.name, bytes, modifiedAt: w.item.modifiedAt }, err.current, old.version, "Replace");
+                conflicted = true;
+              }
             } else await writeLoc(to, await readLoc(e.src));
           }
+          if (conflicted) continue;
           if (move) await trashLoc(w.item.path);
           done++;
         }
@@ -931,7 +1038,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       else if (done > 0) say(`${done === 1 ? writes[0]!.name : `${done} items`} ${move ? "moved" : "copied"} to ${sideLabel(target)}.`);
       return done > 0;
     },
-    [sideOfLoc, deviceOf, warn, say, fail, expand, listLoc, readLoc, writeLoc, mkdirLoc, trashLoc, askUser, logKey, pasteWithinShared, afterWrite, api],
+    [sideOfLoc, deviceOf, warn, say, fail, expand, listLoc, readLoc, writeLoc, mkdirLoc, trashLoc, askUser, logKey, pasteWithinShared, afterWrite, api, keepOldVersion, conflictOnPut],
   );
 
   const paste = useCallback(async () => {
@@ -1039,26 +1146,6 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     }
   }, [readLoc, source, fail, warn]);
 
-  // ---- conflicts ----
-  const showConflict = useCallback((view: ConflictView, perform: (choice: ConflictChoice) => Promise<void>): Promise<ConflictChoice> => {
-    return new Promise((resolve) => {
-      const box: ConflictBox = {
-        view,
-        busy: false,
-        choose: (choice) => {
-          if (box.busy) return;
-          box.busy = true;
-          setConflicts((q) => q.map((b) => (b === box ? { ...b, busy: true } : b)));
-          void perform(choice).finally(() => {
-            setConflicts((q) => q.filter((b) => b.view !== view));
-            resolve(choice);
-          });
-        },
-      };
-      setConflicts((q) => [...q, box]);
-    });
-  }, []);
-
   const uploadFiles = useCallback(
     async (files: PickedFile[]) => {
       if (frontBlocked() || files.length === 0) return;
@@ -1080,6 +1167,14 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         afterWrite(folder);
         return;
       }
+      // J8 (review r1): a key or secrets file picked into Shared warns first; Cancel uploads nothing of the batch.
+      const patterns = files.map((f) => keyFilePattern(f.name)).filter((p): p is KeyPattern => p !== null);
+      if (patterns.length > 0) {
+        logKey(patterns, "warned");
+        const choice = await askUser({ kind: "key", names: keyFileMatches(files.map((f) => f.name)).map((m) => m.name) });
+        logKey(patterns, choice === "copy-anyway" ? "copy-anyway" : "cancelled");
+        if (choice !== "copy-anyway") return;
+      }
       for (const f of files) {
         const path = join(folder, f.name);
         if (!isSharedPath(path)) {
@@ -1094,46 +1189,12 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
             fail(e, `Add ${f.name}`);
             continue;
           }
-          const current = e.current;
-          let theirs: Uint8Array;
-          try {
-            theirs = await api.read(path);
-          } catch (err) {
-            fail(err, `Add ${f.name}`);
-            continue;
-          }
-          const pc = thisPcRef.current;
-          const theirsPc = namesRef.current.get(current.sourceDevice) ?? current.sourceDevice;
-          const view = conflictView(
-            path,
-            { name: f.name, size: f.bytes.byteLength, modifiedAt: f.modifiedAt, from: fromLabel(pc, "jolt") },
-            { name: current.name, size: current.size, modifiedAt: current.modifiedAt, from: itemFrom(current, namesRef.current) },
-            f.bytes,
-            theirs,
-          );
-          const base = baseTexts.current.get(path);
-          await showConflict(view, async (choice) => {
-            if (choice === "cancel") return;
-            try {
-              const r = await performChoice(api, choice, {
-                path,
-                mine: f.bytes,
-                theirs,
-                theirsVersion: current.version ?? 0,
-                baseText: base && base.version === known?.version ? base.text : "",
-                pc,
-                theirsPc,
-              });
-              if (r.trashed) setTrashLog((log) => [r.trashed!, ...log]);
-            } catch (err) {
-              fail(err, choice === "copy" ? "Save as a copy" : choice === "merge" ? "Merge" : "Overwrite");
-            }
-          });
+          await conflictOnPut(path, f, e.current, known?.version, `Add ${f.name}`);
         }
       }
       afterWrite(folder);
     },
-    [api, afterWrite, fail, warn, showConflict, frontBlocked, sideOfLoc, writeLoc],
+    [api, afterWrite, fail, warn, conflictOnPut, frontBlocked, sideOfLoc, writeLoc, askUser, logKey],
   );
 
   const addFiles = useCallback(async (): Promise<"input" | "done"> => {

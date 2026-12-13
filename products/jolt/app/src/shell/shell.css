@@ -36,6 +36,8 @@
   --accent: var(--jolt-accent); --on-accent: var(--jolt-on-accent); --accent-soft: color-mix(in srgb, var(--jolt-accent) 16%, transparent);
   /* T2: text of what Netting cannot reach (SPEC J2, greyed): the faintest text colour at 60 %. */
   --t-offline: color-mix(in srgb, var(--t4) 60%, transparent);
+  /* T4: greyed sidebar sections and offline device rows (J2). */
+  --opacity-offline: .7; --opacity-offline-row: .55;
   color-scheme: light;
 }
 /* Collide Dark = the Collide design system as written. */
