@@ -42,6 +42,8 @@ export interface SidebarInfo {
 export const GROUP_LOCAL = "group:local";
 export const GROUP_SHARED = "group:shared";
 const NOTICE_MS = 6000;
+/** How far (px) a pressed note must travel before a release over a folder counts as a drop. */
+const PRESS_MOVE = 5;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const codeOf = (e: unknown) => errText(e).split(":")[0];
 const isNotePath = (p: string) => /\.md$/i.test(p);
@@ -74,6 +76,7 @@ export class Sidebar {
   confirm: Confirm | null = null;
   trash: { rows: TrashRow[]; status: string | null } | null = null;
   drag: { library: string; path: string } | null = null;
+  private pressed: { library: string; path: string; x: number; y: number } | null = null;
   dropTarget: string | null = null;
 
   constructor(private platform: Platform, private ws: Workspace) {
@@ -86,6 +89,10 @@ export class Sidebar {
         // A note the app made or renamed shows in the tree: its folder opens (A).
         if (paths.length) this.reveal(library, dirOf(paths[paths.length - 1]), true);
         paths.forEach((p) => this.relistAround(library, p));
+        this.emit();
+      },
+      moved: (library, from, to) => {
+        this.moved(library, from, library, to);
         this.emit();
       },
       external: (library, e) => this.onExternal(library, e),
@@ -514,6 +521,15 @@ export class Sidebar {
       return;
     }
     try {
+      // The open tab's last keystrokes go into the trashed copy (review r1 should-fix 5); a tab that cannot be saved stops
+      // the delete (A).
+      await this.ws.flushNote(library, path);
+    } catch (e) {
+      this.showNotice(`“${noteStem(path)}” was not deleted: its open tab could not be saved (${errText(e)}).`);
+      this.emit();
+      return;
+    }
+    try {
       await this.platform.store.delete(library, path);
       this.ws.dropNote(library, path);
       this.forget(library, path);
@@ -602,7 +618,26 @@ export class Sidebar {
 
   // ---- drag, move, Share / Make local --------------------------------------------------------------------------
   startDrag(library: string, path: string) {
+    this.pressed = null;
     this.drag = { library, path };
+  }
+  /** A mouse press on a note row (the start of a drag if the browser starts one). */
+  press(library: string, path: string, x: number, y: number) {
+    this.pressed = { library, path, x, y };
+  }
+  release() {
+    this.pressed = null;
+  }
+  /**
+   * A mouseup over a drop target: true (and the press becomes the drag) when a note was pressed, the pointer moved at
+   * least `PRESS_MOVE` px, and no native drag started, so the drop does not depend on the browser starting one.
+   */
+  pressedDrop(x: number, y: number): boolean {
+    const p = this.pressed;
+    this.pressed = null;
+    if (!p || this.drag || Math.hypot(x - p.x, y - p.y) < PRESS_MOVE) return false;
+    this.drag = { library: p.library, path: p.path };
+    return true;
   }
   endDrag() {
     this.drag = null;
@@ -676,8 +711,22 @@ export class Sidebar {
       this.moved(fromLib, path, toLib, r.path);
       await this.ws.retarget(fromLib, path, toLib, r.path);
     } catch (e) {
-      this.showNotice(this.refusal(e, "Not moved", baseNameOf(path), toLib, folder));
+      this.showNotice(this.transferRefusal(e, path, toLib, folder));
     }
     this.emit();
+  }
+  /** The notice for a refused Share / Make local: it names what stopped it (the note, its attachments, a change). */
+  private transferRefusal(e: unknown, path: string, toLib: string, folder: string): string {
+    const code = codeOf(e);
+    const detail = errText(e).slice(code.length + 1).trim();
+    const name = noteStem(path);
+    const assets = `${name}.assets`;
+    if (code === "exists" && /\.assets$/i.test(detail))
+      return `Not moved: the attachments folder “${assets}” already exists in ${this.placeName(toLib, folder)} with other files. Nothing was changed.`;
+    if (code === "bad-path" && /\.assets(\/|:|$)/i.test(detail))
+      return `Not moved: the attachments (${assets}) of “${name}” hold something Distill cannot copy (${detail.replace(/^.*?: /, "")}). Nothing was changed.`;
+    if (code === "invalid" && /changed/i.test(detail)) return `Not moved: “${name}” changed while it was being copied. Nothing was moved; Share or Make local again.`;
+    if (code === "invalid" && /does not match/i.test(detail)) return `Not moved: the copy of “${name}” did not read back the same. Nothing was moved.`;
+    return this.refusal(e, "Not moved", baseNameOf(path), toLib, folder);
   }
 }

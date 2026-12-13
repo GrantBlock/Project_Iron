@@ -56,6 +56,8 @@ export interface WorkspaceListener {
   opened(library: string, path: string): void;
   /** The app itself created or renamed a note (a watcher does not report own writes). */
   changed(library: string, paths: string[]): void;
+  /** A note's file was renamed from the editor (title-driven): Recent, Pinned and selected follow it (T4 review r1 should-fix 3). */
+  moved(library: string, from: string, to: string): void;
   /** Another program changed something in a library. */
   external(library: string, e: StoreWatchEvent): void;
 }
@@ -606,15 +608,18 @@ export class Workspace {
       return;
     }
     if (!tab.library || !tab.path) return;
+    const library = tab.library;
     try {
-      await tab.autosave.flush();
+      // Every tab of the note is saved first, then all of them follow the file (review r1 should-fix 3), as the sidebar's
+      // own rename does: no write to the old path, each reads the new revision.
       const from = tab.path;
-      const { path } = await this.platform.store.rename(tab.library, tab.path, fileNameFor(title) + ".md");
-      tab.path = path;
+      await this.flushNote(library, from);
+      if (tab.library !== library || tab.path !== from) return;
+      const { path } = await this.platform.store.rename(library, from, fileNameFor(title) + ".md");
       tab.baseTitle = title;
       tab.error = null;
-      this.listener?.changed(tab.library, [from, path]);
-      await this.refreshLibraries();
+      this.listener?.moved(library, from, path);
+      await this.retarget(library, from, library, path);
     } catch (e) {
       tab.error = `Not renamed: ${errText(e)}`;
       this.emit();

@@ -58,4 +58,26 @@ describe("transferNote", () => {
     expect(await shared.listTrash()).toEqual([]);
     expect(fake.read("Shared/Plant/.distill/transferred/2026-12-13/Spec.md")).not.toBeNull();
   });
+
+  it("a save that lands just before the source leaves puts it back: the newer text stays in the source, the target is rolled back", async () => {
+    const { local, shared, fake } = await setup();
+    await local.create("Pump.md", enc("# v1"));
+    // The save slips in after the last check, right before `delete` (the IPC of another window, say).
+    const racing = new Proxy(local, {
+      get(t, k) {
+        if (k === "delete")
+          return async (p: string) => {
+            const { rev } = await t.read(p);
+            await t.write(p, enc("# v2"), { baseRev: rev });
+            return t.delete(p);
+          };
+        const v = Reflect.get(t, k) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      },
+    });
+    await expect(transferNote(racing, "Pump.md", shared, "Pump.md", { source: "trash" })).rejects.toMatchObject({ code: "invalid", message: expect.stringMatching(/changed/) });
+    expect(dec((await local.read("Pump.md")).bytes)).toBe("# v2");
+    expect(await local.listTrash()).toEqual([]);
+    expect(fake.list("Shared/Plant/").filter((p) => !p.includes("/.distill/"))).toEqual([]);
+  });
 });

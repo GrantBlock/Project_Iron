@@ -152,7 +152,7 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
   };
 
   const store: Store = {
-    async list(folder) {
+    async list(folder, opts) {
       const f = safe(folder, true);
       if (f && !isDir(f)) {
         if (exists(f)) throw new StoreError("invalid", "not a folder");
@@ -161,8 +161,12 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
       const out: Entry[] = [];
       for (const d of fs.readdirSync(abs(f), { withFileTypes: true })) {
         if (isHiddenName(d.name) || TMP_RE.test(d.name)) continue;
-        if (!d.isFile() && !d.isDirectory()) continue;
-        const e: Entry = { name: d.name, path: f ? `${f}/${d.name}` : d.name, kind: d.isDirectory() ? "dir" : "file" };
+        const rel = f ? `${f}/${d.name}` : d.name;
+        if (!d.isFile() && !d.isDirectory()) {
+          if (opts?.links) out.push({ name: d.name, path: rel, kind: "file", link: true });
+          continue;
+        }
+        const e: Entry = { name: d.name, path: rel, kind: d.isDirectory() ? "dir" : "file" };
         if (isUnsupportedName(d.name)) e.unsupported = true;
         out.push(e);
       }
@@ -221,12 +225,13 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
         rest = numberedName(p, n);
       }
       const trashPath = guard(`${TRASH}/${date}/${rest}`);
-      if (rest !== p) writeOriginals(date, { ...readOriginals(date), [rest]: p });
       const fa = guard(assetsOf(p));
       guard(assetsOf(trashPath));
       const hasAssets = p.endsWith(".md") && isDir(fa);
       moveTree(p, trashPath);
       if (hasAssets) moveTree(fa, assetsOf(trashPath));
+      // Written after the move (review r1 nit): a move that throws leaves no record of a copy that is not there.
+      if (rest !== p) writeOriginals(date, { ...readOriginals(date), [rest]: p });
       return { trashPath };
     },
     async restore(trashPath) {

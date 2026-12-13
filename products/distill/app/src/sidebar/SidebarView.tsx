@@ -2,7 +2,7 @@
 // The left sidebar's view (T4, LeftNav.dc.html in the spec's structure): New note, Quick open, Search, the notice,
 // Recent, Pinned, LOCAL / SHARED with each library's tree, Tags, the footer (Appearance, Trash) and the overlays
 // (context menu, confirm, Trash). State lives in `Sidebar` (sidebar.ts); ids: test/T4-CONTRACT.md.
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { LibraryView } from "../platform/types";
 import { noteStem, sidebarKey, splitSidebarKey } from "./model";
 import { GROUP_LOCAL, GROUP_SHARED, type Sidebar, type TreeItem } from "./sidebar";
@@ -65,6 +65,13 @@ function dropProps(sb: Sidebar, library: string, folder: string) {
     onDragLeave: () => {
       if (sb.dropTarget === key) sb.setDropTarget(null);
     },
+    // A press on a note released here after the pointer moved, with no drag started (the browser did not start one, as
+    // seen under heavy load): the same drop (A).
+    onMouseUp: (e: ReactMouseEvent) => {
+      if (e.button !== 0 || !sb.pressedDrop(e.clientX, e.clientY)) return;
+      e.stopPropagation();
+      void sb.drop(library, folder);
+    },
     onDrop: (e: DragEvent) => {
       if (!isNoteDrag(sb, e)) return;
       e.preventDefault();
@@ -126,6 +133,9 @@ function Row({ sb, lib, it, depth }: { sb: Sidebar; lib: LibraryView; it: TreeIt
         e.dataTransfer.setData("text/plain", key);
         e.dataTransfer.setData(NOTE_MIME, key);
         sb.startDrag(lib.id, it.path);
+      }}
+      onMouseDown={(e) => {
+        if (canDrag && e.button === 0) sb.press(lib.id, it.path, e.clientX, e.clientY);
       }}
       onDragEnd={() => sb.endDrag()}
       {...(folder && !it.unsupported ? dropProps(sb, lib.id, it.path) : {})}
@@ -358,8 +368,14 @@ export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) 
         e.stopPropagation();
       }
     };
+    // A press ends on any mouseup (a drop target's own handler runs first, in React's bubbling).
+    const onUp = () => sb.release();
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mouseup", onUp);
+    };
   }, [sb]);
   const libs = sb.libraries;
   return (

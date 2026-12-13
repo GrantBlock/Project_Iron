@@ -138,7 +138,11 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     await (await storeFor(l)).mkdir(p);
     return null;
   });
-  handle("distill:store:move", z.tuple([lib, relPath, relPath]), async ([l, p, to]) => (await storeFor(l)).move(p, to));
+  // A note moved stays a note: the target ends in .md, as for rename (T4 review r1 should-fix 6). Folders are not moved (A).
+  handle("distill:store:move", z.tuple([lib, relPath, relPath]), async ([l, p, to]) => {
+    if (!/\.md$/i.test(to)) throw new StoreError("bad-path", to);
+    return (await storeFor(l)).move(p, to);
+  });
   handle("distill:store:delete", z.tuple([lib, relPath]), async ([l, p]) => (await storeFor(l)).delete(p));
   handle("distill:store:restore", z.tuple([lib, relPath]), async ([l, t]) => (await storeFor(l)).restore(t));
   handle("distill:store:listTrash", z.tuple([lib]), async ([l]) => (await storeFor(l)).listTrash());
@@ -146,13 +150,14 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     await (await storeFor(l)).purge(t);
     return null;
   });
-  // Share / Make local: the copy lands in the target first, then the note leaves the source (src/store/transfer.ts).
+  // Share / Make local: the copy lands in the target first and is checked, then the note leaves the source: a Local one to
+  // its trash (Planner (A), T4 review r1 question 1), a Shared one set aside on the host (src/store/transfer.ts).
   handle("distill:store:transfer", z.tuple([lib, relPath, lib, relPath]), async ([a, p, b, q]) => {
     if (!/\.md$/i.test(p) || !/\.md$/i.test(q)) throw new StoreError("bad-path", q);
     const src = await entryFor(a);
     const dst = await entryFor(b);
     if (a === b) return src.store.move(p, q);
-    return transferNote(src.store, p, dst.store, q, { source: src.scope === "local" ? "purge" : "set-aside" });
+    return transferNote(src.store, p, dst.store, q, { source: src.scope === "local" ? "trash" : "set-aside" });
   });
   // Subscription ids are the page's own (w1, w2 …): the map is keyed by the sender too, so one window can never close or
   // replace another window's watcher (review r1 item 7).

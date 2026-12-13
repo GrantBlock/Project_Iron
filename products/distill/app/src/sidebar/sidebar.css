@@ -7,7 +7,7 @@
 .new-note:hover:not(:disabled) { filter: brightness(1.06); }
 .quick-open { display: flex; align-items: center; gap: 8px; height: 32px; border: var(--border-w) solid var(--line-2); border-radius: var(--r-ctl); background: var(--raised); color: var(--t3); padding: 0 10px; text-align: left; }
 .quick-open:hover { background: var(--hover); }
-.quick-open kbd { font: 11px var(--font-mono, ui-monospace, monospace); color: var(--t4); }
+.quick-open kbd { font: var(--fs-micro) var(--font-mono, ui-monospace, monospace); color: var(--t4); }
 .side-link { border: 0; background: none; color: var(--t2); padding: 4px 6px; text-align: left; border-radius: var(--r-ctl); }
 .side-link:hover { background: var(--hover); }
 .sidebar-notice { flex: none; margin: 0 12px 4px; padding: 4px 8px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--t1); font-size: var(--fs-xs, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -36,18 +36,18 @@
 .library-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .library-header.drop, .tree-item.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .lib-status { margin: 0 6px 2px 22px; }
-.tree-arrow { flex: none; width: 10px; color: var(--t4); font-weight: 400; font-size: 11px; }
+.tree-arrow { flex: none; width: 10px; color: var(--t4); font-weight: 400; font-size: var(--fs-micro); }
 .tree-item { display: flex; align-items: center; gap: 6px; height: 24px; padding-right: 6px; border-radius: var(--r-ctl); color: var(--t2); cursor: pointer; }
 .tree-item:hover { background: var(--hover); }
 .tree-item.selected { background: var(--accent-soft); color: var(--t1); }
 .tree-item.offline { opacity: .55; }
 .tree-item[data-unsupported] { cursor: default; color: var(--t4); }
 .tree-label { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; font-size: var(--fs-sm, 13px); }
-.flag { flex: none; font-size: 10px; color: var(--t4); }
-.scope-badge { flex: none; font: 600 9px/1 var(--font-mono, ui-monospace, monospace); letter-spacing: .05em; text-transform: uppercase; border-radius: 3px; padding: 3px 5px; background: var(--sunk); color: var(--t3); }
+.flag { flex: none; font-size: var(--fs-flag); color: var(--t4); }
+.scope-badge { flex: none; font: 600 var(--fs-badge)/1 var(--font-mono, ui-monospace, monospace); letter-spacing: .05em; text-transform: uppercase; border-radius: var(--r-badge); padding: 3px 5px; background: var(--sunk); color: var(--t3); }
 .scope-badge.shared { background: var(--accent); color: var(--on-accent); }
 .tree-item .scope-badge { opacity: .8; }
-.inline-input { flex: 1; min-width: 0; height: 20px; border: var(--border-w) solid var(--accent); border-radius: 4px; background: var(--raised); color: var(--t1); padding: 0 4px; font-size: var(--fs-sm, 13px); }
+.inline-input { flex: 1; min-width: 0; height: 20px; border: var(--border-w) solid var(--accent); border-radius: var(--radius-xs); background: var(--raised); color: var(--t1); padding: 0 4px; font-size: var(--fs-sm, 13px); }
 .ctx-menu { position: fixed; z-index: 80; min-width: 170px; padding: 4px; border-radius: var(--r-card); background: var(--raised); border: var(--border-w) solid var(--line-2); box-shadow: var(--shadow); display: flex; flex-direction: column; }
 .ctx-item { border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: var(--r-ctl); color: var(--t1); }
 .ctx-item:hover, .ctx-item:focus-visible { background: var(--hover); }
