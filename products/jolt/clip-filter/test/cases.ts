@@ -117,6 +117,10 @@ function add(rule: string, name: string, text: string, secret: string, type?: "t
   const h2 = gen("HEADSCALE_KEY", 2);
   add("headscale-preauth-key", "--auth-key= form", `tailscale up --auth-key=${h2.text}`, h2.text);
   const h3 = gen("HEADSCALE_KEY", 3);
+  const h4 = gen("HEADSCALE_KEY", 4);
+  add("headscale-preauth-key", "preauth-key: with a space and single quotes (YAML)", `preauth-key: '${h4.text}'`, h4.text);
+  const h5 = gen("HEADSCALE_KEY", 5);
+  add("headscale-preauth-key", "authkey = with spaces around the equals sign", `authkey = ${h5.text}`, h5.text);
   add("headscale-preauth-key", "HEADSCALE_PREAUTHKEY variable, quoted", `HEADSCALE_PREAUTHKEY="${h3.text}"`, h3.text);
 }
 // jwt

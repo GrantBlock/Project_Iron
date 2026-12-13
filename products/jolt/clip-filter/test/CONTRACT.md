@@ -54,6 +54,14 @@ export const DEFAULT_DENYLIST: ReadonlyArray<string>;
 
 Default denylist (A): password managers, the Windows Credential UI and the Netting/Headscale admin UI. It must contain at least (lowercase compare) `keepassxc.exe`, `1password.exe`, `bitwarden.exe`, `credentialuibroker.exe`. Every entry is a non-empty string.
 
+## Fail closed and bounds (A, added after review round 1; Planner approved, logged for Grant)
+
+- **Fail closed:** `filterClip` never throws. Any internal error, including a throwing `text`, `settings.denylist` or `settings.maxBytes` getter, returns `{ status: "masked", reason: "secret-pattern", rule: "filter-error" }`. `filter-error` is not in `RULES`.
+- **Malformed input:** `null`, `undefined`, a number or an object without `type` returns the same `filter-error` result. A clip with an unknown `type` (for example `"html"`) and a string `text` is scanned like text.
+- **extraPatterns are bounded:** extra patterns are tried only on the first 4096 characters and patterns over 256 characters are skipped (A). A catastrophic pattern such as `(a+)+$` on 41 characters returns within 2 s, and a valid pattern within the bound still masks. Extra patterns are the user's responsibility.
+- `headscale-preauth-key` also matches `preauth-key: '<48 hex>'` and `authkey = <48 hex>` (spaces around `=` or `:`, optional quote). Tested in `rules.test.ts`.
+- Tested in `fail-closed.test.ts`.
+
 ## Rule ids, in `RULES` order (the order is tested; the first matching rule wins)
 
 Reference shapes are (A): the fixtures decide, not the regexes below. Every rule needs a boundary so that it does not fire inside a longer word or run.
