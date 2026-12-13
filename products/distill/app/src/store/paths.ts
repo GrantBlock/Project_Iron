@@ -17,6 +17,8 @@ export function normPath(p: string, allowRoot = false): string {
   if (!out && !allowRoot) throw new StoreError("bad-path");
   return out;
 }
+/** True for a path segment `normPath` refuses on every platform: ":" or a trailing dot or space (T4: listed as unsupported). */
+export const isUnsupportedName = (name: string): boolean => /[. ]$/.test(name) || name.includes(":");
 /** Letter case is ignored: on Windows and default macOS volumes `.Obsidian/` is the same folder as `.obsidian/`. */
 export const isProtected = (p: string): boolean => p.split("/")[0].toLowerCase() === ".obsidian";
 export function writable(p: string): string {
@@ -34,6 +36,14 @@ export function trashOriginal(t: string): string {
   if (!m) throw new StoreError("bad-path");
   return m[1];
 }
+/** `.distill/trash/<date>/<rest>` split into its date and rest; bad-path for any other shape. */
+export function trashParts(t: string): { date: string; rest: string } {
+  const m = /^\.distill\/trash\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(t);
+  if (!m) throw new StoreError("bad-path");
+  return { date: m[1], rest: m[2] };
+}
+/** The n-th numbered name of a trash copy (T4, A): "Idea.md" -> "Idea 2.md"; a file without .md gets " 2" at the end. */
+export const numberedName = (p: string, n: number): string => (/\.md$/i.test(p) ? `${p.replace(/\.md$/i, "")} ${n}${p.slice(-3)}` : `${p} ${n}`);
 export const dateStamp = (d: Date): string => d.toISOString().slice(0, 10);
 export function renameTarget(path: string, newName: string): string {
   if (!newName || /[\\/]/.test(newName) || newName === "." || newName === "..") throw new StoreError("bad-path");

@@ -13,7 +13,7 @@ import {
   readyEvent,
   trashResponse,
 } from "../netting/contract";
-import { dateStamp, isHiddenName, isHiddenPath, normPath, renameTarget, trashOriginal, writable } from "./paths";
+import { dateStamp, isHiddenName, isHiddenPath, isUnsupportedName, normPath, renameTarget, trashOriginal, writable } from "./paths";
 import { StoreError, type Entry, type Store, type StoreStatus, type WatchEvent, type Watcher } from "./types";
 
 /** A copy with its own ArrayBuffer, which fetch accepts as a body. */
@@ -41,6 +41,16 @@ export function createSharedStore(deps: {
     } catch {
       return null;
     }
+  };
+  /**
+   * A listed host path as a library-relative one (T4): like `toRel`, but a name `normPath` refuses (":" or a trailing dot
+   * or space) is kept and flagged, so the sidebar can show it as unsupported. Traversal and empty parts are still dropped.
+   */
+  const toListed = (hostPath: string): { rel: string; unsupported: boolean } | null => {
+    if (!hostPath.startsWith(root + "/")) return null;
+    const parts = hostPath.slice(root.length + 1).split("/");
+    if (parts.some((s) => !s || s === "." || s === ".." || s.includes("\\") || s.includes("\0"))) return null;
+    return { rel: parts.join("/"), unsupported: parts.some(isUnsupportedName) };
   };
   const watchers = new Set<Watcher>();
 
@@ -90,9 +100,9 @@ export function createSharedStore(deps: {
       const out: Entry[] = [];
       for (const e of entries) {
         if (isHiddenName(e.name)) continue;
-        const rel = toRel(e.path);
-        if (rel === null || !rel) continue;
-        out.push({ name: e.name, path: rel, kind: e.kind, ...(e.rev ? { rev: e.rev } : {}) });
+        const l = toListed(e.path);
+        if (!l) continue;
+        out.push({ name: e.name, path: l.rel, kind: e.kind, ...(e.rev ? { rev: e.rev } : {}), ...(l.unsupported ? { unsupported: true as const } : {}) });
       }
       return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     },
@@ -170,7 +180,8 @@ export function createSharedStore(deps: {
         await call(`/files?scope=shared&path=${encodeURIComponent(root)}`);
         return "online";
       } catch (e) {
-        if (e instanceof StoreError && e.code === "unauthorized") return "online";
+        // The host answered but refused the device token (or there is none): "sign in again", not offline (T4).
+        if (e instanceof StoreError && e.code === "unauthorized") return "unauthorized";
         return "offline";
       }
     },

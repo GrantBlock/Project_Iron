@@ -2,11 +2,16 @@
 // Local library adapter: Node fs passed in, atomic writes (temp + rename), fs.watch with a debounce.
 import { createHash, randomBytes } from "node:crypto";
 import { join, sep } from "node:path";
-import { assetsOf, dateStamp, isHiddenName, isHiddenPath, normPath, parentOf, renameTarget, TRASH, trashOriginal, writable } from "./paths";
+import { assetsOf, dateStamp, isHiddenName, isHiddenPath, isUnsupportedName, normPath, numberedName, parentOf, renameTarget, TRASH, trashOriginal, trashParts, writable } from "./paths";
 import { StoreError, type Entry, type Store, type TrashEntry, type WatchEvent, type WriteResult } from "./types";
 
 type Fs = typeof import("node:fs");
 const TMP_RE = /\.distill-tmp-[0-9a-f]+$/;
+/**
+ * T4 (A): the original path of each numbered trash copy of one day ("Idea 2.md" was "Idea.md"), in
+ * `.distill/trash/<date>/.distill-originals.json`. A copy that is not in it was deleted from the path it names.
+ */
+const ORIGINALS = ".distill-originals.json";
 const hash = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex").slice(0, 32);
 
 export function createLocalStore(deps: { library: { id: string; root: string }; fs: Fs; now?: () => Date; debounceMs?: number }): Store {
@@ -108,6 +113,44 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
     markTree(to, false);
   };
 
+  const originalsFile = (date: string) => `${TRASH}/${date}/${ORIGINALS}`;
+  const readOriginals = (date: string): Record<string, string> => {
+    const f = guard(originalsFile(date));
+    if (!isFile(f)) return {};
+    try {
+      const o = JSON.parse(fs.readFileSync(abs(f), "utf8")) as unknown;
+      if (!o || typeof o !== "object") return {};
+      return Object.fromEntries(Object.entries(o as Record<string, unknown>).filter((kv): kv is [string, string] => typeof kv[1] === "string"));
+    } catch {
+      return {};
+    }
+  };
+  const writeOriginals = (date: string, map: Record<string, string>) => {
+    const f = guard(originalsFile(date));
+    if (!Object.keys(map).length) {
+      if (isFile(f)) {
+        own.set(f, null);
+        fs.rmSync(abs(f), { force: true });
+      }
+      return;
+    }
+    atomicWrite(f, new TextEncoder().encode(JSON.stringify(map, null, 2) + "\n"));
+  };
+  /** The path a trash copy came from: its numbered-copy record, else the path it names. */
+  const originalOf = (t: string): string => {
+    const { date, rest } = trashParts(t);
+    return readOriginals(date)[rest] ?? trashOriginal(t);
+  };
+  const forget = (t: string) => {
+    if (!/^\.distill\/trash\/\d{4}-\d{2}-\d{2}\/./.test(t)) return;
+    const { date, rest } = trashParts(t);
+    const map = readOriginals(date);
+    if (rest in map) {
+      delete map[rest];
+      writeOriginals(date, map);
+    }
+  };
+
   const store: Store = {
     async list(folder) {
       const f = safe(folder, true);
@@ -119,7 +162,9 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
       for (const d of fs.readdirSync(abs(f), { withFileTypes: true })) {
         if (isHiddenName(d.name) || TMP_RE.test(d.name)) continue;
         if (!d.isFile() && !d.isDirectory()) continue;
-        out.push({ name: d.name, path: f ? `${f}/${d.name}` : d.name, kind: d.isDirectory() ? "dir" : "file" });
+        const e: Entry = { name: d.name, path: f ? `${f}/${d.name}` : d.name, kind: d.isDirectory() ? "dir" : "file" };
+        if (isUnsupportedName(d.name)) e.unsupported = true;
+        out.push(e);
       }
       return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     },
@@ -168,8 +213,15 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
     async delete(path) {
       const p = safeW(path);
       if (!isFile(p)) throw new StoreError("not-found");
-      const trashPath = guard(`${TRASH}/${dateStamp(now())}/${p}`);
-      if (exists(trashPath)) throw new StoreError("exists", "already in today's trash");
+      const date = dateStamp(now());
+      // A copy of the same path already in today's trash: this one is numbered (" 2", " 3" …), never refused (T4, A).
+      let rest = p;
+      for (let n = 2; exists(`${TRASH}/${date}/${rest}`) || exists(assetsOf(`${TRASH}/${date}/${rest}`)); n++) {
+        if (n > 999) throw new StoreError("exists", "too many copies in today's trash");
+        rest = numberedName(p, n);
+      }
+      const trashPath = guard(`${TRASH}/${date}/${rest}`);
+      if (rest !== p) writeOriginals(date, { ...readOriginals(date), [rest]: p });
       const fa = guard(assetsOf(p));
       guard(assetsOf(trashPath));
       const hasAssets = p.endsWith(".md") && isDir(fa);
@@ -179,14 +231,15 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
     },
     async restore(trashPath) {
       const t = safe(trashPath);
-      const orig = guard(writable(trashOriginal(t)));
       if (!isFile(t)) throw new StoreError("not-found");
+      const orig = guard(writable(originalOf(t)));
       const ta = guard(assetsOf(t));
       guard(assetsOf(orig));
       const hasAssets = t.endsWith(".md") && isDir(ta);
       if (exists(orig) || (hasAssets && exists(assetsOf(orig)))) throw new StoreError("exists");
       moveTree(t, orig);
       if (hasAssets) moveTree(ta, assetsOf(orig));
+      forget(t);
       return { path: orig };
     },
     async listTrash() {
@@ -196,13 +249,14 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
       for (const date of fs.readdirSync(abs(TRASH)).sort()) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
         const base = `${TRASH}/${date}`;
+        const originals = readOriginals(date);
         const walk = (rel: string) => {
           for (const d of fs.readdirSync(abs(`${base}/${rel}`.replace(/\/$/, "")), { withFileTypes: true })) {
             const r = rel ? `${rel}/${d.name}` : d.name;
             if (d.isDirectory()) {
               if (!d.name.endsWith(".assets")) walk(r);
-            } else if (d.isFile() && !TMP_RE.test(d.name)) {
-              out.push({ trashPath: `${base}/${r}`, originalPath: r, deletedAt: `${date}T00:00:00.000Z` });
+            } else if (d.isFile() && !TMP_RE.test(d.name) && r !== ORIGINALS) {
+              out.push({ trashPath: `${base}/${r}`, originalPath: originals[r] ?? r, deletedAt: `${date}T00:00:00.000Z` });
             }
           }
         };
@@ -221,6 +275,7 @@ export function createLocalStore(deps: { library: { id: string; root: string }; 
         markTree(ta, true);
         fs.rmSync(abs(ta), { recursive: true, force: true });
       }
+      forget(t);
     },
     async status() {
       return "local";

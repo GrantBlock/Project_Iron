@@ -188,8 +188,11 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
         if (!files.has(path)) return json(res, 404, { error: "not found" });
         const rel = root && path.startsWith(root + "/") ? path.slice(root.length + 1) : path;
         const base = root ? `${root}/.distill/trash/${date}` : `.distill/trash/${date}`;
-        const trashPath = `${base}/${rel}`;
-        if (files.has(trashPath)) return json(res, STALE_STATUS, { error: "exists" });
+        // T4 (contract, Planner-approved): a copy of the same path already in that day's trash numbers this one
+        // (" 2", " 3" …, the `.assets/` follows it), as the Local store does; never `exists`.
+        const numbered = (n: number) => (/\.md$/i.test(rel) ? `${rel.replace(/\.md$/i, "")} ${n}${rel.slice(-3)}` : `${rel} ${n}`);
+        let trashPath = `${base}/${rel}`;
+        for (let n = 2; exists(trashPath) || exists(assetsOf(trashPath)) || trashMeta.has(trashPath); n++) trashPath = `${base}/${numbered(n)}`;
         const hasAssets = path.endsWith(".md") && isDir(assetsOf(path));
         moveTree(path, trashPath, client);
         if (hasAssets) moveTree(assetsOf(path), assetsOf(trashPath), client);
