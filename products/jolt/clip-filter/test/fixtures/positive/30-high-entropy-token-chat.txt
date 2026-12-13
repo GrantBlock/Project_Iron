@@ -1,0 +1,2 @@
+# rule: high-entropy-token
+The deploy secret for staging is {{TOKEN_32}} - please rotate it on Friday.

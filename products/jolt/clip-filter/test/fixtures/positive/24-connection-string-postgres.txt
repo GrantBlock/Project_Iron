@@ -1,0 +1,2 @@
+# rule: connection-string-password
+DATABASE_URL=postgres://app_user:{{CONN_PASSWORD}}@db.example.test:5432/appdb

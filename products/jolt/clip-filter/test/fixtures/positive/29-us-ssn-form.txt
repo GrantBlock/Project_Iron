@@ -1,0 +1,5 @@
+# rule: us-ssn
+Employee form
+Name: Sample Person
+SSN: {{SSN}}
+Start date: 2026-12-13

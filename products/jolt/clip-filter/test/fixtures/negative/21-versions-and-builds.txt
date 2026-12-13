@@ -1,0 +1,1 @@
+Version 10.0.19045.5247, build 2026.12.13, node 22.11.0, vitest 5.1.0, typescript 5.9.3.

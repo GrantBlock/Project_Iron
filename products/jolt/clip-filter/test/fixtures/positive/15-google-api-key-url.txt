@@ -1,0 +1,2 @@
+# rule: google-api-key
+https://maps.example.test/api/staticmap?center=demo&zoom=12&key={{GOOGLE_KEY}}

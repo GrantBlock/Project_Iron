@@ -1,0 +1,2 @@
+# rule: openssh-private-key
+{{OPENSSH_KEY}}

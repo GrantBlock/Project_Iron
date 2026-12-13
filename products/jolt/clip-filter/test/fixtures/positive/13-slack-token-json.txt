@@ -1,0 +1,5 @@
+# rule: slack-token
+{
+  "name": "build-notifier",
+  "slack": "{{SLACK_TOKEN}}"
+}

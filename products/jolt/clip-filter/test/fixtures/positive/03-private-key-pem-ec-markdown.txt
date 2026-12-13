@@ -1,0 +1,6 @@
+# rule: private-key-pem
+## Signing key (staging)
+
+```
+{{PEM_EC_KEY}}
+```

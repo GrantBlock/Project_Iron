@@ -1,0 +1,3 @@
+# rule: github-token
+Fine-grained token for the release script: {{GITHUB_PAT}}
+It expires on 2027-01-01.
