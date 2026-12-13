@@ -27,6 +27,8 @@
   /* Scroll bars follow the theme (Collide, Grant 2026-11-15): thin, transparent track, pill thumb at 24 % of the text colour, 42 % on hover. */
   --sb-thumb: color-mix(in srgb, var(--t1) 24%, transparent); --sb-thumb-hover: color-mix(in srgb, var(--t1) 42%, transparent);
   --accent: var(--jolt-accent); --on-accent: var(--jolt-on-accent); --accent-soft: color-mix(in srgb, var(--jolt-accent) 16%, transparent);
+  /* T2: text of what Netting cannot reach (SPEC J2, greyed): the faintest text colour at 60 %. */
+  --t-offline: color-mix(in srgb, var(--t4) 60%, transparent);
   color-scheme: light;
 }
 /* Collide Dark = the Collide design system as written. */
@@ -140,7 +142,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .ssec .soff { margin-left: auto; font-size: var(--fs-xs); color: var(--t4); }
 .ssec .placeholder { padding: var(--space-1) var(--space-2) var(--space-2); }
 .ssec[data-offline="true"] { color: var(--t4); }
-.ssec[data-offline="true"] .shl, .ssec[data-offline="true"] .placeholder { color: color-mix(in srgb, var(--t4) 60%, transparent); }
+.ssec[data-offline="true"] .shl, .ssec[data-offline="true"] .placeholder { color: var(--t-offline); }
 .aloc [data-offline="true"] { color: var(--t3); }
 
 /* Status bar: text only. */

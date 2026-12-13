@@ -149,9 +149,9 @@ export function Shell({ netting: nettingSource }: ShellProps = {}) {
           </div>
         </Pane>
         <aside className="side" data-col="sidebar" data-testid="col-sidebar" aria-label="Folders">
-          <SideSection testId="sidebar-shared" label="Shared · Netting" offline={offline} empty="T3 lists the Shared folders here." />
-          <SideSection testId="sidebar-pc" label="This PC" offline={false} empty="T3 lists this PC's folders here." />
-          <SideSection testId="sidebar-devices" label="Other devices" offline={offline} empty="T3 lists the other devices here." />
+          <SideSection testId="sidebar-shared" label="Shared · Netting" offline={offline} empty="No folders yet." />
+          <SideSection testId="sidebar-pc" label="This PC" offline={false} empty="No folders yet." />
+          <SideSection testId="sidebar-devices" label="Other devices" offline={offline} empty="No devices yet." />
         </aside>
         <section className="files" data-col="files" data-testid="col-files" aria-label="Files">
           <p className="hint placeholder">This folder is empty.</p>

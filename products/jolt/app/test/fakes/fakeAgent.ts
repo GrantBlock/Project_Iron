@@ -9,7 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync, existsSync, type Stats } from "node:fs";
 import { request, type ClientRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   AppRegisterRequestSchema,
   ClipSchema,
@@ -183,20 +183,51 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
 
   // ---- local files ----
 
-  const inside = (p: string, dir: string) => {
-    const r = relative(dir, p);
-    return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+  /** Windows paths are not case-sensitive (A: the protected check is case-insensitive everywhere, refusing more never hurts). */
+  const fold = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
+  /** `p` is `dir` or below it: compared by path segments, so a name like "..a.txt" is still inside. */
+  const insideBy = (p: string, dir: string, norm: (x: string) => string) => {
+    const r = relative(norm(dir), norm(p));
+    return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r));
   };
-  const isProtected = (p: string) => protectedDirs.some((d) => inside(p, d));
-  /** An absolute OS path under the root and outside the protected folders (else 400/403). */
+  const inside = (p: string, dir: string) => insideBy(p, dir, fold);
+  /** The real path: realpath of `p`, or of its deepest existing ancestor plus the rest (for a path not made yet). */
+  const realOf = (p: string): string => {
+    let head = p;
+    const rest: string[] = [];
+    for (;;) {
+      try {
+        return join(realpathSync(head), ...rest);
+      } catch {
+        const up = dirname(head);
+        if (up === head) return p;
+        rest.unshift(basename(head));
+        head = up;
+      }
+    }
+  };
+  /** The protected folders, as written and as their real paths (a protected folder may itself be a link). */
+  const protectedReal = () => protectedDirs.flatMap((d) => [d, realOf(d)]);
+  const isProtected = (p: string) => protectedReal().some((d) => insideBy(p, d, (x) => x.toLowerCase()));
+  /** Allowed when both the path and its real path are under the root and outside every protected folder. */
+  const allowed = (p: string) => {
+    const real = realOf(p);
+    return inside(p, localRoot) && inside(real, localRoot) && !isProtected(p) && !isProtected(real);
+  };
+  /**
+   * An absolute OS path under the root and outside the protected folders, checked as written and after following links
+   * (Farengar r1): a link inside the root that points outside it or at a protected folder is 403 (else 400/403).
+   */
   const localPath = (raw: string | null | undefined): string => {
     if (raw === null || raw === undefined || raw === "") throw badRequest("path is required.");
     if (!isAbsolute(raw)) throw badRequest("path must be absolute.");
     const p = resolve(raw);
-    if (!inside(p, localRoot)) throw forbidden(`${p} is outside the Local roots.`);
-    if (isProtected(p)) throw forbidden(`${p} is a protected folder.`);
+    if (!inside(p, localRoot) || !inside(realOf(p), localRoot)) throw forbidden(`${p} is outside the Local roots.`);
+    if (isProtected(p) || isProtected(realOf(p))) throw forbidden(`${p} is a protected folder.`);
     return p;
   };
+  /** True when a protected folder sits at or below `p` (so `p` may not be renamed or trashed). */
+  const holdsProtected = (p: string) => protectedReal().some((d) => insideBy(d, p, (x) => x.toLowerCase()) || insideBy(d, realOf(p), (x) => x.toLowerCase()));
   const statOr404 = (p: string): Stats => {
     try {
       return statSync(p);
@@ -297,8 +328,16 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       const items: Item[] = [];
       for (const e of readdirSync(p, { withFileTypes: true })) {
         const child = join(p, e.name);
-        if (isProtected(child) || !(e.isFile() || e.isDirectory())) continue;
-        items.push(localItem(child, statSync(child)));
+        // A link is listed only when it stays under the root and out of the protected folders.
+        if (!allowed(child) || !(e.isFile() || e.isDirectory() || e.isSymbolicLink())) continue;
+        let st: Stats;
+        try {
+          st = statSync(child);
+        } catch {
+          continue; // a broken link
+        }
+        if (!(st.isFile() || st.isDirectory())) continue;
+        items.push(localItem(child, st));
       }
       items.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "folder" ? -1 : 1));
       return { path: p, items };
@@ -326,7 +365,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       statOr404(p);
       const to = localPath(join(dirname(p), body.newName));
       if (existsSync(to)) throw new HttpError(409, "exists", `${to} already exists.`);
-      if (protectedDirs.some((d) => inside(d, p))) throw forbidden(`${p} holds a protected folder.`);
+      if (holdsProtected(p)) throw forbidden(`${p} holds a protected folder.`);
       renameSync(p, to);
       events.emit({ type: "item.changed", path: to });
       return localItem(to, statSync(to));
@@ -334,7 +373,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     .add("POST", "/v1/local/trash", async (ctx) => {
       const body = await readJson(ctx, LocalTrashRequestSchema);
       const p = localPath(body.path);
-      if (p === localRoot || protectedDirs.some((d) => inside(d, p))) throw forbidden(`${p} cannot go to the Recycle Bin.`);
+      if (p === localRoot || holdsProtected(p)) throw forbidden(`${p} cannot go to the Recycle Bin.`);
       statOr404(p);
       // The fake's Recycle Bin is inside its own (protected) data folder.
       mkdirSync(recycle, { recursive: true });

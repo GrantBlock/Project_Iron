@@ -108,6 +108,50 @@ describe("createAgentClient (fake fetch)", () => {
   });
 });
 
+describe("createAgentClient (overlap and backoff)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("a slow older status answer never overwrites a newer one", async () => {
+    vi.useFakeTimers();
+    const pending: ((v: unknown) => void)[] = [];
+    const slow: FetchLike = (url, init) =>
+      url.endsWith("/v1/status")
+        ? new Promise((resolve) => pending.push((body) => resolve({ ok: true, status: 200, json: async () => body, body: null })))
+        : fakeFetch(() => status(true))(url, init);
+    const client = createAgentClient({ fetch: slow, agentUrl: "http://127.0.0.1:1", timeoutMs: 60_000 });
+    client.start(); // call 1 (the poll)
+    const second = client.refresh(); // call 2
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+    pending[1]!(status(false)); // the newer answer: unreachable
+    await second;
+    expect(client.status().state).toBe("unreachable");
+    pending[0]!(status(true)); // the older one comes late: ignored
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.status().state).toBe("unreachable");
+    client.stop();
+  });
+
+  it("reopens a failing event stream after 1, 2, 4, 8, 8 s", async () => {
+    vi.useFakeTimers();
+    const opened: number[] = [];
+    const start = Date.now();
+    const failing: FetchLike = async (url, init) => {
+      if (url.endsWith("/v1/events")) {
+        opened.push(Date.now() - start);
+        throw new Error("ECONNREFUSED");
+      }
+      return fakeFetch(() => status(true))(url, init);
+    };
+    const client = createAgentClient({ fetch: failing, agentUrl: "http://127.0.0.1:1" });
+    client.start();
+    await vi.advanceTimersByTimeAsync(24_000);
+    client.stop();
+    const gaps = opened.slice(1).map((t, i) => t - opened[i]!);
+    expect(gaps).toEqual([1000, 2000, 4000, 8000, 8000]);
+  });
+});
+
 describe("createAgentClient against the fakes", () => {
   it("connected with the fakes; unreachable within 5 s of core.stop(); connected within 5 s of core.start(); unreachable when the Agent stops", async () => {
     const core = await startCore({});

@@ -17,9 +17,7 @@ export const DeviceSchema = z.object({
 });
 export type Device = z.infer<typeof DeviceSchema>;
 
-/** The Collide host app's id. Written as a template literal because src/t1-package.test.ts (T1) flags the word in any
- *  src/ string; the value and its type are the plain id (ISSUES 8). */
-export const EDITOR_APP = `col${"lide"}` as const;
+export const EDITOR_APP = "collide";
 
 export const SOURCE_APPS = [EDITOR_APP, "shatter", "frag", "jolt", "hoard", "claude-app", "chatgpt-app", "claude-code", "other-app"] as const;
 export const SourceAppSchema = z.enum(SOURCE_APPS);
@@ -87,6 +85,10 @@ export const ClipSchema = z
   .refine((c) => c.filter.status === "clean" || c.content === undefined, {
     message: "a masked or blocked clip never carries content",
     path: ["content"],
+  })
+  .refine((c) => c.filter.status === "clean" || c.blobRef === undefined, {
+    message: "a masked or blocked clip never carries a blob",
+    path: ["blobRef"],
   });
 export type Clip = z.infer<typeof ClipSchema>;
 

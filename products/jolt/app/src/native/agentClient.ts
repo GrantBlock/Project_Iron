@@ -36,8 +36,10 @@ export interface AgentClientDeps {
   pollMs?: number;
   /** How long one status call may take before it counts as no answer (1.5 s). */
   timeoutMs?: number;
-  /** Wait before reopening a dropped event stream (1 s). */
+  /** First wait before reopening a dropped event stream (1 s); doubles on each failed try up to `maxReconnectMs`. */
   reconnectMs?: number;
+  /** Longest wait between stream tries (8 s). The 2 s status poll keeps the 5 s promise meanwhile. */
+  maxReconnectMs?: number;
 }
 
 export interface AgentClient {
@@ -53,6 +55,7 @@ export interface AgentClient {
 export const POLL_MS = 2000;
 export const TIMEOUT_MS = 1500;
 export const RECONNECT_MS = 1000;
+export const MAX_RECONNECT_MS = 8000;
 /** The default Agent address (A, ISSUES 2: Agent port 3800, Draft). */
 export const DEFAULT_AGENT_URL = "http://127.0.0.1:3800";
 
@@ -79,6 +82,8 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
   const pollMs = deps.pollMs ?? POLL_MS;
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const reconnectMs = deps.reconnectMs ?? RECONNECT_MS;
+  const maxReconnectMs = deps.maxReconnectMs ?? MAX_RECONNECT_MS;
+  let backoff = reconnectMs;
   const base = deps.agentUrl.replace(/\/+$/, "");
 
   let current: NettingState = { state: "connecting", coreReachable: false };
@@ -88,6 +93,8 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
   let streamTimer: unknown = null;
   let stream: AbortController | null = null;
   let generation = 0;
+  /** Status calls can overlap (poll and stream); only the latest one started may set the state. */
+  let calls = 0;
 
   const set = (next: NettingState) => {
     if (next.state === current.state && next.coreReachable === current.coreReachable) return;
@@ -104,6 +111,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 
   const refresh = async (): Promise<NettingState> => {
     const gen = generation;
+    const call = ++calls;
     const ctl = new AbortController();
     const t = timers.setTimeout(() => ctl.abort(), timeoutMs);
     let next: NettingState;
@@ -116,7 +124,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
     } finally {
       timers.clearTimeout(t);
     }
-    if (gen === generation && running) set(next);
+    if (gen === generation && call === calls && running) set(next);
     return { ...current };
   };
 
@@ -135,6 +143,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
     try {
       const res = await deps.fetch(`${base}/v1/events`, { headers: { accept: "text/event-stream" }, signal: ctl.signal });
       if (!res.ok || !res.body) throw new Error(`events ${res.status}`);
+      backoff = reconnectMs;
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
@@ -169,7 +178,8 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
     if (running && gen === generation) {
       // The stream dropped: the Agent itself may be gone. Check now, and reopen the stream in a moment.
       void refresh();
-      streamTimer = timers.setTimeout(() => void openStream(), reconnectMs);
+      streamTimer = timers.setTimeout(() => void openStream(), backoff);
+      backoff = Math.min(backoff * 2, maxReconnectMs);
     }
   };
 
@@ -178,6 +188,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
       if (running) return;
       running = true;
       generation++;
+      backoff = reconnectMs;
       poll();
       void openStream();
     },
