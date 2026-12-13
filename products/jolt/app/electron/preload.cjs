@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld("jolt", {
     get: () => call("jolt:settings-get"),
     save: (settings) => call("jolt:settings-save", settings),
   },
+  // T9: Settings' view of the Agent in use; the main process checks the denylist.
+  agent: {
+    info: () => call("jolt:agent-info"),
+    enrolCode: () => call("jolt:agent-enrol-code"),
+    newEnrolCode: () => call("jolt:agent-enrol-new"),
+    denylist: () => call("jolt:agent-denylist"),
+    saveDenylist: (list) => call("jolt:agent-denylist-save", list),
+  },
   // T2: the Netting state of the main process's Agent client: exactly { state, coreReachable }.
   netting: {
     status: () => call("jolt:netting-status"),

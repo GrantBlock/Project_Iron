@@ -35,6 +35,8 @@ T6: the Clipboard column's test ids, roles and names are in `test/T6-CONTRACT.md
 
 T7: Pinned, Recent and Other PCs (`test/T7-CONTRACT.md` section 1): `clip-section` `data-section` `pinned`/`recent`/`peers`; pinned `clip-row`s add `data-pin-id`, `data-offline`, `clip-pin-marker`, `clip-label`; the label field `clip-pin-label` on a selected clean Recent row; `peer-row` with `data-clip-id`, `data-device-id`, `data-pulled`, `data-offline`, `peer-meta`, `peer-type`, `peer-pull`, `peer-text` (after Pull). The prototype shim tags the prototype's pin marker (`test/T7-proto-shim-additions.js.txt`, merged into `proto-shim.js`).
 
+T9: the Settings view (`test/T9-CONTRACT.md` section 5). Title-bar button `open-settings` (name **Settings**, next to Appearance); the view `settings` (`role="region"`, `aria-label="Settings"`) takes the place of Open, the sidebar and the files (the address bar is hidden; title bar, Clipboard column and status bar stay; the explorer, clipboard and pins keep their state); `settings-close` (**Close settings**) or Escape; cards `settings-card` with `data-section` `netting`, `device`, `clipboard`, `appearance`, `about`; one `settings-save` and `settings-status` (`role="status"`, **Saved**), a failed write in `settings-error-save` (`role="alert"`). Netting: `settings-agent-address` (the address in use), `settings-error-agent`, `settings-core-address` (read-only textbox, `—` while the Agent does not answer), `settings-netting-status` (`data-state` = the pill's). Device: `settings-enrolled` (`data-enrolled`), `settings-enrol-code` (only while not enrolled), `enrol-new-code`. Clipboard: `settings-history-size`, `settings-error-history`, `settings-size-limit`, `settings-error-size`, `denylist-list`, `denylist-item` (`data-name`, `data-default`), `denylist-remove` (**Remove <name>**), `denylist-input` (**App to ignore**), `denylist-add`, `settings-error-denylist`. About: `settings-version`, `settings-licence-app`, `settings-licence-kit`. `state()` gets no new field; the enrolment code is in none of the hooks.
+
 T2 test ids: `netting-pill` (status bar; text and `data-state` the state), `sidebar-shared`, `sidebar-pc`, `sidebar-devices` (sidebar sections; `data-offline="true"` on Shared and Other devices while unreachable, else `"false"`; T4: greyed by `opacity`, no longer `aria-disabled`, so their rows still take a drop and answer it with the offline alert), `location-suffix` (address bar: `Netting`, or `offline` while unreachable). The prototype shim reports no `netting` (the prototype has no Netting state).
 
 On the prototype the same fields come from `reference/proto-shim.js`, which reads the prototype's DOM (`SPECS.md`). The prototype has no Aura grounds: there `theme` is its `data-theme` (`"system"` when unset) and `aura` is `""` (ISSUES 5).
@@ -80,7 +82,7 @@ With `JOLT_AGENT_URL` set, no fakes start, so there is no `fakes` field.
 
 ## `JOLT_AGENT_URL` (T3)
 
-Unpackaged only (`agentUrlFromEnv` in `src/native/shell.ts`), loopback `http` only: the main process's Agent client and Shared calls use this Agent, and no fakes start even with `JOLT_FAKES=1`. A second Jolt instance joins the first one's fakes this way (`e2e-electron/t3-explorer.spec.ts`).
+Unpackaged only (`agentUrlFromEnv` in `src/native/shell.ts`), loopback `http` only: the main process's Agent client and Shared calls use this Agent, and no fakes start even with `JOLT_FAKES=1`. T9: it (or the fakes' Agent) is the address in use at start, over the saved Settings address, and is never written to settings.json; saving another address in Settings switches every main-process Agent caller to it (`src/native/settingsMain.ts`). A second Jolt instance joins the first one's fakes this way (`e2e-electron/t3-explorer.spec.ts`).
 
 ## Explorer memory (T3)
 
@@ -88,11 +90,15 @@ Pins, open counts and History: Electron `explorer.json` in the user-data folder 
 
 ## `JOLT_FAKES` (T2)
 
-Unpackaged only (`fakesEnabled` in `src/native/shell.ts`): the main process requires `dist-electron/fakes.cjs` (built from `test/fakes/index.ts`; `package.json` `build.files` leaves it out of every packaged app), starts the fake core and the fake Agent on free ports of 127.0.0.1 and points its Agent client at the fake Agent. Without it the Agent client uses `http://127.0.0.1:3800` (A, ISSUES 2).
+Unpackaged only (`fakesEnabled` in `src/native/shell.ts`): the main process requires `dist-electron/fakes.cjs` (built from `test/fakes/index.ts`; `package.json` `build.files` leaves it out of every packaged app), starts the fake core and the fake Agent on free ports of 127.0.0.1 and points its Agent client at the fake Agent. Without it the Agent client uses the saved Settings address (T9), default `http://127.0.0.1:3800` (A, ISSUES 2). T9: these fakes start with no seed pin (ISSUES 24).
+
+## Settings (T9)
+
+Electron: `settings.json` in the user-data folder holds exactly `{ agentAddress, historyMax, maxMb }` (`src/native/settings.ts` `readSettings`; written with the defaults at the first start; a corrupt file reads as the defaults and is left until the next Save), never a code, token or key, never the denylist. The browser build: the same three fields in `localStorage` `jolt.settings`, written by Save only. The fake Agent (`test/fakes/fakeAgent.ts`): `status.enrolled`, `status.coreAddress`, `GET/POST /v1/enrol/code`, `POST /v1/enrol/test/enrolled {enrolled}`, `GET/PUT/DELETE /v1/settings/clips` (enforced only after the first PUT, each drop a `clip.deleted`).
 
 ## Browser build: `?agent=` / `VITE_JOLT_AGENT` (T2)
 
-With no `window.jolt.netting`, the page runs the Agent client itself against `?agent=<url>` (e.g. `/?agent=http%3A%2F%2F127.0.0.1%3A17811`), else `VITE_JOLT_AGENT`, else `http://127.0.0.1:3800`. Loopback `http` only.
+With no `window.jolt.netting`, the page runs the Agent client itself against `?agent=<url>` (e.g. `/?agent=http%3A%2F%2F127.0.0.1%3A17811`), else the saved Settings address (`localStorage` `jolt.settings`, T9), else `VITE_JOLT_AGENT`, else `http://127.0.0.1:3800`. Loopback `http` only.
 
 ## `JOLT_DEV_URL`
 

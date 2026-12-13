@@ -9,6 +9,14 @@ export type Theme = (typeof THEMES)[number];
 export const AURA_GROUNDS = ["sage", "stone", "slate", "ash", "umber", "cobalt", "bone", "moss", "jade", "linen", "fog", "olive", "lichen", "paper"] as const;
 export type AuraGround = (typeof AURA_GROUNDS)[number];
 
+/** The theme buttons of Appearance (the title-bar popover and, T9, the Settings card), in this order. */
+export const THEME_BUTTONS: readonly { theme: Theme; name: string }[] = [
+  { theme: "system", name: "System" },
+  { theme: "light", name: "Light" },
+  { theme: "dark", name: "Dark" },
+  { theme: "aura", name: "Aura" },
+];
+
 export interface Prefs {
   theme: Theme;
   aura: AuraGround;

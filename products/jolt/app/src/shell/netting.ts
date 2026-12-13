@@ -3,6 +3,8 @@
 //   Electron: window.jolt.netting (the main process's Agent client, src/native/agentClient.ts, over the preload bridge).
 //   Browser build (no window.jolt.netting): the page runs the same Agent client itself, against the address in the query
 //   parameter `agent` (?agent=http%3A%2F%2F127.0.0.1%3A17811), else VITE_JOLT_AGENT, else the default (A, ISSUES 2).
+// T9: the saved Settings address (localStorage `jolt.settings`) comes after `?agent=` and before VITE_JOLT_AGENT; the page
+// keeps pushing the saved clip limits to the Agent (src/settings/source.ts keepLimitsPushed).
 // T3: the browser build's explorer uses the same Agent client (item.changed) and address (the /v1/core/* relay).
 import { bridgePinSource, httpPinSource, type PinsBridge, type PinSource } from "../clipboard/pinSource";
 import { bridgeClipSource, httpClipSource, type ClipboardBridge, type ClipSource } from "../clipboard/source";
@@ -11,6 +13,9 @@ import { createHttpLocalApi } from "../explorer/local";
 import { readLocalMemory, writeLocalMemory, type ExplorerSource } from "../explorer/source";
 import { bridgeHostApps, httpHostApps, type HostAppsBridge, type HostAppsSource } from "../picker/hostApps";
 import { bridgePickerApi, createHttpPickerApi, type PickerApi, type PickerBridge } from "../picker/api";
+import { bridgeSettingsSource, browserSettingsSource, keepLimitsPushed, readStoredSettings, type SettingsSource } from "../settings/source";
+import type { SettingsFetch } from "../settings/agentApi";
+import type { JoltBridge } from "../native/bridge";
 import { agentAddress, createAgentClient, DEFAULT_AGENT_URL, type AgentClient, type FetchLike, type NettingState } from "../native/agentClient";
 
 export type { NettingState } from "../native/agentClient";
@@ -22,11 +27,22 @@ export interface NettingSource {
 
 export const CONNECTING: NettingState = { state: "connecting", coreReachable: false };
 
-/** The Agent address for the browser build: `?agent=`, then VITE_JOLT_AGENT, then the default. Only loopback http. */
-export function browserAgentUrl(search: string, env: string | undefined): string {
+/** The Agent address for the browser build: `?agent=`, then the saved Settings address (`host:port`, T9), then
+ *  VITE_JOLT_AGENT, then the default. Only loopback http. */
+export function browserAgentUrl(search: string, env: string | undefined, saved?: string): string {
   const fromQuery = agentAddress(new URLSearchParams(search).get("agent"));
-  return fromQuery ?? agentAddress(env) ?? DEFAULT_AGENT_URL;
+  return fromQuery ?? agentAddress(saved ? `http://${saved}` : undefined) ?? agentAddress(env) ?? DEFAULT_AGENT_URL;
 }
+
+const storageOf = (win: Window): Storage | null => {
+  try {
+    return win.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+const pageAgentUrl = (win: Window): string => browserAgentUrl(win.location.search, import.meta.env.VITE_JOLT_AGENT as string | undefined, readStoredSettings(storageOf(win))?.agentAddress);
 
 type WithBridge = { jolt?: { netting?: NettingSource } };
 
@@ -35,8 +51,9 @@ let browserClient: { client: AgentClient; url: string } | null = null;
 /** The browser build's one Agent client (started on first use). */
 function browserAgent(win: Window): { client: AgentClient; url: string } {
   if (browserClient) return browserClient;
-  const url = browserAgentUrl(win.location.search, import.meta.env.VITE_JOLT_AGENT as string | undefined);
+  const url = pageAgentUrl(win);
   const client = createAgentClient({ fetch: ((u, init) => win.fetch(u, init)) as FetchLike, agentUrl: url });
+  keepLimitsPushed(client, ((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as SettingsFetch, url, () => storageOf(win));
   client.start();
   browserClient = { client, url };
   return browserClient;
@@ -105,6 +122,15 @@ export function defaultHostApps(win: Window = window): HostAppsSource {
 export function defaultPickerApi(requestId: string, win: Window = window): PickerApi {
   const bridge = (win as unknown as { jolt?: { picker?: PickerBridge } }).jolt?.picker;
   if (bridge) return bridgePickerApi(bridge);
-  const url = browserAgentUrl(win.location.search, import.meta.env.VITE_JOLT_AGENT as string | undefined);
+  const url = pageAgentUrl(win);
   return createHttpPickerApi((u, init) => win.fetch(u, init), url, requestId);
+}
+
+/** T9: the Settings view's source: window.jolt.settings + window.jolt.agent in Electron, else localStorage and the browser
+ *  build's own calls to the Agent in use. */
+export function defaultSettingsSource(win: Window = window): SettingsSource {
+  const bridge = (win as unknown as { jolt?: Partial<JoltBridge> }).jolt;
+  if (bridge?.settings && bridge.agent) return bridgeSettingsSource({ settings: bridge.settings, agent: bridge.agent });
+  const { url } = browserAgent(win);
+  return browserSettingsSource(((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as SettingsFetch, url, () => storageOf(win));
 }

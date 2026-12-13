@@ -52,6 +52,9 @@ export interface AgentClientDeps {
 export interface AgentClient {
   start(): void;
   stop(): void;
+  /** T9: the Agent's address changed (`fetch` now reaches another Agent): drop the stream, report "connecting", and
+   *  poll and open the stream again at once. Listeners are kept. */
+  restart(): void;
   status(): NettingState;
   /** `cb` on every change of state or coreReachable. Returns the unsubscribe function. */
   onStatus(cb: (s: NettingState) => void): () => void;
@@ -239,7 +242,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
     }
   };
 
-  return {
+  const api: AgentClient = {
     start() {
       if (running) return;
       running = true;
@@ -256,6 +259,12 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
       pollTimer = streamTimer = null;
       stream?.abort();
       stream = null;
+    },
+    restart() {
+      if (!running) return;
+      api.stop();
+      set({ state: "connecting", coreReachable: false });
+      api.start();
     },
     status: () => ({ ...current }),
     onStatus(cb) {
@@ -284,4 +293,5 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
       return () => void pinListeners.delete(cb);
     },
   };
+  return api;
 }

@@ -8,7 +8,7 @@ import { createHttpApi } from "../explorer/api";
 import { createExplorerStore } from "./explorerStore";
 import type { NettingState } from "./agentClient";
 import { forwardNetting, registerBridge, UNTRUSTED_SENDER, type IpcEventLike } from "./ipc";
-import { createSettings, FILE_NAME } from "./settings";
+import { createSettings, DEFAULT_SETTINGS, FILE_NAME } from "./settings";
 import { APP_NAME, devServerUrl, distFile, fakesEnabled, sameOrigin, SCHEME, testHookEnabled } from "./shell";
 import { createTray, trayIconFile, WINDOW_ICON_FILE } from "./tray";
 
@@ -82,18 +82,18 @@ describe("settings.json", () => {
   it("writes the defaults when missing and reads a corrupt file as the defaults", () => {
     const fs = memoryFs();
     const s = createSettings({ fs, path: path.posix, userData: () => "/ud" });
-    expect(s.get()).toEqual({});
-    expect(fs.files.get(file)).toBe("{}\n");
+    expect(s.get()).toEqual(DEFAULT_SETTINGS);
+    expect(JSON.parse(fs.files.get(file)!)).toEqual(DEFAULT_SETTINGS);
     fs.files.set(file, "{oops");
-    expect(s.get()).toEqual({});
+    expect(s.get()).toEqual(DEFAULT_SETTINGS);
     expect(fs.files.get(file)).toBe("{oops");
   });
 
   it("checks what the page saves and drops unknown fields", () => {
     const fs = memoryFs();
     const s = createSettings({ fs, path: path.posix, userData: () => "/ud" });
-    expect(s.save({ token: "not kept" })).toEqual({});
-    expect(fs.files.get(file)).toBe("{}\n");
+    expect(s.save({ token: "not kept" })).toEqual(DEFAULT_SETTINGS);
+    expect(fs.files.get(file)).not.toContain("not kept");
     expect(() => s.save(null)).toThrow(/could not save/);
     expect(() => s.save([1])).toThrow(/could not save/);
   });
@@ -101,7 +101,7 @@ describe("settings.json", () => {
   it("says how to fix a folder that cannot be written", () => {
     const fs = { ...memoryFs(), writeFileSync: () => { throw new Error("EACCES"); } };
     const s = createSettings({ fs, path: path.posix, userData: () => "/ud" });
-    expect(s.get()).toEqual({});
+    expect(s.get()).toEqual(DEFAULT_SETTINGS);
     expect(() => s.save({})).toThrow(/Jolt could not write settings.json \(EACCES\)/);
   });
 });
@@ -133,7 +133,7 @@ describe("IPC table", () => {
   it("answers Jolt's pages and refuses any other sender", async () => {
     const { handlers } = setup();
     const get = handlers.get(INVOKE_CHANNELS["settings.get"])!;
-    expect(await get({ senderFrame: { url: "jolt://app/" } })).toEqual({ ok: true, value: {} });
+    expect(await get({ senderFrame: { url: "jolt://app/" } })).toEqual({ ok: true, value: DEFAULT_SETTINGS });
     expect(await get({ senderFrame: { url: "https://example.com/" } })).toEqual({ ok: false, error: UNTRUSTED_SENDER });
     expect(await get({})).toEqual({ ok: false, error: UNTRUSTED_SENDER });
     const save = handlers.get(INVOKE_CHANNELS["settings.save"])!;
@@ -199,7 +199,7 @@ describe("preload", () => {
     const channels = [...Object.values(INVOKE_CHANNELS), ...Object.values(EVENT_CHANNELS)];
     for (const channel of channels) expect(preload).toContain(`"${channel}"`);
     expect([...new Set([...preload.matchAll(/"(jolt:[a-z-]+)"/g)].map((m) => m[1]))].sort()).toEqual(channels.sort());
-    expect(BRIDGE_KEYS).toEqual(["clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"]);
+    expect(BRIDGE_KEYS).toEqual(["agent", "clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"]);
     for (const key of BRIDGE_KEYS) expect(preload).toMatch(new RegExp(`^  ${key}: \\{`, "m"));
   });
 });

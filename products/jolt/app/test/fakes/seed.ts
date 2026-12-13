@@ -75,8 +75,8 @@ export const SEED_PEER_FILES: readonly { device: string; path: string; text: str
   { device: "dev-3", path: "/Documents/shop-log.txt", text: "Shop log (synthetic)\n" },
 ];
 
-/** The default app denylist of the clip filter (SPEC "Security": password managers, the credential UI, admin UIs). */
-export const DEFAULT_DENYLIST: readonly string[] = ["CredentialUIBroker.exe", "KeePassXC.exe", "Bitwarden.exe", "password-manager.exe"];
+/** The default app denylist of the clip filter (SPEC "Security"; T9: the filter's own list, src/settings/denylist.ts). */
+export { DEFAULT_DENYLIST } from "../../src/settings/denylist";
 
 /** A MIME type from a file name (enough for the seed and the tests). */
 export function mimeOf(name: string): string {

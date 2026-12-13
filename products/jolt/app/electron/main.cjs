@@ -125,20 +125,27 @@ if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 app.whenReady().then(async () => {
   protocol.handle(SCHEME, serveDist);
   if (useFakes) fakes = await loadFakes().startFakes();
-  // The Agent on this PC: the fake one with JOLT_FAKES=1, else the default address (A, ISSUES 2; T9 makes it a Setting).
-  const agentUrl = agentOverride || (fakes ? fakes.agent.url : native.DEFAULT_AGENT_URL);
-  agentClient = native.createAgentClient({ fetch: (url, init) => globalThis.fetch(url, init), agentUrl });
+  // settings.json sits in the user-data folder (%APPDATA%/Jolt/, from productName); a missing file is written with the
+  // defaults here, at the first start.
+  const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
+  // The Agent on this PC: the fake one with JOLT_FAKES=1 (or JOLT_AGENT_URL), else the saved address (T9, default
+  // 127.0.0.1:3800, A, ISSUES 2). Every caller below gets the base "" and `agentFetch`, which sends its /v1/ path to the
+  // address in use, so saving another address in Settings moves all of them at once (src/native/settingsMain.ts).
+  const route = native.createAgentRoute(native.startAgentUrl(settings.get(), agentOverride || (fakes ? fakes.agent.url : undefined)));
+  const agentFetch = route.wrap((url, init) => globalThis.fetch(url, init));
+  const agentUrl = "";
+  agentClient = native.createAgentClient({ fetch: agentFetch, agentUrl });
   // T3: Shared through the Agent's /v1/core/* relay, never core directly.
-  const shared = native.createHttpApi((url, init) => globalThis.fetch(url, init), agentUrl);
+  const shared = native.createHttpApi(agentFetch, agentUrl);
   // T4: This PC through the Agent's /v1/local/* (Jolt never touches the disk for This PC itself), and the key-file log (J8).
-  const local = native.createHttpLocalApi((url, init) => globalThis.fetch(url, init), agentUrl);
+  // T9: made again when the Agent changes (it caches the Agent's Local root); the bridge reaches the current one.
+  let localApi = native.createHttpLocalApi(agentFetch, agentUrl);
+  const local = new Proxy({}, { get: (_t, key) => (typeof localApi[key] === "function" ? localApi[key].bind(localApi) : localApi[key]) });
   const keyfile = native.createKeyfileLog();
   // Jolt's own session downloads nothing and grants no permission (Jolt asks for none in T1).
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on("will-download", (event) => event.preventDefault());
-  // settings.json sits in the user-data folder (%APPDATA%/Jolt/, from productName).
-  const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
   const explorer = native.createExplorerStore({ fs, path, userData: () => app.getPath("userData") });
   const files = native.createFilesBridge({
     fs,
@@ -161,7 +168,7 @@ app.whenReady().then(async () => {
   const resolveConflict = native.createResolveConflict({ api: shared, ask: asker.ask });
   // T6: the clip history; Copy goes to Electron's clipboard. JOLT_E2E records what crossed on jolt:clipboard-* (HOOK.md).
   const clips = native.createClipboardMain({
-    fetch: (url, init) => globalThis.fetch(url, init),
+    fetch: agentFetch,
     agentUrl,
     writeText: (text) => clipboard.writeText(text),
     writeImage: (png) => {
@@ -172,7 +179,7 @@ app.whenReady().then(async () => {
   });
   // T7: pins and other PCs' clips through the Agent's core relay; the main process pins its own copy of a clip.
   const pinsMain = native.createPinsMain({
-    fetch: (url, init) => globalThis.fetch(url, init),
+    fetch: agentFetch,
     agentUrl,
     clipboard: clips,
     thisDevice: async () => (await shared.thisDevice()).id,
@@ -183,7 +190,7 @@ app.whenReady().then(async () => {
   // T8: one separate always-on-top window per host request (src/native/picker.ts); the approval prompt and `open` go to the
   // main window.
   pickers = native.createPickerHost({
-    fetch: (url, init) => globalThis.fetch(url, init),
+    fetch: agentFetch,
     agentUrl,
     events: agentClient,
     openWindow: (req, title, onClosed) => {
@@ -205,8 +212,19 @@ app.whenReady().then(async () => {
       };
     },
   });
-  const hostApps = native.httpHostApps((url, init) => globalThis.fetch(url, init), agentUrl, agentClient);
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, pins: pinsMain, ipcLog });
+  const hostApps = native.httpHostApps(agentFetch, agentUrl, agentClient);
+  // T9: Settings: settings.json (checked in the main process), a changed address moves every Agent caller, the saved clip
+  // limits go to the Agent on Save and again on every (re)connect; window.jolt.agent for the Netting and Device cards.
+  const settingsMain = native.createSettingsMain({
+    store: settings,
+    route,
+    fetch: (url, init) => globalThis.fetch(url, init),
+    client: agentClient,
+    onSwitch: () => {
+      localApi = native.createHttpLocalApi(agentFetch, agentUrl);
+    },
+  });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings: settingsMain, agent: settingsMain.agent, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, pins: pinsMain, ipcLog });
   native.forwardHostApps(hostApps, contents, isAppUrl, () => {
     if (main && !main.isDestroyed()) showMain();
   });

@@ -4,6 +4,8 @@
 // clips (blob refused for masked/blocked), events (SSE), local roots/list/file/write/rename/trash (protected folders never
 // listed, 403 on direct access), the /v1/jolt/* host-app stubs (T8 fills them), settings/filter, and the core relay
 // /v1/core/* (Jolt never calls core directly). Test controls: stop(), start() (same port, same data), capture(clip, blob?).
+// T9: status.enrolled and status.coreAddress, the synthetic enrolment code (GET/POST /v1/enrol/code, test control
+// POST /v1/enrol/test/enrolled), the clip limits GET/PUT/DELETE /v1/settings/clips, enforced only after the first PUT.
 // Test code only: the Electron main process loads it only unpackaged with JOLT_FAKES=1 (src/native/shell.ts).
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, constants as fsConstants, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync, existsSync, type Stats } from "node:fs";
@@ -16,6 +18,10 @@ import {
   AgentEventSchema,
   AppRegisterRequestSchema,
   ClipSchema,
+  ClipLimitsSchema,
+  EnrolTestRequestSchema,
+  type ClipLimits,
+  type EnrolCode,
   ClipsQuerySchema,
   FilterSettingsSchema,
   JoltListQuerySchema,
@@ -81,6 +87,19 @@ interface Registered {
 }
 type PickEntry = NonNullable<PickResult["items"]>[number];
 const CORE_PROBE_MS = 1000;
+/** T9: the clip limits the Agent starts with (10 clips, 250 MB). */
+const DEFAULT_CLIP_LIMITS: ClipLimits = { historyMax: 10, maxBytes: 262_144_000 };
+/** T9: how long an enrolment code is answered (10 minutes, A). */
+const ENROL_CODE_MS = 10 * 60 * 1000;
+/** T9: the code alphabet: A-Z without I and O, 2-9 (no 0 or 1). */
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** A synthetic one-time code `XXXX-XXXX` (never a real enrolment secret: J9 brings those). */
+function newCode(): EnrolCode {
+  const b = randomBytes(8);
+  const c = [...b].map((x) => CODE_CHARS[x % CODE_CHARS.length]).join("");
+  return { code: `${c.slice(0, 4)}-${c.slice(4)}`, expiresAt: new Date(Date.now() + ENROL_CODE_MS).toISOString() };
+}
 const RESUBSCRIBE_MS = 1000;
 
 const CORS = {
@@ -101,6 +120,38 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
   const blobs = new Map<string, Uint8Array>();
   const tokens = new Map<string, Registered>();
   let filter: FilterSettings = { denylist: [...DEFAULT_DENYLIST], extraPatterns: [] };
+  // T9: enrolment and the clip limits (the Agent applies them, J5; only after the first PUT, A).
+  let enrolled = false;
+  let enrolCode: EnrolCode | null = null;
+  let limits: ClipLimits = { ...DEFAULT_CLIP_LIMITS };
+  let enforcing = false;
+  const currentCode = (): EnrolCode => {
+    if (!enrolCode || Date.parse(enrolCode.expiresAt) <= Date.now()) enrolCode = newCode();
+    return enrolCode;
+  };
+  const notEnrolled = () => {
+    if (enrolled) throw new HttpError(409, "already_enrolled", "This PC is already enrolled with Netting.");
+  };
+  /** Keep the newest `historyMax` clips by capturedAt (stubs count), then drop the oldest while the sizes add up to more
+   *  than `maxBytes`, never the newest. Each drop is a DELETE /v1/clips/:id (blob too) with its clip.deleted. */
+  const enforce = () => {
+    if (!enforcing) return;
+    const newest = [...clips.values()].sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt));
+    const kept = newest.slice(0, limits.historyMax);
+    const dropped = newest.slice(limits.historyMax);
+    let bytes = kept.reduce((n, c) => n + c.size, 0);
+    while (kept.length > 1 && bytes > limits.maxBytes) {
+      const old = kept.pop()!;
+      bytes -= old.size;
+      dropped.push(old);
+    }
+    for (const c of dropped) {
+      clips.delete(c.id);
+      blobs.delete(c.id);
+      // On the next turn, after the clip.captured of a capture that caused it (see capture below).
+      setImmediate(() => events.emit({ type: "clip.deleted", id: c.id }));
+    }
+  };
   const events = new SseHub();
 
   // ---- core: probe, relay and the event subscription ----
@@ -754,7 +805,37 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       device: { ...device, lastSeen: new Date().toISOString() },
       tailnetUp: true,
       coreReachable: await probeCore(),
+      enrolled,
+      coreAddress: core.host,
     }))
+    .add("GET", "/v1/enrol/code", () => {
+      notEnrolled();
+      return currentCode();
+    })
+    .add("POST", "/v1/enrol/code", () => {
+      notEnrolled();
+      const old = enrolCode?.code;
+      do enrolCode = newCode();
+      while (enrolCode.code === old);
+      return enrolCode;
+    })
+    .add("POST", "/v1/enrol/test/enrolled", async (ctx) => {
+      enrolled = (await readJson(ctx, EnrolTestRequestSchema)).enrolled;
+      if (enrolled) enrolCode = null;
+      return { enrolled };
+    })
+    .add("GET", "/v1/settings/clips", () => limits)
+    .add("PUT", "/v1/settings/clips", async (ctx) => {
+      limits = await readJson(ctx, ClipLimitsSchema);
+      enforcing = true;
+      enforce();
+      return limits;
+    })
+    .add("DELETE", "/v1/settings/clips", () => {
+      limits = { ...DEFAULT_CLIP_LIMITS };
+      enforcing = false;
+      return { ok: true };
+    })
     .add("POST", "/v1/apps/register", (ctx) => jolt.register(ctx))
     .add("GET", "/v1/clips", (ctx) => {
       const query = check(ClipsQuerySchema, queryOf(ctx.url));
@@ -931,6 +1012,8 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       // Electron main process's sockets unserved for seconds under load (ISSUES 22, A). Not dead code: removing it brings back
       // the parallel-run flakes of e2e-electron/t6-clipboard and t8-picker (ISSUES 22).
       setImmediate(() => events.emit({ type: "clip.captured", clip: c }));
+      // T9: the limits apply to every capture once set (the dropped clips' clip.deleted follow the clip.captured).
+      enforce();
       return c;
     },
     localRoot,
