@@ -19,7 +19,7 @@ export default tseslint.config(
   },
   {
     // Electron main and preload: plain CommonJS run by Electron, not bundled by Vite.
-    files: ["electron/**/*.cjs"],
+    files: ["electron/**/*.cjs", "electron-builder.demo.cjs"],
     languageOptions: {
       sourceType: "commonjs",
       globals: {
@@ -29,6 +29,7 @@ export default tseslint.config(
         Buffer: "readonly",
         URL: "readonly",
         Response: "readonly",
+        module: "writable",
       },
     },
     rules: { "@typescript-eslint/no-require-imports": "off" },

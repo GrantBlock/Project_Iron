@@ -382,7 +382,8 @@ test.describe("a .jolt conflict: Update / Merge", () => {
     await win.getByRole("button", { name: "Update", exact: true }).click();
     await expect(win).toHaveCount(0);
 
-    await expect.poll(async () => (await readCoreJolt(path)).names).toContain("assets/mine.png");
+    // UPDATED T10 (flake: 404 between Trash and create-only write, ISSUES 27): the path is briefly absent; a throwing poll callback is not retried
+    await expect.poll(async () => (await readCoreJolt(path).catch(() => null))?.names ?? []).toContain("assets/mine.png");
     const now = await readCoreJolt(path);
     expect(now.names).toEqual(["assets/mine.png", "assets/start.png", "content/notes.md", "content/plan.md"]); // theirs.png is gone: newest wins, no merge
     expect(Array.from(now.files.get("assets/mine.png")!)).toEqual(Array.from(mineBytes));

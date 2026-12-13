@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Icon, JoltMark } from "../ds";
 import { AURA_GROUNDS, THEME_BUTTONS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
 import { CONNECTING, type NettingSource, type NettingState } from "./netting";
+import { showDemoBadge } from "./demo";
 import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from "./refState";
 import type { ExplorerSource } from "../explorer/source";
 import { useExplorer } from "../explorer/useExplorer";
@@ -154,6 +155,9 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
     setPrefs({ theme: "aura", aura });
   }, []);
 
+  // T10: the demo build's badge (src/shell/demo.ts); fixed for the page's life.
+  const [demoBadge] = useState(() => showDemoBadge(window.location.search, "jolt" in window));
+
   return (
     <div className="app">
       <header className="titlebar" data-testid="titlebar">
@@ -162,6 +166,11 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
             <JoltMark size={22} />
           </span>
           <b className="word">Jolt</b>
+          {demoBadge && (
+            <span className="demo-badge" data-testid="demo-badge" title="This demo build runs on made-up devices and files, not on Netting.">
+              Demo data
+            </span>
+          )}
         </span>
         <FolderTabs x={x} />
         <Appearance open={appearance} onOpen={setAppearance} prefs={prefs} onTheme={setTheme} onAura={setAura} />
