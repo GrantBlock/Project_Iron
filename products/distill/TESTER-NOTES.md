@@ -33,3 +33,18 @@ Cloud run PASS (423 tests). Checks only Grant can do on Windows (NTFS) with a co
 - [ ] T3: open a real Obsidian vault as a Local library, do create, edit, move, delete and restore; `.obsidian/` is byte-identical afterwards (folder diff on a copy) and `.distill/trash/<date>/` holds the deleted note with its `.assets/`.
 - [ ] T3: a long path (over 260 characters) in a vault: note whether read and write work.
 - [ ] T3: with no network or Netting host, the app starts, Local notes show and Shared shows "No Netting host".
+
+## T5 (retest, Lydia)
+Cloud run PASS (581 tests). Checks only Grant can do on Windows:
+- [ ] T5: typing feel and live preview: type quickly in a long note; no lag, no cursor jumps, marks (`**`, `#`, `[[ ]]`, `==`) hide and show as the cursor moves by mouse and arrows; headings, bold, tasks, callouts and images look as in `Main.dc.html` in Light, Dark and Aura.
+- [ ] T5: paste from the Windows clipboard: a screenshot (Win+Shift+S, Print Screen), an image copied from a browser and one from Paint, a file copied in Explorer, and text copied from Word and a web page. Each lands in `<note>.assets/` with a sensible name and extension and renders; two quick pastes get two names.
+- [ ] T5: drop one and several files (image, PDF) from Explorer onto the editor; embeds appear for each that landed.
+- [ ] T5: CRLF: open a note written by Notepad or an Obsidian vault on Windows (CRLF), change one character, save; a folder diff on a copy shows only that line and `updated` changed (no whole-file diff), and Notepad still shows line breaks. Also a note with mixed line ends (ISSUES 34).
+- [ ] T5: close and quit with unsaved text: type, then at once click the window X, Alt+F4, and quit from the taskbar menu and from the Windows shutdown prompt; reopen and the last words are there. Also with a read-only or locked file (open in another program) and a full disk: the window stays open once and names the note (ISSUES 32).
+- [ ] T5: IME input: Japanese or Chinese (Microsoft IME) and an accent dead key (`^` then `e`); the composition underline shows, nothing is saved or hidden mid-composition, and marks do not flicker.
+- [ ] T5: the window icon (white on slate) still shows in the title bar and taskbar with an editor open and a tab dirty.
+- [ ] T5: fonts under the CSP: the design system's fonts load (Google Fonts hosts are allowed, ISSUES 36); with no internet the app falls back to a system font without errors, and no CSP violation shows in the DevTools console.
+- [ ] T5: autosave feel: "Saved HH:MM" updates about half a second after you stop typing; the word count is right for your language.
+- [ ] T5: external edit with Notepad or Obsidian on a note that is open in a clean tab (reloads) and in a dirty tab (banner "Changed on disk"; Keep mine and Load theirs).
+- [ ] T5: shortcuts on a Windows keyboard layout (German, French): Ctrl+E, Ctrl+Tab, Ctrl+Shift+T, Ctrl+W, Ctrl+N work and do not clash with the system or the browser.
+- [ ] T5: file names: a title with `?`, `:`, `[`, `]`, `#` or `CON` saves under a safe name and an image pasted into it embeds correctly.
