@@ -1,0 +1,7 @@
+{
+  "name": "@iron/frag",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Frag as one in-process package: the panel, prompt builder, engine and packs, mounted by a host through the Host API 1.0. React and Electron come from the host app."
+}

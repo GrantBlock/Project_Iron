@@ -1,0 +1,2 @@
+# rule: payment-card
+Please charge the card {{CARD_VISA_SPACED}} exp 12/29.

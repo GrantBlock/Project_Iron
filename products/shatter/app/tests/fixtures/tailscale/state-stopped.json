@@ -1,0 +1,8 @@
+{
+  "backend": "Stopped",
+  "self": { "name": "pc-1", "address": "100.64.0.1", "os": "linux" },
+  "peers": [
+    { "name": "pc-2", "address": "100.64.0.2", "online": true, "os": "windows" },
+    { "name": "pc-3", "address": "100.64.0.3", "online": false, "os": "windows" }
+  ]
+}

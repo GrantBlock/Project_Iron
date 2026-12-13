@@ -1,0 +1,2 @@
+# rule: high-entropy-token
+x-session: {{TOKEN_43_URLSAFE}}

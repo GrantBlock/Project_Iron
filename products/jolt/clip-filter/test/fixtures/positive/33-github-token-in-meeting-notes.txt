@@ -1,0 +1,7 @@
+# rule: github-token
+Meeting notes, Monday
+
+- Roadmap review is moved to Thursday.
+- Sam pasted the CI token by mistake: {{GITHUB_TOKEN}}
+- Revoke it today.
+- Next sync: 10:00.

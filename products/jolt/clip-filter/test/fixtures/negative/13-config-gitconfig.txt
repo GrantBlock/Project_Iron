@@ -1,0 +1,8 @@
+[user]
+	name = Sample Person
+	email = person@example.test
+[core]
+	editor = vim
+[remote "origin"]
+	url = https://github.example.test/team/repo.git
+	fetch = +refs/heads/*:refs/remotes/origin/*

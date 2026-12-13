@@ -2,7 +2,7 @@
 
 Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; these replace the recommended defaults recorded earlier the same day). **Board approved** (Grant 2026-12-12, "use the recommended defaults"; T9b added by Grant's Jolt chat the same day) and **ready for the run queue** (`docs/run-queue.md`, item 3). The run cuts `tickets/T1.md`–`T11.md` (with T9b), `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
 
-- **Start (UTC):** [filled by the run] · **Stop starting new tasks:** queue rules (`docs/run-queue.md`): agents run 9:00 PM – 9:00 AM Central, no new task after 8:30 AM, park and push at a usage limit (replaces the 4 h 15 min rule here and in `SPEC.md`).
+- **Start (UTC):** 2026-12-13 03:04Z (Saturday 2026-12-12 9:04 PM Central) · Planner (Irileth), Jolt Run 1 from the run queue · **Stop starting new tasks:** queue rules (`docs/run-queue.md`): agents run 9:00 PM – 9:00 AM Central, no new task after 8:30 AM, park and push at a usage limit (replaces the 4 h 15 min rule here and in `SPEC.md`).
 - **Branch:** `jolt/run`, cut from Grant's newest session branch (`origin/claude/lucid-ritchie-pz7zrd` or newer) plus `origin/frag/run`. Task branches `jolt/T<n>-<slug>` (A). One draft pull request into `development` at the end. Grant merges.
 - **Task loop:** `SPEC.md` "Run brief" (Lydia tests first → Hrongar builds → Farengar reviews → Lydia tests). Models: queue rules: Planner and Coder Opus 5.5, Tester and Reviewer Sonnet.
 - **Starting state:** no Jolt code. No Netting core or Agent code in the repository; they are built after Jolt in `products/netting/core/` and `products/netting/agent/` (J9). Run 1 builds against fakes of both.
@@ -12,18 +12,18 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 
 | ID | Task | Result |
 | --- | --- | --- |
-| T1 | Scaffold from the Collide shell + flame icons + reference harness + `__jolt` hook | Not started |
-| T2 | Fake Netting core + fake Agent (`/v1` contracts), zod schemas, status pill, unreachable state | Not started |
-| T3 | Shared explorer (prototype layout), conflict window, live updates | Not started |
-| T4 | This PC + Other devices, copy across, key-file warning, offline state | Not started |
-| T5 | `@netting/clip-filter` with synthetic fixtures | Not started |
-| T6 | Clipboard panel: history, filters, blocked stubs, Save as file | Not started |
-| T7 | Pin / unpin + Pinned section + peer pull | Not started |
-| T8 | Picker + Save picker + `@netting/jolt-client` + reference test host + app registration | Not started |
-| T9 | Settings: Netting address, enrolment, denylist, clip limits | Not started |
-| T9b | .jolt and .zip open as folders; add photos/snips to a session; Update / Merge | Not started |
-| T10 | Test build (offline installer) | Not started |
-| T11 | Handoff | Not started |
+| T1 | Scaffold from the Collide shell + flame icons + reference harness + `__jolt` hook | Done (03:25Z): Vitest 37, e2e 12, Electron 5, ref 13 + 1 known prototype fail (ISSUES 5), lint/build clean; review 1 round (prototype skip removed); ISSUES 5–7 |
+| T2 | Fake Netting core + fake Agent (`/v1` contracts), zod schemas, status pill, unreachable state | Done (03:55Z): Vitest 124, e2e 17, Electron 9, ref 13 + 1 known prototype fail, lint/build clean; zod schemas, fake core + Agent (/v1, relay /v1/core/*), status pill, unreachable state; review 2 rounds (symlink escape in the fake Agent fixed, collide id plain); ISSUES 8 (Resolved), 9–10. **For Grant:** Lydia's T1 'no Collide' check now skips `src/contract/` (Planner accepted) |
+| T3 | Shared explorer (prototype layout), conflict window, live updates | Done (05:21Z): Vitest 222, e2e 44, Electron 14, ref 38 + 2 known prototype fails (ISSUES 5, 13), lint/build clean; tabs with own history, address bar, sidebar, toolbar, list/grid, all Shared operations, conflict window (copy / merge / overwrite), live updates over SSE, offline per J2; review 2 rounds (click special case removed, merge/overwrite version race, upload only user-picked paths); ISSUES 13–15. **For Grant:** Lydia's `selectRow` now Ctrl-clicks folders and the T1 check allows the From label in `src/explorer/appLabels.ts` (Planner accepted); at 530 px the From/Status columns are clipped (TESTER-NOTES T3) |
+| T4 | This PC + Other devices, copy across, key-file warning, offline state | Done (08:58Z): Vitest 528, e2e 125, Electron 33, ref 90 + 2 known prototype fails, client 32, lint/build clean; This PC tree (whole PC minus protected folders, through the Agent), Other devices (peer list/file, read only, last-known offline), copy across by drag and toolbar, Shift/Cut move with confirm, name clash, key-file warning J8 (also Add files), Replace sends the old version to Trash, offline J2; review 2 rounds; ISSUES 20–22. **For Grant:** folders open from the Name cell or double-click (changes T3); Lydia's two offline tests select one row (Planner accepted); event-loss race ISSUES 22 (fixed in T7) |
+| T5 | `@netting/clip-filter` with synthetic fixtures | Done (04:22Z): clip-filter 385 tests (18 rules, 33 positive / 30 negative fixtures, privacy, repo-scan, purity, fail-closed), tsc clean; app 124; review 2 rounds (fail closed with `filter-error`, malformed input, extra-pattern bounds); ISSUES 11–12 |
+| T6 | Clipboard panel: history, filters, blocked stubs, Save as file | Done (06:04Z): Vitest 326, e2e 66, Electron 19, ref 54 + 2 known prototype fails, lint/build clean; Clipboard column (sync switch stub, type/device/app filters, Pinned + Recent, Copy, Save to Shared → /Inbox, Delete, Clear), live within 1 s over SSE, non-clean clips stripped to stubs in main and page; review 1 round passed + Planner nits (stub fields, save names, image cache); ISSUES 16–17 |
+| T7 | Pin / unpin + Pinned section + peer pull | Done (10:13Z): Vitest 565, e2e 152, Electron 36 (twice), ref 98 + 2 known prototype fails, client 32, lint/build clean; Pin (optional label) / Unpin, Pinned section on every PC, Other PCs with Pull (content only after Pull), masked pins refused at every layer, offline J2; ISSUES 22 race fixed (fakes emit on next tick; relist on stream reopen; picker queue safety read), 8/8 parallel runs clean; review 1 round + Planner nits; ISSUES 22 (Resolved), 23. **For Grant:** Lydia removed the T6 test 'Pin is disabled until T7' (Planner accepted); draft core additions `GET /v1/peer/clips`, `peer.clips.changed` |
+| T8 | Picker + Save picker + `@netting/jolt-client` + reference test host + app registration | Done (07:14Z): client 32 tests, tsc clean; app Vitest 424, e2e 78, Electron 29, ref 76 + 2 known prototype fails, lint/build clean; `@netting/jolt-client` (Apache-2.0), fake Agent relay (live mode, registration approval, request queue, grants), picker + Save picker windows, approval prompt, reference host; review 2 rounds (jolt token list-only, symlink-safe Local put, unsafe names refused, temp copies private); ISSUES 18 (Resolved), 19. **For Grant:** Planner decision (A) omitted grants = no write grants; picker close delay 250 ms |
+| T9 | Settings: Netting address, enrolment, denylist, clip limits | Done (11:35Z): Vitest 720, e2e 218, Electron 46, ref 98 + 2 known prototype fails, client 32, lint/build clean; Settings view (Netting, Device, Clipboard, Appearance, About), one Save all-or-nothing, loopback-only Agent address with live switch, enrolment code never stored, denylist editor with locked defaults, clip limits 5–15 / 50–250 MB enforced by the Agent; review 2 rounds (hint overlap, address+denylist save); ISSUES 24. **For Grant:** Lydia fixed two T9 test defects (Planner accepted) |
+| T9b | .jolt and .zip open as folders; add photos/snips to a session; Update / Merge | Done (12:52Z): format 123 tests, tsc clean; app Vitest 731, e2e 238, Electron 48, ref 98 + 2 known prototype fails, client 32, lint/build clean; `@netting/jolt-format` (Apache-2.0: read/write, manifest schema, addEntries, mergeJolt, export stub, zip-slip/bomb/name guards, writer limits), .jolt/.zip open as folders (generic read-only), Add photos / Add snip into app sessions, Update / Merge (replaced version kept in Trash, create-only write); review 2 rounds; ISSUES 25. **Open:** one unexplained flake in the T9b 'Update, mine newer' e2e (1 in 3 full runs, passes alone 20/20; TESTER-NOTES T9b) |
+| T10 | Test build (offline installer) | Done (13:31Z): final suites (Lydia) format 123 / tsc clean, client 32, app Vitest 741, e2e 238 (twice, no failures), Electron 48, ref 98 + 2 known prototype fails, lint/build clean; `pnpm dist`, `dist:offline` and `dist:offline:demo` (packaged fakes only in the demo build and only with `--jolt-demo`, 'Demo data' badge); Linux unpacked build starts (normal and demo), output not kept; T9b flake fixed in the test (ISSUES 27); review passed (code only). **No Windows build** (Grant's check, TESTER-NOTES T10); ISSUES 26 |
+| T11 | Handoff | Done (13:31Z): stop note, PROGRESS, ISSUES 1–27, TESTER-NOTES; one draft pull request jolt/run → development; morning report on issue #2 |
 
 ## For Grant before the run
 
@@ -32,6 +32,44 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 - **Picker:** not redlined yet; Run 1 builds the first-pass layout unless you redline it first.
 - **Scheduled task:** Jolt is item 3 in `docs/run-queue.md`; the run-queue scheduled task starts it.
 
+## Run log
+
+- 03:04Z: `jolt/run` cut from `claude/netting-handoff` (eeba4cd) + `origin/frag/run` (merge d105df9, no conflicts); push check passed.
+- Run files written: `PLAN.md` (order T1 → T2 → T5 → T3 → T6 → T8 → T4 → T7 → T9 → T9b → T10 → T11), `PROGRESS.md`, `ISSUES.md` (1–4, (A)), `TESTER-NOTES.md`, `tickets/T1.md`–`T11.md` + `T9b.md`.
+
+## Stop note (2026-12-13 13:35Z, 7:35 AM Central, Planner)
+
+- **Board complete:** T1–T11 and T9b are all squash-merged into `jolt/run`. That covers every must-have (T1, T2, T3, T5, T6, T8) and every stretch task (T4, T7, T9, T9b, T10). Every task had tests first (Lydia, Sonnet), a build (Hrongar, Opus), a review (Farengar, Sonnet; 1–2 rounds, never more than 2) and a retest. No usage limit was hit.
+- **Rules kept:** no real Claude Code CLI calls, no Windows builds, nothing merged into `development` or `main`, no force-pushes, no branches deleted.
+- **Final suites (T10, Lydia):**
+  - `app`: Vitest 741 (48 files), browser e2e 238 (two runs, no failures), Electron e2e 48, lint and build clean.
+  - `pnpm ref`: 98 passed plus the 2 known prototype failures, ISSUES 5 (theme) and ISSUES 13 (pinned marker in History). Both are differences between the prototype and the spec, and the specs are not skipped.
+  - Packages: `clip-filter` 385, `client` 32, `format` 123.
+  - The Linux unpacked build starts, in both the normal and the demo flavour.
+- **Packages:** `app/` is AGPL-3.0-only. `clip-filter/` (`@netting/clip-filter`), `client/` (`@netting/jolt-client`) and `format/` (`@netting/jolt-format`) are Apache-2.0. Every dependency is from Collide's list: zod, fflate and Collide's dev tools.
+- **Blocked:** nothing.
+- **Test edits accepted by the Planner (Grant, please confirm).** None of them weakens a limit.
+  - The T1 "no Collide" check skips `src/contract/` (T2, ISSUES 8) and allows the From label in `src/explorer/appLabels.ts` (T3).
+  - `selectRow` Ctrl-clicks folders (T3, ISSUES 14).
+  - Two T4 offline tests select one row (ISSUES 21).
+  - T7 removed the T6 test "Pin is disabled until T7".
+  - Two T9 test defects were fixed (ISSUES 24).
+  - The T9b Update test was changed to Grant's rule "replaced version kept".
+  - A T9b flake was fixed in the test (ISSUES 27).
+- **(A) decisions for Grant** (details in `ISSUES.md`):
+  1. The prototype is warm stone and the app is Aura Lichen (J12) (ISSUES 5). The pinned marker shows only in Frequent (ISSUES 13).
+  2. Placeholder ports: Agent 3800, core 3810 (ISSUES 2). Icon sets (ISSUES 3).
+  3. Merge for a plain file is a three-way line merge with conflict markers (ISSUES 4). Update for a .jolt keeps the replaced version in Trash, because there is no history store yet, and writes create-only (ISSUES 25). The real core needs a create-only PUT.
+  4. Clip filter: the default denylist, a `filter-error` result on any internal error, and the extra-pattern limits (ISSUES 11–12). Stubs carry placeholder size and sha256 values (ISSUES 17).
+  5. App registration: an app that registers without grants gets no write grants, and Jolt's own token can only list. The picker closes 250 ms after an answer (ISSUES 19). The real Agent (J9) must authenticate the Jolt-facing endpoints.
+  6. Folders open from the Name cell or a double-click, which changes the T3 wording. Replace sends the old version to Trash. New local folders use a `.jolt-new-folder` placeholder until the Agent gets `POST /v1/local/mkdir` (ISSUES 21).
+  7. Draft core and Agent additions: `GET /v1/peer/list`, `GET /v1/peer/file`, `GET /v1/peer/clips`, `peer.clips.changed`, Agent `/v1/jolt/pin|unpin`, `/v1/settings/clips` and `/v1/enrol/code` (ISSUES 20, 23, 24).
+  8. Settings: the Settings button sits beside Appearance, with one Save. The extra-patterns editor is left to J9. If the user saves custom limits and then saves the defaults again, the limits are not re-sent after a restart (ISSUES 24).
+  9. Archives are capped at 512 MiB, and Add photos takes at most 20 images at a time (ISSUES 25).
+  10. The demo installer flavour shares the real app's appId and `%APPDATA%\Jolt` (ISSUES 26). Farengar suggests a separate "Jolt Demo" user-data folder.
+  11. Branches: other `claude/*` branches with unmerged commits were not merged (ISSUES 1).
+- **Grant's Windows checks:** listed in `TESTER-NOTES.md` per task, T1–T10. They include the installer, the real clipboard, a real drag from Explorer, the Recycle Bin and the picker staying on top.
+
 ## Next step
 
-The run's Planner writes `tickets/T1.md` to `T11.md` (with T9b) and `PROGRESS.md` from `SPEC.md` "Run brief" and starts the board.
+Grant: review the draft pull request `jolt/run` → `development`, answer the (A) list above, try the Windows checks. Next queue item: Distill Run 1 (`docs/run-queue.md`, item 4a).

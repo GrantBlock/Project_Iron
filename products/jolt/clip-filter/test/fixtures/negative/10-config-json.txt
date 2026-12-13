@@ -1,0 +1,6 @@
+{
+  "name": "demo-app",
+  "version": "1.4.2",
+  "scripts": { "build": "tsc --noEmit && vite build", "test": "vitest run" },
+  "settings": { "password": "<your-password>", "token": "{{ token }}", "max_tokens": 4096 }
+}

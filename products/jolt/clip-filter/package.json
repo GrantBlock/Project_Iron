@@ -1,0 +1,16 @@
+{
+  "name": "@netting/clip-filter",
+  "version": "0.1.0",
+  "description": "Pure TypeScript secret detector for clipboard text (Jolt). Never returns the matched text.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}
