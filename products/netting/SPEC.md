@@ -451,7 +451,7 @@ Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-
 | --- | --- | --- | --- |
 | R1 | Port forwarding (443/TCP, 3478/UDP) to a reserved LAN address | Headscale control, DERP and STUN for off-site devices | Yes (Google Home app) |
 | R2 | DHCP reservation | The forwards follow the host | Yes |
-| R3 | A public WAN IPv4 (no CGNAT) | Without it, port forwarding can't work | Depends on the ISP |
+| R3 | A public WAN IPv4 (no CGNAT) | Without it, port forwarding can't work | Yes: public IPv4 by DHCP, checked 2026-12-12 (it can change, so dynamic DNS) |
 | R4 | Built-in dynamic-DNS client | Keeps `[headscale-url]` current without a host job | No (use `ddclient` on the host) |
 | R5 | Local admin, no vendor account or cloud management | The off-Google/Apple/Microsoft goal; the same for Netting hardware buyers | No: needs a Google account; managed through Google's services |
 | R6 | Wired 2.5GbE or faster to the host | Shared file transfers to and from the 2 TB store | No: 1 Gbps ports |
@@ -459,6 +459,7 @@ Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-
 | R8 | Firewall logs and rules the admin can read | Pairs with fail2ban; shows what reaches 443 | Limited |
 | R9 | Open firmware with long-term updates | Security over the host's life; a known base for Netting hardware sales | No |
 | R10 | Power-loss recovery (back on by itself) | Always-on host | Yes |
+| R11 | UPnP off | No device on the LAN can open ports to the internet by itself; only the two Netting forwards are open | Can be turned off (on today) |
 
 **Options** `Draft (not yet approved by Grant):`
 
