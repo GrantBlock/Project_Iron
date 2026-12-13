@@ -31,7 +31,10 @@ describe("refState (version 1)", () => {
       view: "list",
       frequent: [],
       history: [],
+      // T6: the Clipboard panel, with no clips in the snapshot
+      clips: { count: 0, filter: "all" },
     });
+    expect(refState(snap({ clips: { count: 3, filter: "code" } })).clips).toEqual({ count: 3, filter: "code" });
     expect(refState(snap({ netting: "unreachable" })).netting).toBe("unreachable");
     expect(refState(snap({ openCollapsed: true, clipboardCollapsed: true })).columns).toEqual({ open: "collapsed", clipboard: "collapsed" });
   });

@@ -42,6 +42,14 @@ export interface ShellSnapshot {
   netting: NettingStatus;
   /** T3: the explorer (absent: the T1/T2 defaults below). */
   explorer?: ExplorerSnapshot;
+  /** T6: the Clipboard panel (absent: no clips, filter "all"). */
+  clips?: ClipsSnapshot;
+}
+
+/** T6: `clips` of the hook (test/T6-CONTRACT.md section 2): the rows after the filters, and the type filter in force. */
+export interface ClipsSnapshot {
+  count: number;
+  filter: "all" | "text" | "images" | "code";
 }
 
 export interface RefStateV1 extends ExplorerSnapshot {
@@ -55,6 +63,8 @@ export interface RefStateV1 extends ExplorerSnapshot {
   activeTab: number;
   /** T2: always the status pill's data-state. */
   netting: NettingStatus;
+  /** T6: exactly { count, filter }. */
+  clips: ClipsSnapshot;
 }
 
 /** A CSS colour value as #RRGGBB upper case when it is a hex colour; an empty value is ACCENT (no stylesheet, e.g. the unit
@@ -84,6 +94,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     view: e?.view ?? "list",
     frequent: (e?.frequent ?? []).map((f) => ({ name: f.name, path: f.path, pinned: f.pinned })),
     history: (e?.history ?? []).map((h) => ({ name: h.name, path: h.path })),
+    clips: { count: s.clips?.count ?? 0, filter: s.clips?.filter ?? "all" },
   };
 }
 

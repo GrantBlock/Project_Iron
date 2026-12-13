@@ -175,3 +175,67 @@
   new MutationObserver(tag3).observe(document, { childList: true, subtree: true });
   document.addEventListener("DOMContentLoaded", tag3);
 })();
+
+// T6 (Lydia, test/T6-proto-shim-additions.js.txt, merged by the Coder): the Clipboard column ids of test/T6-CONTRACT.md
+// sections 1 and 2 and state().clips, read from the prototype's DOM (#cbody) at run time.
+(function () {
+  "use strict";
+  var base = window.__jolt && window.__jolt.state;
+  var ACTIONS = { copy: "clip-action-copy", pin: "clip-action-pin", save: "clip-action-save" };
+
+  function txt(el) {
+    return ((el && el.textContent) || "").replace(/\s+/g, " ").trim();
+  }
+  function setAttr(el, name, value) {
+    if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+
+  function tag6() {
+    var body = document.getElementById("cbody");
+    if (!body) return;
+    setAttr(document.getElementById("sw"), "data-testid", "clip-sync");
+    setAttr(body.querySelector(".clipf"), "data-testid", "clip-filters");
+    var current = "";
+    for (var el = body.firstElementChild; el; el = el.nextElementSibling) {
+      if (el.classList.contains("ph")) {
+        current = /^Pinned/.test(txt(el)) ? "pinned" : "recent";
+        setAttr(el, "data-testid", "clip-section");
+        setAttr(el, "data-section", current);
+      } else if (el.classList.contains("ci")) {
+        setAttr(el, "data-testid", "clip-row");
+        setAttr(el, "data-section", current);
+        setAttr(el, "data-clip-id", el.getAttribute("data-c") || "");
+        setAttr(el, "data-status", "clean");
+        var tx = el.querySelector(".tx");
+        var kind = el.querySelector("img") ? "image" : tx && tx.classList.contains("code") ? "code" : "text";
+        setAttr(el, "data-kind", kind);
+        setAttr(tx, "data-testid", "clip-text");
+        setAttr(el.querySelector(".meta"), "data-testid", "clip-meta");
+        var acts = el.querySelectorAll("[data-ca]");
+        for (var i = 0; i < acts.length; i++) {
+          var id = ACTIONS[acts[i].getAttribute("data-ca")];
+          if (id) {
+            setAttr(acts[i], "data-testid", id);
+            setAttr(acts[i], "role", "button");
+          }
+        }
+      }
+    }
+  }
+
+  function state() {
+    tag6();
+    var s = base ? base() : {};
+    var body = document.getElementById("cbody");
+    var pressed = body && body.querySelector(".clipf button[aria-pressed='true']");
+    s.clips = {
+      count: body ? body.querySelectorAll(".ci").length : 0,
+      filter: pressed ? txt(pressed).toLowerCase() : "all",
+    };
+    return s;
+  }
+
+  window.__jolt = Object.freeze({ state: state });
+  new MutationObserver(tag6).observe(document, { childList: true, subtree: true });
+  document.addEventListener("DOMContentLoaded", tag6);
+})();

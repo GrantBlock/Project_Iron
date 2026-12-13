@@ -14,6 +14,9 @@ import { CONNECTING, type NettingSource, type NettingState } from "./netting";
 import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from "./refState";
 import type { ExplorerSource } from "../explorer/source";
 import { useExplorer } from "../explorer/useExplorer";
+import type { ClipSource } from "../clipboard/source";
+import { ClearDialog, ClipboardHeaderActions, ClipboardPanel } from "../clipboard/ui";
+import { useClipboard } from "../clipboard/useClipboard";
 import { AddressBar, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
 
 /** T1: one folder tab, Shared at the root of Netting (A: T3 adds tabs, paths and their history). */
@@ -51,18 +54,22 @@ export interface ShellProps {
   netting?: NettingSource;
   /** T3: where the explorer gets Shared from (App passes the Electron bridge or the browser build's Agent client). */
   explorer?: ExplorerSource;
+  /** T6: where the Clipboard panel gets the clip history from (App passes the bridge or the browser build's Agent). */
+  clipboard?: ClipSource;
 }
 
-export function Shell({ netting: nettingSource, explorer: explorerSource }: ShellProps = {}) {
+export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
   const [appearance, setAppearance] = useState(false);
   const netting = useNetting(nettingSource).state;
   const x = useExplorer(explorerSource, netting);
+  const refreshDevices = x.refreshDevices;
+  const c = useClipboard({ source: clipSource, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
-  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || appearance);
+  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || appearance || c.confirmClear);
 
   // Delete and F2 on the selection (not while typing or while a dialog is open; never while offline: the actions check).
   const keys = useRef({ x, dialogOpen });
@@ -112,6 +119,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource }: Shel
       frequent: x.frequent.map((f) => ({ name: f.name, path: f.key, pinned: f.pinned })),
       history: x.history.map((h) => ({ name: h.name, path: h.key })),
     },
+    clips: { count: c.count, filter: c.filters.type },
   };
   useEffect(() => installHook(() => ({ ...snap.current!, accent: computedAccent() })), []);
 
@@ -154,8 +162,8 @@ export function Shell({ netting: nettingSource, explorer: explorerSource }: Shel
           )}
           <FileList x={x} />
         </section>
-        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((c) => !c)}>
-          <p className="hint placeholder">No clips yet.</p>
+        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)} actions={<ClipboardHeaderActions c={c} />}>
+          <ClipboardPanel c={c} devices={syncDevices(x.names)} />
         </Pane>
       </div>
 
@@ -174,6 +182,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource }: Shel
       {x.moveBox && <MoveDialog x={x} />}
       {x.trashBox && <TrashDialog x={x} />}
       {x.conflict && <ConflictDialog key={x.conflict.view.path} x={x} />}
+      {c.confirmClear && <ClearDialog c={c} />}
       <Toasts x={x} />
     </div>
   );
@@ -185,18 +194,27 @@ interface PaneProps {
   icon: string;
   collapsed: boolean;
   onToggle: () => void;
+  /** T6: buttons in the header beside the name (Clipboard's Clear), shown while expanded. */
+  actions?: ReactNode;
   children: ReactNode;
+}
+
+/** T6: the PCs the sync switch names (the device list's names; a placeholder until it is known). */
+function syncDevices(names: ReadonlyMap<string, string>): string {
+  const list = [...new Set(names.values())];
+  return list.length ? list.join(", ") : "your PCs";
 }
 
 /** Open or Clipboard: a header with its name and the collapse button; collapsed, a 44 px strip with the icon and the
  *  name written vertically. */
-function Pane({ col, name, icon, collapsed, onToggle, children }: PaneProps) {
+function Pane({ col, name, icon, collapsed, onToggle, actions, children }: PaneProps) {
   const label = `${collapsed ? "Expand" : "Collapse"} ${name}`;
   return (
     <aside className={`pane ${col}${collapsed ? " col" : ""}`} data-col={col} data-testid={`col-${col}`} aria-label={name}>
       <div className="phead">
         {collapsed && <Icon name={icon} size={16} className="picon" />}
         <b className="ptl">{name}</b>
+        {!collapsed && actions && <span className="pacts">{actions}</span>}
         <button type="button" className="pcol" data-testid={`collapse-${col}`} aria-expanded={!collapsed} aria-label={label} title={label} onClick={onToggle}>
           <Icon name={col === "open" ? "panel-left" : "panel-right"} size={16} />
         </button>
