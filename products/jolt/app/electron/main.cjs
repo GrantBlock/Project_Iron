@@ -130,6 +130,9 @@ app.whenReady().then(async () => {
   agentClient = native.createAgentClient({ fetch: (url, init) => globalThis.fetch(url, init), agentUrl });
   // T3: Shared through the Agent's /v1/core/* relay, never core directly.
   const shared = native.createHttpApi((url, init) => globalThis.fetch(url, init), agentUrl);
+  // T4: This PC through the Agent's /v1/local/* (Jolt never touches the disk for This PC itself), and the key-file log (J8).
+  const local = native.createHttpLocalApi((url, init) => globalThis.fetch(url, init), agentUrl);
+  const keyfile = native.createKeyfileLog();
   // Jolt's own session downloads nothing and grants no permission (Jolt asks for none in T1).
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -195,7 +198,7 @@ app.whenReady().then(async () => {
     },
   });
   const hostApps = native.httpHostApps((url, init) => globalThis.fetch(url, init), agentUrl, agentClient);
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, ipcLog });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, ipcLog });
   native.forwardHostApps(hostApps, contents, isAppUrl, () => {
     if (main && !main.isDestroyed()) showMain();
   });
@@ -228,6 +231,8 @@ app.whenReady().then(async () => {
     // T6: what the main process last handed to Electron's clipboard, and the log of the jolt:clipboard-* channels.
     hook.lastClipboardWrite = () => clips.lastWrite();
     hook.clipboardIpcLog = () => clipLog.map((e) => ({ channel: e.channel, json: e.json }));
+    // T4: a copy of the key-file log ({ at, pattern, action }[]).
+    hook.keyfileLog = () => keyfile.entries();
     globalThis.__joltMain = Object.freeze(hook);
   }
 });

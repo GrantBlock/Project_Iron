@@ -19,7 +19,7 @@ import { ClearDialog, ClipboardHeaderActions, ClipboardPanel } from "../clipboar
 import { useClipboard } from "../clipboard/useClipboard";
 import type { HostAppsSource } from "../picker/hostApps";
 import { ApprovalPrompt, useApprovals } from "../picker/Approval";
-import { AddressBar, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
+import { AddressBar, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
 
 /** T1: one folder tab, Shared at the root of Netting (A: T3 adds tabs, paths and their history). */
 export const DEFAULT_TABS: readonly FolderTab[] = [{ id: "tab-1", title: "Shared", path: "netting://shared/" }];
@@ -74,7 +74,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
   const approvals = useApprovals(hostApps);
-  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || appearance || c.confirmClear || approvals.current);
+  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || x.ask || appearance || c.confirmClear || approvals.current);
 
   // T8: a host app's `open`: the item's folder in front with the item selected (Shared items; Local comes with T4).
   const revealItem = x.revealItem;
@@ -133,6 +133,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       view: x.view,
       frequent: x.frequent.map((f) => ({ name: f.name, path: f.key, pinned: f.pinned })),
       history: x.history.map((h) => ({ name: h.name, path: h.key })),
+      keyfileLog: x.keyfileLog,
     },
     clips: { count: c.count, filter: c.filters.type },
   };
@@ -168,11 +169,11 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
           <OpenView x={x} />
         </Pane>
         <Sidebar x={x} />
-        <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.offline}>
+        <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
           <Toolbar x={x} />
-          {x.offline && (
+          {x.staleText && (
             <p className="stale" data-testid="stale-banner" role="note">
-              Netting is offline: showing its last known file list. Changes are off until it is back.
+              {x.staleText}
             </p>
           )}
           <FileList x={x} />
@@ -197,6 +198,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       {x.moveBox && <MoveDialog x={x} />}
       {x.trashBox && <TrashDialog x={x} />}
       {x.conflict && <ConflictDialog key={x.conflict.view.path} x={x} />}
+      {x.ask && !x.conflict && <AskDialog x={x} />}
       {c.confirmClear && <ClearDialog c={c} />}
       {approvals.current && <ApprovalPrompt key={approvals.current.id} reg={approvals.current} busy={approvals.busy} decide={(id, allow) => void approvals.decide(id, allow)} />}
       <Toasts x={x} />

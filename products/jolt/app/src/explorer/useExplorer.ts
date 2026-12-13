@@ -6,13 +6,22 @@
 // What is on screen: `shown` is the folder whose list the files column shows. It changes only once that folder's list is
 // there (a fresh one, or the last one known while Netting is offline), so activePath always matches the rows.
 // Writes go through the Agent's /v1/core/* relay (api.ts); none is attempted while Netting is unreachable (J2).
+// T4: a location is a Shared path ("/a") or a PC folder ("pc-1:/a": This PC through the Agent's /v1/local/* (local.ts), another
+// device through core/peer, read only). This PC works whatever Netting does. Copy and move across the sides (drag, Copy/Cut +
+// Paste, Share to Netting) go through `transfer` below: the rules are transfer.ts, the clash prompt clash.ts, the key-file
+// warning keyfile.ts (test/T4-CONTRACT.md sections 4–7).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Item } from "../contract";
+import type { Device, Item } from "../contract";
 import { ApiError, type SharedApi } from "./api";
-import { copyName, deviceNames, fromLabel, itemFrom, sortItems, fileKind, type DeviceNames, type SortKey } from "./format";
+import { findClashes, resolveClash, type ClashChoice } from "./clash";
+import { copyName, dateText, deviceNames, fromLabel, itemFrom, sortItems, fileKind, type DeviceNames, type SortKey } from "./format";
 import { emptyMemory, frequentList, historyList, isPinned, recordOpen, togglePin, type ExplorerMemory } from "./frequent";
 import { activeNav, backActive, canBack, canForward, closeTab, createTabs, forwardActive, navigateActive, openTab, selectTab, type Tabs } from "./history";
-import { ROOT, ancestors, fromActive, join, isSharedPath, nameOf, nameProblem, parentOf, parseDestination, toActive, under } from "./paths";
+import { keyFileMatches, keyFilePattern, type KeyPattern } from "./keyfile";
+import type { LocalInfo } from "./local";
+import { ROOT, ancestors, fromActive, innerOf, isLocation, isRoot, join, isSharedPath, nameOf, nameProblem, parentOf, parseDestination, pcOf, rootOf, toActive, under } from "./paths";
+import { displayPath, isProtectedRel } from "./pcpaths";
+import { decideDrag, decidePaste, dropCheck, warnsKeyFiles, type Side } from "./transfer";
 import { conflictView, performChoice, type ConflictChoice, type ConflictView } from "./resolve";
 import type { ExplorerSource, PickedFile } from "./source";
 
@@ -51,6 +60,33 @@ export interface TrashEntry {
   path: string;
 }
 
+/** T4: a question the page asks before a transfer (test/T4-CONTRACT.md section 1, Dialogs). */
+export type Ask =
+  | { kind: "key"; names: string[] }
+  | { kind: "move"; title: string; text: string }
+  | { kind: "clash"; name: string; folder: string };
+export interface AskBox {
+  ask: Ask;
+  answer(choice: string): void;
+}
+
+/** T4 (J8): one entry of the key-file log: never a name, a path or content. */
+export interface KeyfileEntry {
+  at: string;
+  pattern: KeyPattern;
+  action: "warned" | "copy-anyway" | "cancelled";
+}
+
+/** T4: what a drag carries (set on dragstart, read on drop). */
+export interface DragLoad {
+  items: Item[];
+}
+
+export const READ_ONLY_TEXT = "Other devices are read only in this version: nothing was changed.";
+export const OFFLINE_TEXT = "Netting is offline: nothing was copied. Try again when it is back.";
+/** A placeholder file the page writes and trashes to make an empty folder on This PC (the Agent has no local mkdir, ISSUES 21). */
+export const FOLDER_PLACEHOLDER = ".jolt-new-folder";
+
 export interface TabInfo {
   id: string;
   title: string;
@@ -86,6 +122,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const offlineRef = useRef(offline);
   offlineRef.current = offline;
   const api = useMemo(() => guard(source?.api ?? NO_API, () => offlineRef.current), [source]);
+  const local = source?.local;
 
   // ---- tabs and navigation ----
   const tabSeq = useRef(1);
@@ -94,6 +131,14 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const current = nav.current;
   const currentRef = useRef(current);
   currentRef.current = current;
+
+  // ---- This PC and the devices ----
+  const [pcInfo, setPcInfo] = useState<LocalInfo | null>(null);
+  const pcRef = useRef(pcInfo);
+  pcRef.current = pcInfo;
+  const [devices, setDevices] = useState<Device[]>([]);
+  const devicesRef = useRef(devices);
+  devicesRef.current = devices;
 
   // ---- lists ----
   const cache = useRef(new Map<string, Item[]>());
@@ -107,13 +152,15 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const loads = useRef(new Map<string, number>());
 
   const [memory, setMemory] = useState<ExplorerMemory>(() => source?.memory ?? emptyMemory());
-  const [names, setNames] = useState<DeviceNames>(() => new Map());
+  const [devNames, setNames] = useState<DeviceNames>(() => new Map());
+  // This PC's own id -> name, also while Netting (and so /v1/devices) is unreachable.
+  const names = useMemo<DeviceNames>(() => (pcInfo && !devNames.has(pcInfo.deviceId) ? new Map([...devNames, [pcInfo.deviceId, pcInfo.pc]]) : devNames), [devNames, pcInfo]);
   const namesRef = useRef(names);
   namesRef.current = names;
-  const [thisPc, setThisPc] = useState("this PC");
+  const thisPc = pcInfo?.pc ?? "this PC";
   const thisPcRef = useRef(thisPc);
   thisPcRef.current = thisPc;
-  const [offlineDevices, setOfflineDevices] = useState<string[]>([]);
+  const offlineDevices = useMemo(() => devices.filter((d) => !d.online && d.id !== pcInfo?.deviceId).map((d) => d.name), [devices, pcInfo]);
 
   const [selection, setSelection] = useState<string[]>([]);
   const selectionRef = useRef(selection);
@@ -123,7 +170,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Item[] | null>(null);
-  const [clip, setClip] = useState<{ mode: "cut" | "copy"; paths: string[] } | null>(null);
+  const [clip, setClip] = useState<{ mode: "cut" | "copy"; items: Item[] } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [sections, setSections] = useState<Record<SectionKey, boolean>>({ frequent: true, history: false, shared: true, pc: true, devices: true });
   const [trashLog, setTrashLog] = useState<TrashEntry[]>([]);
@@ -135,6 +182,9 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const [conflicts, setConflicts] = useState<ConflictBox[]>([]);
   const [status, setStatus] = useState<Toast | null>(null);
   const [alertMsg, setAlertMsg] = useState<Toast | null>(null);
+  const [askBox, setAskBox] = useState<AskBox | null>(null);
+  const [keyfileLog, setKeyfileLog] = useState<KeyfileEntry[]>([]);
+  const drag = useRef<DragLoad | null>(null);
   const toastSeq = useRef(0);
 
   const say = useCallback((text: string) => setStatus({ id: ++toastSeq.current, text }), []);
@@ -160,12 +210,98 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     source?.saveMemory(memory);
   }, [memory, source]);
 
+  // ---- sides: where a location is, and how it is read and written ----
+  const sideOfLoc = useCallback((loc: string): Side => {
+    const pc = pcOf(loc);
+    if (pc === null) return "shared";
+    return pc === thisPcRef.current ? "pc" : "device";
+  }, []);
+  const deviceOf = useCallback((loc: string): Device | undefined => {
+    const pc = pcOf(loc);
+    return pc === null ? undefined : devicesRef.current.find((d) => d.name === pc && d.id !== pcRef.current?.deviceId);
+  }, []);
+  const needLocal = useCallback(() => {
+    if (!local) throw new ApiError(0, "agent_unreachable", "This PC is not reachable: the Netting Agent did not answer.");
+    return local;
+  }, [local]);
+  const needDevice = useCallback(
+    (loc: string): Device => {
+      const d = deviceOf(loc);
+      if (!d) throw new ApiError(404, "not_found", `${pcOf(loc) ?? "That device"} is not one of the other PCs Jolt knows.`);
+      return d;
+    },
+    [deviceOf],
+  );
+
+  /** A folder's items with `path` = their location (`pc-1:/a/b.txt` for a PC); `stale`: a device's last-known list. */
+  const listLoc = useCallback(
+    async (loc: string): Promise<{ items: Item[]; stale?: boolean }> => {
+      const side = sideOfLoc(loc);
+      if (side === "shared") return { items: await api.list(loc) };
+      const pc = pcOf(loc)!;
+      if (side === "pc") {
+        const items = await needLocal().list(innerOf(loc));
+        return { items: items.filter((i) => !isProtectedRel(i.path)).map((i) => ({ ...i, path: `${pc}:${i.path}` })) };
+      }
+      const r = await api.peerList(needDevice(loc).id, innerOf(loc));
+      return { items: r.items.map((i) => ({ ...i, path: `${pc}:${i.path}` })), stale: r.stale };
+    },
+    [api, sideOfLoc, needLocal, needDevice],
+  );
+  const readLoc = useCallback(
+    (loc: string): Promise<Uint8Array> => {
+      const side = sideOfLoc(loc);
+      if (side === "shared") return api.read(loc);
+      if (side === "pc") return needLocal().read(innerOf(loc));
+      return api.peerRead(needDevice(loc).id, innerOf(loc));
+    },
+    [api, sideOfLoc, needLocal, needDevice],
+  );
+  const writeLoc = useCallback(
+    async (loc: string, bytes: Uint8Array): Promise<void> => {
+      const side = sideOfLoc(loc);
+      if (side === "shared") await api.put(loc, bytes);
+      else if (side === "pc") await needLocal().write(innerOf(loc), bytes);
+      else throw new ApiError(403, "read_only", READ_ONLY_TEXT);
+    },
+    [api, sideOfLoc, needLocal],
+  );
+  const mkdirLoc = useCallback(
+    async (loc: string): Promise<void> => {
+      const side = sideOfLoc(loc);
+      if (side === "shared") await api.mkdir(loc);
+      else if (side === "pc") {
+        // The Agent has no local mkdir (A, ISSUES 21): a placeholder written into the folder makes it, then goes to the Recycle Bin.
+        const l = needLocal();
+        const placeholder = `${innerOf(join(loc, FOLDER_PLACEHOLDER))}`;
+        await l.write(placeholder, new Uint8Array());
+        await l.trash(placeholder);
+      } else throw new ApiError(403, "read_only", READ_ONLY_TEXT);
+    },
+    [api, sideOfLoc, needLocal],
+  );
+  const trashLoc = useCallback(
+    async (loc: string): Promise<void> => {
+      const side = sideOfLoc(loc);
+      if (side === "shared") {
+        const t = await api.trash(loc);
+        setTrashLog((log) => [{ id: t.id, name: nameOf(loc), path: loc }, ...log]);
+      } else if (side === "pc") await needLocal().trash(innerOf(loc));
+      else throw new ApiError(403, "read_only", READ_ONLY_TEXT);
+    },
+    [api, sideOfLoc, needLocal],
+  );
+
   // ---- loading folders ----
+  const reloadDevice = useRef<(name: string) => void>(() => undefined);
   const refreshDevices = useCallback(async () => {
     try {
       const list = await api.devices();
+      const before = new Map(devicesRef.current.map((d) => [d.name, d.online]));
+      devicesRef.current = list;
+      setDevices(list);
       setNames(deviceNames(list));
-      setOfflineDevices(list.filter((d) => !d.online).map((d) => d.name));
+      for (const d of list) if (before.has(d.name) && before.get(d.name) !== d.online) reloadDevice.current(d.name);
     } catch {
       /* keep the names we have */
     }
@@ -176,7 +312,14 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       const seq = (loads.current.get(path) ?? 0) + 1;
       loads.current.set(path, seq);
       try {
-        const items = await api.list(path);
+        if (pcOf(path) !== null && !pcRef.current && local) {
+          const info = await local.info();
+          pcRef.current = info;
+          thisPcRef.current = info.pc;
+          setPcInfo(info);
+        }
+        if (sideOfLoc(path) === "device" && !deviceOf(path)) await refreshDevices();
+        const { items } = await listLoc(path);
         if (loads.current.get(path) !== seq) return items;
         cache.current.set(path, items);
         setCacheTick((n) => n + 1);
@@ -190,8 +333,45 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         return null;
       }
     },
-    [api, refreshDevices],
+    [listLoc, refreshDevices, sideOfLoc, deviceOf, local],
   );
+  reloadDevice.current = (name: string) => {
+    for (const p of cache.current.keys()) if (pcOf(p) === name) void load(p);
+    if (pcOf(currentRef.current) === name) void load(currentRef.current);
+  };
+
+  // This PC: the Agent's device name and Local root, asked until the Agent answers; then its root's folders (the tree).
+  useEffect(() => {
+    if (!local) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
+      local.info().then(
+        (info) => {
+          if (!live) return;
+          pcRef.current = info;
+          thisPcRef.current = info.pc;
+          setPcInfo(info);
+          void load(`${info.pc}:/`);
+        },
+        () => {
+          if (live) timer = setTimeout(ask, 2000);
+        },
+      );
+    };
+    ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [local, load]);
+
+  // The devices' online marks follow core within a few seconds (the Agent's stream carries no device events, A).
+  useEffect(() => {
+    if (netting !== "connected") return;
+    const t = setInterval(() => void refreshDevices(), 2000);
+    return () => clearInterval(t);
+  }, [netting, refreshDevices]);
 
   // The folder in front: its last known list at once, then a fresh one.
   useEffect(() => {
@@ -224,15 +404,12 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     void refreshDevices();
     void load(currentRef.current);
     if (currentRef.current !== ROOT) void load(ROOT);
-    for (const p of cache.current.keys()) if (p !== ROOT && p !== currentRef.current) void load(p);
-    api.thisDevice().then(
-      (d) => setThisPc(d.name),
-      () => undefined,
-    );
-  }, [netting, api, load, refreshDevices]);
+    for (const p of cache.current.keys()) if (p !== ROOT && p !== currentRef.current && sideOfLoc(p) !== "pc") void load(p);
+  }, [netting, load, refreshDevices, sideOfLoc]);
 
-  // Live updates: the Agent's item.changed (core fs.changed). Reload the folder in front when the change is in it, and any
-  // other folder we know whose entry changed (the tree). A few events in a row (a move sends two) make one reload.
+  // Live updates: the Agent's item.changed (core fs.changed, or a change of This PC with its OS path). Reload the folder in
+  // front when the change is in it, and any other folder we know whose entry changed (the tree). A few events in a row (a
+  // move sends two) make one reload.
   useEffect(() => {
     if (!source) return;
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -246,12 +423,14 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         }, 60),
       );
     };
-    const off = source.onChanged((p) => {
+    const off = source.onChanged((raw) => {
       const front = currentRef.current;
-      if (!p) {
+      if (!raw) {
         soon(front);
         return;
       }
+      const info = pcRef.current;
+      const p = (info && displayPath(info.pc, info.root, raw)) || raw;
       if (under(p, front)) soon(front);
       const parent = parentOf(p);
       if (parent !== front && cache.current.has(parent)) soon(parent);
@@ -264,6 +443,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   }, [source, load]);
 
   // ---- search ----
+  const shownSide = sideOfLoc(shown.path);
   useEffect(() => {
     const q = query.trim();
     if (!q) {
@@ -271,6 +451,12 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       return;
     }
     let live = true;
+    // This PC and the devices: the folder on screen, by name (Netting's search is Shared's).
+    if (shownSide !== "shared") {
+      const needle = q.toLowerCase();
+      setResults(shownRef.current.items.filter((i) => i.name.toLowerCase().includes(needle)));
+      return;
+    }
     const t = setTimeout(() => {
       api.search(q).then(
         (items) => live && setResults(items.filter((i) => i.kind === "file")),
@@ -281,7 +467,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       live = false;
       clearTimeout(t);
     };
-  }, [query, api]);
+  }, [query, api, shownSide]);
 
   // ---- what the files column lists ----
   const rows = useMemo(() => (results ? sortItems(results, sort.key, sort.dir, names) : sortItems(shown.items, sort.key, sort.dir, names)), [results, shown.items, sort, names]);
@@ -305,7 +491,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     let url: string | undefined;
     if ((kind === "text" && item.size <= MAX_PREVIEW_TEXT) || (kind === "image" && item.size <= MAX_PREVIEW_IMAGE)) {
       setOpen({ item, kind, loading: true });
-      api.read(item.path).then(
+      readLoc(item.path).then(
         (bytes) => {
           if (!live) return;
           if (kind === "text") {
@@ -325,16 +511,16 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       if (url) URL.revokeObjectURL(url);
     };
     // openKey stands for `single`.
-  }, [openKey, api]);
+  }, [openKey, readLoc]);
 
   // ---- navigation actions ----
   const go = useCallback((path: string) => {
-    if (!isSharedPath(path)) return;
+    if (!isLocation(path)) return;
     setTabs((s) => {
       const t = navigateActive(s.t, path);
       return t === s.t ? s : { ids: s.ids, t };
     });
-    if (path !== currentRef.current && path !== ROOT) setMemory((m) => recordOpen(m, toActive(path)));
+    if (path !== currentRef.current && !isRoot(path)) setMemory((m) => recordOpen(m, toActive(path)));
     setQuery("");
   }, []);
   /** T8: show the Shared item at `path` (its folder in front, the item selected). */
@@ -352,7 +538,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const back = useCallback(() => setTabs((s) => ({ ids: s.ids, t: backActive(s.t) })), []);
   const forward = useCallback(() => setTabs((s) => ({ ids: s.ids, t: forwardActive(s.t) })), []);
   const up = useCallback(() => {
-    if (currentRef.current !== ROOT) go(parentOf(currentRef.current));
+    if (!isRoot(currentRef.current)) go(parentOf(currentRef.current));
   }, [go]);
   const refresh = useCallback(() => {
     void load(currentRef.current);
@@ -402,7 +588,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     [go],
   );
 
-  // ---- writes (never while offline) ----
+  // ---- writes (Shared: never while offline; another device: never) ----
   const afterWrite = useCallback(
     (...folders: string[]) => {
       const set = new Set([currentRef.current, ...folders]);
@@ -420,10 +606,15 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   );
 
   const listed = (folder: string) => cache.current.get(folder) ?? [];
+  /** The folder in front cannot be written: Shared while Netting is unreachable, or another device (read only). */
+  const frontBlocked = useCallback(() => {
+    const side = sideOfLoc(currentRef.current);
+    return side === "device" || (side === "shared" && offlineRef.current);
+  }, [sideOfLoc]);
 
   const commitName = useCallback(
     async (box: NameBox, value: string) => {
-      if (offlineRef.current) return;
+      if (frontBlocked()) return;
       const problem = nameProblem(value);
       if (problem) {
         warn(problem);
@@ -436,7 +627,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         if (name === item.name) return;
         const folder = parentOf(item.path);
         try {
-          await api.move(item.path, join(folder, name));
+          if (sideOfLoc(item.path) === "pc") {
+            if (listed(folder).some((i) => i.name === name)) throw new ApiError(409, "exists", "exists");
+            await needLocal().rename(innerOf(item.path), name);
+          } else await api.move(item.path, join(folder, name));
           setSelection([name]);
         } catch (e) {
           if (e instanceof ApiError && e.status === 409) warn(`“${name}” already exists in this folder. Nothing was renamed.`);
@@ -451,8 +645,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         return;
       }
       try {
-        if (box.mode === "folder") await api.mkdir(join(folder, name));
-        else await api.put(join(folder, name), new TextEncoder().encode(`# ${name.replace(/\.(md|markdown)$/i, "")}\n`));
+        if (box.mode === "folder") await mkdirLoc(join(folder, name));
+        else await writeLoc(join(folder, name), new TextEncoder().encode(`# ${name.replace(/\.(md|markdown)$/i, "")}\n`));
         if (currentRef.current === folder) {
           setSelection([name]);
           anchor.current = name;
@@ -462,22 +656,25 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       }
       afterWrite(folder);
     },
-    [api, afterWrite, fail, warn],
+    [api, afterWrite, fail, warn, frontBlocked, sideOfLoc, needLocal, mkdirLoc, writeLoc],
   );
 
-  const startNew = useCallback((mode: "folder" | "markdown") => {
-    if (offlineRef.current) return;
-    setNameBox({ mode, initial: mode === "folder" ? "New folder" : "Untitled.md" });
-  }, []);
+  const startNew = useCallback(
+    (mode: "folder" | "markdown") => {
+      if (frontBlocked()) return;
+      setNameBox({ mode, initial: mode === "folder" ? "New folder" : "Untitled.md" });
+    },
+    [frontBlocked],
+  );
 
   const startRename = useCallback(() => {
-    if (offlineRef.current || selectedRef.current.length !== 1) return;
+    if (frontBlocked() || selectedRef.current.length !== 1) return;
     const target = selectedRef.current[0]!;
     setNameBox({ mode: "rename", initial: target.name, target });
-  }, []);
+  }, [frontBlocked]);
 
   const deleteSelected = useCallback(async () => {
-    if (offlineRef.current) return;
+    if (frontBlocked()) return;
     const items = selectedRef.current;
     if (items.length === 0) return;
     const gone = new Set(items.map((i) => i.path));
@@ -486,14 +683,13 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     setSelection([]);
     for (const item of items) {
       try {
-        const t = await api.trash(item.path);
-        setTrashLog((log) => [{ id: t.id, name: item.name, path: item.path }, ...log]);
+        await trashLoc(item.path);
       } catch (e) {
         fail(e, `Delete ${item.name}`);
       }
     }
     afterWrite(...items.map((i) => parentOf(i.path)));
-  }, [api, afterWrite, fail]);
+  }, [afterWrite, fail, frontBlocked, trashLoc]);
 
   const restore = useCallback(
     async (entry: TrashEntry) => {
@@ -515,35 +711,267 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     (mode: "cut" | "copy") => {
       const items = selectedRef.current;
       if (items.length === 0) return;
-      setClip({ mode, paths: items.map((i) => i.path) });
+      if (mode === "cut" && sideOfLoc(items[0]!.path) === "device") {
+        warn(READ_ONLY_TEXT);
+        return;
+      }
+      setClip({ mode, items: [...items] });
       say(`${items.length === 1 ? items[0]!.name : `${items.length} items`} ${mode === "cut" ? "cut" : "copied"}: Paste puts ${items.length === 1 ? "it" : "them"} in the folder you open.`);
     },
-    [say],
+    [say, warn, sideOfLoc],
+  );
+
+  // ---- T4: copy and move across the sides (test/T4-CONTRACT.md section 4) ----
+  const askUser = useCallback((ask: Ask): Promise<string> => new Promise((resolve) => setAskBox({ ask, answer: (choice) => {
+    setAskBox(null);
+    resolve(choice);
+  } })), []);
+
+  const logKey = useCallback(
+    (patterns: KeyPattern[], action: KeyfileEntry["action"]) => {
+      const at = new Date().toISOString();
+      const entries = patterns.map((pattern) => ({ at, pattern, action }));
+      setKeyfileLog((log) => [...log, ...entries]);
+      for (const e of entries) source?.reportKeyfile?.(e);
+    },
+    [source],
+  );
+
+  /** Every file and folder of the items, top item first (pre-order); `rel` is the path from the item's own folder. */
+  const expand = useCallback(
+    async (item: Item): Promise<{ src: string; rel: string; kind: "file" | "folder"; empty?: boolean }[]> => {
+      if (item.kind === "file") return [{ src: item.path, rel: item.name, kind: "file" }];
+      const out: { src: string; rel: string; kind: "file" | "folder"; empty?: boolean }[] = [];
+      const walk = async (loc: string, rel: string, depth: number) => {
+        if (depth > 32) throw new ApiError(400, "too_deep", `${item.name} has folders more than 32 deep.`);
+        const { items } = await listLoc(loc);
+        out.push({ src: loc, rel, kind: "folder", empty: items.length === 0 });
+        for (const child of items) {
+          if (child.kind === "folder") await walk(child.path, `${rel}/${child.name}`, depth + 1);
+          else out.push({ src: child.path, rel: `${rel}/${child.name}`, kind: "file" });
+        }
+      };
+      await walk(item.path, item.name, 0);
+      return out;
+    },
+    [listLoc],
+  );
+
+  const pasteWithinShared = useCallback(
+    async (mode: "cut" | "copy", items: Item[], folder: string) => {
+      const taken = new Set(listed(folder).map((i) => i.name));
+      for (const item of items) {
+        const from = item.path;
+        let name = nameOf(from);
+        if (mode === "copy" && taken.has(name)) name = copyName(name, "copy", (n) => taken.has(n));
+        const to = join(folder, name);
+        try {
+          if (mode === "cut") {
+            if (to !== from) await api.move(from, to);
+          } else await api.copy(from, to);
+          taken.add(name);
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 409) warn(`“${name}” already exists in ${folder === currentRef.current ? "this folder" : nameOf(folder)}.`);
+          else fail(e, mode === "cut" ? "Move" : "Paste");
+        }
+      }
+      afterWrite(folder, ...items.map((i) => parentOf(i.path)));
+    },
+    [api, afterWrite, fail, warn],
+  );
+
+  const sideLabel = (loc: string): string => (sideOfLoc(loc) === "shared" ? (loc === ROOT ? "Shared" : `Shared · ${nameOf(loc)}`) : nameOf(loc));
+
+  /**
+   * Copy or move `items` into the folder `target`. `how`: a drag (Shift held or not) or a Paste (after Cut or Copy).
+   * Order of prompts (A): key-file warning -> Move question -> one clash prompt per clashing item; Cancel stops it all, and
+   * nothing is written before the questions are answered. A move removes each original only after all of it was copied.
+   */
+  const transfer = useCallback(
+    async (items: Item[], target: string, how: { drag: true; shift: boolean } | { drag: false; cut: boolean }, opts: { share?: boolean } = {}): Promise<boolean> => {
+      if (items.length === 0 || !isLocation(target)) return false;
+      const src = sideOfLoc(items[0]!.path);
+      const tgt = sideOfLoc(target);
+      const d = how.drag ? decideDrag({ source: src, target: tgt, shift: how.shift }) : decidePaste({ source: src, target: tgt, cut: how.cut });
+      // Netting unreachable: nothing to or from Shared or another device leaves the page (J2).
+      if (offlineRef.current && (src !== "pc" || tgt !== "pc")) {
+        warn(OFFLINE_TEXT);
+        return false;
+      }
+      if (d.action === "refuse") {
+        warn(READ_ONLY_TEXT);
+        return false;
+      }
+      if (src === "device") {
+        const dev = deviceOf(items[0]!.path);
+        if (!dev?.online) {
+          warn(`${pcOf(items[0]!.path)} is offline: its files cannot be copied until it is back. Nothing was copied.`);
+          return false;
+        }
+      }
+      let list = items;
+      if (src === tgt && d.action === "move") {
+        const check = dropCheck(list.map((i) => ({ path: i.path, kind: i.kind })), target);
+        if (check !== "ok") return false;
+        list = list.filter((i) => parentOf(i.path) !== target);
+        if (src === "shared") {
+          await pasteWithinShared("cut", list, target);
+          return true;
+        }
+      }
+      if (src === "shared" && tgt === "shared") {
+        await pasteWithinShared("copy", list, target);
+        return true;
+      }
+
+      // The whole tree of what is copied, before anything is asked or written.
+      let plan: { item: Item; entries: Awaited<ReturnType<typeof expand>> }[];
+      try {
+        plan = [];
+        for (const item of list) plan.push({ item, entries: await expand(item) });
+      } catch (e) {
+        fail(e, "Copy");
+        return false;
+      }
+
+      // J8: a key or secrets file going into Shared from outside it, also inside a folder.
+      if (warnsKeyFiles(src, tgt)) {
+        const files = plan.flatMap((p) => p.entries.filter((e) => e.kind === "file").map((e) => nameOf(e.src)));
+        const patterns = files.map((n) => keyFilePattern(n)).filter((p): p is KeyPattern => p !== null);
+        if (patterns.length > 0) {
+          logKey(patterns, "warned");
+          const choice = await askUser({ kind: "key", names: keyFileMatches(files).map((m) => m.name) });
+          logKey(patterns, choice === "copy-anyway" ? "copy-anyway" : "cancelled");
+          if (choice !== "copy-anyway") return false;
+        }
+      }
+
+      const move = d.action === "move";
+      if (d.confirm) {
+        const n = list.length;
+        const what = n === 1 ? list[0]!.name : `${n} items`;
+        const choice = await askUser({
+          kind: "move",
+          title: `Move ${what} to ${sideLabel(target)}?`,
+          text: `${what} ${n === 1 ? "is" : "are"} copied to ${sideLabel(target)} first. The original${n === 1 ? " is" : "s are"} removed after ${n === 1 ? "it is" : "they are"} copied.`,
+        });
+        if (choice !== "move") return false;
+      }
+
+      // Clashes against a fresh list of the target folder, one prompt per clashing item, in list order.
+      let existing: string[] = [];
+      try {
+        existing = (await listLoc(target)).items.map((i) => i.name);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) {
+          fail(e, "Copy");
+          return false;
+        }
+      }
+      const taken = [...existing];
+      const clashing = new Set(findClashes(list.map((i) => i.name), existing).map((n) => n.toLowerCase()));
+      const writes: { item: Item; entries: (typeof plan)[number]["entries"]; name: string; replace: boolean }[] = [];
+      for (const p of plan) {
+        const name = p.item.name;
+        if (src === tgt && parentOf(p.item.path) === target) {
+          // A copy into its own folder: a new name, as Copy/Paste in Shared does (T3).
+          const fresh = copyName(name, "copy", (c) => taken.some((t) => t.toLowerCase() === c.toLowerCase()));
+          taken.push(fresh);
+          writes.push({ ...p, name: fresh, replace: false });
+          continue;
+        }
+        if (!clashing.has(name.toLowerCase())) {
+          taken.push(name);
+          writes.push({ ...p, name, replace: false });
+          continue;
+        }
+        const choice = (await askUser({ kind: "clash", name, folder: sideLabel(target) })) as ClashChoice;
+        const r = resolveClash(name, taken, choice === "keep-both" || choice === "replace" ? choice : "skip");
+        if (r.action === "skip") continue;
+        taken.push(r.name);
+        writes.push({ ...p, name: r.name, replace: !!r.replace });
+      }
+
+      let done = 0;
+      try {
+        if (opts.share && writes.length > 0) {
+          try {
+            await api.mkdir(target);
+          } catch (e) {
+            if (!(e instanceof ApiError && e.status === 409)) throw e;
+          }
+        }
+        for (const w of writes) {
+          const dest = join(target, w.name);
+          if (w.replace) await trashLoc(dest);
+          for (const e of w.entries) {
+            const to = join(target, w.name + e.rel.slice(w.item.name.length));
+            if (e.kind === "folder") {
+              if (tgt === "shared") await mkdirLoc(to);
+              else if (e.empty) await mkdirLoc(to);
+            } else await writeLoc(to, await readLoc(e.src));
+          }
+          if (move) await trashLoc(w.item.path);
+          done++;
+        }
+      } catch (e) {
+        const left = move ? " The original was not removed." : "";
+        warn(`${move ? "Move" : "Copy"} stopped: ${textOf(e)}${left}`);
+        afterWrite(target, ...list.map((i) => parentOf(i.path)));
+        return false;
+      }
+      if (move && how.drag === false) setClip(null);
+      afterWrite(target, ...list.map((i) => parentOf(i.path)));
+      if (opts.share && done > 0) say(`${done === 1 ? writes[0]!.name : `${done} items`} shared to Netting · Inbox`);
+      else if (done > 0) say(`${done === 1 ? writes[0]!.name : `${done} items`} ${move ? "moved" : "copied"} to ${sideLabel(target)}.`);
+      return done > 0;
+    },
+    [sideOfLoc, deviceOf, warn, say, fail, expand, listLoc, readLoc, writeLoc, mkdirLoc, trashLoc, askUser, logKey, pasteWithinShared, afterWrite, api],
   );
 
   const paste = useCallback(async () => {
-    if (offlineRef.current || !clip) return;
+    if (!clip || frontBlocked()) return;
     const folder = currentRef.current;
-    const taken = new Set(listed(folder).map((i) => i.name));
-    for (const from of clip.paths) {
-      let name = nameOf(from);
-      if (clip.mode === "copy" && taken.has(name)) {
-        name = copyName(name, "copy", (n) => taken.has(n));
-      }
-      const to = join(folder, name);
-      try {
-        if (clip.mode === "cut") {
-          if (to !== from) await api.move(from, to);
-        } else await api.copy(from, to);
-        taken.add(name);
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 409) warn(`“${name}” already exists in this folder.`);
-        else fail(e, "Paste");
-      }
+    if (sideOfLoc(clip.items[0]!.path) === "shared" && sideOfLoc(folder) === "shared") {
+      await pasteWithinShared(clip.mode, clip.items, folder);
+      if (clip.mode === "cut") setClip(null);
+      return;
     }
-    if (clip.mode === "cut") setClip(null);
-    afterWrite(...clip.paths.map(parentOf));
-  }, [api, clip, afterWrite, fail, warn]);
+    await transfer(clip.items, folder, { drag: false, cut: clip.mode === "cut" });
+  }, [clip, frontBlocked, sideOfLoc, pasteWithinShared, transfer]);
+
+  /** Share to Netting: a copy of the selected This PC items into Shared /Inbox (A: the original stays). */
+  const shareSelected = useCallback(async () => {
+    const items = selectedRef.current;
+    if (items.length === 0 || sideOfLoc(items[0]!.path) !== "pc") return;
+    await transfer(items, "/Inbox", { drag: false, cut: false }, { share: true });
+  }, [sideOfLoc, transfer]);
+
+  // Drag and drop: rows and tiles start it, sidebar rows and folder rows take it.
+  const startDrag = useCallback((item: Item): DragLoad => {
+    let items = selectedRef.current;
+    if (!items.some((i) => i.path === item.path)) {
+      anchor.current = item.name;
+      setSelection([item.name]);
+      items = [item];
+    }
+    const load: DragLoad = { items: [...items] };
+    drag.current = load;
+    return load;
+  }, []);
+  const endDrag = useCallback(() => {
+    drag.current = null;
+  }, []);
+  const dragging = useCallback(() => drag.current !== null, []);
+  const dropOn = useCallback(
+    (target: string, shift: boolean) => {
+      const load = drag.current;
+      drag.current = null;
+      if (!load) return;
+      void transfer(load.items, target, { drag: true, shift });
+    },
+    [transfer],
+  );
 
   const moveTo = useCallback(
     async (text: string): Promise<boolean> => {
@@ -581,7 +1009,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       return;
     }
     try {
-      const bytes = await api.read(item.path);
+      const bytes = await readLoc(item.path);
       if (source?.saveFile) {
         await source.saveFile(item.name, bytes);
         return;
@@ -598,7 +1026,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     } catch (e) {
       fail(e, "Download");
     }
-  }, [api, source, fail, warn]);
+  }, [readLoc, source, fail, warn]);
 
   // ---- conflicts ----
   const showConflict = useCallback((view: ConflictView, perform: (choice: ConflictChoice) => Promise<void>): Promise<ConflictChoice> => {
@@ -622,9 +1050,25 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
 
   const uploadFiles = useCallback(
     async (files: PickedFile[]) => {
-      if (offlineRef.current || files.length === 0) return;
+      if (frontBlocked() || files.length === 0) return;
       const folder = currentRef.current;
       const listing = listed(folder);
+      if (sideOfLoc(folder) === "pc") {
+        // This PC: a local copy of each picked file, under a free name.
+        const taken = listing.map((i) => i.name);
+        for (const f of files) {
+          const r = resolveClash(f.name, taken, "keep-both");
+          if (r.action !== "write") continue;
+          taken.push(r.name);
+          try {
+            await writeLoc(join(folder, r.name), f.bytes);
+          } catch (e) {
+            fail(e, `Add ${f.name}`);
+          }
+        }
+        afterWrite(folder);
+        return;
+      }
       for (const f of files) {
         const path = join(folder, f.name);
         if (!isSharedPath(path)) {
@@ -678,11 +1122,11 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       }
       afterWrite(folder);
     },
-    [api, afterWrite, fail, warn, showConflict],
+    [api, afterWrite, fail, warn, showConflict, frontBlocked, sideOfLoc, writeLoc],
   );
 
   const addFiles = useCallback(async (): Promise<"input" | "done"> => {
-    if (offlineRef.current) return "done";
+    if (frontBlocked()) return "done";
     if (!source?.pick) return "input";
     try {
       await uploadFiles(await source.pick());
@@ -690,7 +1134,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       fail(e, "Add files");
     }
     return "done";
-  }, [source, uploadFiles, fail]);
+  }, [source, uploadFiles, fail, frontBlocked]);
 
   // resolveConflict (Electron): the main process asks, the window shows, the main process performs the choice.
   useEffect(() => {
@@ -711,10 +1155,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
 
   // ---- sidebar ----
   const togglePinKey = useCallback((key: string) => {
-    setMemory((m) => {
-      const next = togglePin(m, key);
-      return next;
-    });
+    setMemory((m) => togglePin(m, key));
   }, []);
   const toggleSection = useCallback((k: SectionKey) => setSections((s) => ({ ...s, [k]: !s[k] })), []);
   const toggleTree = useCallback(
@@ -733,11 +1174,15 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   );
   const openKeyPath = useCallback((key: string) => go(fromActive(key)), [go]);
 
-  /** The folders inside `path` the tree knows (its last list), by name. */
+  /** The folders inside `path` the tree knows (its last list), by name; null when its list was never read. */
   const treeChildren = useCallback(
     (path: string): Item[] =>
       (cache.current.get(path) ?? []).filter((i) => i.kind === "folder").sort((a, b) => a.name.localeCompare(b.name)),
     // cacheTick: the tree re-reads the cache when a list arrives.
+    [cacheTick],
+  );
+  const treeKnown = useCallback(
+    (path: string): boolean => cache.current.has(path),
     [cacheTick],
   );
 
@@ -752,24 +1197,48 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     forward: n.forward.map(toActive),
   }));
 
-  const writable = !offline;
+  // ---- the folder on screen: its side, whether its list is current, the location suffix ----
+  const otherDevices = useMemo(() => devices.filter((d) => d.id !== pcInfo?.deviceId), [devices, pcInfo]);
+  const shownDevice = shownSide === "device" ? otherDevices.find((d) => d.name === pcOf(shown.path)) : undefined;
+  const deviceOnline = (name: string): boolean => !offline && !!otherDevices.find((d) => d.name === name)?.online;
+  const stale = shownSide === "shared" ? offline : shownSide === "device" ? !deviceOnline(pcOf(shown.path) ?? "") : false;
+  const staleText = !stale
+    ? null
+    : shownSide === "device"
+      ? `${pcOf(shown.path)} is offline · showing its last known file list${shownDevice ? ` (${dateText(shownDevice.lastSeen)})` : ""}`
+      : "Netting is offline: showing its last known file list. Changes are off until it is back.";
+  const suffix = shownSide === "pc" ? "this PC" : shownSide === "device" ? (stale ? "offline" : "Local over VPN") : offline ? "offline" : "Netting";
+
+  /** README Status: Shared · on Netting, Local · this PC, Local · <device> (offline). */
+  const statusOf = useCallback(
+    (item: Item): string => {
+      const side = sideOfLoc(item.path);
+      if (side === "shared") return "Shared · on Netting";
+      if (side === "pc") return "Local · this PC";
+      const name = pcOf(item.path)!;
+      return `Local · ${name}${deviceOnline(name) ? "" : " (offline)"}`;
+    },
+    [sideOfLoc, offline, otherDevices],
+  );
+
+  const writable = shownSide === "pc" || (shownSide === "shared" && !offline);
   const sel = selectedItems;
   const can = {
     back: canBack(nav),
     forward: canForward(nav),
-    up: current !== ROOT,
+    up: !isRoot(current),
     create: writable,
     add: writable,
     cut: writable && sel.length > 0,
     copy: sel.length > 0,
     paste: writable && !!clip,
     rename: writable && sel.length === 1,
-    // Share to Netting is for local items (T4); everything here is in Shared already.
-    share: writable && sel.length > 0 && sel.some((i) => i.scope !== "shared"),
+    // Share to Netting is for This PC's items (T4): a copy into Shared /Inbox.
+    share: shownSide === "pc" && sel.length > 0,
     delete: writable && sel.length > 0,
-    download: writable && sel.length === 1 && sel[0]!.kind === "file",
-    move: writable && sel.length > 0,
-    restore: writable,
+    download: shownSide !== "pc" && !stale && sel.length === 1 && sel[0]!.kind === "file",
+    move: shownSide === "shared" && writable && sel.length > 0,
+    restore: shownSide === "shared" && writable,
   };
 
   return {
@@ -779,6 +1248,11 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     activeTab: tabs.t.active,
     shownPath: shown.path,
     activePath: toActive(shown.path),
+    shownSide,
+    stale,
+    staleText,
+    suffix,
+    rootPath: rootOf(shown.path),
     rows,
     searching: results !== null,
     query,
@@ -791,6 +1265,9 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     setSort,
     names,
     thisPc,
+    pcReady: pcInfo !== null,
+    otherDevices,
+    deviceOnline,
     offlineDevices,
     memory,
     frequent,
@@ -801,6 +1278,9 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     expanded,
     toggleTree,
     treeChildren,
+    treeKnown,
+    sideOf: sideOfLoc,
+    statusOf,
     open,
     can,
     nameBox,
@@ -811,6 +1291,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     setTrashBox,
     trashLog,
     conflict: conflicts[0] ?? null,
+    ask: askBox,
+    keyfileLog,
     status,
     alert: alertMsg,
     say,
@@ -838,6 +1320,12 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     restore,
     cutOrCopy,
     paste,
+    shareSelected,
+    transfer,
+    startDrag,
+    endDrag,
+    dragging,
+    dropOn,
     moveTo,
     download,
     addFiles,

@@ -6,6 +6,7 @@
 // T3: the browser build's explorer uses the same Agent client (item.changed) and address (the /v1/core/* relay).
 import { bridgeClipSource, httpClipSource, type ClipboardBridge, type ClipSource } from "../clipboard/source";
 import { createHttpApi, type FetchFn } from "../explorer/api";
+import { createHttpLocalApi } from "../explorer/local";
 import { readLocalMemory, writeLocalMemory, type ExplorerSource } from "../explorer/source";
 import { bridgeHostApps, httpHostApps, type HostAppsBridge, type HostAppsSource } from "../picker/hostApps";
 import { bridgePickerApi, createHttpPickerApi, type PickerApi, type PickerBridge } from "../picker/api";
@@ -59,6 +60,7 @@ export function browserExplorerSource(win: Window = window): ExplorerSource {
   }
   return {
     api: createHttpApi(((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as FetchFn, url),
+    local: createHttpLocalApi(((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as FetchFn, url),
     onChanged: (cb) => client.onItemChanged(cb),
     memory: readLocalMemory(storage),
     saveMemory: (m) => writeLocalMemory(storage, m),

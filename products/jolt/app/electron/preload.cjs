@@ -82,6 +82,14 @@ contextBridge.exposeInMainWorld("jolt", {
     answer: (result) => call("jolt:picker-call", "answer", [result]),
     save: (target) => call("jolt:picker-call", "save", [target]),
   },
+  // T4: This PC through the main process's Agent client (paths below the Local root only; the main process checks them).
+  local: {
+    call: (op, args) => call("jolt:local-call", op, args),
+  },
+  // T4 (J8): the page's key-file log entries (pattern and action, never a name) for the main process's copy.
+  keyfile: {
+    report: (entry) => call("jolt:keyfile-report", entry),
+  },
   // T8: host apps' registrations waiting for the user (the approval prompt) and their `open` requests (main window).
   hostApps: {
     registrations: () => call("jolt:hostapps-list"),

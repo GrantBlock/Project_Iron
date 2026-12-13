@@ -41,6 +41,13 @@
 .ssec[data-offline="true"] .srow { color: var(--t-offline); }
 .ssec[data-offline="true"] .srow .sfi { color: var(--t-offline); }
 .ssec .soff { color: var(--t4); }
+/* T4: greyed = Shared and Other devices while Netting is unreachable, and a device's rows while that device is offline (J2). */
+.ssec[data-offline="true"] { opacity: .6; }
+.srow.off { opacity: .55; }
+.side button.shl { border: 0; background: transparent; cursor: pointer; text-align: left; }
+.side button.shl:hover { color: var(--t1); }
+.files tbody tr, .files .card { user-select: none; }
+.modal .klist { margin: 0; padding-left: var(--space-4); font-family: var(--font-mono); font-size: var(--fs-sm); }
 
 /* ---------- Files: toolbar ---------- */
 .files { position: relative; }
