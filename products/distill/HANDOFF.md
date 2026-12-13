@@ -11,7 +11,7 @@
 
 | ID | Task | Result |
 | --- | --- | --- |
-| T1 | Scaffold, `platform` interface, icon, reference harness, `__distill` hook | Not started |
+| T1 | Scaffold, `platform` interface, icon, reference harness, `__distill` hook | Done (13:53Z): Vitest 16, e2e 22, Electron 6, ref design 8 + app 8, lint/build/build:web clean; review 1 round PASS (7 nits for later tasks: CSP, will-redirect/permission guards, IPC sender check); ISSUES 11-17. **For Grant:** 44 px collapsed strip (ISSUES 11); full-width header vs design's sidebar header (ISSUES 13) |
 | T2 | Note model: front-matter, ULID, title rules, Obsidian parse | Not started |
 | T3 | Libraries and store, fs adapter + watcher, contract + fake server, trash, no-host mode | Not started |
 | T4 | Sidebar: Recent, Pinned, LOCAL / SHARED, badges, Share / Make local | Not started |
@@ -30,9 +30,10 @@
 
 ## Next task
 
-**T1** (`tickets/T1.md`), branch `distill/T1-scaffold` from `distill/run`: Lydia writes the T1 tests first.
+**T2** (`tickets/T2.md`), branch `distill/T2-note-model` from `distill/run`.
 
 ## Run log
 
 - 13:34Z: `distill/run` cut from c349330 + `origin/jolt/run` (merge 8606f1d); push check passed.
 - Run files written: `PLAN.md`, `PROGRESS.md`, `ISSUES.md` (1–10, (A)), `TESTER-NOTES.md`, `tickets/T1.md`–`T16.md`.
+- 13:53Z: T1 squash-merged (bd10395).

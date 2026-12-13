@@ -2,7 +2,7 @@
 
 | Task | State | Notes |
 |---|---|---|
-| T1 Scaffold, `platform`, icon, reference harness, `__distill` hook | Not started | Must |
+| T1 Scaffold, `platform`, icon, reference harness, `__distill` hook | Done 2026-12-13 | Done (13:53Z): Vitest 16, e2e 22, Electron 6, ref design 8 + app 8, lint/build/build:web clean; review 1 round PASS (7 nits for later tasks: CSP, will-redirect/permission guards, IPC sender check); ISSUES 11-17. **For Grant:** 44 px collapsed strip (ISSUES 11); full-width header vs design's sidebar header (ISSUES 13) |
 | T2 Note model: front-matter, ULID, title rules, Obsidian parse | Not started | Must |
 | T3 Libraries and store, watcher, Netting contract + fake server, trash, no-host mode | Not started | Must |
 | T4 Sidebar, badges, Share / Make local, Jolt-link warning | Not started | Must |
