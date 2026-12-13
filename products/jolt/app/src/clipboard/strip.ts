@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T6: the stub rule of SPEC "Security" and J7, applied wherever a clip arrives from the Agent (the Electron main process and
-// again the page; the browser build's page). A masked, blocked or unknown-status clip keeps only its stub: id, PC, app,
-// time, type, size, hash and the filter's status and reason. Its content, blob reference, preview and rule id are dropped
-// before anything else reads it, so even an Agent that sends them (a bug) cannot get them shown or passed on.
+// again the page; the browser build's page). A masked, blocked or unknown-status clip keeps only its stub: id, type,
+// capturedAt, device, sourceApp, filter.status and filter.reason. Its content, blob reference, preview, rule id, size and
+// hash are dropped before anything else reads it, so even an Agent that sends them (a bug) cannot get them shown or passed
+// on. The T2 schema requires `size` and `sha256` on every Clip, so a stub carries the placeholders 0 and "" (review r1,
+// ISSUES 17): the hash of a blocked secret is a content derivative and never leaves this function.
 // Everything is checked with the T2 schema after stripping; what does not parse is dropped (fail closed).
 import { ClipSchema, type Clip } from "../contract";
 
 /** What the panel hears from the Agent's event stream. */
 export type ClipChange = { type: "captured"; clip: Clip } | { type: "deleted"; id: string };
+
+/** The placeholders a stub carries for the schema's required size and hash (never the Agent's values). */
+export const STUB_SIZE = 0;
+export const STUB_SHA256 = "";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -27,8 +33,8 @@ export function stripClip(raw: unknown): Clip | null {
     capturedAt: raw.capturedAt,
     type: raw.type,
     preview: "",
-    size: raw.size,
-    sha256: raw.sha256,
+    size: STUB_SIZE,
+    sha256: STUB_SHA256,
     filter: { status: f?.status, ...(f?.reason !== undefined ? { reason: f.reason } : {}) },
   };
   const r = ClipSchema.safeParse(stub);

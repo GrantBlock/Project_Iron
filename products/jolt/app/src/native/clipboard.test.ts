@@ -38,7 +38,7 @@ describe("stripClip", () => {
   });
   it("drops content, blobRef, preview and the rule id of a masked or blocked clip, whatever it carries", () => {
     const s = stripClip(leakyStub())!;
-    expect(s).toEqual({ ...clean({ id: "m1" }), content: undefined, preview: "", filter: { status: "masked", reason: "secret-pattern" } });
+    expect(s).toEqual({ ...clean({ id: "m1" }), content: undefined, preview: "", size: 0, sha256: "", filter: { status: "masked", reason: "secret-pattern" } });
     expect("content" in s && s.content !== undefined).toBe(false);
     expect(JSON.stringify(s)).not.toContain(SECRET);
     expect(JSON.stringify(s)).not.toContain("blob-evil");

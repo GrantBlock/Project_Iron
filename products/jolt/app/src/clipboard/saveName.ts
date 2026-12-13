@@ -11,7 +11,10 @@ export const SAVE_FOLDER = "/Inbox";
 const MAX_STEM = 60;
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g;
-const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+// Zero-width and bidirectional controls (and the BOM) are removed outright, so a line cannot spoof an extension (review r1).
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+// Windows device names, also with superscript digits (COM¹), and the console devices CONIN$ / CONOUT$.
+const RESERVED = /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3]|conin\$|conout\$)$/i;
 
 const extOf = (type: Clip["type"]): string => (type === "markdown" ? ".md" : type === "image" || type === "snip" ? ".png" : ".txt");
 const trimEnds = (s: string): string => s.replace(/^[ .]+|[ .]+$/g, "");
@@ -25,9 +28,9 @@ function timeStem(capturedAt: string): string {
 
 function textStem(content: string | undefined, markdown: boolean): string {
   if (typeof content !== "string") return "";
-  const line = content.split(/\r\n|\r|\n/).find((l) => l.trim() !== "");
+  const line = content.split(/\r\n|\r|\n/).find((l) => l.replace(INVISIBLE, "").trim() !== "");
   if (line === undefined) return "";
-  let s = line.trim();
+  let s = line.replace(INVISIBLE, "").trim();
   if (markdown) s = s.replace(/^#{1,6}\s+/, "");
   s = s.replace(FORBIDDEN, " ").replace(/ {2,}/g, " ");
   s = trimEnds(s);

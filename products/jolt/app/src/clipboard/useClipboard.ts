@@ -157,14 +157,19 @@ export function useClipboard({ source, api, netting, names, refreshDevices, say,
         () => thumbUrls.current.delete(c.id),
       );
     }
-    // Pictures of clips that left are let go.
+    // Pictures of clips that left, or that came back as a stub (review r1), are let go: bytes and blob URL.
     let gone = false;
     for (const [id, url] of [...thumbUrls.current]) {
-      if (clips.has(id)) continue;
+      const now = clips.get(id);
+      if (now && !isStub(now)) continue;
       if (url) URL.revokeObjectURL(url);
       thumbUrls.current.delete(id);
       images.current.delete(id);
       gone = true;
+    }
+    for (const id of [...images.current.keys()]) {
+      const now = clips.get(id);
+      if (!now || isStub(now)) images.current.delete(id);
     }
     if (gone) setThumbs(new Map([...thumbUrls.current].filter(([, u]) => u !== "")));
   }, [clips, imageOf]);
