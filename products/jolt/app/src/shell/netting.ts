@@ -3,7 +3,10 @@
 //   Electron: window.jolt.netting (the main process's Agent client, src/native/agentClient.ts, over the preload bridge).
 //   Browser build (no window.jolt.netting): the page runs the same Agent client itself, against the address in the query
 //   parameter `agent` (?agent=http%3A%2F%2F127.0.0.1%3A17811), else VITE_JOLT_AGENT, else the default (A, ISSUES 2).
-import { agentAddress, createAgentClient, DEFAULT_AGENT_URL, type FetchLike, type NettingState } from "../native/agentClient";
+// T3: the browser build's explorer uses the same Agent client (item.changed) and address (the /v1/core/* relay).
+import { createHttpApi, type FetchFn } from "../explorer/api";
+import { readLocalMemory, writeLocalMemory, type ExplorerSource } from "../explorer/source";
+import { agentAddress, createAgentClient, DEFAULT_AGENT_URL, type AgentClient, type FetchLike, type NettingState } from "../native/agentClient";
 
 export type { NettingState } from "../native/agentClient";
 
@@ -22,14 +25,39 @@ export function browserAgentUrl(search: string, env: string | undefined): string
 
 type WithBridge = { jolt?: { netting?: NettingSource } };
 
+let browserClient: { client: AgentClient; url: string } | null = null;
+
+/** The browser build's one Agent client (started on first use). */
+function browserAgent(win: Window): { client: AgentClient; url: string } {
+  if (browserClient) return browserClient;
+  const url = browserAgentUrl(win.location.search, import.meta.env.VITE_JOLT_AGENT as string | undefined);
+  const client = createAgentClient({ fetch: ((u, init) => win.fetch(u, init)) as FetchLike, agentUrl: url });
+  client.start();
+  browserClient = { client, url };
+  return browserClient;
+}
+
 /** The Electron bridge when there is one, else a browser Agent client (started here). */
 export function defaultNettingSource(win: Window = window): NettingSource {
   const bridge = (win as unknown as WithBridge).jolt?.netting;
   if (bridge) return bridge;
-  const client = createAgentClient({
-    fetch: ((url, init) => win.fetch(url, init)) as FetchLike,
-    agentUrl: browserAgentUrl(win.location.search, import.meta.env.VITE_JOLT_AGENT as string | undefined),
-  });
-  client.start();
+  const { client } = browserAgent(win);
   return { status: async () => client.status(), onStatus: (cb) => client.onStatus(cb) };
+}
+
+/** T3: the browser build's explorer source: the core relay of the same Agent, its item.changed, localStorage memory. */
+export function browserExplorerSource(win: Window = window): ExplorerSource {
+  const { client, url } = browserAgent(win);
+  let storage: Storage | undefined;
+  try {
+    storage = win.localStorage;
+  } catch {
+    storage = undefined;
+  }
+  return {
+    api: createHttpApi(((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as FetchFn, url),
+    onChanged: (cb) => client.onItemChanged(cb),
+    memory: readLocalMemory(storage),
+    saveMemory: (m) => writeLocalMemory(storage, m),
+  };
 }

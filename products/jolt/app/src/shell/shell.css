@@ -24,6 +24,11 @@
   --titlebar-h: 42px; --tab-h: 34px; --tab-w: 190px; --addr-h: 56px; --status-h: 30px;
   --col-side-w: 260px; --col-files-w: 530px; --col-clip-w: 270px; --col-strip-w: 44px; --col-open-min: 300px;
   --round: 32px; --srch-w: 260px; --tile: 28px;
+  /* T3: the explorer's sizes, from the prototype (sidebar rows 30 px, toolbar buttons 32 px, grid tiles 150 px). */
+  --row-h: 30px; --tool-h: 32px; --tool-w: 32px; --seg-h: 26px; --pin: 22px; --tree-indent: 18px; --chev-w: 14px;
+  --tile-min: 150px; --tile-thumb: 96px; --menu-w: 200px; --modal-w: 420px; --modal-wide-w: 760px; --cell-max: 280px;
+  --diff-max-h: 260px; --toast-bottom: 44px; --z-menu: 40; --z-modal: 60; --z-toast: 80;
+  --scrim: color-mix(in srgb, var(--ink-950) 38%, transparent);
   /* Scroll bars follow the theme (Collide, Grant 2026-11-15): thin, transparent track, pill thumb at 24 % of the text colour, 42 % on hover. */
   --sb-thumb: color-mix(in srgb, var(--t1) 24%, transparent); --sb-thumb-hover: color-mix(in srgb, var(--t1) 42%, transparent);
   --accent: var(--jolt-accent); --on-accent: var(--jolt-on-accent); --accent-soft: color-mix(in srgb, var(--jolt-accent) 16%, transparent);

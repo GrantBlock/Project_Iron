@@ -2,7 +2,11 @@
 // T1: the type of `window.jolt`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
 // and the IPC channel names behind it (Collide's bridge pattern, renamed). Later tasks add channels.
 
+import type { SharedOp, SharedReply } from "../explorer/api";
+import type { ExplorerMemory } from "../explorer/frequent";
+import type { ConflictChoice, ConflictView } from "../explorer/resolve";
 import type { NettingState } from "./agentClient";
+import type { PickedFile, UploadResult } from "./files";
 import type { JoltSettings } from "./settings";
 export type { NettingState } from "./agentClient";
 export type { JoltSettings } from "./settings";
@@ -12,12 +16,23 @@ export const INVOKE_CHANNELS = {
   "settings.get": "jolt:settings-get",
   "settings.save": "jolt:settings-save",
   "netting.status": "jolt:netting-status",
+  // T3: the Shared explorer.
+  "shared.call": "jolt:shared-call",
+  "explorer.load": "jolt:explorer-load",
+  "explorer.save": "jolt:explorer-save",
+  "files.upload": "jolt:files-upload",
+  "files.pick": "jolt:files-pick",
+  "files.save": "jolt:files-save",
+  "conflict.answer": "jolt:conflict-answer",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
 /** Main-to-page messages (`webContents.send`), keyed by bridge event. */
 export const EVENT_CHANNELS = {
   "netting.status": "jolt:netting-changed",
+  // T3: the Agent's item.changed, and resolveConflict's window.
+  "shared.changed": "jolt:shared-changed",
+  "conflict.request": "jolt:conflict-request",
 } as const;
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
@@ -38,7 +53,32 @@ export interface JoltBridge {
     /** `cb` on every change; returns the unsubscribe function. */
     onStatus(cb: (s: NettingState) => void): () => void;
   };
+  /** T3: Shared (Netting) through the main process's Agent client (src/explorer/api.ts; every argument checked there). */
+  shared: {
+    call(op: SharedOp, args: unknown[]): Promise<SharedReply>;
+    /** `cb` on every item.changed of the Agent (the path, when it has one). */
+    onChanged(cb: (path: string | undefined) => void): () => void;
+  };
+  /** T3: the explorer's memory in explorer.json (user-data folder). */
+  explorer: {
+    load(): Promise<ExplorerMemory>;
+    save(memory: ExplorerMemory): Promise<ExplorerMemory>;
+  };
+  /** T3: files on this PC's disk (src/native/files.ts). */
+  files: {
+    upload(args: { paths: string[]; folder: string }): Promise<UploadResult>;
+    /** Add files: the native dialog; the picked files with their bytes. */
+    pick(): Promise<PickedFile[]>;
+    /** Download: the native save dialog; false when cancelled. */
+    save(args: { name: string; bytes: Uint8Array }): Promise<boolean>;
+  };
+  /** T3: the Conflict window of resolveConflict (src/native/conflict.ts). */
+  conflict: {
+    onRequest(cb: (id: string, view: ConflictView) => void): () => void;
+    /** The user's choice; resolves once the main process performed it, with its error text if it failed. */
+    answer(id: string, choice: ConflictChoice): Promise<string | undefined>;
+  };
 }
 
 /** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["netting", "settings"] as const;
+export const BRIDGE_KEYS = ["conflict", "explorer", "files", "netting", "settings", "shared"] as const;

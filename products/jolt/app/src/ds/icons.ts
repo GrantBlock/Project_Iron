@@ -78,7 +78,33 @@ import arrowUpIcon from "lucide-static/icons/arrow-up.svg?url";
 import clipboardIcon from "lucide-static/icons/clipboard.svg?url";
 import panelLeftIcon from "lucide-static/icons/panel-left.svg?url";
 import panelRightIcon from "lucide-static/icons/panel-right.svg?url";
+// Jolt T3: the explorer toolbar, sidebar pins and This PC / Other devices.
+import t3_pin from "lucide-static/icons/pin.svg?url";
+import t3_arrow_up_down from "lucide-static/icons/arrow-up-down.svg?url";
+import t3_clipboard_paste from "lucide-static/icons/clipboard-paste.svg?url";
+import t3_upload from "lucide-static/icons/upload.svg?url";
+import t3_download from "lucide-static/icons/download.svg?url";
+import t3_text_cursor_input from "lucide-static/icons/text-cursor-input.svg?url";
+import t3_ellipsis from "lucide-static/icons/ellipsis.svg?url";
+import t3_folder_plus from "lucide-static/icons/folder-plus.svg?url";
+import t3_file_plus from "lucide-static/icons/file-plus.svg?url";
+import t3_monitor from "lucide-static/icons/monitor.svg?url";
+import t3_laptop from "lucide-static/icons/laptop.svg?url";
+import t3_layout_grid from "lucide-static/icons/layout-grid.svg?url";
 export const ICON_URLS: Record<string, string> = {
+  "pin": t3_pin,
+  "arrow-up-down": t3_arrow_up_down,
+  "clipboard-paste": t3_clipboard_paste,
+  "upload": t3_upload,
+  "download": t3_download,
+  "text-cursor-input": t3_text_cursor_input,
+  "ellipsis": t3_ellipsis,
+  "folder-plus": t3_folder_plus,
+  "file-plus": t3_file_plus,
+  "monitor": t3_monitor,
+  "laptop": t3_laptop,
+  "layout-grid": t3_layout_grid,
+
   "arrow-left": arrowLeftIcon,
   "arrow-right": arrowRightIcon,
   "arrow-up": arrowUpIcon,

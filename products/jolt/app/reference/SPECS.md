@@ -41,3 +41,7 @@ Also by role: tabs are `role="tab"` inside `titlebar`; the + button has the acce
 | default theme | `theme === "aura"`, accent `#E25822` (the prototype's `lichen` ground is not checked here: the app spec checks it) | `theme`, `accent` |
 
 Note: the prototype has three tabs by default, the app one (T1); the spec only needs at least one. The prototype's viewport must be at least 1100 px wide (its Clipboard hides below that); the harness default 1440 x 860 is fine.
+
+## T3 additions (Lydia)
+
+`specs/t3-explorer.spec.ts` (+ `t3-helpers.ts`) runs on both targets. Its test ids, roles, names and the new `state()` fields (`activePath`, `selection`, `view`, `frequent`, `history`) are listed in `../test/T3-CONTRACT.md` sections 1 and 2; `../test/T3-proto-shim-additions.js.txt` is the shim code that gives the prototype the same ids and fields (derived from its DOM at runtime). Known prototype failure besides ISSUES 5: ISSUES 13 (pinned marker in History).

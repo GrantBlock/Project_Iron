@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T1: the shell's small security decisions as pure functions, so they are unit-tested (Collide's src/native/shell.ts,
 // renamed for Jolt). Used by electron/main.cjs.
+import { agentAddress } from "./agentClient";
 
 /** The app's name: the window title, the tray tooltip and (as `productName` in package.json) the user-data folder. */
 export const APP_NAME = "Jolt";
@@ -70,8 +71,18 @@ export function testHookEnabled(isPackaged: boolean, env: Record<string, string 
   return !isPackaged && env.JOLT_E2E === "1";
 }
 
+/**
+ * T3: `JOLT_AGENT_URL` (unpackaged only, like JOLT_FAKES): the Agent this app talks to instead of the default or its own
+ * fakes. Loopback http only; anything else is ignored (undefined).
+ */
+export function agentUrlFromEnv(isPackaged: boolean, env: Record<string, string | undefined>): string | undefined {
+  if (isPackaged) return undefined;
+  return agentAddress(env.JOLT_AGENT_URL);
+}
+
 /** T2: true only for an unpackaged app started with JOLT_FAKES=1: main starts the in-process fake core and Agent
- *  (test/fakes, dist-electron/fakes.cjs) and points the Agent client at them. A packaged app never does. */
+ *  (test/fakes, dist-electron/fakes.cjs) and points the Agent client at them. A packaged app never does.
+ *  T3: never with JOLT_AGENT_URL set (that app joins another Agent and starts no fakes of its own). */
 export function fakesEnabled(isPackaged: boolean, env: Record<string, string | undefined>): boolean {
-  return !isPackaged && env.JOLT_FAKES === "1";
+  return !isPackaged && env.JOLT_FAKES === "1" && agentUrlFromEnv(isPackaged, env) === undefined;
 }

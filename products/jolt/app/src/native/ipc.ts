@@ -2,8 +2,12 @@
 // T1: the main-process side of `window.jolt` (Collide's IPC table, renamed). `registerBridge` wires every channel of the
 // preload bridge; Electron's modules are passed in, so the whole table is unit-tested with a fake `ipcMain`.
 
+import { runSharedCall, type SharedApi } from "../explorer/api";
+import type { ConflictView } from "../explorer/resolve";
 import type { AgentClient, NettingState } from "./agentClient";
 import { EVENT_CHANNELS, INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
+import type { ExplorerStore } from "./explorerStore";
+import type { FilesBridge } from "./files";
 import type { SettingsStore } from "./settings";
 
 export interface IpcEventLike {
@@ -22,6 +26,14 @@ export interface BridgeDeps {
   settings: SettingsStore;
   /** T2: the Agent client (agentClient.ts); its status() answers window.jolt.netting.status(). */
   netting: Pick<AgentClient, "status">;
+  /** T3: Shared through the Agent (src/explorer/api.ts createHttpApi on the main process's Agent address). */
+  shared: SharedApi;
+  /** T3: explorer.json. */
+  explorer: ExplorerStore;
+  /** T3: files on disk (files.ts). */
+  files: Pick<FilesBridge, "upload" | "pick" | "save">;
+  /** T3: the answer side of resolveConflict's window (conflict.ts createConflictAsker). */
+  conflict: { answer(id: unknown, choice: unknown): Promise<string | undefined> };
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Jolt's desktop features. Restart Jolt.";
@@ -51,6 +63,14 @@ export function registerBridge(deps: BridgeDeps): string[] {
   // The value comes from the page: settings.ts checks every field.
   handle("settings.save", (value) => deps.settings.save(value));
   handle("netting.status", () => deps.netting.status());
+  // T3: every argument is checked here (checkSharedCall, files.ts, explorerStore.ts parseMemory, conflict.ts).
+  handle("shared.call", (op, args) => runSharedCall(deps.shared, op, args));
+  handle("explorer.load", () => deps.explorer.load());
+  handle("explorer.save", (value) => deps.explorer.save(value));
+  handle("files.upload", (args) => deps.files.upload(args));
+  handle("files.pick", () => deps.files.pick());
+  handle("files.save", (args) => deps.files.save(args));
+  handle("conflict.answer", (id, choice) => deps.conflict.answer(id, choice));
   return registered;
 }
 
@@ -71,4 +91,21 @@ export function forwardNetting(client: Pick<AgentClient, "onStatus">, target: ()
     if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return;
     wc.send(EVENT_CHANNELS["netting.status"], { state: s.state, coreReachable: s.coreReachable });
   });
+}
+
+/** T3: every item.changed of the Agent goes to the window (window.jolt.shared.onChanged), only while it shows Jolt's own page. */
+export function forwardItemChanged(client: Pick<AgentClient, "onItemChanged">, target: () => WebContentsLike | null, isTrusted: (url: string) => boolean): () => void {
+  return client.onItemChanged((path) => {
+    const wc = target();
+    if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return;
+    wc.send(EVENT_CHANNELS["shared.changed"], path ?? null);
+  });
+}
+
+/** T3: shows resolveConflict's window in Jolt's own page; false when there is no such page to show it in. */
+export function sendConflictRequest(target: () => WebContentsLike | null, isTrusted: (url: string) => boolean, id: string, view: ConflictView): boolean {
+  const wc = target();
+  if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return false;
+  wc.send(EVENT_CHANNELS["conflict.request"], id, view);
+  return true;
 }

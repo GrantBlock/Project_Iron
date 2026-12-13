@@ -12,6 +12,9 @@ import { Icon, JoltMark } from "../ds";
 import { AURA_GROUNDS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
 import { CONNECTING, type NettingSource, type NettingState } from "./netting";
 import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from "./refState";
+import type { ExplorerSource } from "../explorer/source";
+import { useExplorer } from "../explorer/useExplorer";
+import { AddressBar, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
 
 /** T1: one folder tab, Shared at the root of Netting (A: T3 adds tabs, paths and their history). */
 export const DEFAULT_TABS: readonly FolderTab[] = [{ id: "tab-1", title: "Shared", path: "netting://shared/" }];
@@ -46,17 +49,40 @@ function useNetting(source: NettingSource | undefined): NettingState {
 export interface ShellProps {
   /** T2: where the Netting state comes from (App passes netting.ts defaultNettingSource()). */
   netting?: NettingSource;
+  /** T3: where the explorer gets Shared from (App passes the Electron bridge or the browser build's Agent client). */
+  explorer?: ExplorerSource;
 }
 
-export function Shell({ netting: nettingSource }: ShellProps = {}) {
+export function Shell({ netting: nettingSource, explorer: explorerSource }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
-  const [tabs] = useState<readonly FolderTab[]>(DEFAULT_TABS);
-  const [activeTab] = useState(0);
   const [appearance, setAppearance] = useState(false);
   const netting = useNetting(nettingSource).state;
-  const offline = netting === "unreachable";
+  const x = useExplorer(explorerSource, netting);
+  const tabs: readonly FolderTab[] = x.tabs;
+  const activeTab = x.activeTab;
+  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || appearance);
+
+  // Delete and F2 on the selection (not while typing or while a dialog is open; never while offline: the actions check).
+  const keys = useRef({ x, dialogOpen });
+  keys.current = { x, dialogOpen };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (keys.current.dialogOpen || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable))) return;
+      const ex = keys.current.x;
+      if (e.key === "Delete" && ex.can.delete) {
+        e.preventDefault();
+        void ex.deleteSelected();
+      } else if (e.key === "F2" && ex.can.rename) {
+        e.preventDefault();
+        ex.startRename();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // The theme on <html>, and again when the computer's own light/dark setting changes ("system").
   useEffect(() => {
@@ -70,7 +96,23 @@ export function Shell({ netting: nettingSource }: ShellProps = {}) {
 
   // The hook reads the latest render through a ref, so it never holds an old state.
   const snap = useRef<ShellSnapshot | null>(null);
-  snap.current = { theme: prefs.theme, aura: prefs.aura, accent: null, openCollapsed, clipboardCollapsed, tabs, activeTab, netting };
+  snap.current = {
+    theme: prefs.theme,
+    aura: prefs.aura,
+    accent: null,
+    openCollapsed,
+    clipboardCollapsed,
+    tabs,
+    activeTab,
+    netting,
+    explorer: {
+      activePath: x.activePath,
+      selection: x.selection,
+      view: x.view,
+      frequent: x.frequent.map((f) => ({ name: f.name, path: f.key, pinned: f.pinned })),
+      history: x.history.map((h) => ({ name: h.name, path: h.key })),
+    },
+  };
   useEffect(() => installHook(() => ({ ...snap.current!, accent: computedAccent() })), []);
 
   const setTheme = useCallback((theme: Theme) => {
@@ -83,7 +125,6 @@ export function Shell({ netting: nettingSource }: ShellProps = {}) {
     setPrefs({ theme: "aura", aura });
   }, []);
 
-  const front = tabs[activeTab];
   return (
     <div className="app">
       <header className="titlebar" data-testid="titlebar">
@@ -93,68 +134,25 @@ export function Shell({ netting: nettingSource }: ShellProps = {}) {
           </span>
           <b className="word">Jolt</b>
         </span>
-        <div className="ftabs" role="tablist" aria-label="Open folders">
-          {tabs.map((t, i) => (
-            <div key={t.id} className="ftab" role="tab" data-testid="folder-tab" aria-selected={i === activeTab} title={t.path} tabIndex={i === activeTab ? 0 : -1}>
-              <Icon name="folder" size={15} className="ftabicon" />
-              <span className="ftabname">{t.title}</span>
-            </div>
-          ))}
-          <button type="button" className="newtab" data-testid="new-tab" aria-label="New tab" title="New tab">
-            <Icon name="plus" size={16} />
-          </button>
-        </div>
+        <FolderTabs x={x} />
         <Appearance open={appearance} onOpen={setAppearance} prefs={prefs} onTheme={setTheme} onAura={setAura} />
       </header>
 
-      <div className="addr">
-        <button type="button" className="round" aria-label="Back" title="Back" disabled>
-          <Icon name="arrow-left" size={17} />
-        </button>
-        <button type="button" className="round" aria-label="Forward" title="Forward" disabled>
-          <Icon name="arrow-right" size={17} />
-        </button>
-        <button type="button" className="round" aria-label="Up one level" title="Up one level" disabled>
-          <Icon name="arrow-up" size={17} />
-        </button>
-        <button type="button" className="round" aria-label="Refresh" title="Refresh">
-          <Icon name="refresh-cw" size={16} />
-        </button>
-        <span className="atile" aria-hidden="true">
-          <Icon name="folder" size={16} />
-        </span>
-        <div className="astack">
-          <b className="aname">{front?.title}</b>
-          <span className="apath">
-            {front?.path}
-            <i className="aloc">
-              {" · "}
-              <span data-testid="location-suffix" data-offline={offline}>
-                {offline ? "offline" : "Netting"}
-              </span>
-            </i>
-          </span>
-        </div>
-        <span className="grow" />
-        <label className="srch">
-          <input aria-label="Search" />
-          <Icon name="search" size={14} />
-        </label>
-      </div>
+      <AddressBar x={x} />
 
       <div className="cols">
         <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
-          <div className="canvas">
-            <p className="hint">Select a file to see its last save here.</p>
-          </div>
+          <OpenView x={x} />
         </Pane>
-        <aside className="side" data-col="sidebar" data-testid="col-sidebar" aria-label="Folders">
-          <SideSection testId="sidebar-shared" label="Shared · Netting" offline={offline} empty="No folders yet." />
-          <SideSection testId="sidebar-pc" label="This PC" offline={false} empty="No folders yet." />
-          <SideSection testId="sidebar-devices" label="Other devices" offline={offline} empty="No devices yet." />
-        </aside>
-        <section className="files" data-col="files" data-testid="col-files" aria-label="Files">
-          <p className="hint placeholder">This folder is empty.</p>
+        <Sidebar x={x} />
+        <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.offline}>
+          <Toolbar x={x} />
+          {x.offline && (
+            <p className="stale" data-testid="stale-banner" role="note">
+              Netting is offline: showing its last known file list. Changes are off until it is back.
+            </p>
+          )}
+          <FileList x={x} />
         </section>
         <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((c) => !c)}>
           <p className="hint placeholder">No clips yet.</p>
@@ -162,35 +160,22 @@ export function Shell({ netting: nettingSource }: ShellProps = {}) {
       </div>
 
       <footer className="statusbar" data-testid="statusbar">
-        <span>0 items</span>
+        <StatusText x={x} />
         <span className="grow" />
-        <span className="net">Netting host [netting-host] · tailnet [tailnet]</span>
+        <span className="net">
+          Netting host [netting-host] · tailnet [tailnet]
+          {x.offlineDevices.length > 0 && ` · ${x.offlineDevices.join(", ")} offline`}
+        </span>
         <span className="pill" data-testid="netting-pill" data-state={netting} role="status" aria-label={`Netting ${netting}`}>
           {netting}
         </span>
       </footer>
+      {x.nameBox && <NameDialog key={`${x.nameBox.mode}:${x.nameBox.initial}`} x={x} />}
+      {x.moveBox && <MoveDialog x={x} />}
+      {x.trashBox && <TrashDialog x={x} />}
+      {x.conflict && <ConflictDialog key={x.conflict.view.path} x={x} />}
+      <Toasts x={x} />
     </div>
-  );
-}
-
-interface SideSectionProps {
-  testId: string;
-  label: string;
-  /** SPEC J2: Netting unreachable. Greyed and marked offline; what was last listed stays, never shown as current. */
-  offline: boolean;
-  empty: string;
-}
-
-/** A sidebar section (prototype: Shared · Netting, This PC, Other devices). T3 fills the folders. */
-function SideSection({ testId, label, offline, empty }: SideSectionProps) {
-  return (
-    <section className="ssec" data-testid={testId} data-offline={offline} aria-disabled={offline || undefined} aria-label={label}>
-      <div className="shd">
-        <span className="shl">{label}</span>
-        {offline && <small className="soff">offline</small>}
-      </div>
-      <p className="hint placeholder">{empty}</p>
-    </section>
   );
 }
 

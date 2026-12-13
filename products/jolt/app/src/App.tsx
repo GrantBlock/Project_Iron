@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useState } from "react";
-import { defaultNettingSource } from "./shell/netting";
+import type { ExplorerSource } from "./explorer/source";
+import { browserExplorerSource, defaultNettingSource } from "./shell/netting";
 import { Shell } from "./shell/Shell";
 
-export function App() {
+export interface AppProps {
+  /** T3: the Electron bridge's explorer source (read before the first render, main.tsx); absent in the browser build. */
+  explorer?: ExplorerSource | null;
+}
+
+export function App({ explorer }: AppProps = {}) {
   // One Netting source for the app's life (the Electron bridge, or the browser build's own Agent client).
   const [netting] = useState(() => defaultNettingSource());
-  return <Shell netting={netting} />;
+  // T3: Shared: the Electron bridge, or the browser build's Agent (the same client as the Netting status).
+  const [source] = useState(() => explorer ?? browserExplorerSource());
+  return <Shell netting={netting} explorer={source} />;
 }

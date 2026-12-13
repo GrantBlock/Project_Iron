@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// T3 (Lydia): REFERENCE for Hrongar. The additions to reference/proto-shim.js that reference/specs/t3-explorer.spec.ts needs on the
+// prototype (test/T3-CONTRACT.md sections 1 and 2). Lydia ran the spec against the prototype with exactly this code appended to
+// proto-shim.js. Merge it into proto-shim.js (the shim is the Coder's file); it never edits design/prototype/index.html.
+// The prototype's state lives in a closure, so everything here is read from the DOM. Consequence (documented, not faked): on the
+// prototype `state().history` is empty while the History section is collapsed, because its rows are not in the DOM then.
+(function () {
+  "use strict";
+  var SECTIONS = { freq: "frequent", history: "history", shared: "shared", pc: "pc", other: "devices" };
+  var SCHEME = "netting://shared/";
+  var base = window.__jolt && window.__jolt.state;
+
+  function txt(el) {
+    return ((el && el.textContent) || "").replace(/\s+/g, " ").trim();
+  }
+  function setId(el, id) {
+    if (el && el.getAttribute("data-testid") !== id) el.setAttribute("data-testid", id);
+  }
+  function pathOf(r, p) {
+    return r === "shared" ? SCHEME + p : r.replace(/^dev:/, "") + ":/" + p;
+  }
+
+  function tag3() {
+    var side = document.getElementById("side");
+    if (side) {
+      var section = "";
+      for (var el = side.firstElementChild; el; el = el.nextElementSibling) {
+        if (el.classList.contains("shd")) {
+          var toggle = el.querySelector(".shc");
+          section = SECTIONS[toggle ? toggle.getAttribute("data-sec") : ""] || "";
+          setId(el, "side-section");
+          el.setAttribute("data-section", section);
+        } else if (el.classList.contains("nav")) {
+          setId(el, "side-row");
+          el.setAttribute("data-section", section);
+          var label = el.querySelector(":scope > span:not([class])");
+          el.setAttribute("data-name", txt(label));
+          el.setAttribute("data-path", pathOf(el.getAttribute("data-r") || "", el.getAttribute("data-p") || ""));
+        }
+      }
+    }
+    setId(document.getElementById("crumb"), "address-path");
+    setId(document.getElementById("aTitle"), "address-title");
+    var crumb = document.getElementById("crumb");
+    var tail = crumb && crumb.querySelector("i:last-child");
+    setId(tail, "location-suffix");
+    var cards = document.querySelectorAll("#list .card");
+    for (var i = 0; i < cards.length; i++) setId(cards[i], "grid-item");
+  }
+
+  function activePath() {
+    var crumb = document.getElementById("crumb");
+    if (!crumb) return "";
+    var b = crumb.querySelectorAll("button");
+    var out = txt(b[0]);
+    for (var i = 1; i < b.length; i++) out += (i > 1 ? "/" : "") + txt(b[i]);
+    return out;
+  }
+
+  function sideRows(section) {
+    var rows = document.querySelectorAll('#side [data-testid="side-row"][data-section="' + section + '"]');
+    return Array.prototype.map.call(rows, function (r) {
+      return { name: r.getAttribute("data-name") || "", path: r.getAttribute("data-path") || "", pinned: !!r.querySelector(".pinb.on") };
+    });
+  }
+
+  function state() {
+    tag3();
+    var s = base ? base() : {};
+    var sel = [];
+    document.querySelectorAll('#list tr[aria-selected="true"] td:first-child').forEach(function (td) {
+      sel.push(txt(td));
+    });
+    document.querySelectorAll('#list .card[aria-selected="true"] b').forEach(function (b) {
+      sel.push(txt(b));
+    });
+    var grid = document.getElementById("vGrid");
+    s.activePath = activePath();
+    s.selection = sel;
+    s.view = grid && grid.getAttribute("aria-pressed") === "true" ? "grid" : "list";
+    s.frequent = sideRows("frequent");
+    s.history = sideRows("history").map(function (r) {
+      return { name: r.name, path: r.path };
+    });
+    return s;
+  }
+
+  window.__jolt = Object.freeze({ state: state });
+  new MutationObserver(tag3).observe(document, { childList: true, subtree: true });
+  document.addEventListener("DOMContentLoaded", tag3);
+})();
