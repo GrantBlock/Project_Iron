@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { AgentStatusSchema } from "../../src/contract";
 import { start as startAgent } from "../fakes/fakeAgent";
 import { start as startCore } from "../fakes/fakeCore";
-import { del, expectError, expectSchema, get, makeClip, post, put } from "./helpers";
+import { del, expectError, expectSchema, get, makeClip, post, put, stubClip } from "./helpers";
 
 vi.setConfig({ testTimeout: 15000 });
 
@@ -147,7 +147,8 @@ describe("fake agent T9: the Agent enforces the limits (J5)", () => {
   it("stubs count as history entries", async () => {
     await put(agent.url, "/v1/settings/clips", { historyMax: 5, maxBytes: 250 * MIB });
     for (let i = 0; i < 4; i++) await agent.capture(clip(10 - i));
-    for (let i = 0; i < 3; i++) await agent.capture(makeClip({ id: `t9-stub-${i}`, capturedAt: new Date(Date.now() - i * 1000).toISOString(), preview: "", size: 0, filter: { status: "blocked", reason: "app-denylist" } }));
+    // UPDATED T9 (test defect, Planner-approved): a stub carries no content.
+    for (let i = 0; i < 3; i++) await agent.capture(stubClip("blocked", { id: `t9-stub-${i}`, capturedAt: new Date(Date.now() - i * 1000).toISOString() }));
     expect(await ids()).toHaveLength(5);
   });
   it("maxBytes: oldest clips go while the sum of sizes is over the limit, the newest always stays", async () => {

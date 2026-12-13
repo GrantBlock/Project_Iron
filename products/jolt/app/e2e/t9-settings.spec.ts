@@ -46,7 +46,7 @@ test.describe("T9 settings, browser (desktop 1440 x 900)", () => {
     await expect(settingsView(page)).toHaveAttribute("aria-label", "Settings");
     await expect(settingsView(page).locator('[data-testid="settings-card"]')).toHaveCount(5);
     await expect(settingsView(page).locator('[data-testid="settings-card"] h3')).toHaveText([...CARDS]);
-    await expect(settingsView(page).locator('[data-testid="settings-card"]')).toHaveAttribute("data-section", /.+/);
+    // UPDATED T9 (test defect, Planner-approved): a strict-mode assertion on five cards; the five values are compared in order below.
     const sections = await settingsView(page).locator('[data-testid="settings-card"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-section")));
     expect(sections).toEqual([...SECTIONS]);
     await expect(page.getByTestId("col-files")).toBeHidden();
