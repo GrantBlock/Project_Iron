@@ -69,7 +69,16 @@ let main = null;
 let tray = null;
 let agentClient = null;
 let fakes = null;
+let pickers = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
+
+// The same locked-down page for every window (the main one and each picker): no Node, isolated, sandboxed.
+const webPreferences = () => ({
+  preload: path.join(__dirname, "preload.cjs"),
+  contextIsolation: true,
+  sandbox: true,
+  nodeIntegration: false,
+});
 
 function createMainWindow() {
   const win = new BrowserWindow({
@@ -82,12 +91,7 @@ function createMainWindow() {
     autoHideMenuBar: true,
     show: false,
     icon: windowIcon,
-    webPreferences: {
-      preload: path.join(__dirname, "preload.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
+    webPreferences: webPreferences(),
   });
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => {
@@ -165,7 +169,36 @@ app.whenReady().then(async () => {
   });
   const clipLog = [];
   const ipcLog = testHook ? (channel, value) => clipLog.push(Object.freeze({ channel, json: JSON.stringify(value) })) : undefined;
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, ipcLog });
+  // T8: one separate always-on-top window per host request (src/native/picker.ts); the approval prompt and `open` go to the
+  // main window.
+  pickers = native.createPickerHost({
+    fetch: (url, init) => globalThis.fetch(url, init),
+    agentUrl,
+    events: agentClient,
+    openWindow: (req, title, onClosed) => {
+      const win = new BrowserWindow({ ...native.pickerWindowOptions(title), icon: windowIcon, webPreferences: webPreferences() });
+      // The window keeps the picker's title (the page sets the same text).
+      win.on("page-title-updated", (event) => event.preventDefault());
+      win.once("ready-to-show", () => {
+        win.show();
+        win.focus();
+      });
+      const senderId = win.webContents.id;
+      win.on("closed", onClosed);
+      void win.loadURL(native.pickerUrl(startUrl, req.requestId));
+      return {
+        senderId,
+        close: () => {
+          if (!win.isDestroyed()) win.close();
+        },
+      };
+    },
+  });
+  const hostApps = native.httpHostApps((url, init) => globalThis.fetch(url, init), agentUrl, agentClient);
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, ipcLog });
+  native.forwardHostApps(hostApps, contents, isAppUrl, () => {
+    if (main && !main.isDestroyed()) showMain();
+  });
   native.forwardNetting(agentClient, contents, isAppUrl);
   native.forwardItemChanged(agentClient, contents, isAppUrl);
   native.forwardClipChanges(agentClient, clips, contents, isAppUrl, ipcLog);
@@ -173,6 +206,8 @@ app.whenReady().then(async () => {
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
+  // After the main window, so a request already waiting at start opens its picker in front of it.
+  pickers.start();
   const created = native.createTray({
     createTray: (icon) => new Tray(icon),
     buildMenu: (template) => Menu.buildFromTemplate(template),
@@ -200,6 +235,7 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   if (tray && !tray.isDestroyed()) tray.destroy();
+  pickers?.stop();
   agentClient?.stop();
   if (fakes) {
     void fakes.agent.stop();

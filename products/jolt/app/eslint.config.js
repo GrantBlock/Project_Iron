@@ -11,7 +11,7 @@ export default tseslint.config(
   },
   {
     // The reference harness's shim: a plain browser script injected into the prototype before its own scripts.
-    files: ["reference/proto-shim.js"],
+    files: ["reference/proto-shim.js", "reference/proto-shim-t8.js"],
     languageOptions: {
       sourceType: "script",
       globals: { window: "readonly", document: "readonly", getComputedStyle: "readonly", MutationObserver: "readonly" },

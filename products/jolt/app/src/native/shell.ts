@@ -86,3 +86,31 @@ export function agentUrlFromEnv(isPackaged: boolean, env: Record<string, string 
 export function fakesEnabled(isPackaged: boolean, env: Record<string, string | undefined>): boolean {
   return !isPackaged && env.JOLT_FAKES === "1" && agentUrlFromEnv(isPackaged, env) === undefined;
 }
+
+/**
+ * T8: the address of a picker window's page: the app's own start page (jolt://app/, or the dev server) with
+ * `?picker=<requestId>`, nothing else.
+ */
+export function pickerUrl(startUrl: string, requestId: string): string {
+  const u = new URL(startUrl);
+  u.search = "";
+  u.hash = "";
+  u.searchParams.set("picker", requestId);
+  return u.toString();
+}
+
+/** T8: a picker window's size and behaviour (the prototype's .pk: 820 x 560): its own window, always on top, titled for
+ *  the host and purpose. electron/main.cjs adds the icon and the same locked-down webPreferences as the main window. */
+export function pickerWindowOptions(title: string): {
+  title: string;
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+  useContentSize: boolean;
+  alwaysOnTop: boolean;
+  autoHideMenuBar: boolean;
+  show: boolean;
+} {
+  return { title, width: 820, height: 560, minWidth: 360, minHeight: 420, useContentSize: true, alwaysOnTop: true, autoHideMenuBar: true, show: false };
+}

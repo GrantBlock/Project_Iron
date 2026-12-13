@@ -209,6 +209,15 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     anchor.current = null;
   }, [shown.path]);
 
+  // T8: a host app's `open`: the item's folder comes to the front, and the item is selected once its row is listed.
+  const [reveal, setReveal] = useState<{ folder: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!reveal || shown.path !== reveal.folder || !shown.items.some((i) => i.name === reveal.name)) return;
+    anchor.current = reveal.name;
+    setSelection([reveal.name]);
+    setReveal(null);
+  }, [reveal, shown]);
+
   // Netting back (or first reached): the folder in front, the tree's root and the device names are read again.
   useEffect(() => {
     if (netting !== "connected") return;
@@ -328,6 +337,18 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     if (path !== currentRef.current && path !== ROOT) setMemory((m) => recordOpen(m, toActive(path)));
     setQuery("");
   }, []);
+  /** T8: show the Shared item at `path` (its folder in front, the item selected). */
+  const revealItem = useCallback(
+    (path: string) => {
+      if (!isSharedPath(path) || path === ROOT) return;
+      const folder = parentOf(path);
+      setReveal({ folder, name: nameOf(path) });
+      setQuery("");
+      go(folder);
+      void load(folder);
+    },
+    [go, load],
+  );
   const back = useCallback(() => setTabs((s) => ({ ids: s.ids, t: backActive(s.t) })), []);
   const forward = useCallback(() => setTabs((s) => ({ ids: s.ids, t: forwardActive(s.t) })), []);
   const up = useCallback(() => {
@@ -799,6 +820,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     refreshDevices,
     // actions
     go,
+    revealItem,
     back,
     forward,
     up,

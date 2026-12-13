@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T2: requests, answers and SSE events of the Netting Agent endpoints (SPEC "Netting Agent"). test/CONTRACT-TESTS.md.
 import { z } from "zod";
-import { ClipSchema, ClipTypeSchema, DeviceSchema, IsoDateSchema, ItemSchema, PinnedClipSchema, ScopeSchema, SourceAppSchema } from "./models";
+import { ClipSchema, ClipTypeSchema, DeviceSchema, IsoDateSchema, ItemSchema, PickResultSchema, PickSourceSchema, PinnedClipSchema, ScopeSchema, SourceAppSchema } from "./models";
 
 export const AgentStatusSchema = z.object({
   agentVersion: z.string(),
@@ -10,14 +10,19 @@ export const AgentStatusSchema = z.object({
   coreReachable: z.boolean(),
 });
 export const ClipsResponseSchema = z.object({ clips: z.array(ClipSchema) });
-export const AppRegisterRequestSchema = z.object({ app: SourceAppSchema });
+/** T8: a folder an app may `put` into without UI (Shared: a Netting path; Local: an absolute folder in a Local root). */
+export const GrantSchema = z.object({ scope: ScopeSchema, folder: z.string().min(1) });
+export type Grant = z.infer<typeof GrantSchema>;
+/** T8: `grants` omitted: no restriction (T2); `[]`: nothing granted. */
+export const AppRegisterRequestSchema = z.object({ app: SourceAppSchema, grants: z.array(GrantSchema).optional() });
 export const AppRegisterResponseSchema = z.object({ app: SourceAppSchema, token: z.string().min(16) });
 export const LocalRootsResponseSchema = z.object({ roots: z.array(z.object({ id: z.string().min(1), name: z.string(), path: z.string().min(1) })) });
 export const LocalListResponseSchema = z.object({
   path: z.string().min(1),
   items: z.array(ItemSchema.refine((i) => i.scope === "local", { message: "a local item" })),
 });
-export const JoltListResponseSchema = z.object({ items: z.array(z.union([ItemSchema, PinnedClipSchema])) });
+/** T8: also clean clips (`type=clip`). */
+export const JoltListResponseSchema = z.object({ items: z.array(z.union([ItemSchema, PinnedClipSchema, ClipSchema])) });
 export const FilterSettingsSchema = z.object({ denylist: z.array(z.string()), extraPatterns: z.array(z.string()) });
 
 /** GET /v1/clips query (strings from the URL). */
@@ -61,12 +66,54 @@ export const JoltListQuerySchema = z.object({
     .optional(),
 });
 export const JoltOpenRequestSchema = z.object({ itemId: z.string().min(1) });
+/** T8: pin / unpin through the Agent (A, test/T8-CONTRACT.md section 3). */
+export const JoltPinRequestSchema = z.object({ clipId: z.string().min(1), label: z.string().optional(), sessionRef: z.string().optional() });
+export const JoltUnpinRequestSchema = z.object({ pinnedId: z.string().min(1) });
+
+/** T8: a request in the Agent's queue, as Jolt sees it (GET /v1/jolt/requests): the PickRequest plus the token's app; a
+ *  save's `saveAs` never carries the bytes. */
+export const JoltQueuedRequestSchema = z.object({
+  requestId: z.string().min(1),
+  hostApp: SourceAppSchema,
+  app: SourceAppSchema,
+  purpose: z.string(),
+  mode: z.enum(["pick", "save"]),
+  accept: z.array(z.string()),
+  sources: z.array(PickSourceSchema),
+  multiple: z.boolean(),
+  sessionRef: z.string().optional(),
+  saveAs: z.object({ name: z.string().min(1), mime: z.string(), blobRef: z.string() }).optional(),
+});
+export type JoltQueuedRequest = z.infer<typeof JoltQueuedRequestSchema>;
+export const JoltRequestsResponseSchema = z.object({ requests: z.array(JoltQueuedRequestSchema) });
+/** T8: where the Save picker writes (POST /v1/jolt/requests/:id/save). */
+export const JoltSaveTargetSchema = z.object({ name: z.string(), scope: ScopeSchema });
+export const JoltSaveResultSchema = PickResultSchema;
+/** T8: a pending registration (GET /v1/apps/registrations). */
+export const JoltRegistrationSchema = z.object({ id: z.string().min(1), app: SourceAppSchema, grants: z.array(GrantSchema).optional() });
+export type JoltRegistration = z.infer<typeof JoltRegistrationSchema>;
+export const JoltRegistrationsResponseSchema = z.object({ registrations: z.array(JoltRegistrationSchema) });
+export const JoltLogEntrySchema = z.object({
+  at: IsoDateSchema,
+  app: SourceAppSchema,
+  action: z.enum(["register", "pick", "save", "put", "list", "open", "pin", "unpin"]),
+  itemId: z.string().optional(),
+  outcome: z.enum(["ok", "cancelled", "error"]).optional(),
+});
+export type JoltLogEntry = z.infer<typeof JoltLogEntrySchema>;
 
 export const AgentEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("clip.captured"), clip: ClipSchema }),
   z.object({ type: z.literal("clip.deleted"), id: z.string() }),
   z.object({ type: z.literal("item.changed"), path: z.string().optional() }),
   z.object({ type: z.literal("core.status"), coreReachable: z.boolean() }),
+  // T8: Jolt-internal events (the client kit drops them): a host's pick or save waits, closes; a registration waits,
+  // closes; a host asked to show an item.
+  z.object({ type: z.literal("jolt.pick.requested"), requestId: z.string().min(1), hostApp: SourceAppSchema, purpose: z.string(), mode: z.enum(["pick", "save"]) }),
+  z.object({ type: z.literal("jolt.pick.closed"), requestId: z.string().min(1) }),
+  z.object({ type: z.literal("jolt.registration.requested"), id: z.string().min(1), app: SourceAppSchema, grants: z.array(GrantSchema).optional() }),
+  z.object({ type: z.literal("jolt.registration.closed"), id: z.string().min(1) }),
+  z.object({ type: z.literal("jolt.open.requested"), item: ItemSchema }),
 ]);
 
 export type AgentStatus = z.infer<typeof AgentStatusSchema>;

@@ -46,3 +46,51 @@ describe("fake Agent local paths", () => {
     expect((await list(agent.dataDir)).status).toBe(403);
   });
 });
+
+// T8 (Hrongar): the fake's own choices beside Lydia's t8 contract tests.
+describe("fake Agent T8 live mode", () => {
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const r = await fetch(agent.url + path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: r.status, json: (await r.json()) as Record<string, unknown> };
+  };
+
+  it("Jolt's own token may only list (review r1): never a grant, and pick, open, pin, unpin are 403 list_only", async () => {
+    await call("PUT", "/v1/jolt/test/mode", { jolt: "live", registration: "auto" });
+    try {
+      const token = (await call("POST", "/v1/apps/register", { app: "jolt", grants: [{ scope: "shared", folder: "/" }] })).json.token as string;
+      expect((await call("GET", "/v1/jolt/list", undefined, token)).status).toBe(200);
+      expect((await call("POST", "/v1/jolt/put", { name: "x.md", scope: "shared", folder: "/", contentBase64: "eA==" }, token)).json).toMatchObject({ error: { code: "not_granted" } });
+      for (const [path, body] of [
+        ["/v1/jolt/pick", { requestId: "j-1", hostApp: "jolt", purpose: "x", mode: "pick", accept: [], sources: ["recent"], multiple: false }],
+        ["/v1/jolt/open", { itemId: "x" }],
+        ["/v1/jolt/pin", { clipId: "x" }],
+        ["/v1/jolt/unpin", { pinnedId: "x" }],
+      ] as const) {
+        const r = await call("POST", path, body, token);
+        expect(r.status, path).toBe(403);
+        expect(r.json, path).toMatchObject({ error: { code: "list_only" } });
+      }
+    } finally {
+      await call("POST", "/v1/jolt/test/reset", {});
+      await call("PUT", "/v1/jolt/test/mode", { jolt: "stub", registration: "auto" });
+    }
+  });
+
+  it("a request id already open is 409; the test mode refuses unknown keys", async () => {
+    await call("PUT", "/v1/jolt/test/mode", { jolt: "live" });
+    try {
+      const token = (await call("POST", "/v1/apps/register", { app: "frag" })).json.token as string;
+      const body = { requestId: "dup-1", hostApp: "frag", purpose: "x", mode: "pick", accept: [], sources: ["recent"], multiple: false };
+      const first = call("POST", "/v1/jolt/pick", body, token);
+      const until = Date.now() + 3000;
+      while (Date.now() < until && (await call("GET", "/v1/jolt/requests/dup-1")).status !== 200) await new Promise((r) => setTimeout(r, 30));
+      expect((await call("POST", "/v1/jolt/pick", body, token)).status).toBe(409);
+      await call("POST", "/v1/jolt/requests/dup-1/result", { requestId: "dup-1", status: "cancelled" });
+      expect((await first).json.status).toBe("cancelled");
+      expect((await call("PUT", "/v1/jolt/test/mode", { other: 1 })).status).toBe(400);
+    } finally {
+      await call("POST", "/v1/jolt/test/reset", {});
+      await call("PUT", "/v1/jolt/test/mode", { jolt: "stub" });
+    }
+  });
+});

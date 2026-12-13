@@ -16,6 +16,23 @@ const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 // Windows device names, also with superscript digits (COM¹), and the console devices CONIN$ / CONOUT$.
 const RESERVED = /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3]|conin\$|conout\$)$/i;
 
+// T8: one check for a whole name (no rewriting): the same characters, device names and ends as above.
+// eslint-disable-next-line no-control-regex
+const FORBIDDEN_ONE = /[\\/:*?"<>|\u0000-\u001f\u007f]/;
+const INVISIBLE_ONE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
+
+/**
+ * T8: true when `name` is one safe file name as it stands: not empty, not "." or "..", no separator, no character Windows
+ * forbids (`: * ? " < > |`), no control, zero-width or bidi character, no trailing dot or space, and not a Windows device
+ * name alone or before an extension ("con", "nul.txt", "COM1.log"). Callers refuse an unsafe name; they never change it.
+ */
+export function safeFileName(name: unknown): boolean {
+  if (typeof name !== "string" || name === "" || name === "." || name === ".." || name.trim() === "") return false;
+  if (FORBIDDEN_ONE.test(name) || INVISIBLE_ONE.test(name)) return false;
+  if (/[. ]$/.test(name)) return false;
+  return !RESERVED.test(name) && !RESERVED.test(name.split(".")[0]!.trim());
+}
+
 const extOf = (type: Clip["type"]): string => (type === "markdown" ? ".md" : type === "image" || type === "snip" ? ".png" : ".txt");
 const trimEnds = (s: string): string => s.replace(/^[ .]+|[ .]+$/g, "");
 const pad = (n: number): string => String(n).padStart(2, "0");

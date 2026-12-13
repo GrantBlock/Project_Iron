@@ -74,4 +74,29 @@ contextBridge.exposeInMainWorld("jolt", {
     delete: (id) => call("jolt:clipboard-delete", id),
     clear: () => call("jolt:clipboard-clear"),
   },
+  // T8: a picker window's own request (the main process binds it to this window: no request id crosses from the page).
+  picker: {
+    request: () => call("jolt:picker-call", "request", []),
+    devices: () => call("jolt:picker-call", "devices", []),
+    list: (source) => call("jolt:picker-call", "list", [source]),
+    answer: (result) => call("jolt:picker-call", "answer", [result]),
+    save: (target) => call("jolt:picker-call", "save", [target]),
+  },
+  // T8: host apps' registrations waiting for the user (the approval prompt) and their `open` requests (main window).
+  hostApps: {
+    registrations: () => call("jolt:hostapps-list"),
+    decide: (id, allow) => call("jolt:hostapps-decide", id, allow),
+    onChanged: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onChanged needs a function.");
+      const listener = () => cb();
+      ipcRenderer.on("jolt:hostapps-changed", listener);
+      return () => ipcRenderer.removeListener("jolt:hostapps-changed", listener);
+    },
+    onOpen: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onOpen needs a function.");
+      const listener = (_event, item) => cb(item);
+      ipcRenderer.on("jolt:hostapps-open", listener);
+      return () => ipcRenderer.removeListener("jolt:hostapps-open", listener);
+    },
+  },
 });
