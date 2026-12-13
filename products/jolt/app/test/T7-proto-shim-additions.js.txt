@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// T7 (Lydia): REFERENCE for Hrongar. The addition to reference/proto-shim.js that reference/specs/t7-pins.spec.ts needs on the
+// prototype (test/T7-CONTRACT.md section 1): the prototype's pin marker (`.ci .meta .pin`, shown on a pinned clip) gets
+// data-testid="clip-pin-marker". Lydia ran the spec against the prototype with exactly this code appended to proto-shim.js (after
+// the T6 block, which gives the rows their ids and wraps state()). It never edits design/prototype/index.html. The .txt extension
+// only keeps ESLint away from it.
+(function () {
+  "use strict";
+  function tag7() {
+    var body = document.getElementById("cbody");
+    if (!body) return;
+    var marks = body.querySelectorAll(".ci .meta .pin");
+    for (var i = 0; i < marks.length; i++) {
+      if (marks[i].getAttribute("data-testid") !== "clip-pin-marker") marks[i].setAttribute("data-testid", "clip-pin-marker");
+    }
+  }
+  var prev = window.__jolt && window.__jolt.state;
+  window.__jolt = Object.freeze({
+    state: function () {
+      tag7();
+      return prev ? prev() : {};
+    },
+  });
+  new MutationObserver(tag7).observe(document, { childList: true, subtree: true });
+  document.addEventListener("DOMContentLoaded", tag7);
+})();

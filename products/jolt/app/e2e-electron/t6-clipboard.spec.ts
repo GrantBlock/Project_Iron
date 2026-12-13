@@ -35,6 +35,8 @@ async function start() {
     const f = (globalThis as unknown as { __joltMain: Main }).__joltMain.fakes;
     return { core: f.core.url, agent: f.agent.url };
   });
+  // T7: the in-process fake core's seed pin would show under Pinned (T7-CONTRACT.md section 8); these specs start without pins.
+  await fetch(`${urls.core}/v1/pins/pin-seed-1`, { method: "DELETE" });
   return { ...l, page, urls };
 }
 
