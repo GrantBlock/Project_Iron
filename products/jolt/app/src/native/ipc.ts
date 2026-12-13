@@ -15,6 +15,7 @@ import type { PickerHost } from "./picker";
 import type { HostAppsSource } from "../picker/hostApps";
 import { runLocalCall, type LocalApi } from "../explorer/local";
 import type { KeyfileLog } from "./keyfileLog";
+import type { PinsMain } from "./pins";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -52,6 +53,8 @@ export interface BridgeDeps {
   local?: LocalApi;
   /** T4: the key-file log (keyfileLog.ts). */
   keyfile?: Pick<KeyfileLog, "report">;
+  /** T7: pins and other PCs' clips (pins.ts createPinsMain). */
+  pins?: PinsMain;
   /** T6, JOLT_E2E only: called with every reply of a jolt:clipboard-* channel, exactly as it crosses. */
   ipcLog?: (channel: string, value: unknown) => void;
 }
@@ -134,7 +137,45 @@ export function registerBridge(deps: BridgeDeps): string[] {
     if (!deps.keyfile) throw new Error("Jolt's key-file log is not running.");
     return deps.keyfile.report(entry);
   });
+  // T7: pins.ts checks every argument; peer clips cross without content, Pull only for a listed clip.
+  const pins = (): PinsMain => {
+    if (!deps.pins) throw new Error("Jolt cannot reach Netting's pins.");
+    return deps.pins;
+  };
+  handle("pins.list", () => pins().list());
+  handle("pins.peers", (deviceId) => pins().peers(deviceId));
+  handle("pins.pin", (clipId, label) => pins().pin(clipId, label));
+  handle("pins.unpin", (pinId) => pins().unpin(pinId));
+  handle("pins.blob", (pinId) => pins().blob(pinId));
+  handle("pins.pull", (deviceId, clipId) => pins().pull(deviceId, clipId));
   return registered;
+}
+
+/**
+ * T7: pin.added, pin.removed and peer.clips.changed of the Agent go to Jolt's own main page (window.jolt.pins.onChanged),
+ * checked again; every (re)open of the main process's event stream sends {type:"reopen"} so the page lists everything
+ * again (ISSUES 22). Returns the unsubscribe.
+ */
+export function forwardPins(
+  client: Pick<AgentClient, "onPinEvent" | "onStreamOpen">,
+  pins: Pick<PinsMain, "noteEvent">,
+  target: () => WebContentsLike | null,
+  isTrusted: (url: string) => boolean,
+): () => void {
+  const send = (msg: unknown) => {
+    const wc = target();
+    if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return;
+    wc.send(EVENT_CHANNELS["pins.changed"], msg);
+  };
+  const a = client.onPinEvent((e) => {
+    const msg = pins.noteEvent(e);
+    if (msg) send(msg);
+  });
+  const b = client.onStreamOpen(() => send({ type: "reopen" }));
+  return () => {
+    a();
+    b();
+  };
 }
 
 /** The part of a BrowserWindow's webContents that `forwardNetting` uses. */

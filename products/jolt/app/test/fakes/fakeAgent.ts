@@ -926,7 +926,10 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       clips.set(c.id, c);
       if (blob) blobs.set(c.id, blob);
       else blobs.delete(c.id);
-      events.emit({ type: "clip.captured", clip: c });
+      // The event is written on the next turn of the event loop, not inside the caller's own call: a test calls capture()
+      // through Playwright's app.evaluate (the inspector), and socket writes made from inside that call could leave the
+      // Electron main process's sockets unserved for seconds under load (ISSUES 22, A).
+      setImmediate(() => events.emit({ type: "clip.captured", clip: c }));
       return c;
     },
     localRoot,

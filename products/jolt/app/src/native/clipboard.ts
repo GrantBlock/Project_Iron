@@ -40,6 +40,8 @@ export interface ClipboardMain {
   noteChange(change: ClipChange): ClipChange | null;
   /** JOLT_E2E: a copy of what was last handed to Electron's clipboard. */
   lastWrite(): ClipWrite | null;
+  /** T7: this PC's clip `id` as the main process last listed or heard of it (stripped), or undefined. */
+  get(id: string): Clip | undefined;
 }
 
 const fail = (msg: string): never => {
@@ -136,5 +138,6 @@ export function createClipboardMain(d: ClipboardMainDeps): ClipboardMain {
       return { type: "captured", clip };
     },
     lastWrite: () => (last ? { ...last } : null),
+    get: (id) => known.get(id),
   };
 }

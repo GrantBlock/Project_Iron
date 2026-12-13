@@ -430,7 +430,8 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
       if (!d) throw new Error(`The fake core has no device ${deviceId}.`);
       if (d.online === online) return;
       devices.set(deviceId, { ...d, online, lastSeen: now() });
-      events.emit({ type: online ? "device.online" : "device.offline", deviceId });
+      // On the next turn of the event loop (as fakeAgent.capture: a test may call this through Playwright's app.evaluate).
+      setImmediate(() => events.emit({ type: online ? "device.online" : "device.offline", deviceId }));
     },
     peerClip: PEER_CLIP,
     maskedPeerClip: MASKED_PEER_CLIP,
