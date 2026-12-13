@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanTmps, dec, enc, makeHarness, type Harness } from "./t3-helpers";
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { createSharedStore } from "../src/store";
+import { startFakeNetting } from "./fake-netting";
+import { FIXED_NOW, cleanTmps, dec, enc, makeHarness, tmpDir, treeHash, type Harness } from "./t3-helpers";
 
 // T3 acceptance (Lydia, before the code): the one store interface over a Local folder and a Shared folder
 // (fake Netting server). Same tests run on both. Names and signatures: test/T3-CONTRACT.md.
@@ -168,6 +172,30 @@ describe.each(["local", "shared"] as const)("store (%s)", (kind) => {
     expect(h.files()).toEqual([".obsidian/app.json"]);
   });
 
+  it("the .obsidian/ rules hold for any letter case (.Obsidian/, .OBSIDIAN/): protected for create, write, move, delete", async () => {
+    const h = await harness(kind);
+    for (const dir of [".Obsidian", ".OBSIDIAN"]) {
+      h.seed(`${dir}/app.json`, "{}");
+      await expect(h.store.create(`${dir}/new.json`, enc("{}"))).rejects.toMatchObject({ code: "protected" });
+      await expect(h.store.write(`${dir}/app.json`, enc("{}"), { baseRev: "x" })).rejects.toMatchObject({ code: "protected" });
+      await expect(h.store.delete(`${dir}/app.json`)).rejects.toMatchObject({ code: "protected" });
+      await expect(h.store.move(`${dir}/app.json`, "app.json")).rejects.toMatchObject({ code: "protected" });
+      await h.store.create("Real.md", enc("r")).catch(() => undefined);
+      await expect(h.store.move("Real.md", `${dir}/Real.md`)).rejects.toMatchObject({ code: "protected" });
+    }
+    expect(h.files().filter((f) => f.toLowerCase().startsWith(".obsidian/") && !f.endsWith("app.json"))).toEqual([]);
+    expect(h.files()).toContain(".Obsidian/app.json");
+    expect(h.files()).toContain(".OBSIDIAN/app.json");
+  });
+
+  it("list hides .Obsidian/ and .OBSIDIAN/ too", async () => {
+    const h = await harness(kind);
+    h.seed(".Obsidian/app.json", "{}");
+    h.seed(".OBSIDIAN/app.json", "{}");
+    h.seed("Note.md", "x");
+    expect((await h.store.list("")).map((e) => e.name)).toEqual(["Note.md"]);
+  });
+
   it("paths that climb out of the library are refused with code bad-path", async () => {
     const h = await harness(kind);
     await expect(h.store.read("../secret.md")).rejects.toMatchObject({ code: "bad-path" });
@@ -191,5 +219,120 @@ describe("local store only", () => {
     const c = await h.store.create("R.md", enc("same"));
     const w = await h.store.write("R.md", enc("same"), { baseRev: c.rev });
     expect(w.ok && w.rev).toBe(c.rev);
+  });
+});
+
+describe("local store: symlinks never lead out of the library root", () => {
+  const setup = async () => {
+    const h = await harness("local");
+    const outside = join(tmpDir(), "outside");
+    nodeFs.mkdirSync(join(outside, "sub"), { recursive: true });
+    nodeFs.writeFileSync(join(outside, "secret.md"), "outside secret");
+    nodeFs.writeFileSync(join(outside, "sub", "deep.md"), "deep");
+    nodeFs.symlinkSync(outside, join(h.dir!, "link"), "dir"); // ancestor
+    nodeFs.symlinkSync(join(outside, "secret.md"), join(h.dir!, "leaf.md"), "file"); // leaf
+    nodeFs.symlinkSync(join(outside, "not-yet.md"), join(h.dir!, "dangling.md"), "file"); // leaf to a file that does not exist yet
+    await h.store.create("Real.md", enc("real"));
+    return { h, outside, before: treeHash(outside) };
+  };
+
+  it("read through a symlink leaf or ancestor rejects with bad-path", async () => {
+    const { h } = await setup();
+    await expect(h.store.read("link/secret.md")).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.read("link/sub/deep.md")).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.read("leaf.md")).rejects.toMatchObject({ code: "bad-path" });
+  });
+
+  it("create through a symlink leaf or ancestor rejects with bad-path and writes nothing outside", async () => {
+    const { h, outside, before } = await setup();
+    await expect(h.store.create("link/new.md", enc("x"))).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.create("link/sub/new.md", enc("x"))).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.create("leaf.md", enc("x"))).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.create("dangling.md", enc("x"))).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.mkdir("link/newdir")).rejects.toMatchObject({ code: "bad-path" });
+    expect(treeHash(outside)).toBe(before);
+  });
+
+  it("write through a symlink leaf or ancestor rejects with bad-path and the outside tree is byte-identical", async () => {
+    const { h, outside, before } = await setup();
+    const rev = (await h.store.read("Real.md")).rev;
+    await expect(h.store.write("link/secret.md", enc("pwn"), { baseRev: rev })).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.write("leaf.md", enc("pwn"), { baseRev: rev })).rejects.toMatchObject({ code: "bad-path" });
+    expect(treeHash(outside)).toBe(before);
+  });
+
+  it("move from or to a symlink leaf or ancestor rejects with bad-path", async () => {
+    const { h, outside, before } = await setup();
+    await expect(h.store.move("link/secret.md", "Taken.md")).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.move("leaf.md", "Taken.md")).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.move("Real.md", "link/Real.md")).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.move("Real.md", "dangling.md")).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.rename("link/secret.md", "Renamed.md")).rejects.toMatchObject({ code: "bad-path" });
+    expect(treeHash(outside)).toBe(before);
+    expect(nodeFs.existsSync(join(h.dir!, "Taken.md"))).toBe(false);
+    expect(dec((await h.store.read("Real.md")).bytes)).toBe("real");
+  });
+
+  it("delete through a symlink leaf or ancestor rejects with bad-path and nothing is moved to trash or deleted outside", async () => {
+    const { h, outside, before } = await setup();
+    await expect(h.store.delete("link/secret.md")).rejects.toMatchObject({ code: "bad-path" });
+    await expect(h.store.delete("leaf.md")).rejects.toMatchObject({ code: "bad-path" });
+    expect(treeHash(outside)).toBe(before);
+    expect(nodeFs.lstatSync(join(h.dir!, "leaf.md")).isSymbolicLink()).toBe(true);
+    expect(nodeFs.lstatSync(join(h.dir!, "link")).isSymbolicLink()).toBe(true);
+    expect(await h.store.listTrash()).toEqual([]);
+  });
+});
+
+describe("shared store: reply and path checks done on the client", () => {
+  it("read rejects with invalid when the host's reply has no ETag", async () => {
+    const fake = await startFakeNetting();
+    try {
+      fake.seed("Shared/Plant/N.md", "hello");
+      const noEtag: typeof fetch = async (input, init) => {
+        const res = await fetch(input, init);
+        const headers = new Headers(res.headers);
+        headers.delete("etag");
+        return new Response(await res.arrayBuffer(), { status: res.status, headers });
+      };
+      const store = createSharedStore({
+        library: { id: "lib-shared", root: "Shared/Plant" },
+        baseUrl: fake.url,
+        credentials: { get: async () => fake.token },
+        fetch: noEtag,
+        now: () => FIXED_NOW,
+      });
+      await expect(store.read("N.md")).rejects.toMatchObject({ code: "invalid" });
+      await store.close();
+    } finally {
+      await fake.stop();
+    }
+  });
+
+  it("restore refuses a path not shaped .distill/trash/<date>/... without calling the host", async () => {
+    const fake = await startFakeNetting();
+    try {
+      fake.seed("Shared/Plant/Keep.md", "keep");
+      const urls: string[] = [];
+      const spy: typeof fetch = async (input, init) => {
+        urls.push(String(input instanceof Request ? input.url : input));
+        return fetch(input, init);
+      };
+      const store = createSharedStore({
+        library: { id: "lib-shared", root: "Shared/Plant" },
+        baseUrl: fake.url,
+        credentials: { get: async () => fake.token },
+        fetch: spy,
+        now: () => FIXED_NOW,
+      });
+      for (const bad of ["Keep.md", ".distill/trash/Keep.md", ".distill/trash/notadate/Keep.md", "Other/.distill/trash/2026-12-13/Keep.md"]) {
+        await expect(store.restore(bad)).rejects.toMatchObject({ code: "bad-path" });
+      }
+      expect(urls.filter((u) => u.includes("restore"))).toEqual([]);
+      expect(fake.read("Shared/Plant/Keep.md")).not.toBeNull();
+      await store.close();
+    } finally {
+      await fake.stop();
+    }
   });
 });

@@ -63,6 +63,52 @@ describe("local watcher", () => {
     expect(events.map((e) => e.path)).toEqual(["Vis.md"]);
   });
 
+  it("never reports .Obsidian/ or .OBSIDIAN/ paths (any letter case)", async () => {
+    const { h, events } = await watched("local");
+    h.seed(".Obsidian/workspace.json", "{}");
+    h.seed(".OBSIDIAN/workspace.json", "{}");
+    h.seed("Vis.md", "x");
+    await sleep(500);
+    expect(events.map((e) => e.path)).toEqual(["Vis.md"]);
+  });
+
+  it("Distill's own move of a note with a .assets/ folder produces no event", async () => {
+    const { h, events } = await watched("local");
+    await h.store.create("a.md", enc("a"));
+    await h.store.create("a.assets/p.png", enc("PNG"));
+    await sleep(800);
+    events.length = 0;
+    await h.store.move("a.md", "b.md");
+    await sleep(1500);
+    expect(events.filter((e) => !e.path.startsWith(".distill/"))).toEqual([]);
+  });
+
+  it("Distill's own delete of a note with a .assets/ folder produces no event", async () => {
+    const { h, events } = await watched("local");
+    await h.store.create("a.md", enc("a"));
+    await h.store.create("a.assets/p.png", enc("PNG"));
+    await sleep(800);
+    events.length = 0;
+    await h.store.delete("a.md");
+    await sleep(1500);
+    expect(events.filter((e) => !e.path.startsWith(".distill/"))).toEqual([]);
+  });
+
+  it("an external edit of a file that existed before watch() is reported as change, not create", async () => {
+    const h = await makeHarness("local");
+    open.push(h);
+    h.seed("Pre.md", "before");
+    const events: WatchEvent[] = [];
+    const w = h.store.watch((e) => events.push(e));
+    await w.ready;
+    h.seed("Pre.md", "after, written by another program");
+    const t0 = Date.now();
+    while (Date.now() - t0 < 1500 && !events.some((e) => e.path === "Pre.md")) await sleep(20);
+    const mine = events.filter((e) => e.path === "Pre.md");
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.map((e) => e.type)).toEqual(mine.map(() => "change"));
+  });
+
   it("close() stops events", async () => {
     const h = await makeHarness("local");
     open.push(h);
@@ -86,6 +132,16 @@ describe("shared change feed", () => {
     h.seed("Theirs.md", "from pc-2"); // fake.seed emits a change like another PC would
     expect(await waitFor((e) => e.path === "Theirs.md", 5000)).not.toBeNull();
     expect(events.find((e) => e.path === "Theirs.md")!.type).toMatch(/create|change/);
+  });
+
+  it("never reports .Obsidian/ paths (any letter case)", async () => {
+    const { h, events, waitFor } = await watched("shared");
+    h.seed(".Obsidian/workspace.json", "{}");
+    h.seed(".OBSIDIAN/workspace.json", "{}");
+    h.seed("Vis.md", "x");
+    expect(await waitFor((e) => e.path === "Vis.md", 5000)).not.toBeNull();
+    await sleep(500);
+    expect(events.map((e) => e.path)).toEqual(["Vis.md"]);
   });
 
   it("after offline and back, edits made meanwhile arrive (resume from the last cursor)", async () => {
