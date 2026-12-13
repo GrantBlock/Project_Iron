@@ -160,3 +160,18 @@ Windows checks for Grant (build on the Windows PC: `pnpm install`, then the comm
   - [ ] `pnpm dist:offline:demo` makes `release/Jolt-Setup-0.1.0-offline-demo.exe` (same app id: it replaces the normal install; uninstall one before trying the other). Started from the Start menu it is the normal app; started as `"%LOCALAPPDATA%\Programs\Jolt\Jolt.exe" --jolt-demo` it shows "Demo data" next to Jolt in the title bar, the pill is connected, and Shared, This PC (pc-1), pc-2 / pc-3 and the Clipboard show the synthetic seed. Closing Jolt drops the demo data (in memory only).
   - [ ] In the demo: Copy from the Clipboard column puts the text or image on the Windows clipboard (paste into Notepad / Paint). The picker from the reference host (`app/test/reference-host/host.ts`) needs the fake Agent's address, and the demo's fakes take a free port each start (A), so try the picker on the unpackaged app instead (`JOLT_FAKES=1 pnpm electron:dev`), or ask for a fixed demo port (ISSUES 26).
   - [ ] `pnpm dist` still makes `Jolt-Setup-0.1.0.exe` and `Jolt-0.1.0-portable.exe`; the portable exe starts without installing.
+
+## Run 1 final suites (T10) (Lydia, branch jolt/T10-test-build at 025b122 plus the flake fix, 2026-12-13)
+
+| Suite | Result |
+| --- | --- |
+| `format` `pnpm test` / `tsc --noEmit -p .` | 6 files, 123 tests passed / clean |
+| `client` `pnpm test` | 32 passed |
+| `app` `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm lint` | fine, passed, clean |
+| `app` `pnpm test` | 48 files, 741 tests passed |
+| `app` `pnpm e2e --trace off`, run 1 / run 2 | 238 passed / 238 passed, no failures |
+| `app` `xvfb-run -a pnpm e2e:electron` | 48 passed |
+| `app` `pnpm ref --trace off` | 98 passed, exactly the 2 known prototype fails (default theme, pinned marker) |
+| T9b "create-only" tests, `--repeat-each 10` (both tests that match) | 20 of 20 passed |
+
+Flake fix (ISSUES 27, Resolved): `e2e/t9b-jolt.spec.ts` "Update, my version is newer ... create-only": `readCoreJolt` threw a 404 inside `expect.poll` while the path was absent between Trash and the create-only write, and `expect.poll` does not retry a throwing callback. The poll now catches the error and returns an empty list until the file is back (marked `// UPDATED T10`); no assertion was weakened. No servers left running.
