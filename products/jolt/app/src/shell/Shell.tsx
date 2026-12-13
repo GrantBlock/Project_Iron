@@ -17,6 +17,8 @@ import { useExplorer } from "../explorer/useExplorer";
 import type { ClipSource } from "../clipboard/source";
 import { ClearDialog, ClipboardHeaderActions, ClipboardPanel } from "../clipboard/ui";
 import { useClipboard } from "../clipboard/useClipboard";
+import type { HostAppsSource } from "../picker/hostApps";
+import { ApprovalPrompt, useApprovals } from "../picker/Approval";
 import { AddressBar, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
 
 /** T1: one folder tab, Shared at the root of Netting (A: T3 adds tabs, paths and their history). */
@@ -56,9 +58,11 @@ export interface ShellProps {
   explorer?: ExplorerSource;
   /** T6: where the Clipboard panel gets the clip history from (App passes the bridge or the browser build's Agent). */
   clipboard?: ClipSource;
+  /** T8: host apps' registrations (the approval prompt) and `open` requests. */
+  hostApps?: HostAppsSource;
 }
 
-export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource }: ShellProps = {}) {
+export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, hostApps }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
@@ -69,7 +73,18 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const c = useClipboard({ source: clipSource, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
-  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || appearance || c.confirmClear);
+  const approvals = useApprovals(hostApps);
+  const dialogOpen = !!(x.nameBox || x.moveBox || x.trashBox || x.conflict || appearance || c.confirmClear || approvals.current);
+
+  // T8: a host app's `open`: the item's folder in front with the item selected (Shared items; Local comes with T4).
+  const revealItem = x.revealItem;
+  useEffect(() => {
+    if (!hostApps) return;
+    return hostApps.onOpen((item) => {
+      if (item.scope === "shared") revealItem(item.path);
+      window.focus();
+    });
+  }, [hostApps, revealItem]);
 
   // Delete and F2 on the selection (not while typing or while a dialog is open; never while offline: the actions check).
   const keys = useRef({ x, dialogOpen });
@@ -183,6 +198,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       {x.trashBox && <TrashDialog x={x} />}
       {x.conflict && <ConflictDialog key={x.conflict.view.path} x={x} />}
       {c.confirmClear && <ClearDialog c={c} />}
+      {approvals.current && <ApprovalPrompt key={approvals.current.id} reg={approvals.current} busy={approvals.busy} decide={(id, allow) => void approvals.decide(id, allow)} />}
       <Toasts x={x} />
     </div>
   );

@@ -6,10 +6,13 @@
 //   unreachable the Agent did not answer, or answered coreReachable false.
 // `fetch` and the timers are passed in, never imported: the Electron main process passes Node's, the browser build the
 // page's, the unit tests fakes. Nothing here imports Node or Electron.
-import { AgentEventSchema, AgentStatusSchema, type NettingStatus } from "../contract";
+import { AgentEventSchema, AgentStatusSchema, type AgentEvent, type NettingStatus } from "../contract";
 import { clipChangeOf, type ClipChange } from "../clipboard/strip";
 
 /** What the bridge and the page get: exactly these two fields. */
+/** T8: the Agent's Jolt-internal events (a host's pick or save, a registration, an open). */
+export type JoltEvent = Extract<AgentEvent, { type: `jolt.${string}` }>;
+
 export interface NettingState {
   state: NettingStatus;
   coreReachable: boolean;
@@ -57,6 +60,8 @@ export interface AgentClient {
   onClipChanged(cb: (change: ClipChange) => void): () => void;
   /** T6: `cb` each time the event stream (re)opens, so a listener can read the clip list again. */
   onStreamOpen(cb: () => void): () => void;
+  /** T8: `cb` on every jolt.* event (jolt.pick.requested/closed, jolt.registration.requested/closed, jolt.open.requested). */
+  onJoltEvent(cb: (e: JoltEvent) => void): () => void;
 }
 
 export const POLL_MS = 2000;
@@ -98,6 +103,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
   const itemListeners = new Set<(path: string | undefined) => void>();
   const clipListeners = new Set<(change: ClipChange) => void>();
   const openListeners = new Set<() => void>();
+  const joltListeners = new Set<(e: JoltEvent) => void>();
   const emit = <A extends unknown[]>(set: Set<(...a: A) => void>, ...args: A) => {
     for (const l of [...set]) {
       try {
@@ -200,6 +206,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
               }
             }
           }
+          if (ev.success && ev.data.type.startsWith("jolt.") && gen === generation && running) emit(joltListeners, ev.data as JoltEvent);
           if (ev.success && ev.data.type === "core.status" && gen === generation && running) {
             set(fromReachable(ev.data.coreReachable));
             // Confirm with a status call (the stream may run ahead of the probe).
@@ -254,6 +261,10 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
     onStreamOpen(cb) {
       openListeners.add(cb);
       return () => void openListeners.delete(cb);
+    },
+    onJoltEvent(cb) {
+      joltListeners.add(cb);
+      return () => void joltListeners.delete(cb);
     },
   };
 }

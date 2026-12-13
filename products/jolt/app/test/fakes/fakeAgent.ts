@@ -455,7 +455,9 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
         note(app, "register");
         return { app, token };
       };
-      if (mode.registration === "auto") return issue();
+      // Jolt's own registration (its Picker reads Recent through /v1/jolt/list) is never prompted: Jolt is where the user
+      // answers (A, ISSUES 19).
+      if (mode.registration === "auto" || app === "jolt") return issue();
       // Prompt: the call waits until Jolt approves or denies (or the app gives up).
       const id = "reg-" + randomBytes(6).toString("hex");
       const reg: JoltRegistration = { id, app, ...(grants !== undefined ? { grants } : {}) };

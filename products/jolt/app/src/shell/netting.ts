@@ -7,6 +7,8 @@
 import { bridgeClipSource, httpClipSource, type ClipboardBridge, type ClipSource } from "../clipboard/source";
 import { createHttpApi, type FetchFn } from "../explorer/api";
 import { readLocalMemory, writeLocalMemory, type ExplorerSource } from "../explorer/source";
+import { bridgeHostApps, httpHostApps, type HostAppsBridge, type HostAppsSource } from "../picker/hostApps";
+import { bridgePickerApi, createHttpPickerApi, type PickerApi, type PickerBridge } from "../picker/api";
 import { agentAddress, createAgentClient, DEFAULT_AGENT_URL, type AgentClient, type FetchLike, type NettingState } from "../native/agentClient";
 
 export type { NettingState } from "../native/agentClient";
@@ -76,4 +78,21 @@ export function defaultClipSource(win: Window = window): ClipSource {
     clipboard: () => win.navigator.clipboard,
     makeItem: (png) => new (win as unknown as { ClipboardItem: typeof ClipboardItem }).ClipboardItem({ "image/png": new Blob([png as BlobPart], { type: "image/png" }) }),
   });
+}
+
+/** T8: host apps' registrations and `open`: window.jolt.hostApps in Electron, else the browser build's Agent client. */
+export function defaultHostApps(win: Window = window): HostAppsSource {
+  const bridge = (win as unknown as { jolt?: { hostApps?: HostAppsBridge } }).jolt?.hostApps;
+  if (bridge) return bridgeHostApps(bridge);
+  const { client, url } = browserAgent(win);
+  return httpHostApps((u, init) => win.fetch(u, init), url, client);
+}
+
+/** T8: the Picker page's source: window.jolt.picker in Electron (bound to its window's request by the main process), else
+ *  the browser build's own calls to the Agent on ?agent= for `requestId`. */
+export function defaultPickerApi(requestId: string, win: Window = window): PickerApi {
+  const bridge = (win as unknown as { jolt?: { picker?: PickerBridge } }).jolt?.picker;
+  if (bridge) return bridgePickerApi(bridge);
+  const url = browserAgentUrl(win.location.search, import.meta.env.VITE_JOLT_AGENT as string | undefined);
+  return createHttpPickerApi((u, init) => win.fetch(u, init), url, requestId);
 }

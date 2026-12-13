@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useState } from "react";
 import type { ExplorerSource } from "./explorer/source";
-import { browserExplorerSource, defaultClipSource, defaultNettingSource } from "./shell/netting";
+import { browserExplorerSource, defaultClipSource, defaultHostApps, defaultNettingSource } from "./shell/netting";
 import { Shell } from "./shell/Shell";
 
 export interface AppProps {
@@ -16,5 +16,7 @@ export function App({ explorer }: AppProps = {}) {
   const [source] = useState(() => explorer ?? browserExplorerSource());
   // T6: the clip history: the Electron bridge, or the browser build's Agent.
   const [clips] = useState(() => defaultClipSource());
-  return <Shell netting={netting} explorer={source} clipboard={clips} />;
+  // T8: host apps' registrations (the approval prompt) and `open`.
+  const [hostApps] = useState(() => defaultHostApps());
+  return <Shell netting={netting} explorer={source} clipboard={clips} hostApps={hostApps} />;
 }
