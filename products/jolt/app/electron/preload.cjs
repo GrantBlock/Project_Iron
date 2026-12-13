@@ -19,4 +19,14 @@ contextBridge.exposeInMainWorld("jolt", {
     get: () => call("jolt:settings-get"),
     save: (settings) => call("jolt:settings-save", settings),
   },
+  // T2: the Netting state of the main process's Agent client: exactly { state, coreReachable }.
+  netting: {
+    status: () => call("jolt:netting-status"),
+    onStatus: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onStatus needs a function.");
+      const listener = (_event, s) => cb({ state: s.state, coreReachable: s.coreReachable });
+      ipcRenderer.on("jolt:netting-changed", listener);
+      return () => ipcRenderer.removeListener("jolt:netting-changed", listener);
+    },
+  },
 });

@@ -132,9 +132,24 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .files { flex: none; width: var(--col-files-w); display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
 .cols:has(> .pane.open.col) > .files { flex: 1 1 auto; width: auto; }
 .placeholder { margin: 0; padding: var(--space-3) var(--space-2); }
+/* T2: sidebar sections (prototype: Shared · Netting, This PC, Other devices). SPEC J2: while Netting is unreachable,
+   Shared and Other devices are greyed and marked offline; This PC stays as it is. */
+.ssec + .ssec { margin-top: var(--space-2); }
+.ssec .shd { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); }
+.ssec .shl { font-weight: var(--label-weight); font-size: var(--fs-xs); color: var(--t4); }
+.ssec .soff { margin-left: auto; font-size: var(--fs-xs); color: var(--t4); }
+.ssec .placeholder { padding: var(--space-1) var(--space-2) var(--space-2); }
+.ssec[data-offline="true"] { color: var(--t4); }
+.ssec[data-offline="true"] .shl, .ssec[data-offline="true"] .placeholder { color: color-mix(in srgb, var(--t4) 60%, transparent); }
+.aloc [data-offline="true"] { color: var(--t3); }
 
 /* Status bar: text only. */
 .statusbar { height: var(--status-h); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-3); flex: none; border-top: var(--border-w) solid var(--line); background: var(--bg); color: var(--t3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; }
+.statusbar .net { font-family: var(--font-mono); color: var(--t4); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* T2: the Netting status pill. */
+.statusbar .pill { flex: none; padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--sunk); color: var(--t3); font-size: var(--fs-xs); }
+.statusbar .pill[data-state="connected"] { background: var(--accent-soft); color: var(--t1); }
+.statusbar .pill[data-state="unreachable"] { background: transparent; color: var(--t4); box-shadow: inset 0 0 0 var(--border-w) var(--line-2); }
 
 /* ---------- Appearance (as Collide's pop) ---------- */
 .pop { position: absolute; right: 0; top: calc(100% + var(--space-2)); width: 280px; padding: var(--space-3); border-radius: var(--r-panel); background: var(--raised); border: var(--border-w) solid var(--line-2); box-shadow: var(--shadow); z-index: 30; display: grid; gap: var(--space-2); color: var(--t1); }

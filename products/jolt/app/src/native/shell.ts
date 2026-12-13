@@ -69,3 +69,9 @@ export function distFile(path: PathLike, dist: string, requestUrl: string): stri
 export function testHookEnabled(isPackaged: boolean, env: Record<string, string | undefined>): boolean {
   return !isPackaged && env.JOLT_E2E === "1";
 }
+
+/** T2: true only for an unpackaged app started with JOLT_FAKES=1: main starts the in-process fake core and Agent
+ *  (test/fakes, dist-electron/fakes.cjs) and points the Agent client at them. A packaged app never does. */
+export function fakesEnabled(isPackaged: boolean, env: Record<string, string | undefined>): boolean {
+  return !isPackaged && env.JOLT_FAKES === "1";
+}

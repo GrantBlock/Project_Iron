@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Shell } from "./Shell";
+import type { NettingSource, NettingState } from "./netting";
+import { browserAgentUrl } from "./netting";
 import type { RefStateV1 } from "./refState";
 
 const state = () => (window as unknown as { __jolt: { state(): RefStateV1 } }).__jolt.state();
@@ -32,7 +34,7 @@ describe("Shell (T1 frame)", () => {
     ]);
     for (const name of ["Back", "Forward", "Up one level", "Refresh"]) expect(screen.getByRole("button", { name })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Search" })).toBeTruthy();
-    expect(screen.getByTestId("statusbar").textContent).toBe("0 items");
+    expect(screen.getByTestId("statusbar").textContent).toBe("0 itemsNetting host [netting-host] · tailnet [tailnet]connecting");
   });
 
   it("collapses and expands Open and Clipboard; state() follows", () => {
@@ -84,5 +86,69 @@ describe("Shell (T1 frame)", () => {
     render(<Shell />);
     expect(state().theme).toBe("light");
     expect(document.documentElement.dataset.appTheme).toBe("light");
+  });
+});
+
+/** A Netting source the test drives. */
+function source(first: NettingState) {
+  let cb: ((s: NettingState) => void) | null = null;
+  const src: NettingSource = {
+    status: async () => first,
+    onStatus: (fn) => {
+      cb = fn;
+      return () => (cb = null);
+    },
+  };
+  return { src, push: (s: NettingState) => act(() => cb?.(s)), subscribed: () => cb !== null };
+}
+
+describe("Shell (T2 Netting status)", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => cleanup());
+  const pill = () => screen.getByTestId("netting-pill");
+  const offline = (id: string) => screen.getByTestId(id).getAttribute("data-offline");
+
+  it("shows connecting with no source, and state().netting agrees", () => {
+    render(<Shell />);
+    expect(pill().textContent).toBe("connecting");
+    expect(pill().getAttribute("data-state")).toBe("connecting");
+    expect(state().netting).toBe("connecting");
+    expect(offline("sidebar-shared")).toBe("false");
+  });
+
+  it("follows the source: connected, then unreachable (Shared and Other devices offline), then connected", async () => {
+    const s = source({ state: "connected", coreReachable: true });
+    render(<Shell netting={s.src} />);
+    await act(async () => undefined);
+    expect(pill().getAttribute("data-state")).toBe("connected");
+    expect(state().netting).toBe("connected");
+    expect(screen.getByTestId("location-suffix").textContent).toBe("Netting");
+    s.push({ state: "unreachable", coreReachable: false });
+    expect(pill().textContent).toBe("unreachable");
+    expect(state().netting).toBe("unreachable");
+    expect([offline("sidebar-shared"), offline("sidebar-devices"), offline("sidebar-pc")]).toEqual(["true", "true", "false"]);
+    expect(screen.getByTestId("sidebar-shared").getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByTestId("location-suffix").textContent).toBe("offline");
+    s.push({ state: "connected", coreReachable: true });
+    expect([offline("sidebar-shared"), offline("sidebar-devices")]).toEqual(["false", "false"]);
+    expect(screen.getByTestId("location-suffix").textContent).toBe("Netting");
+  });
+
+  it("unsubscribes on unmount", async () => {
+    const s = source({ state: "connected", coreReachable: true });
+    const r = render(<Shell netting={s.src} />);
+    await act(async () => undefined);
+    expect(s.subscribed()).toBe(true);
+    r.unmount();
+    expect(s.subscribed()).toBe(false);
+  });
+});
+
+describe("browserAgentUrl", () => {
+  it("takes ?agent=, then VITE_JOLT_AGENT, then the default; loopback http only", () => {
+    expect(browserAgentUrl("?agent=" + encodeURIComponent("http://127.0.0.1:17811"), "http://127.0.0.1:9")).toBe("http://127.0.0.1:17811");
+    expect(browserAgentUrl("", "http://localhost:4000/")).toBe("http://localhost:4000");
+    expect(browserAgentUrl("?agent=" + encodeURIComponent("https://example.com"), undefined)).toBe("http://127.0.0.1:3800");
+    expect(browserAgentUrl("", undefined)).toBe("http://127.0.0.1:3800");
   });
 });

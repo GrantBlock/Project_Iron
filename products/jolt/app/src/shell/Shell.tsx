@@ -5,9 +5,12 @@
 // location suffix, the round search box. Columns, left to right: Open | folder sidebar | files | Clipboard; Open and
 // Clipboard collapse to 44 px strips with their icon and vertical name. Status bar: text only.
 // The read-only test hook window.__jolt.state() (refState.ts, reference/HOOK.md).
+// T2: the Netting status pill in the status bar (connected / connecting / unreachable, netting.ts) and the unreachable
+// state of SPEC J2: Shared and Other devices greyed and marked offline, the location suffix "offline"; This PC stays usable.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, JoltMark } from "../ds";
 import { AURA_GROUNDS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
+import { CONNECTING, type NettingSource, type NettingState } from "./netting";
 import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from "./refState";
 
 /** T1: one folder tab, Shared at the root of Netting (A: T3 adds tabs, paths and their history). */
@@ -20,13 +23,40 @@ const THEME_BUTTONS: { theme: Theme; name: string }[] = [
   { theme: "aura", name: "Aura" },
 ];
 
-export function Shell() {
+/** The Netting state from `source` (none: "connecting" for good, e.g. the unit tests that do not pass one). */
+function useNetting(source: NettingSource | undefined): NettingState {
+  const [s, setS] = useState<NettingState>(CONNECTING);
+  useEffect(() => {
+    if (!source) return;
+    let live = true;
+    // Subscribe first, so no change between the two is lost.
+    const off = source.onStatus((n) => live && setS({ state: n.state, coreReachable: n.coreReachable }));
+    source.status().then(
+      (n) => live && setS({ state: n.state, coreReachable: n.coreReachable }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+      off();
+    };
+  }, [source]);
+  return s;
+}
+
+export interface ShellProps {
+  /** T2: where the Netting state comes from (App passes netting.ts defaultNettingSource()). */
+  netting?: NettingSource;
+}
+
+export function Shell({ netting: nettingSource }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
   const [tabs] = useState<readonly FolderTab[]>(DEFAULT_TABS);
   const [activeTab] = useState(0);
   const [appearance, setAppearance] = useState(false);
+  const netting = useNetting(nettingSource).state;
+  const offline = netting === "unreachable";
 
   // The theme on <html>, and again when the computer's own light/dark setting changes ("system").
   useEffect(() => {
@@ -40,7 +70,7 @@ export function Shell() {
 
   // The hook reads the latest render through a ref, so it never holds an old state.
   const snap = useRef<ShellSnapshot | null>(null);
-  snap.current = { theme: prefs.theme, aura: prefs.aura, accent: null, openCollapsed, clipboardCollapsed, tabs, activeTab };
+  snap.current = { theme: prefs.theme, aura: prefs.aura, accent: null, openCollapsed, clipboardCollapsed, tabs, activeTab, netting };
   useEffect(() => installHook(() => ({ ...snap.current!, accent: computedAccent() })), []);
 
   const setTheme = useCallback((theme: Theme) => {
@@ -97,7 +127,12 @@ export function Shell() {
           <b className="aname">{front?.title}</b>
           <span className="apath">
             {front?.path}
-            <i className="aloc"> · Netting</i>
+            <i className="aloc">
+              {" · "}
+              <span data-testid="location-suffix" data-offline={offline}>
+                {offline ? "offline" : "Netting"}
+              </span>
+            </i>
           </span>
         </div>
         <span className="grow" />
@@ -114,7 +149,9 @@ export function Shell() {
           </div>
         </Pane>
         <aside className="side" data-col="sidebar" data-testid="col-sidebar" aria-label="Folders">
-          <p className="hint placeholder">Folders</p>
+          <SideSection testId="sidebar-shared" label="Shared · Netting" offline={offline} empty="T3 lists the Shared folders here." />
+          <SideSection testId="sidebar-pc" label="This PC" offline={false} empty="T3 lists this PC's folders here." />
+          <SideSection testId="sidebar-devices" label="Other devices" offline={offline} empty="T3 lists the other devices here." />
         </aside>
         <section className="files" data-col="files" data-testid="col-files" aria-label="Files">
           <p className="hint placeholder">This folder is empty.</p>
@@ -126,8 +163,34 @@ export function Shell() {
 
       <footer className="statusbar" data-testid="statusbar">
         <span>0 items</span>
+        <span className="grow" />
+        <span className="net">Netting host [netting-host] · tailnet [tailnet]</span>
+        <span className="pill" data-testid="netting-pill" data-state={netting} role="status" aria-label={`Netting ${netting}`}>
+          {netting}
+        </span>
       </footer>
     </div>
+  );
+}
+
+interface SideSectionProps {
+  testId: string;
+  label: string;
+  /** SPEC J2: Netting unreachable. Greyed and marked offline; what was last listed stays, never shown as current. */
+  offline: boolean;
+  empty: string;
+}
+
+/** A sidebar section (prototype: Shared · Netting, This PC, Other devices). T3 fills the folders. */
+function SideSection({ testId, label, offline, empty }: SideSectionProps) {
+  return (
+    <section className="ssec" data-testid={testId} data-offline={offline} aria-disabled={offline || undefined} aria-label={label}>
+      <div className="shd">
+        <span className="shl">{label}</span>
+        {offline && <small className="soff">offline</small>}
+      </div>
+      <p className="hint placeholder">{empty}</p>
+    </section>
   );
 }
 
