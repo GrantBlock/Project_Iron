@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hoard — S2a/S2b Markdown</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Overpass';src:url("/_blob/f0568e615af799de03897e617d1a43d6") format('woff2');font-weight:300 800;font-display:swap}
+@font-face{font-family:'Overpass Mono';src:url("/_blob/2397ef4ff1c2765d5f84c8677e1b48c0") format('woff2');font-weight:400 500;font-display:swap}
+body{margin:0;background:#141416}
+*{box-sizing:border-box}
+a{color:#d6b25e;text-decoration:none}a:hover{color:#ececed}
+a:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid #d6b25e;outline-offset:2px}
+[data-hscroll]{scrollbar-width:none}[data-hscroll]::-webkit-scrollbar{display:none}
+</style>
+</helmet>
+<div style="position:relative;width:402px;height:874px;overflow:hidden;background:#1e1e20;color:#ececed;font-family:'Overpass','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <div aria-hidden="true" style="position:absolute;top:11px;left:50%;width:124px;height:36px;margin-left:-62px;border-radius:20px;background:#000;z-index:3"></div>
+
+  <header style="display:flex;align-items:center;gap:8px;padding:62px 12px 0">
+    <a href="Shared.dc.html" aria-label="Back to Jolt" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;color:#ececed"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+      <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">cobot-cell-sow-notes.md</div>
+      <div style="font-family:'Overpass Mono',monospace;font-size:11px;color:#9d9da3">Shared / Hoard / Projects · BOXX workstation · 9:12 PM</div>
+    </div>
+  </header>
+
+  <div style="display:flex;gap:8px;align-items:center;padding:14px 20px 0">
+    <div role="tablist" style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;height:48px;border-radius:14px;background:#29292c">
+      <button role="tab" aria-selected="{{ prevSel }}" onClick="{{ showPrev }}" style="border:none;border-radius:10px;background:{{ prevBg }};color:{{ prevColor }};font:inherit;font-size:13px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer">Preview</button>
+      <button role="tab" aria-selected="{{ editSel }}" onClick="{{ showEdit }}" style="border:none;border-radius:10px;background:{{ editBg }};color:{{ editColor }};font:inherit;font-size:13px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer">Edit</button>
+    </div>
+    <button onClick="{{ save }}" style="height:48px;padding:3px 18px 0;border:none;border-radius:14px;background:{{ saveBg }};color:{{ saveColor }};font:inherit;font-size:14px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;cursor:pointer">Save</button>
+  </div>
+
+  <sc-if value="{{ stale }}" hint-placeholder-val="{{ true }}">
+    <div role="status" style="display:flex;align-items:center;gap:10px;margin:12px 20px 0;padding:10px 10px 8px 14px;border-radius:14px;background:#3a3324;border:1px solid rgba(214,178,94,0.4)">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d6b25e" stroke-width="2" style="flex-shrink:0"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg>
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+        <span style="font-size:14px;font-weight:700">Out of date</span>
+        <span style="font-size:13px;line-height:1.35;color:#d8d2c2">BOXX workstation saved a newer version 3 min ago</span>
+      </div>
+      <button onClick="{{ refresh }}" style="flex-shrink:0;height:40px;padding:3px 12px 0;border:none;border-radius:10px;background:#9a7420;color:#ffffff;font:inherit;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;cursor:pointer">Reload</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ banner }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="display:flex;gap:10px;margin:12px 20px 0;padding:12px 14px 10px;border-radius:14px;background:{{ bannerBg }};border:1px solid rgba(255,255,255,0.08);font-size:14px;line-height:1.4">
+      <span style="flex:1">{{ bannerText }}</span>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isEdit }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:8px;padding:12px 20px 0">
+      <div role="toolbar" aria-label="Formatting" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">
+        <sc-for list="{{ tools }}" as="t" hint-placeholder-count="5">
+          <button onClick="{{ t.add }}" aria-label="{{ t.label }}" style="height:44px;border:none;border-radius:10px;background:#29292c;color:#ececed;font-family:'Overpass Mono',monospace;font-size:14px;font-weight:500;cursor:pointer">{{ t.glyph }}</button>
+        </sc-for>
+      </div>
+      <label for="md" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Markdown text</label>
+      <textarea id="md" value="{{ body }}" onChange="{{ onBody }}" style="height:500px;padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,0.08);background:#29292c;color:#ececed;font-family:'Overpass Mono',monospace;font-size:14px;line-height:1.55;resize:none"></textarea>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isPrev }}" hint-placeholder-val="{{ true }}">
+    <div data-hscroll="true" style="height:590px;overflow-y:auto;padding:16px 20px 40px;display:flex;flex-direction:column;gap:10px">
+      <sc-for list="{{ blocks }}" as="b" hint-placeholder-count="6">
+        <sc-if value="{{ b.h1 }}" hint-placeholder-val="{{ false }}"><h2 style="margin:6px 0 0;font-size:26px;font-weight:800;line-height:1.05;text-transform:uppercase">{{ b.text }}</h2></sc-if>
+        <sc-if value="{{ b.h2 }}" hint-placeholder-val="{{ false }}"><h3 style="margin:10px 0 0;font-family:'Overpass Mono',monospace;font-size:13px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;color:#d6b25e">{{ b.text }}</h3></sc-if>
+        <sc-if value="{{ b.p }}" hint-placeholder-val="{{ true }}"><p style="margin:0;font-size:16px;line-height:1.5;color:#dcdcde">{{ b.text }}</p></sc-if>
+        <sc-if value="{{ b.li }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:10px;font-size:16px;line-height:1.5"><span aria-hidden="true" style="color:#d6b25e">•</span><span>{{ b.text }}</span></div></sc-if>
+        <sc-if value="{{ b.check }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:10px;align-items:flex-start;font-size:16px;line-height:1.5"><span aria-hidden="true" style="display:inline-block;flex-shrink:0;width:18px;height:18px;margin-top:2px;border-radius:5px;border:2px solid #d6b25e;background:{{ b.box }}"></span><span>{{ b.text }}</span></div></sc-if>
+      </sc-for>
+      <div style="margin-top:12px;font-family:'Overpass Mono',monospace;font-size:12px;line-height:1.5;color:#9d9da3">No callouts on the phone. Open this file in Collide on a PC to mark it up.</div>
+    </div>
+  </sc-if>
+  <div aria-hidden="true" style="position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#ececed"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"outOfDate":{"editor":"boolean","default":true,"tsType":"boolean"},"simulateConflict":{"editor":"boolean","default":false,"tsType":"boolean"},"$preview":{"width":402,"height":874}}'>
+const START = "# Cobot cell SOW notes\n\nFairino FR10 cell, on-site programming. Budget under $50k.\n\n## Open items\n- [x] Torch and wire feeder model\n- [ ] Fixture table size from customer\n- [ ] Guarding: light curtain or fence\n\n## From the floor\n- Outlet on the north wall is 480 V only\n- Forklift path crosses the cell footprint";
+const TOOLS = [
+  { label: "Heading", glyph: "H", add: "\n## " }, { label: "Bold", glyph: "B", add: "**bold**" },
+  { label: "List item", glyph: "•", add: "\n- " }, { label: "Checkbox", glyph: "[ ]", add: "\n- [ ] " },
+  { label: "Link", glyph: "[↗]", add: "[text](url)" }
+];
+function parse(md) {
+  return md.split("\n").filter(l => l.trim()).map(l => {
+    if (l.startsWith("## ")) return { h2: true, text: l.slice(3) };
+    if (l.startsWith("# ")) return { h1: true, text: l.slice(2) };
+    const c = l.match(/^- \[( |x)\] (.*)/);
+    if (c) return { check: true, text: c[2], box: c[1] === "x" ? "#9a7420" : "transparent" };
+    if (l.startsWith("- ")) return { li: true, text: l.slice(2) };
+    return { p: true, text: l.replace(/\*\*/g, "") };
+  });
+}
+class Component extends DCLogic {
+  state = { mode: "preview", body: START, saved: START, result: null, refreshed: false };
+  renderVals() {
+    const { mode, body, saved, result, refreshed } = this.state;
+    const stale = (this.props.outOfDate ?? true) && !refreshed;
+    const conflict = this.props.simulateConflict ?? false;
+    const dirty = body !== saved;
+    const on = "rgba(154,116,32,0.22)";
+    return {
+      stale, refresh: () => this.setState({ refreshed: true }),
+      isEdit: mode === "edit", isPrev: mode === "preview",
+      prevSel: mode === "preview" ? "true" : "false", editSel: mode === "edit" ? "true" : "false",
+      prevBg: mode === "preview" ? on : "transparent", editBg: mode === "edit" ? on : "transparent",
+      prevColor: mode === "preview" ? "#d6b25e" : "#9d9da3", editColor: mode === "edit" ? "#d6b25e" : "#9d9da3",
+      showPrev: () => this.setState({ mode: "preview" }), showEdit: () => this.setState({ mode: "edit" }),
+      body, onBody: e => this.setState({ body: e.target.value, result: null }),
+      tools: TOOLS.map(t => ({ ...t, add: () => this.setState({ body: body + t.add, result: null }) })),
+      blocks: parse(body),
+      saveBg: dirty ? "#9a7420" : "#353538", saveColor: dirty ? "#ffffff" : "#9d9da3",
+      save: () => { if (!dirty) return; this.setState({ saved: body, result: conflict ? "conflict" : "ok" }); },
+      banner: !!result,
+      bannerBg: result === "conflict" ? "#3a3324" : "#29292c",
+      bannerText: result === "conflict"
+        ? "Changed on BOXX workstation while you edited. Nothing was overwritten: yours is saved as cobot-cell-sow-notes (phone conflict).md."
+        : "Saved · now the current version on your PCs"
+    };
+  }
+}
+</script>
+</body>
+</html>

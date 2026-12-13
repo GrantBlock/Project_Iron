@@ -27,6 +27,9 @@ export interface Launched {
   userData: string;
   /** What the app has as the Documents folder: never the real one. Markups go to `Collide/Markups` in it. */
   documents: string;
+  /** Grant 2026-12-12: the app's Downloads and temp folders (Save, Copy), never the real ones. */
+  downloads: string;
+  temp: string;
   /** Close the app and delete its user-data folder (and its Documents folder, unless one was passed in). */
   close(): Promise<void>;
 }
@@ -53,10 +56,20 @@ export async function launch(options: LaunchOptions = {}): Promise<Launched> {
   // After the first window, when the main process is up; nothing touches markups before a Save or an Open.
   await app.firstWindow();
   await app.evaluate(({ app: electronApp }, dir) => electronApp.setPath("documents", dir), documents);
+  const downloads = join(home, "Downloads");
+  const temp = join(home, "tmp");
+  mkdirSync(downloads, { recursive: true });
+  mkdirSync(temp, { recursive: true });
+  await app.evaluate(({ app: electronApp }, d) => {
+    electronApp.setPath("downloads", d.downloads);
+    electronApp.setPath("temp", d.temp);
+  }, { downloads, temp });
   return {
     app,
     userData,
     documents,
+    downloads,
+    temp,
     close: async () => {
       // The app may already have quit (a test that closes the editor).
       await app.close().catch(() => undefined);

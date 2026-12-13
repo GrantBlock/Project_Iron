@@ -97,8 +97,8 @@ test.describe("6.2 and 6.5: one callout toolbar; Markdown adds a second row of t
     const two = (await rows.nth(1).boundingBox())!;
     expect(two.y).toBeGreaterThanOrEqual(one.y + one.height - 1);
     await expect(rows.nth(1).getByRole("button", { name: "Bold" })).toBeVisible();
-    await ws(page).getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(toolbar(page).locator(":scope > .tbrow")).toHaveCount(2);
+      // T49: no Edit / Preview; the text tools are always on.
+    await expect(ws(page).getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
     await expect(ws(page).getByRole("group", { name: "Text tools" }).getByRole("button", { name: "Bold" })).toBeEnabled();
   });
 
@@ -128,24 +128,21 @@ test.describe("6.3 Copy to clipboard in the header", () => {
     expect(await clipboardSize(page)).toEqual([400, 300]);
   });
 
-  test("PDF: the page in view with its callouts", async ({ page }) => {
+  // Grant 2026-12-12: on a PDF and a Markdown tab, Copy puts the file itself on the clipboard (the desktop app). A
+  // browser cannot hold a file there: a Markdown file goes on as its text, a PDF says to use the desktop app.
+  test("PDF: Copy is the file; a browser says to use the desktop app", async ({ page }) => {
     await openPdf(page);
-    await page.keyboard.press("PageDown");
-    await expect(page.locator('[data-testid="pdf-page"][data-page="2"][data-drawn="yes"]')).toBeVisible();
     await head(page).getByRole("button", { name: "Copy to clipboard" }).click();
-    await expect(page.getByRole("status")).toHaveText(/^Copied page 2 and its callouts as a PNG · \d+ × \d+$/);
+    await expect(page.getByTestId("notice")).toContainText("Copy failed");
+    await expect(page.getByTestId("notice")).toContainText("desktop app");
   });
 
-  test("Markdown: Preview and Edit both copy a picture of the page", async ({ page }) => {
+  test("Markdown: Copy is the file (a browser gets its text), not a picture", async ({ page }) => {
     await openMarkdown(page);
     await head(page).getByRole("button", { name: "Copy to clipboard" }).click();
-    await expect(page.getByRole("status")).toHaveText(/^Copied the visible page and its callouts as a PNG · \d+ × \d+$/);
-    await ws(page).getByRole("button", { name: "Edit", exact: true }).click();
-    await head(page).getByRole("button", { name: "Copy to clipboard" }).click();
-    await expect(page.getByRole("status")).toHaveText(/^Copied the page as a PNG · \d+ × \d+$/);
-    const [w, h] = await clipboardSize(page);
-    expect(w).toBeGreaterThan(100);
-    expect(h).toBeGreaterThan(100);
+    await expect(page.getByRole("status")).toHaveText("Copied the text of P06-Project-Workspace-Spec.md");
+    const text = (await ws(page).locator(".cm-line").allTextContents()).join("\n");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
   });
 });
 
@@ -194,8 +191,7 @@ test.describe("6.4 Save source and Save as in the header", () => {
   test("Markdown: Save as also gives TXT and MD, the file's text", async ({ page }) => {
     await openMarkdown(page);
     expect(await menu(page)).toEqual(["PNG", "JPEG", "PDF", "TXT", "MD"]);
-    await ws(page).getByRole("button", { name: "Edit", exact: true }).click();
-    const text = await ws(page).getByRole("textbox", { name: "P06-Project-Workspace-Spec.md" }).inputValue();
+      const text = (await ws(page).locator(".cm-line").allTextContents()).join("\n");
     const md = await saveAs(page, "MD");
     expect(md.name).toBe("P06-Project-Workspace-Spec.md");
     expect(md.bytes.toString("utf8")).toBe(text);
@@ -211,14 +207,16 @@ test.describe("6.4 Save source and Save as in the header", () => {
     expect(await menu(page)).toEqual(["PNG", "JPEG", "PDF"]);
     const pdf = await saveAs(page, "PDF");
     expect(pdf.name).toBe("two-pages-markup.pdf");
-    await expect(page.getByRole("status")).toHaveText("Exported two-pages-markup.pdf · 2 pages, markup on 0 · downloaded");
+    await expect(page.getByRole("status")).toHaveText("Saved two-pages-markup.pdf · downloaded");
+    // Grant 2026-12-12: the tab takes the name Save as gave.
+    await expect(page.getByRole("tab", { selected: true })).toContainText("two-pages-markup.pdf");
     expect((await PDFDocument.load(pdf.bytes)).getPageCount()).toBe(2);
     const png = await saveAs(page, "PNG");
     expect(png.name).toBe("two-pages-markup.png");
     expect(png.bytes.subarray(1, 4).toString()).toBe("PNG");
     const dl = page.waitForEvent("download");
     await head(page).getByRole("button", { name: "Save source" }).click();
-    expect((await dl).suggestedFilename()).toBe("two-pages.collide");
+    expect((await dl).suggestedFilename()).toBe("two-pages-markup.collide"); // the tab's name since Save as
   });
 });
 

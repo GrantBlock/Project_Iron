@@ -30,6 +30,8 @@ describe("Save as formats (6.4)", () => {
     expect(saveAsName("Notes.md", "txt")).toBe("Notes.txt");
     expect(saveAsName("Notes.md", "md")).toBe("Notes.md");
     expect(saveAsName("", "png")).toBe("image-markup.png");
+    // Grant 2026-12-12: after Save as the tab has the saved name; the next Save as does not add -markup again.
+    expect(saveAsName("two-pages-markup.pdf", "png")).toBe("two-pages-markup.png");
   });
 });
 

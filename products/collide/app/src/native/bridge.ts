@@ -42,6 +42,9 @@ export const INVOKE_CHANNELS = {
   "collideFiles.pick": "collide:collide-files-pick",
   "collideFiles.openPdf": "collide:collide-files-open-pdf",
   "collideFiles.exportPdf": "collide:collide-files-export-pdf",
+  "downloads.save": "collide:downloads-save",
+  "downloads.saveAs": "collide:downloads-save-as",
+  "downloads.copyFile": "collide:downloads-copy-file",
   "storage.info": "collide:storage-info",
   "storage.setKeep": "collide:storage-set-keep",
   "storage.prune": "collide:storage-prune",
@@ -125,10 +128,11 @@ export interface CollideBridge {
   /** The hotkey in use, and a warning when settings.json or the registration had a problem. */
   settingsStatus(): Promise<SettingsStatus | null>;
   /**
-   * T31: fit the window to the collapsed layout. Windowed and collapsed with nothing open (`canvas` false), it shrinks to
-   * the Recents panel at the right of its screen; otherwise it gets its size back. Says whether the window is maximized.
+   * T31, T48: fit the window to the view. Collapsed, it becomes the compact view: PANEL_WIDTH wide and `height` (the compact
+   * block, CSS px) tall, docked at the right of its screen, unmaximized; expanded, it gets its earlier bounds back and
+   * maximizes again if it was. Says whether the window is maximized.
    */
-  collapse(state: { collapsed: boolean; canvas: boolean }): Promise<{ maximized: boolean }>;
+  collapse(state: { collapsed: boolean; height: number }): Promise<{ maximized: boolean }>;
   /** Call `cb` when the global shortcut asks for a snip Returns the unsubscribe function. */
   onSnipRequest(cb: () => void): () => void;
   /** Markup folders under Documents/Collide/Markups. The main process refuses any path outside that folder. */
@@ -159,6 +163,18 @@ export interface CollideBridge {
     openPdf(file: string): Promise<Uint8Array>;
     /** RUN3 T38: write an exported PDF as `name` (ending in .pdf) in Markups; a taken name gets `-2`, ... Resolves with the path. */
     exportPdf(name: string, bytes: Uint8Array): Promise<string>;
+  };
+  /**
+   * Grant 2026-12-12 (downloads.ts): Save writes straight into Downloads, Save as shows the save dialog there, and
+   * Copy puts the tab's file on the clipboard as a file. `data` is the file's bytes or its text.
+   */
+  downloads: {
+    /** Write `name` (one file name) in Downloads: a file Collide wrote this run is overwritten, any other gets `-2`, ... Resolves with the path. */
+    save(name: string, data: Uint8Array | string): Promise<string>;
+    /** The save dialog in Downloads at `name`. Resolves with the path written, or null if cancelled. */
+    saveAs(name: string, data: Uint8Array | string): Promise<string | null>;
+    /** Write `name` in Collide's temp folder and put that file on the clipboard. Resolves with its path. */
+    copyFile(name: string, data: Uint8Array | string): Promise<string>;
   };
   /**
    * RUN3 T36: storage on the server PC (Server mode): the folder that holds the saved snips and Collide files, its size
@@ -197,6 +213,7 @@ export const BRIDGE_KEYS = [
   "collideFiles",
   "copyImage",
   "cropCapture",
+  "downloads",
   "hideEditor",
   "hideOverlay",
   "markups",

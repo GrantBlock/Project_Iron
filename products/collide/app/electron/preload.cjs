@@ -64,6 +64,11 @@ contextBridge.exposeInMainWorld("collide", {
     openPdf: (file) => call("collide:collide-files-open-pdf", file),
     exportPdf: (name, bytes) => call("collide:collide-files-export-pdf", name, bytes),
   },
+  downloads: {
+    save: (name, data) => call("collide:downloads-save", name, data),
+    saveAs: (name, data) => call("collide:downloads-save-as", name, data),
+    copyFile: (name, data) => call("collide:downloads-copy-file", name, data),
+  },
   updates: {
     status: () => call("collide:updates-status"),
     check: () => call("collide:updates-check"),

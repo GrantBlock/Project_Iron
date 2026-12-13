@@ -142,7 +142,7 @@ test("Export writes a PDF with the same 2 pages and the markup drawn on page 2",
   await page.getByRole("menu", { name: "Save as" }).getByRole("menuitem", { name: "PDF", exact: true }).click();
   const dl = await download;
   expect(dl.suggestedFilename()).toBe("two-pages-markup.pdf");
-  await expect(page.getByRole("status")).toHaveText("Exported two-pages-markup.pdf · 2 pages, markup on 1 · downloaded");
+  await expect(page.getByRole("status")).toHaveText("Saved two-pages-markup.pdf · downloaded");
   const bytes = readFileSync(await dl.path());
 
   // pdf-lib: 2 pages of the original sizes; page 1 as it was, page 2 has more content (the markup).
@@ -195,33 +195,15 @@ test("Export writes a PDF with the same 2 pages and the markup drawn on page 2",
   expect(px.inside[2]).toBeLessThan(90);
 });
 
-test("Copy PNG gives the page in front with its markup", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("Save writes the PDF as it is, markup drawn on, under its own name (Grant 2026-12-12: Downloads, no dialog)", async ({ page }) => {
   await openFixture(page);
   await markPage2(page);
-  await ws(page).getByRole("button", { name: "Copy to clipboard", exact: true }).click(); // T45 (6.3): was the toolbar's Copy PNG
-  const toast = page.getByRole("status");
-  await expect(toast).toHaveText(/^Copied page 2 and its callouts as a PNG · \d+ × \d+$/);
-  const pic = await page.evaluate(async () => {
-    const items = await navigator.clipboard.read();
-    const bmp = await createImageBitmap(await items[0].getType("image/png"));
-    const c = document.createElement("canvas");
-    c.width = bmp.width;
-    c.height = bmp.height;
-    const x = c.getContext("2d")!;
-    x.drawImage(bmp, 0, 0);
-    const d = x.getImageData(0, 0, c.width, c.height).data;
-    let yellow = 0;
-    let red = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i] > 200 && d[i + 1] > 160 && d[i + 2] < 80) yellow++;
-      if (d[i] > 200 && d[i + 1] < 90 && d[i + 2] < 90) red++;
-    }
-    return { width: c.width, height: c.height, yellow, red };
-  });
-  // At least the whole page at 2 pixels per point (the bubble beside it makes it wider).
-  expect(pic.width).toBeGreaterThanOrEqual(1000);
-  expect(pic.height).toBeGreaterThanOrEqual(720);
-  expect(pic.yellow).toBeGreaterThan(1000);
-  expect(pic.red).toBeGreaterThan(200);
+  const download = page.waitForEvent("download");
+  await ws(page).getByRole("button", { name: "Save", exact: true }).click();
+  const dl = await download;
+  expect(dl.suggestedFilename()).toBe("two-pages.pdf");
+  await expect(page.getByRole("status")).toHaveText("Saved two-pages.pdf · downloaded");
+  const out = await PDFDocument.load(readFileSync(await dl.path()));
+  expect(out.getPageCount()).toBe(2);
+  expect((await state(page)).tabs[0]).toMatchObject({ kind: "pdf", dirty: false });
 });

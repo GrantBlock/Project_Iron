@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hoard — S3 Frag sessions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Overpass';src:url("/_blob/f0568e615af799de03897e617d1a43d6") format('woff2');font-weight:300 800;font-display:swap}
+@font-face{font-family:'Overpass Mono';src:url("/_blob/2397ef4ff1c2765d5f84c8677e1b48c0") format('woff2');font-weight:400 500;font-display:swap}
+body{margin:0;background:#141416}
+*{box-sizing:border-box}
+a{color:#d6b25e;text-decoration:none}a:hover{color:#ececed}
+input::placeholder{color:#6b6b72}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #d6b25e;outline-offset:2px}
+[data-hscroll]{scrollbar-width:none}[data-hscroll]::-webkit-scrollbar{display:none}
+</style>
+</helmet>
+<div style="position:relative;width:402px;height:874px;overflow:hidden;background:#1e1e20;color:#ececed;font-family:'Overpass','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased">
+  <div aria-hidden="true" style="position:absolute;top:11px;left:50%;width:124px;height:36px;margin-left:-62px;border-radius:20px;background:#000;z-index:3"></div>
+
+  <sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}">
+    <div style="padding:62px 0 0">
+      <header style="display:flex;align-items:center;gap:12px;padding:8px 20px 0">
+        <img src="/_blob/1368ba8acb070314ec8215bf4f020a07" alt="" style="width:36px;height:36px;border-radius:8px">
+        <div style="flex:1;font-size:14px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;padding-top:2px">Frag</div>
+        <span role="img" aria-label="Online" style="width:10px;height:10px;border-radius:5px;background:#d6b25e"></span>
+        <button aria-label="Settings" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:none;border-radius:12px;background:rgba(154,116,32,0.22);color:#d6b25e;font:inherit;font-size:17px;font-weight:700;padding-top:3px;cursor:pointer">G</button>
+      </header>
+      <div style="padding:24px 20px 12px"><h1 style="margin:0;font-size:42px;font-weight:800;letter-spacing:-0.01em;line-height:0.98;text-transform:uppercase">Sessions</h1></div>
+      <div style="display:flex;flex-direction:column;padding:0 20px">
+        <sc-for list="{{ sessions }}" as="s" hint-placeholder-count="3">
+          <button onClick="{{ s.open }}" style="display:flex;flex-direction:column;gap:6px;padding:16px 0;border:none;border-bottom:1px solid rgba(255,255,255,0.07);background:none;color:#ececed;font:inherit;text-align:left;cursor:pointer">
+            <span style="font-size:20px;font-weight:600">{{ s.name }}</span>
+            <span style="font-family:'Overpass Mono',monospace;font-size:12px;color:#9d9da3">{{ s.meta }}</span>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isThread }}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;height:100%;padding-top:62px">
+      <header style="display:flex;align-items:center;gap:8px;padding:0 12px 10px;border-bottom:1px solid rgba(255,255,255,0.07)">
+        <button onClick="{{ back }}" aria-label="Back to sessions" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:none;border-radius:12px;background:none;color:#ececed;cursor:pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"></path></svg></button>
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+          <div style="font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ title }}</div>
+          <div style="font-family:'Overpass Mono',monospace;font-size:11px;color:#9d9da3">{{ meta }}</div>
+        </div>
+      </header>
+      <div data-hscroll="true" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:16px 20px 230px">
+        <sc-for list="{{ thread }}" as="m" hint-placeholder-count="4">
+          <div style="display:flex;flex-direction:column;align-items:{{ m.align }};gap:6px">
+            <span style="font-family:'Overpass Mono',monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:{{ m.whoColor }}">{{ m.who }}</span>
+            <sc-if value="{{ m.shot }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;align-items:flex-end;width:200px;height:112px;padding:8px;border-radius:14px;background:#3a3324;border:1px solid rgba(255,255,255,0.08);font-family:'Overpass Mono',monospace;font-size:11px;color:#ececed">{{ m.shot }}</div>
+            </sc-if>
+            <div style="max-width:300px;padding:12px 14px 10px;border-radius:16px;background:{{ m.bg }};border:{{ m.border }};color:{{ m.color }};font-size:16px;line-height:1.4;white-space:pre-wrap">{{ m.text }}</div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="position:absolute;left:12px;right:12px;bottom:108px;display:flex;flex-direction:column;gap:6px">
+      <sc-if value="{{ hasPhoto }}" hint-placeholder-val="{{ false }}">
+        <div style="align-self:flex-start;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:12px;background:#353538;font-family:'Overpass Mono',monospace;font-size:12px">IMG_2044.HEIC<button onClick="{{ dropPhoto }}" aria-label="Remove photo" style="width:32px;height:32px;border:none;border-radius:8px;background:#29292c;color:#ececed;cursor:pointer">×</button></div>
+      </sc-if>
+      <div style="display:flex;align-items:center;gap:6px;height:64px;padding:0 8px;border-radius:20px;background:#f1f1ef;color:#1e1e20;box-shadow:0 -12px 24px #1e1e20,0 12px 32px rgba(0,0,0,0.3)">
+        <div role="group" aria-label="Composer mode" style="display:flex;flex-shrink:0;padding:3px;border-radius:12px;background:#dedcd7">
+          <button onClick="{{ setAsk }}" aria-pressed="{{ askOn }}" style="height:40px;padding:3px 10px 0;border:none;border-radius:9px;background:{{ askBg }};color:{{ askColor }};font:inherit;font-size:13px;font-weight:700;text-transform:uppercase;cursor:pointer">Ask</button>
+          <button onClick="{{ setNote }}" aria-pressed="{{ noteOn }}" style="height:40px;padding:3px 10px 0;border:none;border-radius:9px;background:{{ noteBg }};color:{{ noteColor }};font:inherit;font-size:13px;font-weight:700;text-transform:uppercase;cursor:pointer">Note</button>
+        </div>
+        <label for="ask" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Message</label>
+        <input id="ask" value="{{ draft }}" onChange="{{ onDraft }}" placeholder="{{ placeholder }}" style="flex:1;min-width:0;height:100%;background:none;border:none;outline:none;color:#1e1e20;font:inherit;font-size:16px;padding-top:3px">
+        <button onClick="{{ addPhoto }}" aria-label="Add photo" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex-shrink:0;border:none;background:none;color:#5a4310;cursor:pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg></button>
+        <button aria-label="Send" onClick="{{ send }}" style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;flex-shrink:0;border:none;border-radius:14px;background:{{ sendBg }};color:#fff;cursor:pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+      </div>
+    </div>
+  </sc-if>
+
+  <nav style="position:absolute;left:12px;right:12px;bottom:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:68px;padding:4px;border-radius:20px;background:#29292c;border:1px solid rgba(255,255,255,0.06)">
+    <a href="Home.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;color:#9d9da3"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Home</span></a>
+    <a href="Shared.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;color:#9d9da3"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Jolt</span></a>
+    <a href="Frag.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;background:rgba(154,116,32,0.22);color:#d6b25e"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Frag</span></a>
+    <a href="Ports.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;color:#9d9da3"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 9h16"></path></svg><span style="font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase">Scatter</span></a>
+  </nav>
+  <div aria-hidden="true" style="position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#ececed"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":402,"height":874}}'>
+const SESSIONS = [
+  { id: "guard", name: "Conveyor guard markup", meta: "BOXX workstation · 3 captures · 9:20 PM" },
+  { id: "hmi", name: "Shop HMI alarm", meta: "Shop PC · yesterday" },
+  { id: "hoard", name: "Hoard Run 1 review", meta: "Field laptop · Dec 10" }
+];
+const THREADS = {
+  guard: [
+    { kind: "capture", shot: "Take shot · BOXX workstation", text: "Side-guide bracket layout, line 3." },
+    { kind: "note", shot: "IMG_2042.jpg", text: "Guard bolt pattern from the floor. Upper T-slot is clear." },
+    { kind: "message", text: "Where do the new brackets mount?" },
+    { kind: "answer", text: "Two brackets on the upper T-slot, about 600 mm apart, clear of the drive end cover. Your photo shows the slot is open there." }
+  ],
+  hmi: [ { kind: "capture", shot: "Take shot · Shop PC", text: "Alarm 214 on the HMI." }, { kind: "answer", text: "Alarm 214 is the VFD overcurrent trip. It cleared after the 4:12 PM reset." } ],
+  hoard: [ { kind: "answer", text: "Summary: H1–H3 planned. OPEN-12, 15, 16 and 18 still need answers." } ]
+};
+const REPLY = "Noted. Mounting 600 mm apart keeps both brackets on the same extrusion section, so no splice plate is needed.";
+class Component extends DCLogic {
+  state = { view: "thread", sid: "guard", mode: "ask", draft: "", photo: false, extra: {}, stream: null };
+  componentWillUnmount() { clearInterval(this._t); }
+  push(item) { const ex = this.state.extra; const sid = this.state.sid; this.setState({ extra: { ...ex, [sid]: (ex[sid] || []).concat([item]) } }); }
+  renderVals() {
+    const { view, sid, mode, draft, photo, extra, stream } = this.state;
+    const s = SESSIONS.find(x => x.id === sid);
+    let items = THREADS[sid].concat(extra[sid] || []);
+    if (stream !== null && stream.sid === sid) items = items.concat([{ kind: "answer", text: REPLY.slice(0, stream.n) + " ▍" }]);
+    const ask = mode === "ask";
+    return {
+      isList: view === "list", isThread: view === "thread",
+      sessions: SESSIONS.map(x => ({ ...x, open: () => this.setState({ view: "thread", sid: x.id }) })),
+      back: () => this.setState({ view: "list" }),
+      title: s.name, meta: s.meta,
+      thread: items.map(m => {
+        const mine = m.kind === "message" || m.kind === "note";
+        return { shot: m.shot || "", text: m.text,
+          who: m.kind === "note" ? "Note · from Grant iPhone" : m.kind === "message" ? "You · Grant iPhone" : m.kind === "capture" ? "Capture" : "Frag",
+          whoColor: m.kind === "note" ? "#d6b25e" : "#9d9da3",
+          align: mine ? "flex-end" : "flex-start",
+          bg: m.kind === "message" ? "#9a7420" : m.kind === "note" ? "#3a3324" : "#29292c",
+          border: m.kind === "note" ? "1px solid rgba(214,178,94,0.4)" : "1px solid rgba(255,255,255,0.06)",
+          color: m.kind === "message" ? "#ffffff" : "#ececed" };
+      }),
+      askOn: ask ? "true" : "false", noteOn: ask ? "false" : "true",
+      askBg: ask ? "#9a7420" : "transparent", askColor: ask ? "#ffffff" : "#5a4310",
+      noteBg: ask ? "transparent" : "#9a7420", noteColor: ask ? "#5a4310" : "#ffffff",
+      setAsk: () => this.setState({ mode: "ask" }), setNote: () => this.setState({ mode: "note" }),
+      placeholder: ask ? "Ask Frag…" : "Add a note…",
+      hasPhoto: photo, addPhoto: () => this.setState({ photo: true }), dropPhoto: () => this.setState({ photo: false }),
+      draft, onDraft: e => this.setState({ draft: e.target.value }),
+      sendBg: draft.trim() || photo ? "#9a7420" : "#c9c9c6",
+      send: () => {
+        if (!draft.trim() && !photo) return;
+        this.push({ kind: ask ? "message" : "note", text: draft.trim() || "Photo", shot: photo ? "IMG_2044.HEIC" : "" });
+        this.setState({ draft: "", photo: false });
+        if (ask) {
+          clearInterval(this._t);
+          this.setState({ stream: { sid, n: 0 } });
+          this._t = setInterval(() => {
+            const st = this.state.stream; if (!st) return;
+            if (st.n >= REPLY.length) { clearInterval(this._t); this.setState({ stream: null }); const ex = this.state.extra; this.setState({ extra: { ...ex, [st.sid]: (ex[st.sid] || []).concat([{ kind: "answer", text: REPLY }]) } }); return; }
+            this.setState({ stream: { ...st, n: st.n + 4 } });
+          }, 40);
+        }
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

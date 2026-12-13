@@ -54,12 +54,15 @@ test("open a PDF from the Desktop, mark up page 2, save as .collide and Export a
 
     await page.getByRole("button", { name: "Save source", exact: true }).click(); // T45 (6.4): was the toolbar's Save as .collide
     await expect(page.getByTestId("toast")).toHaveText("Saved two-pages.collide · the PDF (2 pages) with 1 item · Documents/Collide/Markups/");
-    // T45 (6.4): was the toolbar's Export; now the header's Save as → PDF.
+    // T45 (6.4): was the toolbar's Export; now the header's Save as → PDF. Grant 2026-12-12: the save dialog (answered here).
+    const root = join(documents, "Collide", "Markups");
+    await app.evaluate(({ dialog }, file) => {
+      (dialog as unknown as { showSaveDialog: (...args: unknown[]) => Promise<unknown> }).showSaveDialog = async () => ({ canceled: false, filePath: file });
+    }, join(root, "two-pages-markup.pdf"));
     await page.getByRole("button", { name: "Save as", exact: true }).click();
     await page.getByRole("menu", { name: "Save as" }).getByRole("menuitem", { name: "PDF", exact: true }).click();
-    await expect(page.getByTestId("toast")).toHaveText("Exported two-pages-markup.pdf · 2 pages, markup on 1 · Documents/Collide/Markups/");
+    await expect(page.getByTestId("toast")).toHaveText(`Saved ${join(root, "two-pages-markup.pdf")}`);
 
-    const root = join(documents, "Collide", "Markups");
     expect(readdirSync(root).sort()).toEqual(["two-pages-markup.pdf", "two-pages.collide"]);
     const original = await PDFDocument.load(readFileSync(FIXTURE));
     const out = await PDFDocument.load(readFileSync(join(root, "two-pages-markup.pdf")));

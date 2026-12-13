@@ -18,6 +18,7 @@ const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, globalShor
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { execFile } = require("node:child_process");
 
 function loadNative() {
   try {
@@ -76,16 +77,24 @@ let quitting = false;
 /** What loading settings.json and registering the hotkey gave (the page reads it at startup). */
 let settingsStatus = null;
 
-function createEditorWindow() {
+function createEditorWindow(screen) {
   const win = new BrowserWindow({
     title: native.APP_NAME,
+    // T50: 1280 x 800 and the minimum are the page area (content size), not the outer window.
     width: 1280,
     height: 800,
+    useContentSize: true,
+    minWidth: native.MIN_WIDTH,
+    minHeight: native.MIN_HEIGHT,
+    // T50 (A): no menu bar taking page height in a dev build (Alt shows it); the packaged app has no menu at all.
+    autoHideMenuBar: true,
     show: false,
     icon: path.join(__dirname, "icons", "icon.png"),
     webPreferences,
   });
 
+  // T50 review (A): on a small or high-scaling screen keep the window and its minimum inside the work area.
+  native.fitWindow(win, screen.getDisplayMatching(win.getBounds()).workArea);
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => {
     editor = null;
@@ -150,6 +159,20 @@ app.on("web-contents-created", (_event, contents) => {
 
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
+/** Put a file on the clipboard as a file (pastes as an attachment): PowerShell on Windows, AppleScript on macOS, a URI list on Linux. */
+function putFileOnClipboard(file) {
+  const run = native.fileClipboardCommand(process.platform, file);
+  if (!run) {
+    clipboard.writeBuffer("text/uri-list", Buffer.from(`${pathToFileURL(file).href}\r\n`));
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    execFile(run.command, run.args, { env: { ...process.env, ...(run.env || {}) }, windowsHide: true, timeout: 15000 }, (err, _out, stderr) =>
+      err ? reject(new Error(String(stderr || err.message).trim())) : resolve(),
+    );
+  });
+}
+
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
   // `screen` can only be used once the app is ready.
@@ -161,7 +184,14 @@ app.whenReady().then(() => {
     documents: () => app.getPath("documents"),
     showOpenDialog: (options) => (editor && !editor.isDestroyed() ? dialog.showOpenDialog(editor, options) : dialog.showOpenDialog(options)),
   });
-  const collapse = native.createCollapse({ editor: () => editor, workArea: (bounds) => screen.getDisplayMatching(bounds).workArea });
+  // T48: the compact view: the page area becomes the panel's width and the compact block's height, docked right.
+  const collapse = native.createCollapse({
+    editor: () => editor,
+    workArea: (bounds) => screen.getDisplayMatching(bounds).workArea,
+    zoom: () => (editor && !editor.isDestroyed() ? editor.webContents.getZoomFactor() : 1),
+    // T50: Expand puts back the full view's minimum (src/native/minSize.ts).
+    minimum: () => ({ width: native.MIN_WIDTH, height: native.MIN_HEIGHT }),
+  });
   // Updates: only the installed Windows app updates itself; the portable exe and dev builds say why not.
   const updateBlocked = native.cannotUpdate({ packaged: app.isPackaged, platform: process.platform, portable: !!process.env.PORTABLE_EXECUTABLE_DIR });
   let updater = null;
@@ -201,7 +231,7 @@ app.whenReady().then(() => {
     }),
     copyImage: (png) => native.copyImage(png, { imageFromPng: decodePng, writeImage: (image) => clipboard.writeImage(image) }),
     settingsStatus: () => settingsStatus,
-    // T31: the collapsed window shrinks to the Recents panel at the right of its screen (src/native/collapse.ts).
+    // T31, T48: collapsed, the window becomes the compact view at the right of its screen (src/native/collapse.ts).
     collapse: collapse.apply,
     // Files only under Documents/Collide/Markups: src/native/markups.ts checks every path.
     markups,
@@ -211,6 +241,15 @@ app.whenReady().then(() => {
       path,
       documents: () => app.getPath("documents"),
       showOpenDialog: (options) => (editor && !editor.isDestroyed() ? dialog.showOpenDialog(editor, options) : dialog.showOpenDialog(options)),
+    }),
+    // Grant 2026-12-12: Save into Downloads, Save as (the save dialog), Copy a file onto the clipboard (src/native/downloads.ts).
+    downloads: native.createDownloads({
+      fs,
+      path,
+      downloads: () => app.getPath("downloads"),
+      temp: () => app.getPath("temp"),
+      showSaveDialog: (options) => (editor && !editor.isDestroyed() ? dialog.showSaveDialog(editor, options) : dialog.showSaveDialog(options)),
+      putFile: (file) => putFileOnClipboard(file),
     }),
     // RUN3 T36: the storage folder's size and count, and keep the newest N (storage.json and storage.log in user data).
     storage: native.createStorage({ fs, path, documents: () => app.getPath("documents"), userData: () => app.getPath("userData"), now: () => new Date(), markups }),
@@ -229,7 +268,7 @@ app.whenReady().then(() => {
   // Same as the Rust shell's window: the native frame only, no menu bar.
   // Dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
-  editor = createEditorWindow();
+  editor = createEditorWindow(screen);
   updates.start();
 });
 

@@ -6,7 +6,7 @@ Approved by Grant 2026-11-20. Read `agents/teams.md` first for your label and br
 - **Reason:** One issue per branch keeps every change small enough for Grant to try and merge with confidence. Lanes keep the two coders out of each other's files.
 
 ## Action
-1. Runs at 8pm (build) and 3am (fixes), Fable 5.2 at high effort.
+1. Runs at 8pm (build) and 3am (fixes), Opus 5.5 at high effort (Opus is the standard, Grant 2026-12-09).
 2. 8pm: take the highest-ordered `ready` issue with your team label, label it `in-progress`, assign it to yourself in a comment, and branch `<your prefix><issue number>-<short name>` from `development`.
 3. Change only the folders the run brief gives your team. If the issue needs a file outside your lane, label it `blocked` and say which file.
 4. Build it to the spec and the design system, with unit tests, until the acceptance tests and CI pass.

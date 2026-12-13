@@ -94,8 +94,8 @@ async function save(page: Page, root: string, folderName: RegExp): Promise<strin
   expect(folders).toHaveLength(1);
   expect(folders[0]).toMatch(folderName);
   const folder = join(root, folders[0]);
-  // The toast names the folder it wrote.
-  await expect(notice).toContainText(folder);
+  // Grant 2026-12-12: the toast names the file Save wrote into Downloads (the markup folder is kept as well).
+  await expect(notice).toContainText("· Downloads");
   return folder;
 }
 
@@ -279,7 +279,7 @@ test("a folder outside Documents/Collide/Markups is refused: Open says why, and 
     FILES.forEach((f, i) => expect(readFileSync(join(outside, f)).equals(outsideBefore[i]), f).toBe(true));
     expect(readdirSync(root)).toEqual([inside.slice(root.length + 1)]);
     expect(readdirSync(inside).sort()).toEqual(FILES);
-    expect(readdirSync(dirname(documents)).sort()).toEqual(["Desktop", "Documents", "user-data"]);
+    expect(readdirSync(dirname(documents)).sort()).toEqual(["Desktop", "Documents", "Downloads", "tmp", "user-data"]);
   } finally {
     await close();
   }

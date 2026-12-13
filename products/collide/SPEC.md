@@ -12,6 +12,8 @@ Collide is a local-only Windows desktop tool to snip a screen region or open a P
 - Markups stay editable after saving (shapes stored as data, not burned into the image)
 - PDF markups export as real annotations that open in Acrobat or Bluebeam
 - AI panel reads the image plus the callout list and returns a punch list or change request
+- **AI route (Grant 2026-12-12):** all AI goes through Netting core (`products/netting/README.md`), using the host's configured AI service. With no Netting host reachable, AI actions show only if this PC is connected to Claude directly; otherwise they are hidden. This replaces the per-PC Ollama / Claude API picker below.
+- **Distill → Collide is one way (Grant 2026-12-12):** nothing returns to Distill. Collide's markup is pasted into a Frag session, which advises on it.
 - Works fully offline when the local AI model is selected
 
 ## Workflow
