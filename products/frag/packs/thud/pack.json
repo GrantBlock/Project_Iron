@@ -1,0 +1,13 @@
+{
+  "id": "thud",
+  "name": "Thud",
+  "animal": "octopus",
+  "motto": "[placeholder] Thud's motto: Grant adds it from Agent_Profile_Setup.md",
+  "personality": "[placeholder] Thud's personality: Grant adds it from Agent_Profile_Setup.md",
+  "subjects": [
+    "general"
+  ],
+  "tools": [],
+  "enabled": true,
+  "scope": "shared"
+}

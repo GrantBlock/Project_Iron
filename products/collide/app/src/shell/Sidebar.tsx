@@ -87,6 +87,8 @@ export interface SidebarProps {
   onPop: (open: boolean) => void;
   /** T48: the compact block, measured by the shell for the compact window's height. */
   blockRef?: Ref<HTMLDivElement>;
+  /** T8a: the Frag button (src/frag/FragAdapter.tsx), in the top block so it is reachable with no tab open; only in the Electron app. */
+  fragButton?: ReactNode;
 }
 
 function Tree({ node, path, depth, zip, p }: { node: TreeNode; path: string; depth: number; zip: RecentZip; p: SidebarProps }): ReactNode {
@@ -255,6 +257,7 @@ export function Sidebar(p: SidebarProps) {
             <Icon name="file-text" />
             New file
           </button>
+          {p.fragButton}
         </div>
       </div>
       {!prefs.collapsed && (

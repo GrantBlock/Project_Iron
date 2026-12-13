@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-electron
+release
+reference-out
+test-results
+playwright-report
