@@ -46,6 +46,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
   const [newName, setNewName] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<AgentInfo>(NO_INFO);
   const [code, setCode] = useState<string | null>(null);
@@ -162,6 +163,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
 
   const save = async () => {
     setStatus("");
+    setNote("");
     const a = parseAgentAddress(address);
     const h = parseHistory(history);
     const m = parseSizeMb(size);
@@ -186,13 +188,19 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
       setAddress(inUse);
       setHistory(String(saved.historyMax));
       setSize(String(saved.maxMb));
-      if (list && listBase && !sameList(list, listBase)) {
+      const listEdited = !!list && !!listBase && !sameList(list, listBase);
+      if (edited) {
+        // The draft list was read from the Agent in use before this Save: it is not sent to either Agent; the list is read
+        // again from the Agent now in use (test/T9-CONTRACT.md section 3, review r1).
+        setList(null);
+        setListBase(null);
+        loadList();
+        setNote(listEdited ? "The app list was not sent: it came from the previous Agent. It now shows this Agent's list; add the apps again and Save." : "");
+      } else if (listEdited) {
         const out = await source.saveDenylist(list);
         if (!live.current) return;
         setList(out);
         setListBase(out);
-      } else if (edited) {
-        loadList();
       }
       setStatus("Saved");
     } catch (e) {
@@ -215,12 +223,12 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
         </button>
       </div>
       <div className="setcards">
-        <section className="card" data-testid="settings-card" data-section="netting" aria-labelledby="set-netting">
+        <section className="setcard" data-testid="settings-card" data-section="netting" aria-labelledby="set-netting">
           <h3 id="set-netting">
             <Icon name="server" size={14} />
             Netting
           </h3>
-          <label className="field">
+          <label className="setfield">
             <span className="hint">Agent address</span>
             <input
               type="text"
@@ -257,7 +265,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
           </div>
         </section>
 
-        <section className="card" data-testid="settings-card" data-section="device" aria-labelledby="set-device">
+        <section className="setcard" data-testid="settings-card" data-section="device" aria-labelledby="set-device">
           <h3 id="set-device">
             <Icon name="key" size={14} />
             Device
@@ -288,12 +296,12 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
           )}
         </section>
 
-        <section className="card" data-testid="settings-card" data-section="clipboard" aria-labelledby="set-clipboard">
+        <section className="setcard" data-testid="settings-card" data-section="clipboard" aria-labelledby="set-clipboard">
           <h3 id="set-clipboard">
             <Icon name="clipboard" size={14} />
             Clipboard
           </h3>
-          <label className="field">
+          <label className="setfield">
             <span className="hint">History size</span>
             <input
               type="text"
@@ -316,7 +324,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
           <span className="hint">
             Clips kept on each PC, {HISTORY.min} to {HISTORY.max}. The Agent removes the oldest.
           </span>
-          <label className="field">
+          <label className="setfield">
             <span className="hint">Size limit (MB)</span>
             <input
               type="text"
@@ -337,7 +345,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
             </span>
           )}
           <span className="hint">
-            All clips on each PC together, {SIZE_MB.min} to {SIZE_MB.max} MB.
+            All clips on each PC together, {SIZE_MB.min} to {SIZE_MB.max} MB, in whole MB.
           </span>
           <span className="hint">Apps whose clips are never captured</span>
           {list === null ? (
@@ -362,7 +370,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
             </ul>
           )}
           <div className="row">
-            <label className="field grow">
+            <label className="setfield grow">
               <span className="hint">App to ignore</span>
               <input
                 type="text"
@@ -389,7 +397,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
           )}
         </section>
 
-        <section className="card" data-testid="settings-card" data-section="appearance" aria-labelledby="set-appearance">
+        <section className="setcard" data-testid="settings-card" data-section="appearance" aria-labelledby="set-appearance">
           <h3 id="set-appearance">
             <Icon name="palette" size={14} />
             Appearance
@@ -410,7 +418,7 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
           <span className="hint">Applies at once, on this computer.</span>
         </section>
 
-        <section className="card" data-testid="settings-card" data-section="about" aria-labelledby="set-about">
+        <section className="setcard" data-testid="settings-card" data-section="about" aria-labelledby="set-about">
           <h3 id="set-about">About
           </h3>
           <div className="row">
@@ -433,6 +441,11 @@ export function SettingsView({ source, netting, prefs, onTheme, onAura, onClose 
         <span className="setstatus" data-testid="settings-status" role="status">
           {status}
         </span>
+        {note && (
+          <span className="hint" data-testid="settings-note">
+            {note}
+          </span>
+        )}
         <span className="grow" />
         <button type="button" className="btn primary" data-testid="settings-save" disabled={busy} onClick={() => void save()}>
           Save

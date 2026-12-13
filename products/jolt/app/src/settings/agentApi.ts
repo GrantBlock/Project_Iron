@@ -32,13 +32,20 @@ export interface AgentSettingsApi {
 
 const TIMEOUT_MS = 1500;
 
-/** A denylist from the page, checked: an array of at most DENYLIST_MAX process names (the editor's rule, no duplicates);
- *  the filter's defaults are added back when missing. Throws with what is wrong. */
-export function checkDenylist(list: unknown): string[] {
+/** A denylist from the page, checked: an array of at most DENYLIST_MAX names, no duplicates (case-insensitive). Entries the
+ *  Agent already holds (`existing`, compared case-insensitively) pass as they are; every new one must meet the editor's rule
+ *  (parseProcessName). The filter's defaults are added back when missing. Throws with what is wrong. */
+export function checkDenylist(list: unknown, existing: readonly string[] = []): string[] {
   if (!Array.isArray(list) || list.length > DENYLIST_MAX) throw new Error(`The app denylist must be a list of at most ${DENYLIST_MAX} process names.`);
+  const known = new Set(existing.map((n) => n.toLowerCase()));
   const out: string[] = [];
   for (const n of list) {
     if (typeof n !== "string") throw new Error("Every entry of the app denylist is a process name.");
+    if (known.has(n.toLowerCase())) {
+      if (out.some((o) => o.toLowerCase() === n.toLowerCase())) throw new Error(`${n} is already in the list.`);
+      out.push(n);
+      continue;
+    }
     const r = parseProcessName(n, out);
     if (!r.ok) throw new Error(r.message);
     out.push(r.name);
@@ -95,8 +102,8 @@ export function agentSettingsApi(fetchFn: SettingsFetch, agentUrl: string): Agen
     newEnrolCode: () => code("POST"),
     denylist: async () => (await filter()).denylist,
     async saveDenylist(list) {
-      const denylist = checkDenylist(list);
       const current = await filter();
+      const denylist = checkDenylist(list, current.denylist);
       const saved = FilterSettingsSchema.parse(await ok("PUT", "/v1/settings/filter", { denylist, extraPatterns: current.extraPatterns }));
       return saved.denylist;
     },

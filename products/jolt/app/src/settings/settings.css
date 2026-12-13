@@ -5,13 +5,13 @@
 .sethead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; flex: none; }
 .sethead h2 { margin: 0; font-size: var(--fs-h4); font-weight: var(--title-weight); letter-spacing: var(--title-track); }
 .setcards { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-3); align-content: start; justify-items: start; grid-template-columns: minmax(0, 1fr); }
-.settings .card { width: 100%; max-width: var(--modal-wide-w); min-width: 0; background: var(--raised); border: var(--border-w) solid var(--line); border-radius: var(--r-card); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
-.settings .card h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; display: flex; gap: var(--space-2); align-items: center; }
-.settings .field { display: grid; gap: var(--space-1); min-width: 0; }
-.settings .field input { height: var(--tool-h); min-width: 0; width: 100%; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 0 var(--space-2); color: var(--t1); outline: 0; }
-.settings .field input[aria-invalid="true"] { box-shadow: inset 0 0 0 var(--space-0-5) var(--accent); }
+.settings .setcard { width: 100%; max-width: var(--modal-wide-w); min-width: 0; background: var(--raised); border: var(--border-w) solid var(--line); border-radius: var(--r-card); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
+.settings .setcard h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; display: flex; gap: var(--space-2); align-items: center; }
+.settings .setfield { display: grid; gap: var(--space-1); min-width: 0; }
+.settings .setfield input { height: var(--tool-h); min-width: 0; width: 100%; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 0 var(--space-2); color: var(--t1); outline: 0; }
+.settings .setfield input[aria-invalid="true"] { box-shadow: inset 0 0 0 var(--space-0-5) var(--accent); }
 .settings .row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
-.settings .row .field.grow { flex: 1 1 auto; }
+.settings .row .setfield.grow { flex: 1 1 auto; }
 .settings .addbtn { align-self: flex-end; }
 .settings .mono { font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; min-width: 0; }
 .settings .code { font: 600 var(--fs-body) var(--font-mono); letter-spacing: var(--label-track); background: var(--sunk); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }

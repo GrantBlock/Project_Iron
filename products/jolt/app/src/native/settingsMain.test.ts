@@ -116,6 +116,10 @@ describe("createSettingsMain", () => {
     await expect(main.agent.saveDenylist("x")).rejects.toThrow();
     await expect(main.agent.saveDenylist(["a/b.exe"])).rejects.toThrow();
     await expect(main.agent.saveDenylist(["t9.exe", "T9.EXE"])).rejects.toThrow(/already/);
+    // an entry the Agent already holds passes as it is, even one the editor would refuse
+    agent.calls.length = 0;
+    const legacy = await main.agent.saveDenylist([...DEFAULT_DENYLIST]);
+    expect(legacy).toEqual([...DEFAULT_DENYLIST]);
     const out = await main.agent.saveDenylist(["t9-tool.exe"]);
     expect(out[0]).toBe("t9-tool.exe");
     for (const d of DEFAULT_DENYLIST) expect(out).toContain(d);

@@ -56,7 +56,7 @@ describe("SettingsView", () => {
     expect(f.saves).toHaveLength(0);
   });
 
-  it("an edited address is saved; a changed denylist is sent once; defaults cannot be removed", async () => {
+  it("a changed denylist is sent once; defaults cannot be removed; a duplicate is refused", async () => {
     const f = fakeSource();
     view(f.source);
     await waitFor(() => expect(screen.getAllByTestId("denylist-item")).toHaveLength(2));
@@ -67,11 +67,25 @@ describe("SettingsView", () => {
     type("denylist-input", "T9-NEW.EXE");
     fireEvent.click(screen.getByTestId("denylist-add"));
     expect(screen.getByTestId("settings-error-denylist").textContent).toMatch(/already/);
+    await act(async () => void fireEvent.click(screen.getByTestId("settings-save")));
+    await waitFor(() => expect(screen.getByTestId("settings-status").textContent).toBe("Saved"));
+    expect(f.lists).toEqual([["KeePassXC.exe", "t9-new.exe"]]);
+  });
+
+  it("an edited address is saved; a denylist edit in the same Save is not sent and the list is read again", async () => {
+    let reads = 0;
+    const f = fakeSource({ denylist: async () => (reads++ === 0 ? ["KeePassXC.exe", "t9-old.exe"] : ["KeePassXC.exe", "t9-second.exe"]) });
+    view(f.source);
+    await waitFor(() => expect(screen.getAllByTestId("denylist-item")).toHaveLength(2));
+    type("denylist-input", "t9-draft.exe");
+    fireEvent.click(screen.getByTestId("denylist-add"));
     type("settings-agent-address", " LocalHost:3801 ");
     await act(async () => void fireEvent.click(screen.getByTestId("settings-save")));
     await waitFor(() => expect(screen.getByTestId("settings-status").textContent).toBe("Saved"));
     expect(f.saves[0]!.agentAddress).toBe("localhost:3801");
-    expect(f.lists).toEqual([["KeePassXC.exe", "t9-new.exe"]]);
+    expect(f.lists).toHaveLength(0);
+    await waitFor(() => expect(screen.getAllByTestId("denylist-item").map((e) => e.getAttribute("data-name"))).toEqual(["KeePassXC.exe", "t9-second.exe"]));
+    expect(screen.getByTestId("settings-note").textContent).toMatch(/not sent/);
   });
 
   it("an Agent that does not answer: no code, a dash for the core address", async () => {

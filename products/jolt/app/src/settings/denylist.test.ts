@@ -17,3 +17,12 @@ describe("default denylist", () => {
     expect(out).toHaveLength(DEFAULT_DENYLIST.length + 1);
   });
 });
+
+describe("checkDenylist (main process)", () => {
+  it("lets an entry the Agent already holds through as it is; new names must meet the editor's rule", async () => {
+    const { checkDenylist } = await import("./agentApi");
+    expect(checkDenylist(["legacy/tool.exe"], ["LEGACY/tool.exe"])[0]).toBe("legacy/tool.exe");
+    expect(() => checkDenylist(["new/tool.exe"], [])).toThrow();
+    expect(() => checkDenylist(["x.exe", "X.EXE"], ["x.exe"])).toThrow(/already/);
+  });
+});
