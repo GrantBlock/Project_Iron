@@ -38,6 +38,15 @@ describe("fileNameFor (returns the name without .md) (A)", () => {
   it("Windows reserved names get a _ suffix, any case", () => {
     for (const n of ["CON", "con", "PRN", "AUX", "NUL", "COM1", "com9", "LPT1", "Lpt9"]) expect(fileNameFor(n)).toBe(n + "_");
   });
+  it("reserved names are matched on the part before the first dot; _ is appended to that part (A, Planner)", () => {
+    expect(fileNameFor("CON")).toBe("CON_");
+    expect(fileNameFor("con.txt")).toBe("con_.txt");
+    expect(fileNameFor("nul.md")).toBe("nul_.md");
+    expect(fileNameFor("com1.x")).toBe("com1_.x");
+    expect(fileNameFor("Aux.anything.else")).toBe("Aux_.anything.else");
+    expect(fileNameFor("Console")).toBe("Console");
+    expect(fileNameFor("Console.txt")).toBe("Console.txt");
+  });
   it("reserved check happens after cleaning", () => {
     expect(fileNameFor("Aux.")).toBe("Aux_");
     expect(fileNameFor(" nul ")).toBe("nul_");

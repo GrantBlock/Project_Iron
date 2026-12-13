@@ -98,7 +98,7 @@ Replaces only the body text; front-matter bytes (or absence) and BOM unchanged.
 3. else `fileName` without folders and without a trailing `.md` (case-insensitive; other dots stay). `fileName` may be a relative path with `/` (A: also `\`).
 
 ### fileNameFor(title) (returns the name **without** `.md`) (A)
-Remove `\ / : * ? " < > |` and control characters (U+0000-U+001F); trim leading and trailing dots and spaces; cut to 120 characters, then trim again; if the result (case-insensitive) is `CON PRN AUX NUL COM1-COM9 LPT1-LPT9` append `_`; if empty, `Untitled`. Order: remove, trim, cut, trim, reserved check, empty check.
+Remove `\ / : * ? " < > |` and control characters (U+0000-U+001F); trim leading and trailing dots and spaces; cut to 120 characters, then trim again; if the part of the result before the first `.` (case-insensitive) is `CON PRN AUX NUL COM1-COM9 LPT1-LPT9`, append `_` to that part (`CON` => `CON_`, `con.txt` => `con_.txt`, `nul.md` => `nul_.md`; `Console` unchanged; Planner decision (A), review r1); if empty, `Untitled`. Order: remove, trim, cut, trim, reserved check, empty check.
 
 ### Parsing rules (all take `Note | string`, scan the body only, never the front-matter)
 - **Code is skipped:** fenced blocks (``` and ~~~, closing fence of the same kind), inline code spans, and indented code (4+ spaces or a tab after a blank line, A). Nothing is found inside them.
@@ -112,7 +112,7 @@ Remove `\ / : * ? " < > |` and control characters (U+0000-U+001F); trim leading 
 - **Headings** ATX only (`#` to `######`, a space, text; closing `#`s removed; empty text is not a heading); setext headings are ignored (A).
 
 ### Schema `noteFrontMatterSchema` (zod)
-All keys optional: `id` ULID string; `title` string; `created`, `updated` strings matching `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$`; `tags` string[]; `aliases` string[]; `ai` enum `manual | enabled` default `manual`; `source` `{ app: frag | jolt | hoard | collide, ref: string }`. Unknown keys pass through (`.passthrough()`). A bad `ai` gives an issue with `path: ["ai"]` and a message that names `manual` and `enabled`.
+All keys optional: `id` ULID string; `title` string; `created`, `updated` strings matching `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$`; `tags` string[]; `aliases` string[]; `ai` enum `manual | enabled` default `manual`; `source` `{ app: frag | jolt | hoard | collide, ref: string }` (the inferred `source.app` type is exactly that literal union; `src/model/` is skipped by T1's no-Collide check, it holds data ids). Unknown keys pass through (`.passthrough()`). A bad `ai` gives an issue with `path: ["ai"]` and a message that names `manual` and `enabled`.
 
 ### classifyAttachment(target)
 `ref`: `jolt-link` if the target starts with `jolt://`, `/`, `\\`, or a drive letter (`C:\`, `C:/`); else `assets` (A: anything relative, including `<note>.assets/...`). `kind` by file name, case-insensitive, `#fragment` and `?query` ignored, checked in this order: ends `.transcript.md` => transcript; ends `.excalidraw.md` or `.excalidraw` => excalidraw; base name `ai-notes.md` => ai-notes; `.png .jpg .jpeg .gif .webp .svg` => image; `.pdf` => pdf; `.m4a .mp3 .wav .ogg .webm .flac` => audio; else file.
@@ -126,10 +126,13 @@ All keys optional: `id` ULID string; `title` string; `created`, `updated` string
 | File | Covers |
 | --- | --- |
 | `src/model/t2-roundtrip.test.ts` | byte-exact round trip for 50 fixtures; structure; `updated` changes one line; unknown keys/comments/order survive a `tags` edit; first save; invalid id; bad `ai` |
-| `src/model/t2-title.test.ts` | `titleOf`, `fileNameFor`, `newId` |
+| `src/model/t2-title.test.ts` | `titleOf`, `fileNameFor` (incl. reserved names with an extension), `newId` |
 | `src/model/t2-parse.test.ts` | 10 hand-written fixtures; link/tag/task/highlight/quote/callout/heading cases; code, URL and CRLF handling |
 | `src/model/t2-schema-attach.test.ts` | zod schema; `classifyAttachment` |
 | `src/model/t2-fixtures-purity.test.ts` | fixture shape (50, `.obsidian/`, odd cases, invented data); `src/model/` purity and SPDX |
 
 ## Not covered (out of scope or left to the Coder)
 Disk and watcher (T3); link resolution and rename (T6); setext headings; YAML anchors/merge keys; performance.
+
+### Bytes that are not UTF-8 (review r1, must-fix 3)
+A body byte sequence that is not valid UTF-8 (e.g. `0xFF`) must survive `stampForSave` (first save), `updateFrontMatter` and `setBody` (which leaves the front-matter bytes alone): every byte after the front-matter is kept as written.

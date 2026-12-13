@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { noteFrontMatterSchema, classifyAttachment } from "./index";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { noteFrontMatterSchema, classifyAttachment, parseNote, type NoteFrontMatter } from "./index";
+import { utf8 } from "../../test/t2-helpers";
 
 const ID = "01JF3Z8K6Q2W9X7V4T0RMB5N1C";
 
@@ -37,6 +38,23 @@ describe("zod schema", () => {
     for (const bad of ["2026-12-12", "2026-12-12 15:04:00", "2026-12-12T15:04:00+02:00", "yesterday", 5]) {
       expect(noteFrontMatterSchema.safeParse({ updated: bad }).success).toBe(false);
     }
+  });
+  it("source collide passes, and the parsed source.app is exactly frag | jolt | hoard | collide", () => {
+    const r = noteFrontMatterSchema.safeParse({ source: { app: "collide", ref: "x" } });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      const app = r.data.source?.app;
+      expectTypeOf<NonNullable<NoteFrontMatter["source"]>["app"]>().toEqualTypeOf<"frag" | "jolt" | "hoard" | "collide">();
+      expect(["frag", "jolt", "hoard", "collide"]).toContain(app);
+      expect(app).toBe("collide");
+    }
+  });
+  it("an invalid source.app gives an issue on key source", () => {
+    const n = parseNote(utf8("---\nsource:\n  app: other\n  ref: x\n---\nbody\n"));
+    expect(n.issues.some((i) => i.key === "source")).toBe(true);
+    const r = noteFrontMatterSchema.safeParse({ source: { app: "other", ref: "x" } });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.some((i) => i.path[0] === "source")).toBe(true);
   });
   it("source.app is one of frag | jolt | hoard | collide; ref is a string", () => {
     for (const app of ["frag", "jolt", "hoard", "collide"]) expect(noteFrontMatterSchema.safeParse({ source: { app, ref: "r" } }).success).toBe(true);

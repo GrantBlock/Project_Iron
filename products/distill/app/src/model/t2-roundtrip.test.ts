@@ -224,3 +224,38 @@ describe("first save and later saves", () => {
     expect(parseNote(fixtureBytes("Odd/flow-list.md")).ai).toBe("manual");
   });
 });
+
+describe("invalid UTF-8 bytes are never lost by an edit (review r1 must-fix 3)", () => {
+  const cat = (...p: Uint8Array[]) => { const o = new Uint8Array(p.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of p) { o.set(a, k); k += a.length; } return o; };
+  const BAD = Uint8Array.of(0x63, 0x61, 0x66, 0xff, 0xe9, 0x0a); // "caf", 0xFF, 0xE9, LF
+  const tail = (out: Uint8Array, t: Uint8Array) => bytesEqual(out.slice(out.length - t.length), t);
+
+  it("first save of a note without front-matter keeps every body byte", () => {
+    const b = cat(utf8("line one\n"), BAD, utf8("end\n"));
+    const out = serializeNote(stampForSave(parseNote(b), NOW, () => NEWID));
+    expect(tail(out, b)).toBe(true);
+    expect(text(out.slice(0, out.length - b.length))).toBe(`---\nid: ${NEWID}\ncreated: ${NOW}\nupdated: ${NOW}\n---\n`);
+  });
+  it("stampForSave on a note with front-matter keeps every body byte", () => {
+    const body = cat(utf8("hello\n"), BAD);
+    const b = cat(utf8(`---\nid: ${NEWID}\ncreated: ${NOW}\nupdated: 2026-01-01T00:00:00Z\n---\n`), body);
+    expect(tail(serializeNote(stampForSave(parseNote(b), NOW, () => NEWID)), body)).toBe(true);
+  });
+  it("updateFrontMatter keeps every body byte", () => {
+    const body = cat(utf8("hello\n"), BAD);
+    const b = cat(utf8("---\ntitle: T\n---\n"), body);
+    expect(tail(serializeNote(updateFrontMatter(parseNote(b), { tags: ["a"] })), body)).toBe(true);
+    const nofm = cat(utf8("x\n"), BAD);
+    expect(tail(serializeNote(updateFrontMatter(parseNote(nofm), { title: "T" })), nofm)).toBe(true);
+  });
+  it("setBody leaves the front-matter bytes untouched (even with an invalid byte in a comment)", () => {
+    const fm = cat(utf8("---\ntitle: T # "), Uint8Array.of(0xff), utf8("\n---\n"));
+    const out = serializeNote(setBody(parseNote(cat(fm, utf8("old\n"))), "new\n"));
+    expect(bytesEqual(out.slice(0, fm.length), fm)).toBe(true);
+    expect(text(out.slice(fm.length))).toBe("new\n");
+  });
+  it("an unedited note with an invalid byte round-trips byte for byte", () => {
+    const b = cat(utf8("---\ntitle: T\n---\n"), BAD);
+    expect(bytesEqual(serializeNote(parseNote(b)), b)).toBe(true);
+  });
+});
