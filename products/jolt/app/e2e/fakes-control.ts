@@ -115,3 +115,46 @@ export function coreClient(base: string) {
 
 export const core = coreClient(CORE_URL);
 
+
+// ---- T6 (Lydia): the fake Agent's clip history from a test. `capture` goes through the control server (the fake Agent lives in
+// the globalSetup process), the rest straight to the Agent's own HTTP API on AGENT_URL (no token needed for /v1/clips). ----
+
+/** A clip as the Agent answers it (the fields the T6 specs read). */
+export interface AgentClip {
+  id: string;
+  deviceId: string;
+  sourceApp: string;
+  capturedAt: string;
+  type: string;
+  content?: string;
+  blobRef?: string;
+  preview: string;
+  filter: { status: string; reason?: string; rule?: string };
+}
+
+export const agentClips = {
+  /** fake Agent `capture(clip, blob?)`. Resolves with the fake's answer; `ok: false` when the fake refused the clip. */
+  async capture(clip: unknown, blob?: Uint8Array): Promise<{ ok: boolean; error?: string }> {
+    const res = await fetch(`${CONTROL_URL}/agent/capture`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clip, blobBase64: blob ? Buffer.from(blob).toString("base64") : undefined }),
+    });
+    return (await res.json()) as { ok: boolean; error?: string };
+  },
+  /** GET /v1/clips: the history as the Agent has it, newest first. */
+  async list(): Promise<AgentClip[]> {
+    const res = await fetch(`${AGENT_URL}/v1/clips`);
+    if (!res.ok) throw new Error(`agent clips: ${res.status}`);
+    return ((await res.json()) as { clips: AgentClip[] }).clips;
+  },
+  /** DELETE /v1/clips/:id (as another client would). */
+  async remove(id: string): Promise<number> {
+    return (await fetch(`${AGENT_URL}/v1/clips/${encodeURIComponent(id)}`, { method: "DELETE" })).status;
+  },
+  /** DELETE /v1/clips: clear the history (every test of a T6 spec starts with this). */
+  async clear(): Promise<void> {
+    const res = await fetch(`${AGENT_URL}/v1/clips`, { method: "DELETE" });
+    if (!res.ok) throw new Error(`agent clear: ${res.status}`);
+  },
+};

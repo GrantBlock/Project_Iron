@@ -5,9 +5,11 @@ import { AGENT_PORT, CONTROL_PORT, CORE_PORT } from "./fakes-control";
 // T2 (Lydia): Playwright globalSetup for the browser e2e. Starts the fake core (:17810), the fake Agent (:17811, pointed at
 // the core) and a control server (:17812: POST /core/stop, POST /core/start, GET /health). If the fakes do not exist yet
 // (before T2 is built) it only warns, so the T1 specs keep running; the T2 specs then fail on their own.
+// T6 (Lydia) adds POST /agent/capture {clip, blobBase64?} to the control server: it calls the fake Agent's capture(clip, blob?)
+// and answers {ok:true,clip}, or 400 {ok:false,error} when the fake refuses the clip (e.g. content on a masked clip).
 export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
   let core: { stop(): Promise<void>; start(): Promise<void> };
-  let agent: { stop(): Promise<void> };
+  let agent: { stop(): Promise<void>; capture(clip: unknown, blob?: Uint8Array): unknown };
   try {
     const { start: startCore } = await import("../test/fakes/fakeCore");
     const { start: startAgent } = await import("../test/fakes/fakeAgent");
@@ -24,6 +26,20 @@ export default async function globalSetup(): Promise<(() => Promise<void>) | und
     };
     const run = async () => {
       if (req.method === "GET" && req.url === "/health") return done(200);
+      if (req.method === "POST" && req.url === "/agent/capture") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk as Buffer);
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { clip: unknown; blobBase64?: string };
+          const clip = await agent.capture(body.clip, body.blobBase64 === undefined ? undefined : new Uint8Array(Buffer.from(body.blobBase64, "base64")));
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ok: true, clip }));
+        } catch (e) {
+          res.writeHead(400, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+        }
+        return;
+      }
       if (req.method === "POST" && req.url === "/core/stop") await core.stop();
       else if (req.method === "POST" && req.url === "/core/start") await core.start();
       else return done(404);
