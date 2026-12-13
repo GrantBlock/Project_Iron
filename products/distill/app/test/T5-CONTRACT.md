@@ -13,6 +13,9 @@ Written before the code, for the Coder. The ticket (`../../tickets/T5.md`) is th
 | `e2e/t5-editor.spec.ts` | `pnpm e2e` | the editor, tabs, autosave timing (measured), live preview, Source, toolbar, paste/drop, rename, external change; on the fake bridge |
 | `e2e-electron/t5-editor.spec.ts` | `xvfb-run -a pnpm e2e:electron` | the same facts on a real temp Local library: mtime against the last key, bytes, no temp file, the real watcher |
 | `reference/specs/t5-editor.spec.ts` | `pnpm ref` | layout of the editor screen on `Main.dc.html`, then on the app (`reference/SPECS-T5.md`) |
+| `e2e/t5-round2.spec.ts` | `pnpm e2e` | round 2 (review r1): tab close with a failed save or a conflict, CRLF, concurrent pastes, JPEG/WebP names, partial drop |
+| `e2e-electron/t5-round2.spec.ts` | `xvfb-run -a pnpm e2e:electron` | round 2: close/quit flush, CRLF bytes on disk |
+| `test/t5-ipc-rename.test.ts` | `pnpm test` | round 2: IPC `rename` only to `.md` |
 | helpers, not tests | | `test/t5-fixtures.ts` (invented notes, PNG maker), `test/t5-fake-bridge.ts` (in-memory bridge + handle), `reference/t5-fixture.ts`, `reference/t5-design-shim.ts` |
 
 No new dependency is named by a test. The ticket's CodeMirror 6 packages and `@lezer/markdown` are pre-approved in `PLAN.md`; the tests only use the DOM, so any editor that meets this contract passes.
@@ -117,3 +120,13 @@ lastSavedAt: string | null        // ISO 8601 UTC of the last successful save of
 
 ## Not covered (left to T4, T6, T8, T9, T10, T12, T16 or the Coder)
 Link autocomplete, backlinks, aliases and link updates on rename (T6); the Jolt conflict window and baseRev retries (T8); Insert clip/Frag (T9); Distill and AI buttons' behaviour (T10); ink (T12); audio (T16); slash menu (ISSUES 4); a real split; restoring tabs after a restart; phone layout; undo/redo details; IME; pasted rich text; very large notes.
+
+## Round 2 (review r1, Planner-approved additions; Lydia)
+Tests: `e2e/t5-round2.spec.ts`, `e2e-electron/t5-round2.spec.ts`, `test/t5-ipc-rename.test.ts`. The fake bridge gained `failWrites(on)` (every create/write rejects `io: disk full`) and `failCreate(part)` (a create whose path contains `part` rejects). Choices not in the review are **(A)**.
+1. **Quit/close flush.** Closing the window or quitting the app never loses text: before the window goes, every tab's `autosave.flush()` has run and landed (the main process holds the close until the renderer says it has flushed; a bounded wait, a few seconds, so a hung renderer cannot block quit). Text typed <400 ms before the close is on disk.
+2. **Closing a tab never discards unsaved text.** The tab's close runs `flush`. If the tab is still dirty afterwards (the save failed, the note was never saved and its first `create` failed, or the tab is in "Changed on disk" conflict), the tab **stays open and dirty (A)**, the text stays in the editor, and a notice `data-testid="editor-notice"` (role status) says it was not saved, text matching /not saved|could not save|couldn't save/i; a conflict keeps its `changed-on-disk` banner, and nothing is written over their file. No confirm dialog (A). After the cause is gone (disk works, `Keep mine` or `Load theirs`), closing the tab closes it, with the text saved. A clean tab, or one whose save works, closes at once with no notice.
+3. **CRLF.** A note whose body is CRLF keeps CRLF on every line, front matter included, after an edit: the only bytes that change are the edit and `updated`. A new line typed in it is CRLF. Opening, Source toggle and an edit that returns to the saved text write nothing.
+4. **Concurrent pastes.** Two pastes in the same minute dispatched in the same task get distinct names (`paste-….png`, `paste-…-2.png`, any order), both files land, both embeds are in the note, no notice.
+5. **Pasted image extension** follows the clipboard file's type: `image/png` `.png`, `image/jpeg` `.jpg` (A), `image/webp` `.webp`, `image/gif` `.gif`; bytes unchanged; the embed names that file; the image renders.
+6. **IPC `rename`** (`distill:store:rename`) rejects a `newName` not ending in `.md` (case-insensitive) with `bad-path: <path>`; nothing moves. `create`/`write` extension rules are not tested.
+7. **Partial multi-file drop.** If a file of a drop fails to land, the files that did land each keep an embed in the note (the bridge has no delete, so no orphan files), no embed names the failed file, and an `editor-notice` says so (A).

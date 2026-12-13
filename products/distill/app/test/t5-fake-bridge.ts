@@ -41,6 +41,8 @@ export function installFakeBridge(seed: FakeSeed): void {
   const watchers = new Set<(e: Evt) => void>();
   let counter = 0;
   let held: Promise<void> | null = null;
+  let failWrites = false;
+  let failCreate: string | null = null;
   let release: (() => void) | null = null;
   const enc = new TextEncoder();
   const dec = new TextDecoder();
@@ -85,6 +87,7 @@ export function installFakeBridge(seed: FakeSeed): void {
       if (lib !== seed.library.id) fail("not-found", lib);
       await waitHeld();
       entry("create", path, bytes.length);
+      if (failWrites || (failCreate && path.includes(failCreate))) fail("io", "disk full");
       if (files.has(path)) fail("exists", path);
       const rev = newRev();
       files.set(path, { bytes: bytes.slice(), rev });
@@ -94,6 +97,7 @@ export function installFakeBridge(seed: FakeSeed): void {
       if (lib !== seed.library.id) fail("not-found", lib);
       await waitHeld();
       entry("write", path, bytes.length);
+      if (failWrites) fail("io", "disk full");
       const f = files.get(path);
       if (!f) return fail("not-found", path);
       if (opts.baseRev !== f.rev) return { ok: false as const, conflict: true as const, serverRev: f.rev };
@@ -185,6 +189,10 @@ export function installFakeBridge(seed: FakeSeed): void {
       }
     },
     lastKey: () => lastKey,
+    /** While on, every create/write rejects "io: disk full" (round 2, review r1). */
+    failWrites: (on: boolean) => void (failWrites = on),
+    /** While set, a create whose path contains `part` rejects "io: disk full"; null clears it. */
+    failCreate: (part: string | null) => void (failCreate = part),
   };
   Object.defineProperty(window, "__fake", { value: Object.freeze(api), configurable: true });
 }
@@ -200,6 +208,8 @@ interface Api {
   externalDelete(p: string): void;
   hold(on: boolean): void;
   lastKey(): number;
+  failWrites(on: boolean): void;
+  failCreate(part: string | null): void;
 }
 type Fake = { __fake: Api };
 
@@ -217,6 +227,8 @@ export function fake(page: Page) {
     externalDelete: (p: string) => page.evaluate((x) => (window as unknown as Fake).__fake.externalDelete(x), p),
     hold: (on: boolean) => page.evaluate((x) => (window as unknown as Fake).__fake.hold(x), on),
     lastKey: () => page.evaluate(() => (window as unknown as Fake).__fake.lastKey()),
+    failWrites: (on: boolean) => page.evaluate((x) => (window as unknown as Fake).__fake.failWrites(x), on),
+    failCreate: (part: string | null) => page.evaluate((x) => (window as unknown as Fake).__fake.failCreate(x), part),
     /** Library-relative paths of the `.md` files outside `.assets/`. */
     async notes() {
       return (await page.evaluate(() => (window as unknown as Fake).__fake.paths())).filter((p) => /\.md$/i.test(p) && !p.split("/").some((s) => s.endsWith(".assets")));
