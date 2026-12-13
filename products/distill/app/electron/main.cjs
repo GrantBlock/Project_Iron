@@ -84,6 +84,9 @@ app.on("web-contents-created", (_event, contents) => {
 // dist-electron/native.cjs by `pnpm build` (vite.electron.config.ts). Every handler checks event.senderFrame's URL.
 const { registerIpc } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
 let ipc = null;
+// IPC callers must be the app's own page. A custom scheme's URL origin is "null" (as file: URLs are), so this compares
+// the URL's start with the start URL instead of the origin.
+const isAppPage = (url) => typeof url === "string" && url.startsWith(startUrl);
 
 function createMainWindow() {
   const win = new BrowserWindow({
@@ -110,7 +113,7 @@ function createMainWindow() {
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
-  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl });
+  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl: isAppPage });
   createMainWindow();
 });
 
