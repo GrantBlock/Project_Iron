@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The web stub of the platform interface (T1): info() only; every other member throws "not available on web".
+// Imports nothing from Electron or the preload bridge.
+import pkg from "../../package.json";
+import type { Platform } from "./types";
+
+export const notOnWeb = (what: string): never => {
+  throw new Error(`${what} is not available on web`);
+};
+
+export const web: Platform = {
+  info: async () => ({ kind: "web", version: pkg.version }),
+};
