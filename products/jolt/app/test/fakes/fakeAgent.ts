@@ -1003,13 +1003,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       }
     },
     capture(clip, blob) {
-      // T9: a blocked clip (a denylisted app, OS-private) was never read: content and blobRef are dropped before it is stored
-      // (test/contract/t9-settings seeds a blocked clip from a clean template). A masked clip with content is still refused
-      // (ClipSchema throws), so a secret can never be seeded (e2e/t6-clipboard J7). ISSUES 24.
-      const raw = clip as unknown as Record<string, unknown> | null;
-      const status = (raw?.filter as { status?: unknown } | undefined)?.status;
-      const kept = raw && typeof raw === "object" && status === "blocked" ? Object.fromEntries(Object.entries(raw).filter(([k]) => k !== "content" && k !== "blobRef")) : clip;
-      const c = ClipSchema.parse(kept);
+      const c = ClipSchema.parse(clip);
       clips.set(c.id, c);
       if (blob) blobs.set(c.id, blob);
       else blobs.delete(c.id);
