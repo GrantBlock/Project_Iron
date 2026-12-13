@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Distill shell (T1): the design's window frame (Main.dc.html with LeftNav, TabBar, RightPanel and StatusBar):
-// header, left sidebar, viewing area, right sidebar, status bar. T5 adds the tabs and the editor (src/editor/).
+// left sidebar (its top row holds the mark and the name, ISSUES 13), viewing area headed by the tab strip and the sync
+// pill, right sidebar, status bar. T5 adds the tabs and the editor (src/editor/), T4 the sidebar (src/sidebar/).
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DistillMark } from "./ds";
 import { EditorArea } from "./editor/EditorArea";
 import { formatWordCount, savedLabel, wordCount } from "./editor/stats";
 import { TabStrip } from "./editor/TabStrip";
 import { Workspace } from "./editor/workspace";
-import type { LibraryView, Platform } from "./platform/types";
+import type { Platform } from "./platform/types";
+import { Sidebar } from "./sidebar/sidebar";
+import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { ACCENT, report, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+
+/** How often the libraries (and so a Shared host's status) are asked again (A: an offline host shows within 10 s). */
+const LIBRARY_POLL_MS = 4000;
 
 export interface AppProps {
   platform: Platform;
@@ -25,7 +31,10 @@ export function App({ platform, kind }: AppProps) {
   const [appearance, setAppearance] = useState(false);
   const [version, setVersion] = useState("");
   const ws = useMemo(() => new Workspace(platform, kind === "desktop"), [platform, kind]);
+  const sb = useMemo(() => new Sidebar(platform, ws), [platform, ws]);
   useSyncExternalStore(ws.subscribe, ws.getVersion);
+  useSyncExternalStore(sb.subscribe, sb.getVersion);
+  sb.sync();
   const libraries = ws.libraries;
   const active = ws.active;
 
@@ -39,8 +48,15 @@ export function App({ platform, kind }: AppProps) {
   useEffect(() => {
     // The web build has no libraries yet (T13); a missing or broken settings file is an empty list, not an error.
     void ws.refreshLibraries();
-    return setTabsSource(() => ws.info());
-  }, [ws]);
+    const offTabs = setTabsSource(() => ws.info());
+    const offSidebar = setSidebarSource(() => sb.info());
+    const poll = kind === "desktop" ? setInterval(() => void ws.refreshLibraries(), LIBRARY_POLL_MS) : undefined;
+    return () => {
+      offTabs();
+      offSidebar();
+      if (poll) clearInterval(poll);
+    };
+  }, [ws, sb, kind]);
 
   useEffect(() => {
     // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
@@ -58,7 +74,9 @@ export function App({ platform, kind }: AppProps) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       let done = true;
-      if (k === "n" && !e.shiftKey) ws.newNote();
+      if (k === "n" && !e.shiftKey) sb.newNote();
+      else if (k === "k" && !e.shiftKey) sb.quickOpen();
+      else if (k === "f" && e.shiftKey) sb.search();
       else if (k === "e" && !e.shiftKey) ws.toggleView();
       else if (e.key === "Tab") ws.cycle(e.shiftKey ? -1 : 1);
       else if (k === "t" && e.shiftKey) void ws.reopen();
@@ -70,7 +88,7 @@ export function App({ platform, kind }: AppProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ws]);
+  }, [ws, sb]);
 
   useLayoutEffect(() => {
     applyTheme(prefs.theme, prefs.aura, document.documentElement, prefersDark());
@@ -78,10 +96,10 @@ export function App({ platform, kind }: AppProps) {
 
   const shared = libraries.filter((l) => l.scope === "shared");
   const syncState: SyncState = shared.length === 0 || shared.every((l) => l.status === "no-host") ? "no-host" : shared.some((l) => l.status === "online") ? "online" : "offline";
-  const local = libraries.filter((l) => l.scope === "local");
+  const pill = syncState === "no-host" ? "No Netting host" : syncState === "online" ? "Synced" : shared.some((l) => l.status === "unauthorized") ? "Sign in again" : "Offline";
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info() });
 
   const setTheme = (theme: Theme) => {
     savePref("theme", theme);
@@ -91,61 +109,36 @@ export function App({ platform, kind }: AppProps) {
 
   return (
     <div className="app">
-      <header className="header" data-testid="app-header">
-        <span className="brand">
-          <DistillMark />
-          <span>Distill</span>
-        </span>
-        <TabStrip ws={ws} />
-        <button type="button" className="ctl" aria-label="Search">
-          Search
-        </button>
-        <span className="pill" data-testid="sync-pill">
-          No Netting host
-        </span>
-      </header>
       <div className="cols">
         <aside className={`col left ${left}`} data-col="left" data-testid="col-left">
-          <div className="col-top">
+          <div className="side-top" data-testid="app-header">
+            <span className="brand">
+              <DistillMark />
+              <span>Distill</span>
+            </span>
+            <span className="grow" />
             <button type="button" className="ctl icon" data-testid="collapse-left" aria-expanded={left === "expanded"} aria-label={left === "expanded" ? "Collapse left sidebar" : "Expand left sidebar"} onClick={() => setLeft(toggle)}>
               {left === "expanded" ? "«" : "»"}
             </button>
           </div>
-          <div className="col-body">
-            <button type="button" className="ctl">
-              Quick open
-            </button>
-            <button type="button" className="ctl" disabled>
-              New note
-            </button>
-            <div data-testid="library-list">
-              <h2 className="label">LOCAL</h2>
-              {local.length === 0 ? (
-                <p className="empty-line" data-testid="empty-local">
-                  No local library yet
-                </p>
-              ) : (
-                local.map((l) => <LibraryRows key={l.id} lib={l} onOpen={(p) => void ws.open(l.id, p)} />)
-              )}
-              <h2 className="label">SHARED</h2>
-              {shared.length === 0 ? (
-                <p className="empty-line" data-testid="empty-shared">
-                  No shared libraries
-                </p>
-              ) : (
-                shared.map((l) => <LibraryRows key={l.id} lib={l} onOpen={(p) => void ws.open(l.id, p)} />)
-              )}
-            </div>
-            <h2 className="label">Tags</h2>
-            <p className="empty-line">No tags</p>
-          </div>
-          <div className="col-foot">
-            <button type="button" className="ctl" aria-haspopup="dialog" aria-expanded={appearance} onClick={() => setAppearance((a) => !a)}>
-              Appearance
-            </button>
-          </div>
+          {left === "expanded" && (
+            <SidebarView
+              sb={sb}
+              footer={
+                <button type="button" className="side-link" aria-haspopup="dialog" aria-expanded={appearance} onClick={() => setAppearance((a) => !a)}>
+                  Appearance
+                </button>
+              }
+            />
+          )}
         </aside>
         <main className="col view" data-col="view" data-testid="col-view">
+          <div className="view-top">
+            <TabStrip ws={ws} />
+            <span className={`pill ${syncState}`} data-testid="sync-pill">
+              {pill}
+            </span>
+          </div>
           {active ? (
             <EditorArea ws={ws} tab={active} />
           ) : (
@@ -199,37 +192,5 @@ export function App({ platform, kind }: AppProps) {
         </div>
       )}
     </div>
-  );
-}
-
-/** Minimal library rows (T3); T4 replaces them and keeps the test ids. */
-function LibraryRows({ lib, onOpen }: { lib: LibraryView; onOpen(path: string): void }) {
-  const noteName = (p: string) => p.slice(p.lastIndexOf("/") + 1).replace(/\.md$/i, "");
-  return (
-    <section className="library" data-testid={`library-${lib.id}`}>
-      <h3 className="library-name">{lib.name}</h3>
-      {lib.scope === "shared" && lib.status !== "online" && (
-        <p className="empty-line" data-testid={`library-${lib.id}-status`}>
-          {lib.status === "offline" ? "Netting host offline" : "No Netting host"}
-        </p>
-      )}
-      <ul className="note-rows">
-        {lib.notes.map((p) => (
-          <li
-            key={p}
-            className="note-row"
-            data-testid="note-row"
-            title={p}
-            tabIndex={0}
-            onClick={() => onOpen(p)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onOpen(p);
-            }}
-          >
-            {noteName(p)}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

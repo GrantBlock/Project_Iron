@@ -14,11 +14,14 @@ export interface LibraryView {
   scope: "local" | "shared";
   isObsidianVault: boolean;
   reachable: boolean;
-  status: "local" | "online" | "offline" | "no-host";
+  /** T4: "unauthorized" = the host refused the device token ("Sign in again"). `reachable` only when "online" (Shared). */
+  status: "local" | "online" | "offline" | "no-host" | "unauthorized";
   notes: string[];
 }
 
-export interface StoreEntry { name: string; path: string; kind: "file" | "dir"; rev?: string }
+/** `unsupported`: a name Distill refuses (":" or a trailing dot or space); listed, never opened (T4). */
+export interface StoreEntry { name: string; path: string; kind: "file" | "dir"; rev?: string; unsupported?: true }
+export interface TrashItem { trashPath: string; originalPath: string; deletedAt: string }
 export type StoreWriteResult = { ok: true; rev: string } | { ok: false; conflict: true; serverRev: string };
 export interface StoreWatchEvent { type: "create" | "change" | "delete"; path: string }
 
@@ -34,6 +37,19 @@ export interface PlatformStore {
   write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string }): Promise<StoreWriteResult>;
   /** `newName` with .md; the note's `.assets/` goes along. */
   rename(library: string, path: string, newName: string): Promise<{ path: string }>;
+  /** T4: a folder (and its parents). */
+  mkdir(library: string, path: string): Promise<void>;
+  /** T4: a note and its `<note>.assets/` to `to` in the same library; "exists" leaves both places untouched. */
+  move(library: string, path: string, to: string): Promise<{ path: string }>;
+  /** T4: to `.distill/trash/<date>/…` with its `.assets/`; a second copy of the same day is numbered. */
+  delete(library: string, path: string): Promise<{ trashPath: string }>;
+  /** T4: back to the original path ("exists" if taken; nothing lost). */
+  restore(library: string, trashPath: string): Promise<{ path: string }>;
+  listTrash(library: string): Promise<TrashItem[]>;
+  /** T4: removes a trash copy for good (Local; Shared may reject "invalid"). */
+  purge(library: string, trashPath: string): Promise<void>;
+  /** T4, Share / Make local: the note and its `.assets/` land in the other library, then leave the first. */
+  transfer(fromLibrary: string, path: string, toLibrary: string, toPath: string): Promise<{ path: string }>;
 }
 
 export interface Platform {

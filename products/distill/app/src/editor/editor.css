@@ -8,7 +8,7 @@
 
 /* ---------- Tab strip ---------- */
 .tabstrip { display: flex; align-items: center; gap: var(--space-1); min-width: 0; flex: 1; height: 100%; }
-.tabs { display: flex; align-items: center; gap: var(--space-0-5); min-width: 0; overflow: hidden; }
+.tabs { display: flex; align-items: center; align-self: stretch; flex: 1; gap: var(--space-0-5); min-width: 0; overflow: hidden; }
 .tab { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-1-5); height: var(--tab-h); min-width: var(--tab-min-w); max-width: var(--tab-max-w);
   padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--r-tab) var(--r-tab) 0 0; font-size: var(--fs-xs); color: var(--t3); cursor: default; user-select: none; }
 .tab:hover { background: var(--hover); }
@@ -72,3 +72,4 @@
 .cm-lp-embed-note > h3 { font-size: var(--fs-h4); font-weight: var(--fw-semibold); }
 .cm-lp-embed-file { padding: 0 var(--space-2); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-xs); font-size: var(--fs-sm); color: var(--t2); }
 .cm-lp-hide { display: none; }
+.cm-jolt-local { text-decoration: underline wavy var(--t4); text-underline-offset: 3px; }

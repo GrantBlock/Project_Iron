@@ -41,6 +41,14 @@ contextBridge.exposeInMainWorld("distill", {
     create: (library, path, bytes) => call("distill:store:create", library, path, bytes),
     write: (library, path, bytes, opts) => call("distill:store:write", library, path, bytes, { baseRev: opts && opts.baseRev }),
     rename: (library, path, newName) => call("distill:store:rename", library, path, newName),
+    // T4: the sidebar's members.
+    mkdir: (library, path) => call("distill:store:mkdir", library, path),
+    move: (library, path, to) => call("distill:store:move", library, path, to),
+    delete: (library, path) => call("distill:store:delete", library, path),
+    restore: (library, trashPath) => call("distill:store:restore", library, trashPath),
+    listTrash: (library) => call("distill:store:listTrash", library),
+    purge: (library, trashPath) => call("distill:store:purge", library, trashPath),
+    transfer: (fromLibrary, path, toLibrary, toPath) => call("distill:store:transfer", fromLibrary, path, toLibrary, toPath),
   },
   watch: (library, cb, onError) => {
     if (typeof cb !== "function") throw new Error("invalid: watch needs a callback");

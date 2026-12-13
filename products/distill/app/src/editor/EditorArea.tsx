@@ -115,6 +115,15 @@ export function EditorArea({ ws, tab }: Props) {
           </button>
         </div>
       )}
+      {ws.joltWarning?.tabId === tab.id && (
+        <div className="banner notice" data-testid="jolt-warning" role="alert">
+          <span>This links a Jolt file that is only on this PC: it will not open on other PCs, for anyone who opens this Shared note.</span>
+          <span className="grow" />
+          <button type="button" className="ctl" onMouseDown={(e) => e.preventDefault()} onClick={() => ws.dismissJoltWarning()}>
+            Got it
+          </button>
+        </div>
+      )}
       {ws.notice && (
         <div className="banner notice" data-testid={ws.notice.kind === "split" ? "split-notice" : "editor-notice"} role="status">
           {ws.notice.text}

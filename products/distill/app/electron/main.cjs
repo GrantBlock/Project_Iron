@@ -37,6 +37,25 @@ if (!app.isPackaged && process.env.DISTILL_E2E === "1") {
   globalThis.__distillMain = Object.freeze({ windowIcon });
 }
 
+/**
+ * Tests only (T4, A): the Netting host of Shared libraries from DISTILL_NETTING_URL (loopback http(s) …/v1) and
+ * DISTILL_NETTING_TOKEN, read only when not packaged and DISTILL_E2E=1. Otherwise there is no host in Run 1, and every
+ * Shared library is "No Netting host". The token stays in memory.
+ */
+function nettingFromEnv() {
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1") return null;
+  const raw = process.env.DISTILL_NETTING_URL;
+  const token = process.env.DISTILL_NETTING_TOKEN;
+  if (!raw || !token) return null;
+  try {
+    const u = new URL(raw);
+    if (!["http:", "https:"].includes(u.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return { url: u.href.replace(/\/$/, ""), token };
+  } catch {
+    return null;
+  }
+}
+
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 /** The file of dist/ a distill://app/ request names, or null if it leaves dist/. */
@@ -185,7 +204,7 @@ function createMainWindow() {
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
-  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl: isAppPage });
+  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv() });
   createMainWindow();
 });
 

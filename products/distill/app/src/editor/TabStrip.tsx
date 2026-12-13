@@ -45,7 +45,7 @@ export function TabStrip({ ws }: { ws: Workspace }) {
           </div>
         ))}
       </div>
-      <button type="button" className="ctl icon newtab" aria-label="New tab" title="New tab" onClick={() => ws.newNote()}>
+      <button type="button" className="ctl icon newtab" aria-label="New tab" title="New tab" onClick={() => ws.requestNewNote()}>
         +
       </button>
     </div>

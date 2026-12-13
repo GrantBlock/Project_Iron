@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Share / Make local (T4): a note and its `<note>.assets/` move from one library's store to another's. The copy lands in
+// the target first; only then does the note leave the source, so a failure part way never loses a byte.
+import { assetsOf } from "./paths";
+import { StoreError, type Store } from "./types";
+
+const isNotFound = (e: unknown) => e instanceof StoreError && e.code === "not-found";
+
+/** Every file under `folder` (library-relative), depth first; [] when the folder does not exist. */
+async function filesUnder(store: Store, folder: string, depth = 0): Promise<string[]> {
+  if (depth > 32) return [];
+  let entries;
+  try {
+    entries = await store.list(folder);
+  } catch (e) {
+    if (isNotFound(e)) return [];
+    throw e;
+  }
+  const out: string[] = [];
+  for (const e of entries) {
+    if (e.unsupported) throw new StoreError("bad-path", e.path);
+    if (e.kind === "dir") out.push(...(await filesUnder(store, e.path, depth + 1)));
+    else out.push(e.path);
+  }
+  return out;
+}
+
+async function taken(store: Store, path: string): Promise<boolean> {
+  try {
+    await store.read(path);
+    return true;
+  } catch (e) {
+    if (isNotFound(e)) return false;
+    throw e;
+  }
+}
+
+/**
+ * Move `path` of `from` to `toPath` of `to`, with its `.assets/`. `exists` when the target note or its `.assets/` is
+ * there (nothing changes). The source copy goes to its library's trash; with `purgeSource` (Local, A) it is then
+ * removed from that trash, since the note lives on in the other library.
+ */
+export async function transferNote(from: Store, path: string, to: Store, toPath: string, opts: { purgeSource: boolean }): Promise<{ path: string }> {
+  const { bytes } = await from.read(path);
+  const srcAssets = assetsOf(path);
+  const dstAssets = assetsOf(toPath);
+  const assets = /\.md$/i.test(path) ? await filesUnder(from, srcAssets) : [];
+  if (await taken(to, toPath)) throw new StoreError("exists", toPath);
+  if ((await filesUnder(to, dstAssets)).length) throw new StoreError("exists", dstAssets);
+  const created: string[] = [];
+  try {
+    for (const a of assets) {
+      const dest = dstAssets + a.slice(srcAssets.length);
+      await to.create(dest, (await from.read(a)).bytes);
+      created.push(dest);
+    }
+    await to.create(toPath, bytes);
+    created.push(toPath);
+  } catch (e) {
+    // Undo what landed in the target (to its trash): the source is untouched.
+    for (const p of created.reverse()) {
+      try {
+        const { trashPath } = await to.delete(p);
+        await to.purge(trashPath).catch(() => undefined);
+      } catch {
+        /* left in the target; nothing is lost */
+      }
+    }
+    throw e;
+  }
+  const { trashPath } = await from.delete(path);
+  if (opts.purgeSource) await from.purge(trashPath).catch(() => undefined);
+  return { path: toPath };
+}

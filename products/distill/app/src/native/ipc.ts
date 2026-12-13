@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The main process's IPC over the T3 store (T5, ISSUES 21). Bundled by vite.electron.config.ts to
+// The main process's IPC over the T3 store (T5, ISSUES 21; T4 adds Shared libraries and the sidebar's members). Bundled by vite.electron.config.ts to
 // dist-electron/native.cjs and loaded by electron/main.cjs; Electron, fs and the paths are passed in.
 // Every handler checks that the call comes from the app's own page (event.senderFrame, ISSUES 25 nit 13) and checks
 // its input before the store sees it. Replies are { ok: true, value } or { ok: false, error: "<code>: <detail>" }.
@@ -7,6 +7,8 @@ import type { IpcMain, IpcMainInvokeEvent, WebContents } from "electron";
 import { z } from "zod";
 import { createLibraries, type Library } from "./libraries";
 import { createLocalStore } from "../store/local";
+import { createSharedStore } from "../store/shared";
+import { transferNote } from "../store/transfer";
 import { StoreError, type Store, type Watcher } from "../store/types";
 
 type Fs = typeof import("node:fs");
@@ -20,6 +22,11 @@ export interface IpcDeps {
   version: string;
   /** True for a URL of the app's own page (distill://app/ or the dev server). */
   isAppUrl(url: string): boolean;
+  /**
+   * T4 (A): the Netting host for Shared libraries, or null (every Shared library is then "no-host"). Run 1 takes it from
+   * the environment only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the token is never written anywhere.
+   */
+  netting?: { url: string; token: string } | null;
 }
 
 const MAX_NOTES = 5000;
@@ -31,19 +38,24 @@ const subId = z.string().min(1).max(100);
 export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   const { fs, ipcMain } = deps;
   const libraries = createLibraries({ fs, settingsDir: deps.settingsDir });
-  const stores = new Map<string, { root: string; store: Store }>();
+  const stores = new Map<string, { root: string; scope: "local" | "shared"; store: Store }>();
   const watchers = new Map<string, { w: Watcher; sender: WebContents }>();
 
-  const storeFor = async (id: string): Promise<Store> => {
+  const storeFor = async (id: string): Promise<Store> => (await entryFor(id)).store;
+  const entryFor = async (id: string): Promise<{ store: Store; scope: "local" | "shared" }> => {
     const l = (await libraries.list()).find((x) => x.id === id);
     if (!l) throw new StoreError("not-found", `library ${id}`);
-    if (l.scope !== "local") throw new StoreError("no-host", "no Netting host is configured");
     const cached = stores.get(id);
-    if (cached && cached.root === l.root) return cached.store;
+    if (cached && cached.root === l.root && cached.scope === l.scope) return cached;
     if (cached) void cached.store.close();
-    const store = createLocalStore({ library: { id: l.id, root: l.root }, fs });
-    stores.set(id, { root: l.root, store });
-    return store;
+    const netting = deps.netting ?? null;
+    const store =
+      l.scope === "local"
+        ? createLocalStore({ library: { id: l.id, root: l.root }, fs })
+        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => netting?.token ?? null } });
+    const entry = { root: l.root, scope: l.scope, store };
+    stores.set(id, entry);
+    return entry;
   };
 
   /** Library-relative paths of the `.md` files, without `.assets/` folders and hidden folders (the store hides those). */
@@ -52,6 +64,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     const walk = async (folder: string, depth: number) => {
       if (depth > 32 || out.length >= MAX_NOTES) return;
       for (const e of await store.list(folder)) {
+        if (e.unsupported) continue;
         if (e.kind === "dir") {
           if (!/\.assets$/i.test(e.name)) await walk(e.path, depth + 1);
         } else if (/\.md$/i.test(e.name) && out.length < MAX_NOTES) out.push(e.path);
@@ -63,7 +76,18 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
 
   const view = async (l: Library) => {
     const base = { id: l.id, name: l.name, scope: l.scope, isObsidianVault: l.isObsidianVault };
-    if (l.scope === "shared") return { ...base, reachable: false, status: "no-host", notes: [] as string[] };
+    if (l.scope === "shared") {
+      // Probed on every call (the page asks every few seconds, A): "online" | "offline" | "no-host" | "unauthorized".
+      const store = await storeFor(l.id);
+      const status = await store.status();
+      if (status !== "online") return { ...base, reachable: false, status, notes: [] as string[] };
+      try {
+        return { ...base, reachable: true, status, notes: await listNotes(store) };
+      } catch (e) {
+        const code = e instanceof StoreError && (e.code === "unauthorized" || e.code === "offline") ? e.code : "offline";
+        return { ...base, reachable: false, status: code, notes: [] as string[] };
+      }
+    }
     try {
       return { ...base, reachable: true, status: "local", notes: await listNotes(await storeFor(l.id)) };
     } catch {
@@ -108,6 +132,28 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   handle("distill:store:rename", z.tuple([lib, relPath, z.string().min(1).max(255)]), async ([l, p, n]) => {
     if (!/\.md$/i.test(n)) throw new StoreError("bad-path", n);
     return (await storeFor(l)).rename(p, n);
+  });
+  // T4: the sidebar's members (test/T4-CONTRACT.md "The bridge"). Folder rename/move/delete are not offered (A).
+  handle("distill:store:mkdir", z.tuple([lib, relPath]), async ([l, p]) => {
+    await (await storeFor(l)).mkdir(p);
+    return null;
+  });
+  handle("distill:store:move", z.tuple([lib, relPath, relPath]), async ([l, p, to]) => (await storeFor(l)).move(p, to));
+  handle("distill:store:delete", z.tuple([lib, relPath]), async ([l, p]) => (await storeFor(l)).delete(p));
+  handle("distill:store:restore", z.tuple([lib, relPath]), async ([l, t]) => (await storeFor(l)).restore(t));
+  handle("distill:store:listTrash", z.tuple([lib]), async ([l]) => (await storeFor(l)).listTrash());
+  handle("distill:store:purge", z.tuple([lib, relPath]), async ([l, t]) => {
+    await (await storeFor(l)).purge(t);
+    return null;
+  });
+  // Share / Make local: the copy lands in the target first, then the note leaves the source (to its trash; a Local
+  // source's trash copy is removed too, A, since the note lives on in the other library).
+  handle("distill:store:transfer", z.tuple([lib, relPath, lib, relPath]), async ([a, p, b, q]) => {
+    if (!/\.md$/i.test(p) || !/\.md$/i.test(q)) throw new StoreError("bad-path", q);
+    const src = await entryFor(a);
+    const dst = await entryFor(b);
+    if (a === b) return src.store.move(p, q);
+    return transferNote(src.store, p, dst.store, q, { purgeSource: src.scope === "local" });
   });
   // Subscription ids are the page's own (w1, w2 …): the map is keyed by the sender too, so one window can never close or
   // replace another window's watcher (review r1 item 7).
