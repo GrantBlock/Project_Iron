@@ -172,6 +172,8 @@ export function useClipboard({ source, api, netting, names, refreshDevices, say,
   useEffect(
     () => () => {
       for (const url of thumbUrls.current.values()) if (url) URL.revokeObjectURL(url);
+      thumbUrls.current.clear();
+      images.current.clear();
     },
     [],
   );

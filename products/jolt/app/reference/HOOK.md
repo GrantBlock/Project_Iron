@@ -23,8 +23,11 @@ Read-only hooks for the acceptance tests and the reference harness. They change 
 | `view` (T3) | `"list" \| "grid"` | the files column's view |
 | `frequent` (T3) | `{ name, path, pinned }[]` | the Frequent rows: pins (pin order), then at most 3 automatic folders by open count (`src/explorer/frequent.ts`) |
 | `history` (T3) | `{ name, path }[]` | the last 12 opened folders, newest first; always the full list, also while History is collapsed |
+| `clips` (T6) | `{ count, filter }`, exactly these two keys | `count`: the `clip-row`s the Clipboard panel holds after its filters (Pinned + Recent, stubs included), also while the column is collapsed or hidden (narrow window); follows live captures and deletes. `filter`: the type filter in force, `"all" \| "text" \| "images" \| "code"` (the Device and App selects are not part of it). `{ count: 0, filter: "all" }` at start |
 
 T3: each `tabs` entry also has `back` and `forward` (that tab's history as activePath strings, oldest first in `back`, the nearest last in both); a tab's `title` is its folder's name (`Shared` at the root), its `path` the tab's activePath. Test ids, roles and names of the explorer: `test/T3-CONTRACT.md` section 1 (`address-title`, `address-path`, `side-section`, `side-row`, `grid-item`, `stale-banner`, `data-stale` on `col-files`, `conflict-mine`/`conflict-theirs` with `data-field`, `conflict-diff`, `conflict-merge-reason`, `data-trash-id`).
+
+T6: the Clipboard column's test ids, roles and names are in `test/T6-CONTRACT.md` section 1 (`clip-sync`, `clip-filters`, `clip-device-filter`, `clip-app-filter`, `clip-clear`, `clip-section` with `data-section`, `clip-row` with `data-clip-id`, `data-section`, `data-kind`, `data-type`, `data-status`, `data-reason`, `aria-selected`; `clip-text`, `clip-thumb`, `clip-stub`, `clip-type`, `clip-meta` with `data-field` device/app/time, `clip-action-copy`/`-pin`/`-save`/`-delete`). The prototype shim derives the shared ones and `state().clips` from its DOM (`test/T6-proto-shim-additions.js.txt`, merged into `proto-shim.js`).
 
 T2 test ids: `netting-pill` (status bar; text and `data-state` the state), `sidebar-shared`, `sidebar-pc`, `sidebar-devices` (sidebar sections; `data-offline="true"` on Shared and Other devices while unreachable, else `"false"`; also `aria-disabled`), `location-suffix` (address bar: `Netting`, or `offline` while unreachable). The prototype shim reports no `netting` (the prototype has no Netting state).
 
@@ -53,6 +56,13 @@ T3, with `JOLT_E2E=1` (and without `JOLT_FAKES`, too):
 | --- | --- |
 | `setNextPick(paths: string[])` | the next Add files uses these absolute paths instead of the native open dialog (`src/native/files.ts`; checked like dialog paths) |
 | `resolveConflict(request)` | `src/native/conflict.ts` `createResolveConflict`: shows the Conflict window in Jolt's window with the request's data, performs the choice through the Agent and resolves with `"copy" \| "merge" \| "overwrite" \| "cancel"` (`request` in `test/T3-CONTRACT.md` section 8) |
+
+T6, with `JOLT_E2E=1` (`src/native/clipboard.ts`, `electron/main.cjs`):
+
+| Field | What |
+| --- | --- |
+| `lastClipboardWrite()` | `null` until a Copy; then a copy of what the main process last handed to Electron's clipboard: `{ kind: "text", text }` or `{ kind: "image", mime: "image/png", base64 }` (the base64 of the PNG bytes written) |
+| `clipboardIpcLog()` | a copy of the log of every reply to a `jolt:clipboard-*` invoke and every `jolt:clipboard-changed` message sent to the page: `{ channel, json }[]`, `json` = `JSON.stringify` of exactly what crossed. Recorded only with `JOLT_E2E=1` |
 
 With `JOLT_AGENT_URL` set, no fakes start, so there is no `fakes` field.
 
