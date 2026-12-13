@@ -53,3 +53,7 @@ Note: the prototype has three tabs by default, the app one (T1); the spec only n
 ## T8 additions (Lydia)
 
 `specs/t8-picker.spec.ts` (+ `t8-helpers.ts`) runs on both targets. The prototype opens at `#picker` (Frag); the app opens `?agent=…&picker=<id>` after a pick request made through the fake Agent in live mode. Test ids: `../test/T8-CONTRACT.md` section 4. `proto-shim-t8.js` gives the prototype its `picker-*` ids (loaded by `t8-helpers.ts` for the prototype only; `proto-shim.js` is unchanged).
+
+## T4 additions (Lydia)
+
+`specs/t4-devices.spec.ts` (+ `t4-helpers.ts`, `t4-control.ts`, `targets-t4.ts`) runs on both targets: This PC and Other devices sections, `<pc>:/…` paths with the suffix "this PC", device rows and an offline device, Share to Netting. Test ids and roles: `../test/T4-CONTRACT.md` section 1; `../test/T4-proto-shim-additions.js.txt` is the shim code for the prototype (merge it into `proto-shim.js`; with it all 7 tests pass on the prototype). The app project makes `pc-3` offline through the control server on :17822 (`global-setup.ts`).

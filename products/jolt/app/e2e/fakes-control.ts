@@ -158,3 +158,59 @@ export const agentClips = {
     if (!res.ok) throw new Error(`agent clear: ${res.status}`);
   },
 };
+
+
+// ---- T4 (Lydia): Other devices. `setDeviceOnline` goes through the control server (the fake core lives in the globalSetup process);
+// `peer` reads the fake core's peer endpoints directly (test/T4-CONTRACT.md section 3, which the Coder adds to fakeCore.ts). ----
+
+/** The fake core's setOnline(deviceId, online): the device goes offline (or comes back). Device ids: dev-1 (pc-1, the Agent's PC), dev-2, dev-3. */
+export async function setDeviceOnline(deviceId: string, online: boolean): Promise<void> {
+  const res = await fetch(`${CONTROL_URL}/core/online`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deviceId, online }) });
+  if (!res.ok) throw new Error(`control core/online ${deviceId}: ${res.status}`);
+}
+
+export interface PeerItem {
+  name: string;
+  kind: "file" | "folder";
+  path: string;
+  size: number;
+  sourceDevice: string;
+}
+
+export interface PeerListing {
+  path: string;
+  items: PeerItem[];
+  stale?: boolean;
+  lastSeen?: string;
+}
+
+/** A client of the fake core's `GET /v1/peer/list` and `GET /v1/peer/file` (section 3 of the T4 contract). */
+export function peerClient(base: string) {
+  return {
+    async list(device: string, path: string): Promise<{ status: number; body: PeerListing | undefined }> {
+      const res = await fetch(`${base}/v1/peer/list?device=${encodeURIComponent(device)}&path=${encodeURIComponent(path)}`);
+      return { status: res.status, body: res.ok ? ((await res.json()) as PeerListing) : undefined };
+    },
+    async names(device: string, path: string): Promise<string[]> {
+      const { status, body } = await this.list(device, path);
+      if (status !== 200 || !body) throw new Error(`peer list ${device} ${path}: ${status}`);
+      return body.items.map((i) => i.name);
+    },
+    async bytes(device: string, path: string): Promise<Uint8Array> {
+      const res = await fetch(`${base}/v1/peer/file?device=${encodeURIComponent(device)}&path=${encodeURIComponent(path)}`);
+      if (!res.ok) throw new Error(`peer file ${device} ${path}: ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    },
+  };
+}
+
+export const peer = peerClient(CORE_URL);
+
+/** The device ids and names of the seed (test/CONTRACT-TESTS.md section 3). */
+export const DEVICES = { self: { id: "dev-1", name: "pc-1" }, second: { id: "dev-2", name: "pc-2" }, third: { id: "dev-3", name: "pc-3" } } as const;
+
+/** What the T4 seed of the fake core's peer trees holds (test/T4-CONTRACT.md section 3). Names only: the bytes are read through `peer.bytes`. */
+export const PEER_SEED = {
+  "dev-2": { "/": ["Documents", "Pictures"], "/Documents": ["Reports", "pc2-notes.md"], "/Documents/Reports": ["weekly.txt"], "/Pictures": ["Screenshots"], "/Pictures/Screenshots": ["pc2-shot.png"] },
+  "dev-3": { "/": ["Desktop", "Documents"], "/Desktop": ["line3-layout.png"], "/Documents": ["shop-log.txt"] },
+} as const;
