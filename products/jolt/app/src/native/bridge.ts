@@ -3,6 +3,8 @@
 // and the IPC channel names behind it (Collide's bridge pattern, renamed). Later tasks add channels.
 
 import type { ClipboardBridge } from "../clipboard/source";
+import type { PickerBridge } from "../picker/api";
+import type { HostAppsBridge } from "../picker/hostApps";
 import type { SharedOp, SharedReply } from "../explorer/api";
 import type { ExplorerMemory } from "../explorer/frequent";
 import type { ConflictChoice, ConflictView } from "../explorer/resolve";
@@ -31,6 +33,10 @@ export const INVOKE_CHANNELS = {
   "clipboard.write": "jolt:clipboard-write",
   "clipboard.delete": "jolt:clipboard-delete",
   "clipboard.clear": "jolt:clipboard-clear",
+  // T8: a picker window's own request (src/native/picker.ts; only from a picker window), and the main window's approvals.
+  "picker.call": "jolt:picker-call",
+  "hostApps.registrations": "jolt:hostapps-list",
+  "hostApps.decide": "jolt:hostapps-decide",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -42,6 +48,9 @@ export const EVENT_CHANNELS = {
   "conflict.request": "jolt:conflict-request",
   // T6: clip.captured (stripped) and clip.deleted of the Agent.
   "clipboard.changed": "jolt:clipboard-changed",
+  // T8: a registration came or went; a host app asked to show an item (main window only).
+  "hostApps.changed": "jolt:hostapps-changed",
+  "hostApps.open": "jolt:hostapps-open",
 } as const;
 
 /** T6: every channel of window.jolt.clipboard starts with this (the JOLT_E2E IPC log records exactly these). */
@@ -92,7 +101,11 @@ export interface JoltBridge {
   };
   /** T6: the clip history of this PC's Agent; non-clean clips arrive stripped to their stub (test/T6-CONTRACT.md section 4). */
   clipboard: ClipboardBridge;
+  /** T8: a picker window's request (bound to the window by the main process; any other window is refused). */
+  picker: PickerBridge;
+  /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). */
+  hostApps: HostAppsBridge;
 }
 
 /** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "netting", "settings", "shared"] as const;
+export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "hostApps", "netting", "picker", "settings", "shared"] as const;
