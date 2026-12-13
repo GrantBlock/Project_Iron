@@ -228,7 +228,8 @@ test("offline: with the core stopped This PC still lists, opens and renames; Sha
     expect((await names(page)).sort()).toEqual(["keep.txt", "old-name.txt"]);
     await selectRow(page, "keep.txt");
     await expect(page.getByTestId("col-open")).toContainText("kept on this pc");
-    await selectRow(page, "old-name.txt");
+    // UPDATED T4 (Planner: one item for Rename, as T3)
+    await cell(row(page, "old-name.txt"), "name").click();
     await toolbarButton(page, "Rename").click();
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("new-name.txt");
     await page.getByRole("textbox", { name: "Name", exact: true }).press("Enter");

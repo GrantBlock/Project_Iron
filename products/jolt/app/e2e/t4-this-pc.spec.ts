@@ -736,7 +736,8 @@ test.describe("T4 This PC (desktop)", () => {
     for (const b of ["Cut", "Copy", "Rename", "Delete"]) await expect(toolbarButton(page, b), b).toBeEnabled();
     await expect(page.getByTestId("col-open")).toContainText("note on this pc"); // open: the file's content from the disk
 
-    await selectRow(page, "rename-me.txt");
+    // UPDATED T4 (Planner: one item for Rename, as T3)
+    await cell(row(page, "rename-me.txt"), "name").click();
     await toolbarButton(page, "Rename").click();
     await nameBox(page, "renamed.txt");
     await expect.poll(() => existsSync(join(pc.abs, "renamed.txt"))).toBe(true);
