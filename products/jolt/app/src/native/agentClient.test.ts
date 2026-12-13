@@ -186,3 +186,31 @@ describe("createAgentClient against the fakes", () => {
     }
   }, 20000);
 });
+
+describe("item.changed (T3)", () => {
+  it("reports every core fs.changed the Agent relays, with its path, to onItemChanged listeners", async () => {
+    const core = await startCore({});
+    const agent = await startAgent({ coreUrl: core.url });
+    const client = createAgentClient({ fetch: (u, i) => fetch(u, i) as ReturnType<FetchLike>, agentUrl: agent.url });
+    const seen: (string | undefined)[] = [];
+    const off = client.onItemChanged((p) => seen.push(p));
+    try {
+      client.start();
+      const end = Date.now() + 5000;
+      while (client.status().state !== "connected" && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 300)); // the event stream is open
+      await fetch(`${core.url}/v1/fs/mkdir`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "/T3-unit" }) });
+      while (!seen.includes("/T3-unit") && Date.now() < end + 5000) await new Promise((r) => setTimeout(r, 50));
+      expect(seen).toContain("/T3-unit");
+      off();
+      const n = seen.length;
+      await fetch(`${core.url}/v1/fs/mkdir`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "/T3-unit2" }) });
+      await new Promise((r) => setTimeout(r, 300));
+      expect(seen).toHaveLength(n);
+    } finally {
+      client.stop();
+      await agent.stop();
+      await core.stop();
+    }
+  }, 20000);
+});

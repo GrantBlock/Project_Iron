@@ -98,7 +98,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   // ---- lists ----
   const cache = useRef(new Map<string, Item[]>());
   const [cacheTick, setCacheTick] = useState(0);
-  const [shown, setShown] = useState<{ path: string; items: Item[] }>({ path: ROOT, items: [] });
+  const [shownState, setShown] = useState<{ path: string; items: Item[] }>({ path: ROOT, items: [] });
+  // A folder whose last list is known is on screen in the same render its tab or location comes to the front.
+  const known = shownState.path === current ? undefined : cache.current.get(current);
+  const shown = known ? { path: current, items: known } : shownState;
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const loads = useRef(new Map<string, number>());

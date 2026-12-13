@@ -18,6 +18,14 @@ Read-only hooks for the acceptance tests and the reference harness. They change 
 | `activeTab` | number: the index in `tabs` of the tab in front | `0` |
 | `netting` (T2) | `"connected" \| "connecting" \| "unreachable"` | always the status pill's `data-state` (`data-testid="netting-pill"`); `"connecting"` until the first Agent answer |
 
+| `activePath` (T3) | string | the folder in the tab in front, `netting://shared/` + its path without the leading slash (root `netting://shared/`); changes only in the render that shows that folder's list; never URL-encoded |
+| `selection` (T3) | `string[]` | names of the selected rows, in list order |
+| `view` (T3) | `"list" \| "grid"` | the files column's view |
+| `frequent` (T3) | `{ name, path, pinned }[]` | the Frequent rows: pins (pin order), then at most 3 automatic folders by open count (`src/explorer/frequent.ts`) |
+| `history` (T3) | `{ name, path }[]` | the last 12 opened folders, newest first; always the full list, also while History is collapsed |
+
+T3: each `tabs` entry also has `back` and `forward` (that tab's history as activePath strings, oldest first in `back`, the nearest last in both); a tab's `title` is its folder's name (`Shared` at the root), its `path` the tab's activePath. Test ids, roles and names of the explorer: `test/T3-CONTRACT.md` section 1 (`address-title`, `address-path`, `side-section`, `side-row`, `grid-item`, `stale-banner`, `data-stale` on `col-files`, `conflict-mine`/`conflict-theirs` with `data-field`, `conflict-diff`, `conflict-merge-reason`, `data-trash-id`).
+
 T2 test ids: `netting-pill` (status bar; text and `data-state` the state), `sidebar-shared`, `sidebar-pc`, `sidebar-devices` (sidebar sections; `data-offline="true"` on Shared and Other devices while unreachable, else `"false"`; also `aria-disabled`), `location-suffix` (address bar: `Netting`, or `offline` while unreachable). The prototype shim reports no `netting` (the prototype has no Netting state).
 
 On the prototype the same fields come from `reference/proto-shim.js`, which reads the prototype's DOM (`SPECS.md`). The prototype has no Aura grounds: there `theme` is its `data-theme` (`"system"` when unset) and `aura` is `""` (ISSUES 5).
@@ -38,6 +46,23 @@ Only when the app is not packaged and was started with `JOLT_E2E=1` (`e2e-electr
 | `windowIcon` | the absolute path given to `new BrowserWindow({ icon })` (`electron/icons/icon.png`) |
 
 With `JOLT_FAKES=1` as well (T2), `fakes`: `{ core, agent }`, the very controllers returned by `start()` of `test/fakes/fakeCore.ts` and `fakeAgent.ts` (`url`, `port`, `stop()`, `start()`; core `setOnline(deviceId, online)`, `peerClip`, `maskedPeerClip`; Agent `capture(clip, blob?)`, `localRoot`, `dataDir`). No `fakes` field without `JOLT_FAKES=1`.
+
+T3, with `JOLT_E2E=1` (and without `JOLT_FAKES`, too):
+
+| Field | What |
+| --- | --- |
+| `setNextPick(paths: string[])` | the next Add files uses these absolute paths instead of the native open dialog (`src/native/files.ts`; checked like dialog paths) |
+| `resolveConflict(request)` | `src/native/conflict.ts` `createResolveConflict`: shows the Conflict window in Jolt's window with the request's data, performs the choice through the Agent and resolves with `"copy" \| "merge" \| "overwrite" \| "cancel"` (`request` in `test/T3-CONTRACT.md` section 8) |
+
+With `JOLT_AGENT_URL` set, no fakes start, so there is no `fakes` field.
+
+## `JOLT_AGENT_URL` (T3)
+
+Unpackaged only (`agentUrlFromEnv` in `src/native/shell.ts`), loopback `http` only: the main process's Agent client and Shared calls use this Agent, and no fakes start even with `JOLT_FAKES=1`. A second Jolt instance joins the first one's fakes this way (`e2e-electron/t3-explorer.spec.ts`).
+
+## Explorer memory (T3)
+
+Pins, open counts and History: Electron `explorer.json` in the user-data folder (written by the main process on every change the page sends; read before the first render); the browser build `localStorage` key `jolt.explorer`. Both read through `parseMemory` (`src/explorer/frequent.ts`). Folder tabs are not remembered (A).
 
 ## `JOLT_FAKES` (T2)
 
