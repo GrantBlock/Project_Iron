@@ -6,7 +6,8 @@
 // /v1/core/* (Jolt never calls core directly). Test controls: stop(), start() (same port, same data), capture(clip, blob?).
 // Test code only: the Electron main process loads it only unpackaged with JOLT_FAKES=1 (src/native/shell.ts).
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync, existsSync, type Stats } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, existsSync, type Stats } from "node:fs";
+import { z } from "zod";
 import { request, type ClientRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -22,6 +23,19 @@ import {
   LocalTrashRequestSchema,
   LocalWriteRequestSchema,
   PickRequestSchema,
+  PickResultSchema,
+  ItemSchema,
+  JoltPinRequestSchema,
+  JoltUnpinRequestSchema,
+  JoltSaveTargetSchema,
+  PinnedClipSchema,
+  PinsResponseSchema,
+  SharedPathSchema,
+  type Grant,
+  type JoltLogEntry,
+  type JoltQueuedRequest,
+  type JoltRegistration,
+  type PickResult,
   type Clip,
   type FilterSettings,
   type Item,
@@ -52,6 +66,17 @@ export interface FakeAgent {
 }
 
 export const AGENT_VERSION = "0.1.0-fake";
+/** T8: how long a pick's temp copy lives (24 h, A). */
+const TEMP_COPY_MS = 24 * 60 * 60 * 1000;
+/** T8: the Save picker's Shared folder (A, test/T8-CONTRACT.md section 7). */
+const SAVE_FOLDER = "/Inbox";
+
+/** T8: a registered app and what it may `put` into (grants omitted: no restriction). */
+interface Registered {
+  app: SourceApp;
+  grants?: Grant[];
+}
+type PickEntry = NonNullable<PickResult["items"]>[number];
 const CORE_PROBE_MS = 1000;
 const RESUBSCRIBE_MS = 1000;
 
@@ -71,7 +96,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
   const device = SEED_DEVICES.find((d) => d.id === THIS_DEVICE_ID)!;
   const clips = new Map<string, Clip>();
   const blobs = new Map<string, Uint8Array>();
-  const tokens = new Map<string, SourceApp>();
+  const tokens = new Map<string, Registered>();
   let filter: FilterSettings = { denylist: [...DEFAULT_DENYLIST], extraPatterns: [] };
   const events = new SseHub();
 
@@ -256,13 +281,423 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     };
   };
 
-  // ---- host apps ----
+  // ---- host apps (T8: test/T8-CONTRACT.md sections 2 and 3) ----
 
-  const appOf = (ctx: Ctx): SourceApp => {
+  type JoltMode = { jolt: "stub" | "live"; registration: "auto" | "prompt" };
+  type Waiting = {
+    view: JoltQueuedRequest;
+    /** A save's bytes, held until Jolt says where (never in `view`). */
+    content?: Buffer;
+    answer: (r: PickResult) => void;
+  };
+  let mode: JoltMode = { jolt: "stub", registration: "auto" };
+  const queue = new Map<string, Waiting>();
+  const pending = new Map<string, { reg: JoltRegistration; done: (approved: boolean) => void }>();
+  /** Items put or saved by host apps, oldest first (list, open, Recent). */
+  let registry: Item[] = [];
+  let entries: JoltLogEntry[] = [];
+  const live = () => mode.jolt === "live";
+
+  const appOf = (ctx: Ctx): Registered => {
     const m = /^Bearer\s+(\S+)$/i.exec(ctx.req.headers.authorization ?? "");
-    const app = m ? tokens.get(m[1]!) : undefined;
-    if (!app) throw new HttpError(401, "unauthorized", "This call needs a registered app token (POST /v1/apps/register).");
-    return app;
+    const reg = m ? tokens.get(m[1]!) : undefined;
+    if (!reg) throw new HttpError(401, "unauthorized", "This call needs a registered app token (POST /v1/apps/register).");
+    return reg;
+  };
+  /** The call log: app, action, item id, outcome; never content, names, bytes or tokens. */
+  const note = (app: SourceApp, action: JoltLogEntry["action"], itemId?: string, outcome?: JoltLogEntry["outcome"]) => {
+    entries.push({ at: new Date().toISOString(), app, action, ...(itemId !== undefined ? { itemId } : {}), ...(outcome !== undefined ? { outcome } : {}) });
+  };
+  const remember = (item: Item) => {
+    registry = registry.filter((i) => !(i.scope === item.scope && i.path === item.path) && i.id !== item.id);
+    registry.push(item);
+  };
+
+  /** One JSON call to core; no answer at all is 502 core_unreachable. */
+  const coreCall = async (method: string, path: string, body?: unknown, raw?: Uint8Array) => {
+    let r: Awaited<ReturnType<typeof coreRequest>>;
+    try {
+      r = await coreRequest(method, path, body !== undefined ? { "content-type": "application/json" } : {}, raw ? Buffer.from(raw) : body !== undefined ? Buffer.from(JSON.stringify(body)) : undefined, 5000);
+    } catch {
+      throw new HttpError(502, "core_unreachable", "The Agent could not reach Netting core.");
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(r.body.toString("utf8"));
+    } catch {
+      json = undefined;
+    }
+    return { status: r.status, json, body: r.body };
+  };
+  /** core's error answer passed on with its status and code. */
+  const coreError = (r: { status: number; json: unknown }) => {
+    const e = (r.json as { error?: { code?: string; message?: string } } | undefined)?.error;
+    return new HttpError(r.status >= 500 ? 502 : r.status, e?.code ?? "core_error", e?.message ?? `Netting core answered ${r.status}.`);
+  };
+
+  /** A name, not a path: non-empty, no slash or backslash, not "." or "..". */
+  const plainName = (name: unknown): string => {
+    if (typeof name !== "string" || name.trim() === "" || /[\\/]/.test(name) || name === "." || name === "..") throw badRequest("name must be a file name, not a path.");
+    return name;
+  };
+  /** `name (n).ext` for n = 2, 3, …: the counter goes before the extension. */
+  const numbered = (name: string, n: number) => {
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
+  };
+  /** A Shared folder as path segments; "." or ".." or a backslash is 400. */
+  const sharedSegments = (folder: string | undefined): string[] => {
+    const f = folder ?? "/";
+    if (!f.startsWith("/") || f.includes("\\")) throw badRequest("folder must be an absolute Shared path.");
+    const segs = f.split("/").filter(Boolean);
+    if (segs.some((s) => s === "." || s === "..")) throw badRequest("folder may not contain . or .. segments.");
+    return segs;
+  };
+  const sharedGranted = (reg: Registered, segs: string[]) =>
+    reg.grants === undefined ||
+    reg.grants.some((g) => {
+      if (g.scope !== "shared" || !g.folder.startsWith("/")) return false;
+      const gs = g.folder.split("/").filter(Boolean);
+      return gs.length <= segs.length && gs.every((s, i) => s === segs[i]);
+    });
+  const localGranted = (reg: Registered, folder: string) =>
+    reg.grants === undefined || reg.grants.some((g) => g.scope === "local" && isAbsolute(g.folder) && allowed(resolve(g.folder)) && inside(folder, resolve(g.folder)));
+
+  /** Every missing parent folder of a Shared path, top first, made on core. */
+  const mkdirs = async (segs: string[]) => {
+    for (let i = 1; i <= segs.length; i++) {
+      const r = await coreCall("POST", "/v1/fs/mkdir", { path: "/" + segs.slice(0, i).join("/") });
+      if (r.status !== 200) throw coreError(r);
+    }
+  };
+  /** Writes a new Shared file without overwriting: ifVersion=0 is refused (409) when the name is taken. */
+  const writeSharedNew = async (dir: string, name: string, data: Uint8Array): Promise<Item> => {
+    for (let n = 1; n < 1000; n++) {
+      const p = `${dir === "/" ? "" : dir}/${n === 1 ? name : numbered(name, n)}`;
+      const r = await coreCall("PUT", `/v1/fs/file?path=${encodeURIComponent(p)}&ifVersion=0`, undefined, data);
+      if (r.status === 200) return ItemSchema.parse(r.json);
+      if (r.status !== 409) throw coreError(r);
+    }
+    throw new HttpError(409, "exists", "No free name.");
+  };
+  const writeLocalNew = (dir: string, name: string, data: Uint8Array): Item => {
+    mkdirSync(dir, { recursive: true });
+    for (let n = 1; n < 1000; n++) {
+      const p = localPath(join(dir, n === 1 ? name : numbered(name, n)));
+      try {
+        writeFileSync(p, data, { flag: "wx" });
+      } catch (e) {
+        if ((e as { code?: string }).code === "EEXIST") continue;
+        throw e;
+      }
+      events.emit({ type: "item.changed", path: p });
+      return localItem(p, statSync(p));
+    }
+    throw new HttpError(409, "exists", "No free name.");
+  };
+
+  /** A temp copy for the host (24 h, A): a fresh jolt-pick- folder in os.tmpdir(), the file named like the item. */
+  const tempCopy = (name: string, data: Uint8Array): string => {
+    const dir = mkdtempSync(join(tmpdir(), "jolt-pick-"));
+    const p = join(dir, basename(name) || "picked");
+    writeFileSync(p, data);
+    const t = setTimeout(() => rmSync(dir, { recursive: true, force: true }), TEMP_COPY_MS);
+    t.unref?.();
+    return p;
+  };
+  /** The localPath of an ok pick's first entry (A: test/T8-CONTRACT.md section 3). */
+  const localPathOf = async (entry: PickEntry): Promise<string | undefined> => {
+    if (entry.kind === "item") {
+      const item = entry.item;
+      if (item.kind !== "file") return undefined;
+      if (item.scope === "local") return localPath(item.path);
+      const r = await coreCall("GET", `/v1/fs/file?path=${encodeURIComponent(check(SharedPathSchema, item.path))}`);
+      if (r.status !== 200) throw coreError(r);
+      return tempCopy(item.name, r.body);
+    }
+    const c = entry.clip;
+    if (c.type === "text" || c.type === "markdown") return undefined;
+    const ext = c.type === "file" ? "bin" : "png";
+    if ("clipId" in c) {
+      if (!c.blobRef) return undefined;
+      const r = await coreCall("GET", `/v1/pins/${encodeURIComponent(c.id)}/blob`);
+      return r.status === 200 ? tempCopy(`pin-${c.id}.${ext}`, r.body) : undefined;
+    }
+    const known = clips.get(c.id);
+    const blob = known && known.filter.status === "clean" ? blobs.get(c.id) : undefined;
+    return blob ? tempCopy(`clip-${c.id}.${ext}`, blob) : undefined;
+  };
+  const refused = (raw: unknown) =>
+    Array.isArray((raw as { items?: unknown } | null)?.items) &&
+    ((raw as { items: unknown[] }).items).some((e) => {
+      const clip = (e as { kind?: unknown; clip?: { filter?: { status?: unknown } } } | null)?.clip;
+      return (e as { kind?: unknown } | null)?.kind === "clip" && !!clip && typeof clip === "object" && "filter" in clip && clip.filter?.status !== "clean";
+    });
+  const waiting = (id: string) => {
+    const w = queue.get(id);
+    if (!w) throw notFound(`No open request has the id ${id}.`);
+    return w;
+  };
+  const close = (id: string, result: PickResult) => {
+    const w = queue.get(id);
+    if (!w) return;
+    queue.delete(id);
+    w.answer(result);
+    events.emit({ type: "jolt.pick.closed", requestId: id });
+  };
+
+  const jolt = {
+    async register(ctx: Ctx) {
+      const { app, grants } = await readJson(ctx, AppRegisterRequestSchema);
+      const issue = () => {
+        const token = randomBytes(24).toString("hex");
+        tokens.set(token, { app, ...(grants !== undefined ? { grants } : {}) });
+        note(app, "register");
+        return { app, token };
+      };
+      if (mode.registration === "auto") return issue();
+      // Prompt: the call waits until Jolt approves or denies (or the app gives up).
+      const id = "reg-" + randomBytes(6).toString("hex");
+      const reg: JoltRegistration = { id, app, ...(grants !== undefined ? { grants } : {}) };
+      const approved = await new Promise<boolean | null>((done) => {
+        pending.set(id, { reg, done });
+        ctx.res.on("close", () => {
+          if (pending.get(id)?.reg === reg) {
+            pending.delete(id);
+            events.emit({ type: "jolt.registration.closed", id });
+            done(null);
+          }
+        });
+        events.emit({ type: "jolt.registration.requested", ...reg });
+      });
+      if (approved === null) return undefined;
+      if (!approved) throw forbidden(`The user did not allow ${app} to use Jolt.`, "registration_denied");
+      return issue();
+    },
+    registrations: () => ({ registrations: [...pending.values()].map((p) => p.reg) }),
+    decide(id: string, approved: boolean) {
+      const p = pending.get(id);
+      if (!p) throw notFound(`No pending registration has the id ${id}.`);
+      pending.delete(id);
+      p.done(approved);
+      events.emit({ type: "jolt.registration.closed", id });
+      return { ok: true };
+    },
+
+    async pick(ctx: Ctx, want: "pick" | "save") {
+      const reg = appOf(ctx);
+      const body = await readJson(ctx, PickRequestSchema.extend({ contentBase64: z.string().optional() }));
+      if (body.mode !== want) throw badRequest(`mode must be "${want}" here.`);
+      if (!live()) return { requestId: body.requestId, status: "cancelled" };
+      if (reg.app !== body.hostApp) throw forbidden(`This token belongs to ${reg.app}, not ${body.hostApp}.`, "app_mismatch");
+      if (want === "save") {
+        if (body.contentBase64 === undefined) throw new HttpError(400, "content_required", "A save needs contentBase64.");
+        if (!body.saveAs) throw new HttpError(400, "save_as_required", "A save needs saveAs.");
+      }
+      if (queue.has(body.requestId)) throw new HttpError(409, "request_exists", `A request with the id ${body.requestId} is already open.`);
+      const { contentBase64, ...rest } = body;
+      const view: JoltQueuedRequest = { ...rest, ...(rest.saveAs ? { saveAs: { name: rest.saveAs.name, mime: rest.saveAs.mime, blobRef: "inline" } } : {}), app: reg.app };
+      const result = await new Promise<PickResult | null>((answer) => {
+        queue.set(body.requestId, { view, ...(contentBase64 !== undefined ? { content: Buffer.from(contentBase64, "base64") } : {}), answer });
+        // The host gave up (closed the connection): the request leaves the queue.
+        ctx.res.on("close", () => {
+          if (!ctx.res.writableEnded && queue.has(body.requestId)) {
+            note(reg.app, want, undefined, "cancelled");
+            close(body.requestId, { requestId: body.requestId, status: "cancelled" });
+            answer(null);
+          }
+        });
+        events.emit({ type: "jolt.pick.requested", requestId: body.requestId, hostApp: body.hostApp, purpose: body.purpose, mode: want });
+      });
+      if (result === null) return undefined;
+      const first = result.items?.[0];
+      note(reg.app, want, first ? (first.kind === "item" ? first.item.id : first.clip.id) : undefined, result.status);
+      return result;
+    },
+    requests: () => ({ requests: [...queue.values()].map((w) => w.view) }),
+    request: (id: string) => waiting(id).view,
+    async answer(ctx: Ctx) {
+      const id = ctx.params.id!;
+      const w = waiting(id);
+      const raw = (await readJson(ctx, z.unknown())) as unknown;
+      // A masked or blocked clip is never relayed, whatever else the answer holds (checked before the schema).
+      if (refused(raw)) throw forbidden("A masked or blocked clip is never given to a host app.", "clip_refused");
+      const result = check(PickResultSchema, raw);
+      if (result.requestId !== id) throw badRequest("requestId is not this request's.");
+      if (!queue.has(id)) throw notFound(`No open request has the id ${id}.`);
+      if (result.status === "ok" && w.view.mode === "save") throw badRequest("A save is answered with POST /v1/jolt/requests/:id/save.");
+      let out: PickResult = result;
+      if (result.status === "ok" && result.localPath === undefined && result.items?.[0]) {
+        const lp = await localPathOf(result.items[0]);
+        if (lp !== undefined) out = { ...result, localPath: lp };
+      }
+      if (!queue.has(id)) throw notFound(`No open request has the id ${id}.`);
+      close(id, out);
+      return { ok: true };
+    },
+    async saveTo(ctx: Ctx) {
+      const id = ctx.params.id!;
+      const w = waiting(id);
+      if (w.view.mode !== "save" || !w.content) throw badRequest("This request is a pick, not a save.");
+      const target = await readJson(ctx, JoltSaveTargetSchema);
+      const name = plainName(target.name);
+      let item: Item;
+      if (target.scope === "shared") {
+        await mkdirs([SAVE_FOLDER.slice(1)]);
+        item = await writeSharedNew(SAVE_FOLDER, name, w.content);
+      } else {
+        item = writeLocalNew(join(localRoot, "Jolt"), name, w.content);
+      }
+      item = { ...item, sourceApp: w.view.hostApp, ...(w.view.sessionRef !== undefined ? { sessionRef: w.view.sessionRef } : {}) };
+      remember(item);
+      if (!queue.has(id)) throw notFound(`No open request has the id ${id}.`);
+      const result: PickResult = { requestId: id, status: "ok", items: [{ kind: "item", item }] };
+      close(id, result);
+      return result;
+    },
+
+    async put(ctx: Ctx) {
+      const reg = appOf(ctx);
+      const body = await readJson(ctx, JoltPutRequestSchema);
+      const data = Buffer.from(body.contentBase64, "base64");
+      if (!live()) return stubPut(reg.app, body, data);
+      const name = plainName(body.name);
+      let item: Item;
+      if (body.scope === "shared") {
+        const segs = sharedSegments(body.folder);
+        if (!sharedGranted(reg, segs)) throw forbidden(`${reg.app} may not put into ${body.folder ?? "/"}.`, "not_granted");
+        await mkdirs(segs);
+        const p = `/${[...segs, name].join("/")}`;
+        const r = await coreCall("PUT", `/v1/fs/file?path=${encodeURIComponent(p)}`, undefined, data);
+        if (r.status !== 200) throw coreError(r);
+        item = ItemSchema.parse(r.json);
+      } else {
+        const folder = body.folder === undefined ? join(localRoot, "Jolt") : body.folder;
+        if (!isAbsolute(folder)) throw badRequest("folder must be absolute for a Local put.");
+        const dir = resolve(folder);
+        if (!allowed(dir) || !localGranted(reg, dir)) throw forbidden(`${reg.app} may not put into ${dir}.`, "not_granted");
+        const p = localPath(join(dir, name));
+        if (existsSync(p) && statSync(p).isDirectory()) throw badRequest(`${p} is a folder.`);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(p, data);
+        events.emit({ type: "item.changed", path: p });
+        item = localItem(p, statSync(p));
+      }
+      item = { ...item, sourceApp: reg.app, ...(body.sessionRef !== undefined ? { sessionRef: body.sessionRef } : {}) };
+      remember(item);
+      note(reg.app, "put", item.id);
+      return item;
+    },
+    async list(ctx: Ctx) {
+      const reg = appOf(ctx);
+      const query = check(JoltListQuerySchema, queryOf(ctx.url));
+      if (!live()) return { items: [] };
+      note(reg.app, "list");
+      const cut = <T>(xs: T[]) => (query.limit ? xs.slice(0, query.limit) : xs);
+      if (query.type === "clip") {
+        // Clean clips only: a masked or blocked clip is never listed, not even as a stub.
+        const list = [...clips.values()]
+          .filter((c) => c.filter.status === "clean" && (!query.sourceApp || c.sourceApp === query.sourceApp))
+          .sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt));
+        return { items: cut(list) };
+      }
+      if (query.type === "pinned") {
+        const r = await coreCall("GET", "/v1/pins");
+        if (r.status !== 200) throw coreError(r);
+        const pins = PinsResponseSchema.parse(r.json)
+          .pins.filter((p) => (!query.sessionRef || p.sessionRef === query.sessionRef) && (!query.sourceApp || p.sourceApp === query.sourceApp))
+          .sort((a, b) => Date.parse(b.pinnedAt) - Date.parse(a.pinnedAt));
+        return { items: cut(pins) };
+      }
+      const items = [...registry]
+        .reverse()
+        .filter((i) => !i.trashed && (!query.sourceApp || i.sourceApp === query.sourceApp) && (!query.sessionRef || i.sessionRef === query.sessionRef) && (!query.scope || i.scope === query.scope));
+      return { items: cut(items) };
+    },
+    async open(ctx: Ctx) {
+      const reg = appOf(ctx);
+      const { itemId } = await readJson(ctx, JoltOpenRequestSchema);
+      if (!live()) return { ok: true };
+      const item = registry.find((i) => i.id === itemId);
+      if (!item) throw new HttpError(404, "unknown_item", `No item has the id ${itemId}.`);
+      note(reg.app, "open", item.id);
+      events.emit({ type: "jolt.open.requested", item });
+      return { ok: true };
+    },
+    async pin(ctx: Ctx) {
+      const reg = appOf(ctx);
+      const body = await readJson(ctx, JoltPinRequestSchema);
+      const clip = clips.get(body.clipId);
+      // A masked or blocked clip can never be pinned: refused before anything else is looked at.
+      if (clip && clip.filter.status !== "clean") throw forbidden("A masked or blocked clip can never be pinned.", "clip_refused");
+      if (!clip) throw notFound(`No clip has the id ${body.clipId}.`);
+      const blob = clip.type === "text" || clip.type === "markdown" ? undefined : blobs.get(clip.id);
+      const r = await coreCall("POST", "/v1/pins", {
+        clip,
+        pinnedBy: device.id,
+        ...(body.label !== undefined ? { label: body.label } : {}),
+        ...(body.sessionRef !== undefined ? { sessionRef: body.sessionRef } : {}),
+        ...(blob ? { blobBase64: Buffer.from(blob).toString("base64") } : {}),
+      });
+      if (r.status !== 200) throw coreError(r);
+      const pin = PinnedClipSchema.parse(r.json);
+      note(reg.app, "pin", pin.id);
+      return pin;
+    },
+    async unpin(ctx: Ctx) {
+      const reg = appOf(ctx);
+      const { pinnedId } = await readJson(ctx, JoltUnpinRequestSchema);
+      const r = await coreCall("DELETE", `/v1/pins/${encodeURIComponent(pinnedId)}`);
+      if (r.status !== 200) throw coreError(r);
+      note(reg.app, "unpin", pinnedId);
+      return { ok: true };
+    },
+
+    log: () => ({ entries: entries.map((e) => ({ ...e })) }),
+    mode: () => ({ ...mode }),
+    async setMode(ctx: Ctx) {
+      const next = await readJson(ctx, z.object({ jolt: z.enum(["stub", "live"]).optional(), registration: z.enum(["auto", "prompt"]).optional() }).strict());
+      mode = { jolt: next.jolt ?? mode.jolt, registration: next.registration ?? mode.registration };
+      return { ...mode };
+    },
+    reset() {
+      for (const id of [...queue.keys()]) close(id, { requestId: id, status: "cancelled" });
+      for (const [id, p] of [...pending.entries()]) {
+        pending.delete(id);
+        p.done(false);
+        events.emit({ type: "jolt.registration.closed", id });
+      }
+      tokens.clear();
+      registry = [];
+      entries = [];
+      return { ok: true };
+    },
+  };
+
+  /** T2's put: an Item, nothing written (stub mode). */
+  const stubPut = (app: SourceApp, body: { name: string; scope: "local" | "shared"; folder?: string; sessionRef?: string }, data: Buffer): Item => {
+    const at = new Date().toISOString();
+    const path =
+      body.scope === "shared" ? `${(body.folder ?? "").replace(/\/+$/, "")}/${body.name}`.replace(/^(?!\/)/, "/") : join(body.folder && isAbsolute(body.folder) ? body.folder : localRoot, body.name);
+    return {
+      id: "put-" + randomBytes(6).toString("hex"),
+      scope: body.scope,
+      name: body.name,
+      kind: "file",
+      mime: mimeOf(body.name),
+      size: data.length,
+      sha256: createHash("sha256").update(data).digest("hex"),
+      path,
+      sourceDevice: device.id,
+      sourceApp: app,
+      createdAt: at,
+      modifiedAt: at,
+      ...(body.scope === "shared" ? { version: 1 } : {}),
+      trashed: false,
+      tags: [],
+      ...(body.sessionRef !== undefined ? { sessionRef: body.sessionRef } : {}),
+      format: body.name.toLowerCase().endsWith(".jolt") ? "jolt" : "plain",
+    };
   };
 
   const router = new Router()
@@ -272,13 +707,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       tailnetUp: true,
       coreReachable: await probeCore(),
     }))
-    .add("POST", "/v1/apps/register", async (ctx) => {
-      const { app } = await readJson(ctx, AppRegisterRequestSchema);
-      // The real Agent asks the user in Jolt first (SPEC, A); the fake approves at once.
-      const token = randomBytes(24).toString("hex");
-      tokens.set(token, app);
-      return { app, token };
-    })
+    .add("POST", "/v1/apps/register", (ctx) => jolt.register(ctx))
     .add("GET", "/v1/clips", (ctx) => {
       const query = check(ClipsQuerySchema, queryOf(ctx.url));
       let list = [...clips.values()].sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt));
@@ -381,57 +810,26 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       events.emit({ type: "item.changed", path: p });
       return { ok: true };
     })
-    // ---- the host-app contract (SPEC "Integration contract"); stubs until T8 ----
-    .add("POST", "/v1/jolt/pick", async (ctx) => {
-      appOf(ctx);
-      const req = await readJson(ctx, PickRequestSchema);
-      if (req.mode !== "pick") throw badRequest('mode must be "pick" here.');
-      return { requestId: req.requestId, status: "cancelled" };
-    })
-    .add("POST", "/v1/jolt/save", async (ctx) => {
-      appOf(ctx);
-      const req = await readJson(ctx, PickRequestSchema);
-      if (req.mode !== "save") throw badRequest('mode must be "save" here.');
-      return { requestId: req.requestId, status: "cancelled" };
-    })
-    .add("POST", "/v1/jolt/put", async (ctx) => {
-      const app = appOf(ctx);
-      const body = await readJson(ctx, JoltPutRequestSchema);
-      const data = Buffer.from(body.contentBase64, "base64");
-      const at = new Date().toISOString();
-      const path =
-        body.scope === "shared" ? `${(body.folder ?? "").replace(/\/+$/, "")}/${body.name}`.replace(/^(?!\/)/, "/") : join(body.folder && isAbsolute(body.folder) ? body.folder : localRoot, body.name);
-      const item: Item = {
-        id: "put-" + randomBytes(6).toString("hex"),
-        scope: body.scope,
-        name: body.name,
-        kind: "file",
-        mime: mimeOf(body.name),
-        size: data.length,
-        sha256: createHash("sha256").update(data).digest("hex"),
-        path,
-        sourceDevice: device.id,
-        sourceApp: app,
-        createdAt: at,
-        modifiedAt: at,
-        ...(body.scope === "shared" ? { version: 1 } : {}),
-        trashed: false,
-        tags: [],
-        ...(body.sessionRef !== undefined ? { sessionRef: body.sessionRef } : {}),
-        format: body.name.toLowerCase().endsWith(".jolt") ? "jolt" : "plain",
-      };
-      return item;
-    })
-    .add("GET", "/v1/jolt/list", (ctx) => {
-      appOf(ctx);
-      check(JoltListQuerySchema, queryOf(ctx.url));
-      return { items: [] };
-    })
-    .add("POST", "/v1/jolt/open", async (ctx) => {
-      appOf(ctx);
-      await readJson(ctx, JoltOpenRequestSchema);
-      return { ok: true };
-    })
+    // ---- the host-app contract (SPEC "Integration contract"): T2 stubs in stub mode, T8 live mode (jolt.ts below) ----
+    .add("POST", "/v1/jolt/pick", (ctx) => jolt.pick(ctx, "pick"))
+    .add("POST", "/v1/jolt/save", (ctx) => jolt.pick(ctx, "save"))
+    .add("POST", "/v1/jolt/put", (ctx) => jolt.put(ctx))
+    .add("GET", "/v1/jolt/list", (ctx) => jolt.list(ctx))
+    .add("POST", "/v1/jolt/open", (ctx) => jolt.open(ctx))
+    .add("POST", "/v1/jolt/pin", (ctx) => jolt.pin(ctx))
+    .add("POST", "/v1/jolt/unpin", (ctx) => jolt.unpin(ctx))
+    // T8, Jolt-facing (no token, loopback, A): the queue, its answers, registrations, the log, the test mode.
+    .add("GET", "/v1/jolt/requests", () => jolt.requests())
+    .add("GET", "/v1/jolt/requests/:id", (ctx) => jolt.request(ctx.params.id!))
+    .add("POST", "/v1/jolt/requests/:id/result", (ctx) => jolt.answer(ctx))
+    .add("POST", "/v1/jolt/requests/:id/save", (ctx) => jolt.saveTo(ctx))
+    .add("GET", "/v1/apps/registrations", () => jolt.registrations())
+    .add("POST", "/v1/apps/registrations/:id/approve", (ctx) => jolt.decide(ctx.params.id!, true))
+    .add("POST", "/v1/apps/registrations/:id/deny", (ctx) => jolt.decide(ctx.params.id!, false))
+    .add("GET", "/v1/jolt/log", () => jolt.log())
+    .add("GET", "/v1/jolt/test/mode", () => jolt.mode())
+    .add("PUT", "/v1/jolt/test/mode", (ctx) => jolt.setMode(ctx))
+    .add("POST", "/v1/jolt/test/reset", () => jolt.reset())
     .add("GET", "/v1/settings/filter", () => filter)
     .add("PUT", "/v1/settings/filter", async (ctx) => {
       filter = await readJson(ctx, FilterSettingsSchema);
