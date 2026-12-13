@@ -38,7 +38,20 @@ const testHook = native.testHookEnabled(app.isPackaged, process.env);
 
 // T2, tests and dev only: JOLT_FAKES=1 starts the fake Netting core and Agent in this process (test/fakes, bundled to
 // dist-electron/fakes.cjs, which a packaged app does not contain) and points the Agent client at the fake Agent.
-const useFakes = native.fakesEnabled(app.isPackaged, process.env);
+const useFakesDev = native.fakesEnabled(app.isPackaged, process.env);
+// T10 (ISSUES 26): the demo build only (`pnpm dist:offline:demo` puts `joltDemo: true` in the packaged package.json and
+// keeps fakes.cjs): packaged and launched with --jolt-demo or JOLT_DEMO=1, the same fakes start and the page shows the
+// "Demo data" badge. A normal packaged build has neither, so it never starts fakes.
+function readJoltDemo() {
+  if (!app.isPackaged) return undefined;
+  try {
+    return native.joltDemoOf(require("../package.json"));
+  } catch {
+    return undefined;
+  }
+}
+const demo = native.demoEnabled(app.isPackaged, readJoltDemo(), process.argv, process.env);
+const useFakes = useFakesDev || demo;
 // T3, tests and dev only: JOLT_AGENT_URL=<loopback http> joins another Agent (a second Jolt instance on the first one's
 // fakes); with it set no fakes start. A packaged app never reads it.
 const agentOverride = native.agentUrlFromEnv(app.isPackaged, process.env);
@@ -46,7 +59,7 @@ function loadFakes() {
   try {
     return require("../dist-electron/fakes.cjs");
   } catch (e) {
-    throw new Error('JOLT_FAKES=1 needs dist-electron/fakes.cjs: run "pnpm build:electron" and start Jolt again.', { cause: e });
+    throw new Error(demo ? "This Jolt build has no demo data: install the demo build (Jolt-Setup-<version>-offline-demo.exe)." : 'JOLT_FAKES=1 needs dist-electron/fakes.cjs: run "pnpm build:electron" and start Jolt again.', { cause: e });
   }
 }
 
@@ -97,7 +110,7 @@ function createMainWindow() {
   win.on("closed", () => {
     main = null;
   });
-  void win.loadURL(startUrl);
+  void win.loadURL(demo ? native.demoStartUrl(startUrl) : startUrl);
   return win;
 }
 

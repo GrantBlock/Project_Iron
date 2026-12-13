@@ -20,7 +20,10 @@
     "ref:app": "node scripts/ref.mjs app",
     "lint": "eslint .",
     "electron:dev": "node scripts/electron-dev.mjs",
-    "dist": "pnpm build && electron-builder --win nsis portable --x64"
+    "dist": "pnpm build && electron-builder --win nsis portable --x64",
+    "dist:offline": "pnpm build && electron-builder --win nsis --x64 -c.nsis.artifactName=Jolt-Setup-${version}-offline.exe",
+    "dist:offline:demo": "pnpm build && electron-builder --win nsis --x64 --config electron-builder.demo.cjs",
+    "dist:linux-dir": "pnpm build && electron-builder --linux dir"
   },
   "dependencies": {
     "lucide-static": "0.460.0",
