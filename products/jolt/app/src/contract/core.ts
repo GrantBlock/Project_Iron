@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T2: requests, answers and SSE events of the Netting core endpoints (SPEC "Netting core"). test/CONTRACT-TESTS.md.
 import { z } from "zod";
-import { ClipSchema, DeviceSchema, ItemSchema, PinnedClipSchema } from "./models";
+import { ClipSchema, DeviceSchema, IsoDateSchema, ItemSchema, PinnedClipSchema } from "./models";
 
 /** A Shared (Netting) path: absolute, "/"-separated, no "." or ".." segment, no backslash. */
 export const SharedPathSchema = z
@@ -17,6 +17,13 @@ export const TrashResponseSchema = z.object({ id: z.string().min(1), item: ItemS
 export const SearchResponseSchema = z.object({ q: z.string(), items: z.array(ItemSchema) });
 export const PinsResponseSchema = z.object({ pins: z.array(PinnedClipSchema) });
 export const PeerPullResponseSchema = z.object({ clip: ClipSchema });
+/** T4: a folder of another PC through core (`GET /v1/peer/list`); an offline device answers its last-known list with `stale: true`. */
+export const PeerListResponseSchema = z.object({
+  path: z.string(),
+  items: z.array(ItemSchema),
+  stale: z.boolean().optional(),
+  lastSeen: IsoDateSchema.optional(),
+});
 export const QuotaSchema = z.object({ usedBytes: z.number().nonnegative(), limitBytes: z.number().positive() });
 
 export const MkdirRequestSchema = z.object({ path: SharedPathSchema });
@@ -48,5 +55,6 @@ export type TrashResponse = z.infer<typeof TrashResponseSchema>;
 export type SearchResponse = z.infer<typeof SearchResponseSchema>;
 export type PinsResponse = z.infer<typeof PinsResponseSchema>;
 export type PeerPullResponse = z.infer<typeof PeerPullResponseSchema>;
+export type PeerListResponse = z.infer<typeof PeerListResponseSchema>;
 export type Quota = z.infer<typeof QuotaSchema>;
 export type CoreEvent = z.infer<typeof CoreEventSchema>;
