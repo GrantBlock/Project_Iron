@@ -45,6 +45,7 @@
 - 14:12Z–14:24Z: T3 tests, build, test fix, review r1 (changes requested); parked at 14:24Z (no time for round 2 before the 15:00Z finish).
 - 19:10Z: T5 before T4 (A: PLAN.md order and T4's dependency on T5); `distill/T4-sidebar` cut and pushed, unused for now. T5 tests f340900 (Lydia: Vitest 39, e2e 55, Electron 10, ref app 9, all red; contract `app/test/T5-CONTRACT.md`); Hrongar building on `distill/T5-editor`.
 - 20:51Z: T5 done: tests f340900 + round 2 4b85678 (Lydia), build 22be8cb..84c17ca + fixes 1d20e78 (Hrongar), test fix 7f559c9 (ISSUES 26, Planner-approved), review r1 CHANGES REQUESTED 0df0ea0, r2 PASS 45c4818 (Farengar), retest 9e9dbc3 (Lydia, 581 pass); squash-merged into `distill/run`.
+- 22:13Z: T4 in progress on `distill/T4-sidebar`: tests d96c945 (Lydia; T1 header tests changed per Grant, ISSUES 13), build 2aa6f0a..6d14d13 (Hrongar), fixture fix 0dc1c50 (ISSUES 38, Planner-approved), review r1 CHANGES REQUESTED 1674bc5 (must-fix: Share/Make local loses an edit made during the copy), round 2 tests 35980dc + Planner-approved T4-1 trash assertions 5dc017c (ISSUES 43); Hrongar fixing. Planner (A) until Grant answers: after Share/Make local the source goes to the Local trash (not purged); `.assets/` with a symlink or too deep is refused.
 
 ## Stop note (2026-12-13 ~14:30Z, 8:30 AM Central, Planner)
 
