@@ -32,7 +32,7 @@ Netting is an always-on, self-hosted private server and AI orchestrator. It conn
              │ Headscale control + embedded DERP relay + STUN     │  public name [headscale-url], Let's Encrypt cert (N5)
              └────────────────────────┬──────────────────────────┘
  ┌────────────────────────────────────┼────────────────────────────────────────────────────┐
- │ NETTING HOST — the Boxx booted into Linux (Grant), Ubuntu Server 24.04, mirrored 2×1 TB (N14) │
+ │ NETTING HOST — the Boxx booted into Linux (Grant), Ubuntu on 500 GB + mirrored 2×1 TB data (N14) │
  │                                    │ local API                                           │
  │  NETTING CORE  (binds the host's tailnet IP :443 + 127.0.0.1 only; private-CA HTTPS)       │
  │   identity & auth · device registry · session store · Shared file store · pinned clips     │
@@ -111,7 +111,7 @@ Decided *(Grant 2026-12-11)*: Jolt owns clipboard history and sync. The Agent ca
 
 ### 2.5 Shared file storage
 
-- **Volume** (N14): *(Grant 2026-12-12: mirrored)* the Boxx's two 1 TB Samsung 980 PRO drives as a RAID 1 mirror, LUKS-encrypted, LVM, ext4: about 100 GB for Ubuntu and about 0.8 TB at `/srv/netting`. One drive can fail without data loss or downtime. This replaces the about-2 TB start for this host; more space means adding drives later. Shared root: `/srv/netting/shared/<userId>/`. Quota per user, set by the admin.
+- **Volume** (N14): *(Grant 2026-12-12)* Ubuntu on the Boxx's 500 GB Samsung 980 PRO (Disk 0, LUKS). Shared data on the two 1 TB Samsung 980 PRO drives as a RAID 1 mirror, LUKS-encrypted, ext4, about 0.9 TB at `/srv/netting`. One data drive can fail without data loss or downtime. This replaces the about-2 TB start for this host; more space means adding drives later.
 - **Addressing** (C5): every item has an `id` and a `path`. Reads work by either (`GET /files/{id}`, `GET /files/by-path?path=`). Writes are by id.
 - **Writes** (C5): `If-Match: <etag>`, where the etag is the item's `version`. A stale write gets **412**. Then:
   - On a **PC**, the app calls Jolt's conflict window through the Agent.
@@ -473,11 +473,10 @@ Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-
 
 ### 7.1 Host (the Boxx, Linux)
 
-1. **Disks** *(Grant 2026-12-12)*. The Boxx has Disk 0 Samsung 980 PRO 500 GB (Windows: EFI, C:, Recovery; **leave it alone**), and Disks 1 and 2, Samsung 980 PRO 1 TB each. Disks 1 and 2 are erased and mirrored. Check first that nothing on them is needed (Windows shows one "unknown" and two RAW partitions, likely an earlier Linux or encrypted install).
-   - In the Ubuntu Server installer choose **Custom storage layout** and select only Disks 1 and 2 (never Disk 0).
-   - On each of Disks 1 and 2: a 1 GB EFI partition (mark both as boot devices) and the rest as one unformatted partition.
-   - Create a **software RAID 1** (md) from the two large partitions.
-   - On the RAID: **LVM volume group** with **encryption (LUKS)**, then logical volumes: `/` 100 GB ext4, and `/srv/netting` the rest ext4 (about 0.8 TB).
+1. **Disks** *(Grant 2026-12-12)*. Ubuntu goes on Disk 0, the Samsung 980 PRO 500 GB (today Windows: EFI, C:, Recovery). Whether Windows is removed or kept beside Ubuntu on that disk is [open, Grant]. Disks 1 and 2 (Samsung 980 PRO 1 TB each) are erased and mirrored for data. Check first that nothing on any of them is needed (Windows shows one "unknown" and two RAW partitions on Disks 1 and 2, likely an earlier Linux or encrypted install).
+   - In the Ubuntu Server installer choose **Custom storage layout**.
+   - **Disk 0:** EFI partition (1 GB), `/boot` (2 GB), the rest as an **encrypted (LUKS)** partition with `/` on ext4.
+   - **Disks 1 and 2:** one partition each, joined as **software RAID 1** (md), **encrypted (LUKS)**, ext4, mounted at `/srv/netting` (about 0.9 TB). It unlocks at boot with a key file kept on the encrypted system disk (A), so only the system passphrase is typed.
    - After install: `cat /proc/mdstat` shows `[UU]` (both drives in sync). Core's Services tab reports the mirror and warns if a drive drops.
 2. **Boot.** Set the BIOS boot order to Linux by default. Set it to power on after power loss (always-on).
 3. **GPU.** `sudo ubuntu-drivers install`, reboot, then check `nvidia-smi` shows the card.
@@ -611,7 +610,7 @@ Fixtures are synthetic: no real keys, tailnet names, device names or customer da
 | N11 | Voice scope | `VOICE.md` as written (STT, VAD, TTS, Pipecat), in Run 1b |
 | N12 | 3D on the host | Run 2: FreeCAD and MeshLab on the host through VNC on request; speech has GPU priority |
 | N13 | Users | See C18; quota per user |
-| N14 | Storage | *(Grant 2026-12-12: B)* mirror (RAID 1) of the two 1 TB drives, LUKS + LVM, ext4; about 100 GB system, about 0.8 TB at `/srv/netting` |
+| N14 | Storage | *(Grant 2026-12-12)* Ubuntu on the 500 GB drive (LUKS); data on the two 1 TB drives as a RAID 1 mirror (LUKS, ext4), about 0.9 TB at `/srv/netting`; Windows on that drive [open] |
 | N15 | Host secrets | 0600 files in `/etc/netting/secrets/` + systemd `LoadCredential`; TPM later |
 | N16 | Figures | 10 s watched / 60 s; 7 days; NVIDIA only |
 | N17 | Ports | Core 443 (tailnet IP); Agent `127.0.0.1:3800` |
