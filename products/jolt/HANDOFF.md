@@ -2,7 +2,7 @@
 
 Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; these replace the recommended defaults recorded earlier the same day). **Board approved** (Grant 2026-12-12, "use the recommended defaults"; T9b added by Grant's Jolt chat the same day) and **ready for the run queue** (`docs/run-queue.md`, item 3). The run cuts `tickets/T1.md`–`T11.md` (with T9b), `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
 
-- **Start (UTC):** [filled by the run] · **Stop starting new tasks:** queue rules (`docs/run-queue.md`): agents run 9:00 PM – 9:00 AM Central, no new task after 8:30 AM, park and push at a usage limit (replaces the 4 h 15 min rule here and in `SPEC.md`).
+- **Start (UTC):** 2026-12-13 03:04Z (Saturday 2026-12-12 9:04 PM Central) · Planner (Irileth), Jolt Run 1 from the run queue · **Stop starting new tasks:** queue rules (`docs/run-queue.md`): agents run 9:00 PM – 9:00 AM Central, no new task after 8:30 AM, park and push at a usage limit (replaces the 4 h 15 min rule here and in `SPEC.md`).
 - **Branch:** `jolt/run`, cut from Grant's newest session branch (`origin/claude/lucid-ritchie-pz7zrd` or newer) plus `origin/frag/run`. Task branches `jolt/T<n>-<slug>` (A). One draft pull request into `development` at the end. Grant merges.
 - **Task loop:** `SPEC.md` "Run brief" (Lydia tests first → Hrongar builds → Farengar reviews → Lydia tests). Models: queue rules: Planner and Coder Opus 5.5, Tester and Reviewer Sonnet.
 - **Starting state:** no Jolt code. No Netting core or Agent code in the repository; they are built after Jolt in `products/netting/core/` and `products/netting/agent/` (J9). Run 1 builds against fakes of both.
@@ -32,6 +32,11 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 - **Picker:** not redlined yet; Run 1 builds the first-pass layout unless you redline it first.
 - **Scheduled task:** Jolt is item 3 in `docs/run-queue.md`; the run-queue scheduled task starts it.
 
+## Run log
+
+- 03:04Z: `jolt/run` cut from `claude/netting-handoff` (eeba4cd) + `origin/frag/run` (merge d105df9, no conflicts); push check passed.
+- Run files written: `PLAN.md` (order T1 → T2 → T5 → T3 → T6 → T8 → T4 → T7 → T9 → T9b → T10 → T11), `PROGRESS.md`, `ISSUES.md` (1–4, (A)), `TESTER-NOTES.md`, `tickets/T1.md`–`T11.md` + `T9b.md`.
+
 ## Next step
 
-The run's Planner writes `tickets/T1.md` to `T11.md` (with T9b) and `PROGRESS.md` from `SPEC.md` "Run brief" and starts the board.
+T1 (scaffold).
