@@ -52,3 +52,18 @@
 - **(A) decisions for Grant:** ISSUES 1–10 (run start), 11–17 (T1 design vs spec: 44 px strip, header placement, populated design, CSS-mask mark), 19 (T2 deferred nits; nit 4 invalid YAML front-matter + first save), `con.txt` → `con_.txt`, 21–22 (T3 deferred, on the T3 branch).
 - **Report:** this short session posted its own report on issue #2 although the Jolt report for 2026-12-13 was already there (`docs/morning-report.md` allows one per night). Grant: say whether short morning sessions should post their own report or skip it.
 - 14:25Z: draft pull request #18 (distill/run → development) opened; report posted on issue #2.
+
+## Grant's answers (2026-12-13, Irileth's planning chat)
+
+- (A) rows 1–3, 5–12, 14–17 and the two accepted test edits: **confirmed**. 44 px strip: **yes**.
+- **Header (ISSUES 13): follow the common design.** The mark and name go in the top row of the left sidebar; no full-width header. **T4 (sidebar) does this**: Lydia changes T1's header tests to the design layout (Grant-approved change, not a weakening), Hrongar moves the mark and name.
+- **Invalid YAML front-matter (ISSUES 19 nit 4): auto-fix on save.** Draft (not yet approved by Grant) repair rule:
+  1. Try lossless repairs only (tabs in indentation → spaces; quote a value that holds `: ` or starts with a YAML special character). If the result parses and every key and value text is unchanged, write it as the one front-matter block and add `id`, `created`, `updated` to it.
+  2. Otherwise keep the original lines byte for byte under one key `distill-unparsed: |` inside a single new valid block (Obsidian shows it as a text property), and add `id`, `created`, `updated`.
+  3. Never two blocks; nothing deleted; the status bar says "Front-matter repaired". Applies from the next task that touches T2's save path (T5 autosave).
+- **Design-only features (ISSUES 4): Planner suggestions**, Draft (not yet approved by Grant):
+  - Run 2: templates and daily notes (already "Later" in SPEC); the full slash menu (all block inserts); coloured folders as the design's coloured sections, colour kept in `.distill/library.json` so notes stay plain Obsidian files.
+  - Run 2 or 3: folder as a database, table view first (rows = notes, columns = front-matter properties, edits write front-matter), board view after.
+  - Later: canvas pages with free containers saved as JSON Canvas (`.canvas`, Obsidian's open format) so they open in Obsidian; block drag handles; graph (T11, O14).
+  - Not suggested: OneNote-style notebook files; everything stays folders and `.md`.
+- **Reports: one sprint summary per run session (5-hour window), across projects.** Format change to `docs/morning-report.md` is Draft until Grant approves.

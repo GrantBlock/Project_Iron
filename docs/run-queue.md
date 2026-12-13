@@ -8,7 +8,7 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 - Whatever is next in the queue moves up to the next open window; no run waits for a fixed night.
 - Use the whole weekly limit by Monday 7:00 AM: at a 5-hour limit, park and push, and the hourly wake resumes after the reset. Stop starting tasks at 8:30 AM and finish by 9:00 AM.
 - **Extended past the Monday reset (Grant 2026-12-12):** the queue keeps going in off hours only (9:00 PM – 9:00 AM Central) through the next weekly limit, to Monday 2026-12-21 9:00 AM.
-- **Every run session posts its own report on issue #2, even a short one; the queue does not wait for Grant's review of earlier pull requests (Grant 2026-12-13).**
+- **One report per run session (one 5-hour usage window) on issue #2, covering every project worked in it, as a sprint summary; no separate report per project or for a short extra session (Grant 2026-12-13, replaces "every run session posts its own report"). The queue does not wait for Grant's review of earlier pull requests (Grant 2026-12-13).**
 - Models (A, as Shatter night 2): Coder Opus 5.5, Tester and Reviewer Sonnet.
 
 ## Queue
