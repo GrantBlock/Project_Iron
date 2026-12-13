@@ -49,11 +49,15 @@ function InlineInput({ initial, onCommit, onCancel, label }: { initial: string; 
   );
 }
 
+/** The drag's own type, so a drop still knows the note if the page missed its dragstart. */
+const NOTE_MIME = "application/x-distill-note";
+const isNoteDrag = (sb: Sidebar, e: DragEvent) => !!sb.drag || Array.from(e.dataTransfer.types).includes(NOTE_MIME);
+
 function dropProps(sb: Sidebar, library: string, folder: string) {
   const key = sidebarKey(library, folder);
   return {
     onDragOver: (e: DragEvent) => {
-      if (!sb.drag) return;
+      if (!isNoteDrag(sb, e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       sb.setDropTarget(key);
@@ -62,8 +66,12 @@ function dropProps(sb: Sidebar, library: string, folder: string) {
       if (sb.dropTarget === key) sb.setDropTarget(null);
     },
     onDrop: (e: DragEvent) => {
-      if (!sb.drag) return;
+      if (!isNoteDrag(sb, e)) return;
       e.preventDefault();
+      if (!sb.drag) {
+        const k = splitSidebarKey(e.dataTransfer.getData(NOTE_MIME));
+        if (k.path) sb.startDrag(k.library, k.path);
+      }
       e.stopPropagation();
       void sb.drop(library, folder);
     },
@@ -116,6 +124,7 @@ function Row({ sb, lib, it, depth }: { sb: Sidebar; lib: LibraryView; it: TreeIt
         if (!canDrag) return;
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", key);
+        e.dataTransfer.setData(NOTE_MIME, key);
         sb.startDrag(lib.id, it.path);
       }}
       onDragEnd={() => sb.endDrag()}
