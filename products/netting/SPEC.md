@@ -471,12 +471,43 @@ Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-
 
 **Chosen (Grant 2026-12-12): B**, an OPNsense appliance in front; the exact box is not picked yet. Earlier recommendation: It meets every requirement, keeps the network self-owned, and doubles as the reference router for Netting hardware sales. The Boxx plugs into its own port, and the Nest Wi-Fi is replaced later. **A** is fine for the first host check if the new router isn't in yet.
 
+### 7.0b Power (UPS) and backup drive
+
+**UPS** `Draft (not yet approved by Grant):`
+
+| # | Requirement | Why |
+| --- | --- | --- |
+| P1 | Pure sine wave output | The Boxx's power supply uses active PFC; stepped-sine UPS units can make such supplies drop out on battery |
+| P2 | About 1500 VA / 1000 W or more, line-interactive with AVR | Covers the Boxx at normal load plus the router, modem, Nest and switch; rides through short outages |
+| P3 | USB HID link to the Boxx, supported by Network UPS Tools (NUT) | The host sees "on battery" and shuts down cleanly before the battery runs out |
+| P4 | Battery-backed outlets for the Boxx, the OPNsense box, the modem and the Wi-Fi | The tailnet and DERP stay up through short blips |
+| P5 | User-replaceable battery | Batteries wear out in 3–5 years (A) |
+
+- **Load (A):** the Boxx idles low but can draw far more with the RTX A4000 plus the planned RTX 3090 under AI load; BOXX lists a 1200 W power supply for current APEXX S4 builds. A 1000 W UPS covers normal use and a clean shutdown, not long runtime at full GPU load.
+- **Pick (Draft):** CyberPower CP1500PFCLCD (1500 VA / 1000 W, pure sine, line-interactive, USB; MSRP about $275). Step up to a 2200 VA class unit if long runtime at full GPU load is wanted.
+- **Shutdown policy (NUT, Draft):** on battery for 2 minutes or battery under 50 %, Netting core stops services and the host shuts down. BIOS "restore on AC power loss" = **On**, so it boots when power returns, and the TPM unlocks it. The hub shows UPS state on the Services tab.
+
+**Backup drive for the NVMe mirror** `Draft (not yet approved by Grant):` (backups were deferred to a later phase; this sets the hardware now)
+
+| # | Requirement | Why |
+| --- | --- | --- |
+| B1 | At least 2 TB (about twice the 0.9 TB mirror) | Room for versioned snapshots |
+| B2 | A separate device from the mirror: an external USB-C drive, or a drive in a spare bay | A mirror protects against a drive failing, not against deletion, ransomware or a host failure |
+| B3 | Encrypted backups | The drive may leave the house |
+| B4 | Two drives rotated, one kept away from the Boxx | Fire, theft, a surge |
+| B5 | No cloud | Netting's self-owned rule |
+
+- **Software (Draft):** `restic` (BSD-2) nightly snapshots of `/srv/netting`, core's database and the CA (encrypted by restic), keep 7 daily, 4 weekly, 6 monthly; a monthly test restore. Shown on the hub's Services tab.
+- **Pick (Draft):** two 2 TB USB-C SSDs, or two 4 TB USB hard drives if cost matters more than speed.
+- **Scope:** the backup job is not on the Run 1 board yet (backups were "later" *(Grant)*). Adding it as task NT17 in Run 1a waits on Grant.
+
 ### 7.1 Host (the Boxx, Linux)
 
-1. **Disks** *(Grant 2026-12-12)*. Ubuntu goes on Disk 0, the Samsung 980 PRO 500 GB (today Windows: EFI, C:, Recovery). Whether Windows is removed or kept beside Ubuntu on that disk is [open, Grant]. Disks 1 and 2 (Samsung 980 PRO 1 TB each) are erased and mirrored for data. Check first that nothing on any of them is needed (Windows shows one "unknown" and two RAW partitions on Disks 1 and 2, likely an earlier Linux or encrypted install).
+1. **Disks** *(Grant 2026-12-12)*. Ubuntu goes on Disk 0, the Samsung 980 PRO 500 GB (today Windows: EFI, C:, Recovery). Windows is removed; the whole disk goes to Ubuntu *(Grant 2026-12-12)*. Disks 1 and 2 (Samsung 980 PRO 1 TB each) are erased and mirrored for data. Check first that nothing on any of them is needed (Windows shows one "unknown" and two RAW partitions on Disks 1 and 2, likely an earlier Linux or encrypted install).
    - In the Ubuntu Server installer choose **Custom storage layout**.
    - **Disk 0:** EFI partition (1 GB), `/boot` (2 GB), the rest as an **encrypted (LUKS)** partition with `/` on ext4.
-   - **Disks 1 and 2:** one partition each, joined as **software RAID 1** (md), **encrypted (LUKS)**, ext4, mounted at `/srv/netting` (about 0.9 TB). It unlocks at boot with a key file kept on the encrypted system disk (A), so only the system passphrase is typed.
+   - **Disks 1 and 2:** one partition each, joined as **software RAID 1** (md), **encrypted (LUKS)**, ext4, mounted at `/srv/netting` (about 0.9 TB). It unlocks at boot with a key file kept on the encrypted system disk.
+   - **Unlock** *(Grant 2026-12-12)*: the system disk unlocks automatically from the Boxx's TPM 2.0 (`clevis` with `clevis-tpm2` and `clevis-initramfs`), so the host comes back by itself after a power cut. The LUKS passphrase stays as a second key slot for recovery (BIOS change, TPM reset, a moved disk). Keep the passphrase offline, not in the repo or on the host.
    - After install: `cat /proc/mdstat` shows `[UU]` (both drives in sync). Core's Services tab reports the mirror and warns if a drive drops.
 2. **Boot.** Set the BIOS boot order to Linux by default. Set it to power on after power loss (always-on).
 3. **GPU.** `sudo ubuntu-drivers install`, reboot, then check `nvidia-smi` shows the card.
@@ -610,7 +641,7 @@ Fixtures are synthetic: no real keys, tailnet names, device names or customer da
 | N11 | Voice scope | `VOICE.md` as written (STT, VAD, TTS, Pipecat), in Run 1b |
 | N12 | 3D on the host | Run 2: FreeCAD and MeshLab on the host through VNC on request; speech has GPU priority |
 | N13 | Users | See C18; quota per user |
-| N14 | Storage | *(Grant 2026-12-12)* Ubuntu on the 500 GB drive (LUKS); data on the two 1 TB drives as a RAID 1 mirror (LUKS, ext4), about 0.9 TB at `/srv/netting`; Windows on that drive [open] |
+| N14 | Storage | *(Grant 2026-12-12)* Ubuntu on the 500 GB drive (LUKS); data on the two 1 TB drives as a RAID 1 mirror (LUKS, ext4), about 0.9 TB at `/srv/netting`; Windows removed; TPM auto-unlock with the passphrase as fallback |
 | N15 | Host secrets | 0600 files in `/etc/netting/secrets/` + systemd `LoadCredential`; TPM later |
 | N16 | Figures | 10 s watched / 60 s; 7 days; NVIDIA only |
 | N17 | Ports | Core 443 (tailnet IP); Agent `127.0.0.1:3800` |
