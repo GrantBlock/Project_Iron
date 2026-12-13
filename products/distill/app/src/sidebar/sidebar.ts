@@ -3,6 +3,7 @@
 // lazy folder tree, New note, the context menu, rename / delete / trash, drag to move, Share / Make local, and the
 // per-device memory. Not React: the view (SidebarView.tsx) subscribes and re-renders on `emit`, like the Workspace.
 import type { Workspace } from "../editor/workspace";
+import { renameWithLinks, undoBatch, type BatchResult, type LinkBatch } from "../index/batch";
 import type { LibraryView, Platform, StoreEntry, StoreWatchEvent } from "../platform/types";
 import { baseNameOf, compareItems, dirOf, joinPath, loadMemory, noteStem, pushRecent, rekey, saveMemory, sidebarKey, splitSidebarKey, type SidebarMemory } from "./model";
 
@@ -42,6 +43,8 @@ export interface SidebarInfo {
 export const GROUP_LOCAL = "group:local";
 export const GROUP_SHARED = "group:shared";
 const NOTICE_MS = 6000;
+/** T6 (A): a notice with Undo stays at least 10 s (or until the next sidebar notice). */
+const UNDO_NOTICE_MS = 12000;
 /** How far (px) a pressed note must travel before a release over a folder counts as a drop. */
 const PRESS_MOVE = 5;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -71,6 +74,12 @@ export class Sidebar {
   private lastStatus = new Map<string, string>();
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   notice: string | null = null;
+  /** T6: the Undo of the last rename's link updates, shown in the notice. */
+  noticeUndo: LinkBatch | null = null;
+  /** T6: the tag the left sidebar's Tags list is filtered by (until T7's Search). */
+  tagFilter: string | null = null;
+  /** T6: expanded parent tags (parents start collapsed, A; in memory). */
+  private tagOpen = new Set<string>();
   menu: { x: number; y: number; target: MenuTarget } | null = null;
   editing: Editing | null = null;
   confirm: Confirm | null = null;
@@ -98,6 +107,7 @@ export class Sidebar {
       external: (library, e) => this.onExternal(library, e),
     };
     ws.onNewNote = () => this.newNote();
+    ws.onLinkBatch = (r) => this.linksNotice(r);
   }
 
   // ---- subscription --------------------------------------------------------------------------------------------
@@ -131,6 +141,15 @@ export class Sidebar {
   isExpanded(key: string): boolean {
     return this.expandedSet.has(key);
   }
+  /** T6: the link index (tags, titles). */
+  get index() {
+    return this.ws.index;
+  }
+  /** T6: open a note from the Tags list. */
+  openNote(library: string, path: string) {
+    this.touchRecent(sidebarKey(library, path));
+    void this.ws.open(library, path);
+  }
   get libraries(): LibraryView[] {
     return this.ws.libraries;
   }
@@ -160,13 +179,67 @@ export class Sidebar {
     this.persist();
     this.emit();
   }
-  showNotice(text: string) {
+  showNotice(text: string, undo: LinkBatch | null = null) {
     this.notice = text;
+    this.noticeUndo = undo;
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => {
       this.notice = null;
+      this.noticeUndo = null;
       this.emit();
-    }, NOTICE_MS);
+    }, undo ? UNDO_NOTICE_MS : NOTICE_MS);
+    this.emit();
+  }
+  /** T6: "Updated 13 links in 5 notes" with Undo, after a rename or move that rewrote links. */
+  private linksNotice(r: BatchResult) {
+    const b = r.batch;
+    if (r.stopped) {
+      const done = b ? ` ${b.links} ${b.links === 1 ? "link" : "links"} in ${b.notes} ${b.notes === 1 ? "note" : "notes"} were updated.` : "";
+      this.showNotice(`Links not all updated: “${r.stopped}” changed meanwhile.${done}`, b);
+      return;
+    }
+    if (!b) return;
+    this.showNotice(`Updated ${b.links} ${b.links === 1 ? "link" : "links"} in ${b.notes} ${b.notes === 1 ? "note" : "notes"}`, b);
+  }
+  /** T6: Undo the whole batch (the note back to its path, every rewritten note to its bytes), all or nothing. */
+  async undoLinks() {
+    const b = this.noticeUndo;
+    if (!b) return;
+    this.noticeUndo = null;
+    this.emit();
+    try {
+      const r = await undoBatch(this.ws.batchHost, b);
+      if (!r.ok) {
+        this.showNotice(`Not undone: “${r.changed}” changed since the rename. Nothing was changed.`);
+        return;
+      }
+      this.moved(b.library, b.to, b.library, b.from);
+      await this.ws.retarget(b.library, b.to, b.library, b.from);
+      this.setSelected(sidebarKey(b.library, b.from));
+      this.notice = null;
+      this.emit();
+    } catch (e) {
+      this.showNotice(`Not undone: ${errText(e)}`);
+    }
+  }
+
+  // ---- T6: the Tags list ---------------------------------------------------------------------------------------
+  isTagOpen(tag: string): boolean {
+    return this.tagOpen.has(tag);
+  }
+  toggleTagOpen(tag: string) {
+    if (this.tagOpen.has(tag)) this.tagOpen.delete(tag);
+    else this.tagOpen.add(tag);
+    this.emit();
+  }
+  /** A click on a tag: the notes with it (or a tag below it) are listed; the same tag again clears the list (A until T7). */
+  clickTag(tag: string) {
+    this.tagFilter = this.tagFilter === tag ? null : tag;
+    this.emit();
+  }
+  /** The note's own tag chip (right sidebar): filters by that tag. */
+  filterTag(tag: string) {
+    this.tagFilter = tag;
     this.emit();
   }
 
@@ -471,10 +544,12 @@ export class Sidebar {
     if (newName === baseNameOf(path)) return;
     try {
       await this.ws.flushNote(library, path);
-      const { path: to } = await this.platform.store.rename(library, path, newName);
+      const r = await renameWithLinks(this.ws.batchHost, library, path, () => this.platform.store.rename(library, path, newName));
+      const to = r.path;
       this.moved(library, path, library, to);
       await this.ws.retarget(library, path, library, to);
       this.setSelected(sidebarKey(library, to));
+      this.linksNotice(r);
     } catch (e) {
       this.showNotice(this.refusal(e, "Not renamed", newName, library, dirOf(path)));
     }
@@ -672,9 +747,10 @@ export class Sidebar {
     }
     try {
       await this.ws.flushNote(library, path);
-      const r = await this.platform.store.move(library, path, to);
+      const r = await renameWithLinks(this.ws.batchHost, library, path, () => this.platform.store.move(library, path, to));
       this.moved(library, path, library, r.path);
       await this.ws.retarget(library, path, library, r.path);
+      this.linksNotice(r);
     } catch (e) {
       this.showNotice(this.refusal(e, "Not moved", baseNameOf(path), library, folder));
     }

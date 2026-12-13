@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T6: the right sidebar's sections (RightPanel.dc.html: labels 11 px bold spaced capitals, muted; lists 12.5 px; the raw
+   front matter a monospace 11 px block with border, radius and its own background). Tokens only. */
+:root { --rp-list-fs: 12.5px; --rp-label-track: .05em; --rp-row-h: 22px; }
+.rp { gap: 0; }
+.rp-section { display: flex; flex-direction: column; }
+.rp .section { gap: var(--space-2); }
+.section-label { font-size: var(--fs-micro); font-weight: var(--fw-semibold); letter-spacing: var(--rp-label-track); text-transform: uppercase; color: var(--t3); }
+.rp-caret { flex: none; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--t4); }
+.section[aria-expanded="false"] .rp-caret { border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid var(--t4); border-right: 0; }
+.section-body { padding: var(--space-2) 0 var(--space-3); display: flex; flex-direction: column; gap: var(--space-1-5); }
+.rp-list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0-5); font-size: var(--rp-list-fs); color: var(--t1); min-width: 0; max-width: 100%; }
+.outline-item { border: 0; background: none; padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-xs); text-align: left; color: var(--t1); font-size: var(--rp-list-fs); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outline-item:hover, .backlink-item:hover { background: var(--hover); }
+.backlinks-list { align-items: stretch; width: 100%; }
+.backlink-item { display: flex; flex-direction: column; gap: var(--space-0-5); border: 0; background: none; padding: var(--space-1); border-radius: var(--radius-xs); text-align: left; color: var(--t1); font-size: var(--rp-list-fs); min-width: 0; }
+.backlink-title { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.backlink-line { color: var(--t3); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.note-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.note-tag { border: var(--border-w) solid var(--line-2); background: var(--raised); border-radius: var(--radius-pill); padding: 0 var(--space-2); font-size: var(--fs-xs); color: var(--t2); }
+.note-tag:hover { background: var(--hover); }
+.rp-props { display: flex; flex-direction: column; gap: var(--space-2); }
+.rp-props-head { display: flex; align-items: center; justify-content: space-between; }
+.rp-sub { font-size: var(--fs-micro); font-weight: var(--fw-semibold); letter-spacing: var(--rp-label-track); text-transform: uppercase; color: var(--t4); }
+.rp-raw-toggle { border: 0; background: none; padding: 0 var(--space-1); color: var(--accent); font-size: var(--fs-xs); border-radius: var(--radius-xs); }
+.rp-raw-toggle:hover { background: var(--hover); }
+.properties-form { display: flex; flex-direction: column; gap: var(--space-1-5); margin: 0; }
+.prop { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--t3); }
+.prop input, .prop select { min-width: 0; height: var(--rp-row-h); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-xs); background: var(--raised); color: var(--t1); padding: 0 var(--space-1-5); font-size: var(--fs-xs); }
+.prop-ro { color: var(--t2); font-family: var(--font-mono); font-size: var(--fs-micro); overflow-wrap: anywhere; }
+.rp-raw { display: flex; flex-direction: column; gap: var(--space-1-5); align-items: flex-start; }
+.prop-raw { width: 100%; resize: vertical; font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1.5; color: var(--t1); background: var(--raised); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-sm); padding: var(--space-2); white-space: pre; overflow: auto; }
+.prop-raw-error { margin: 0; color: var(--danger); font-size: var(--fs-xs); }

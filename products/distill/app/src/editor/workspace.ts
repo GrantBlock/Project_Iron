@@ -5,11 +5,17 @@ import { history, historyKeymap, defaultKeymap, indentWithTab } from "@codemirro
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { Compartment, EditorSelection, EditorState, Facet, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
-import { fileNameFor, parseNote, titleOf, type Note } from "../model";
+import { parseDocument, isMap } from "yaml";
+import { fileNameFor, parseNote, stampForSave, titleOf, updateFrontMatter, type Note } from "../model";
+import { AppIndex } from "../index/appIndex";
+import { renameWithLinks, type BatchHost, type BatchResult } from "../index/batch";
+import { isAttachmentTarget, type LinkRef } from "../index/links";
+import { completeLink } from "../index/suggest";
+import { linkCompletion } from "./linkComplete";
 import type { LibraryView, Platform, StoreWatchEvent } from "../platform/types";
 import { assetEmbed, assetFileName, assetsFolderOf, pasteImageName } from "./assets";
 import { createAutosave, type Autosave } from "./autosave";
-import { editorContext, isImageTarget, livePreview, revealed, sourceView, type EditorContext } from "./livePreview";
+import { editorContext, indexChanged, isImageTarget, linkTargetName, livePreview, revealed, sourceView, type EditorContext } from "./livePreview";
 import { obsidianMarkdown } from "./markdownExt";
 import { joltMarkerMode, joltMarkers } from "./joltMarks";
 import { findJoltLinks, newLocalJoltLinks } from "../sidebar/joltLinks";
@@ -48,6 +54,8 @@ export interface Tab {
   folder: string;
   /** T4 (O4): Local Jolt targets this note's session already has or was warned about. */
   joltSeen: Set<string>;
+  /** T6: a position to scroll into view once the editor shows this tab (a link or backlink opened it at a line). */
+  pendingScroll: number | null;
 }
 
 /** T4: what the sidebar hears from the open notes. */
@@ -83,6 +91,41 @@ const codeOf = (e: unknown) => errText(e).split(":")[0];
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+const enc = new TextEncoder();
+const dec = new TextDecoder("utf-8", { ignoreBOM: true });
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** The YAML between a note's front-matter fences (offsets in the text without BOM), even when it does not parse. */
+export function frontMatterRange(text: string): { start: number; end: number } | null {
+  const first = /^---[ \t]*\r?\n/.exec(text);
+  if (!first) return null;
+  const re = /^(---|\.\.\.)[ \t]*(\r?\n|$)/gm;
+  re.lastIndex = first[0].length;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m.index < first[0].length) continue;
+    if (m.index !== 0 && text[m.index - 1] !== "\n") continue;
+    return { start: first[0].length, end: m.index };
+  }
+  return null;
+}
+/** How many lines of the file come before the body (the front matter and its fences): file line = editor line + this. */
+export function bodyLineOffset(bytes: Uint8Array | null): number {
+  if (!bytes) return 0;
+  const note = parseNote(bytes);
+  const full = dec.decode(bytes).replace(/^\uFEFF/, "");
+  const body = note.body;
+  if (body.length === full.length) return 0;
+  return full.slice(0, full.length - body.length).split("\n").length - 1;
+}
+/** A `[[link]]` target as the editor has it (`Note#Heading`, `Note#^block`) as a link reference. */
+export function refOf(raw: string): LinkRef {
+  const hash = raw.indexOf("#");
+  const target = (hash >= 0 ? raw.slice(0, hash) : raw).trim();
+  const rest = hash >= 0 ? raw.slice(hash + 1) : null;
+  const block = rest !== null && rest.startsWith("^") ? rest.slice(1) : null;
+  return { target, heading: rest !== null && block === null ? rest : null, block, type: "wiki" };
+}
 
 /** Positions waiting for an async insert (a pasted image), mapped through every change. */
 const addPending = StateEffect.define<{ key: number; pos: number }>();
@@ -126,8 +169,28 @@ export class Workspace {
   private watchTries = new Map<string, number>();
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   version = 0;
+  /** T6: the link index of every library (cache only). */
+  readonly index: AppIndex;
+  /** T6: what a rename with link updates needs from the workspace. */
+  readonly batchHost: BatchHost;
+  /** T6: a rename that rewrote links (the sidebar shows the notice with Undo). */
+  onLinkBatch: ((r: BatchResult) => void) | null = null;
 
-  constructor(private platform: Platform, private enabled: boolean) {}
+  constructor(private platform: Platform, private enabled: boolean) {
+    this.index = new AppIndex(platform);
+    this.index.subscribe(() => {
+      // The link marks follow the index (resolved or not); the panels re-render with the shell.
+      this.view?.dispatch({ effects: indexChanged.of(null) });
+      this.emit();
+    });
+    this.batchHost = {
+      platform,
+      index: this.index,
+      flushLibrary: (l) => this.flushLibrary(l),
+      applied: (l, p, b, r) => this.applyWritten(l, p, b, r),
+      notes: (l) => this.libraries.find((x) => x.id === l)?.notes ?? [],
+    };
+  }
 
   // ---- subscription --------------------------------------------------------------------------------------------
   subscribe = (fn: () => void) => {
@@ -143,11 +206,13 @@ export class Workspace {
   // ---- libraries -----------------------------------------------------------------------------------------------
   async refreshLibraries(): Promise<void> {
     if (!this.enabled) return;
+    const startedAt = Date.now();
     try {
       this.libraries = await this.platform.libraries();
     } catch {
       this.libraries = [];
     }
+    this.index.sync(this.libraries, startedAt);
     for (const l of this.libraries) {
       if (!l.reachable || this.watched.has(l.id)) continue;
       try {
@@ -231,6 +296,7 @@ export class Workspace {
       eol: note ? eolOf(note.body) : "\n",
       closing: false,
       folder: init.folder ?? "",
+      pendingScroll: null,
       joltSeen: new Set(findJoltLinks(text).filter((l) => l.scope === "local").map((l) => l.target)),
     } as unknown as Tab;
     tab.autosave = createAutosave({ initial: text, save: (t) => this.save(tab, t), onState: () => this.emit() });
@@ -244,6 +310,7 @@ export class Workspace {
       loadFile: (target) => this.loadFile(tab, target),
       loadNote: (target) => this.loadNote(tab, target),
       openLink: (target, split) => this.openLink(tab, target, split),
+      isResolved: (target) => this.isResolved(tab, target),
     };
     const ext: Extension[] = [
       tabId.of(tab.id),
@@ -254,6 +321,10 @@ export class Workspace {
       drawSelection(),
       EditorView.lineWrapping,
       markdown({ base: markdownLanguage, extensions: [obsidianMarkdown], addKeymap: false }),
+      linkCompletion((typed) => {
+        const idx = this.index.index(tab.library);
+        return idx ? completeLink(idx, typed, this.fromPath(tab)) : [];
+      }),
       keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.contentAttributes.of({ "data-testid": "editor", "aria-label": "Note text", spellcheck: "true" }),
       viewMode.of(tab.view === "live" ? livePreview : sourceView),
@@ -302,22 +373,60 @@ export class Workspace {
    * Open a note, or focus its tab if it is open (A; a sidebar click). `newTab` (a link click, T5 contract: "opens the
    * target in a new tab") always opens one more tab. Opening reads, never writes.
    */
-  async open(library: string, path: string, view?: TabView, newTab = false): Promise<void> {
+  async open(library: string, path: string, view?: TabView, newTab = false, line?: number): Promise<void> {
     const open = newTab ? undefined : this.tabs.find((t) => t.library === library && t.path === path);
     if (open) {
       this.activate(open.id);
       this.listener?.opened(library, path);
+      if (line !== undefined) this.goToLine(open.id, line);
       return;
     }
     try {
       const { bytes, rev } = await this.platform.store.read(library, path);
       const again = newTab ? undefined : this.tabs.find((t) => t.library === library && t.path === path);
       this.listener?.opened(library, path);
-      if (again) return this.activate(again.id);
-      this.add(this.makeTab({ library, path, bytes, rev, view }));
+      if (again) {
+        this.activate(again.id);
+        if (line !== undefined) this.goToLine(again.id, line);
+        return;
+      }
+      const tab = this.makeTab({ library, path, bytes, rev, view });
+      this.add(tab);
+      if (line !== undefined) this.goToLine(tab.id, line);
     } catch (e) {
       this.showNotice("info", `Could not open ${path}: ${errText(e)}`);
     }
+  }
+
+  /** T6: caret on `fileLine` (1-based in the whole file, front matter counted), the line in view, focus in the editor. */
+  goToLine(id: string, fileLine: number) {
+    const tab = this.tabs.find((t) => t.id === id);
+    if (!tab) return;
+    const state = this.view && this.activeId === id ? this.view.state : tab.state;
+    const n = Math.min(Math.max(1, fileLine - bodyLineOffset(tab.bytes)), state.doc.lines);
+    const pos = state.doc.line(n).from;
+    if (this.view && this.activeId === id) {
+      this.view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      this.scrollLater(pos);
+      this.focusSoon();
+    } else {
+      tab.state = tab.state.update({ selection: { anchor: pos } }).state;
+      tab.pendingScroll = pos;
+    }
+  }
+  /** Once more after layout: the first scroll of a fresh view can come before its lines are measured. */
+  private scrollLater(pos: number) {
+    const v = this.view;
+    requestAnimationFrame(() => {
+      if (v && this.view === v && pos <= v.state.doc.length) v.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    });
+  }
+  private flushScroll(tab: Tab) {
+    if (tab.pendingScroll === null || !this.view) return;
+    const pos = Math.min(tab.pendingScroll, this.view.state.doc.length);
+    tab.pendingScroll = null;
+    this.view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    this.scrollLater(pos);
   }
 
   activate(id: string) {
@@ -327,6 +436,7 @@ export class Workspace {
     if (prev && this.view && prev.id !== id) prev.state = this.view.state;
     this.activeId = id;
     if (this.view && this.view.state !== tab.state) this.view.setState(tab.state);
+    this.flushScroll(tab);
     this.emit();
     this.focusSoon();
   }
@@ -448,6 +558,7 @@ export class Workspace {
    */
   async retarget(fromLibrary: string, fromPath: string, toLibrary: string, toPath: string): Promise<void> {
     const tabs = this.tabs.filter((t) => t.library === fromLibrary && t.path === fromPath);
+    this.index.moved(fromLibrary, fromPath, toLibrary, toPath);
     for (const t of tabs) {
       t.library = toLibrary;
       t.path = toPath;
@@ -471,6 +582,7 @@ export class Workspace {
   }
   /** The sidebar deleted a note: its tabs close without writing (A). */
   dropNote(library: string, path: string) {
+    this.index.removed(library, path);
     for (const t of this.tabs.filter((x) => x.library === library && x.path === path)) {
       const i = this.tabs.indexOf(t);
       this.tabs.splice(i, 1);
@@ -492,6 +604,7 @@ export class Workspace {
     const tab = this.active;
     const view = new EditorView({ parent, state: tab ? tab.state : EditorState.create() });
     this.view = view;
+    if (tab) this.flushScroll(tab);
     this.focusSoon();
     return () => {
       const t = this.active;
@@ -555,6 +668,7 @@ export class Workspace {
         }
         tab.bytes = plan.bytes;
         tab.note = parseNote(plan.bytes);
+        this.index.saved(library, tab.path!, plan.bytes);
         tab.baseTitle = this.titleOf({ ...tab, text });
         this.listener?.changed(library, [tab.path!]);
         this.listener?.opened(library, tab.path!);
@@ -571,6 +685,7 @@ export class Workspace {
         tab.rev = r.rev;
         tab.bytes = plan.bytes;
         tab.note = parseNote(plan.bytes);
+        this.index.saved(library, tab.path, plan.bytes);
         this.askRename(tab, text);
         // Another tab of the same note (a link opens a new tab) takes the saved text unless it has its own edits.
         for (const o of this.tabs) if (o !== tab && o.library === library && o.path === tab.path && !o.autosave.dirty && !o.conflict) this.applyFile(o, plan.bytes, r.rev);
@@ -615,11 +730,13 @@ export class Workspace {
       const from = tab.path;
       await this.flushNote(library, from);
       if (tab.library !== library || tab.path !== from) return;
-      const { path } = await this.platform.store.rename(library, from, fileNameFor(title) + ".md");
+      const res = await renameWithLinks(this.batchHost, library, from, () => this.platform.store.rename(library, from, fileNameFor(title) + ".md"));
+      const path = res.path;
       tab.baseTitle = title;
       tab.error = null;
       this.listener?.moved(library, from, path);
       await this.retarget(library, from, library, path);
+      this.onLinkBatch?.(res);
     } catch (e) {
       tab.error = `Not renamed: ${errText(e)}`;
       this.emit();
@@ -699,6 +816,7 @@ export class Workspace {
 
   private async onExternal(library: string, e: StoreWatchEvent) {
     this.revokeFiles(library, e.path);
+    this.index.external(library, e);
     this.listener?.external(library, e);
     if (e.type === "delete") return; // (A) not handled in T5
     for (const tab of this.tabs.filter((t) => t.library === library && t.path === e.path)) {
@@ -721,17 +839,73 @@ export class Workspace {
   }
 
   // ---- links and embeds ----------------------------------------------------------------------------------------
-  private openLink(tab: Tab, target: string, split: boolean) {
+  /** The path a tab's links resolve from (an unsaved note: its folder). */
+  private fromPath(tab: Tab): string {
+    return tab.path ?? join(tab.folder, "Untitled.md");
+  }
+  /** T6: is a `[[link]]` target found in some reachable library? (true while the index is still being built) */
+  private isResolved(tab: Tab, raw: string): boolean {
+    const ref = refOf(raw);
+    if (ref.target !== "" && isAttachmentTarget(ref.target)) return true;
+    if (!this.index.ready) return true;
+    return this.index.resolve({ library: tab.library, path: this.fromPath(tab) }, ref).status === "resolved";
+  }
+  /** A click on a link: a new tab at the note (and the heading or block line); a link to nothing creates the note (A). */
+  private openLink(tab: Tab, raw: string, split: boolean) {
     if (split) {
       this.showNotice("split", "Split view is not built yet: the link stays closed and this note stays open.");
       return;
     }
-    const hit = this.resolveLink(tab.library, target);
-    if (!hit) {
+    const ref = refOf(raw);
+    const r = this.index.resolve({ library: tab.library, path: this.fromPath(tab) }, ref);
+    if (r.status === "resolved" && r.library) {
+      void this.open(r.library, r.path, undefined, true, r.line ?? undefined);
+      return;
+    }
+    // The index may not have caught up yet (a note made a moment ago): T4's lookup by file name.
+    const hit = ref.target ? this.resolveLink(tab.library, ref.target) : null;
+    if (hit) {
+      void this.open(hit.library, hit.path, undefined, true);
+      return;
+    }
+    void this.createLinked(tab, ref.target);
+  }
+  /** T6 (A): an unresolved link's note, made in the linking note's folder with an id and `# Target`, then opened. */
+  private async createLinked(tab: Tab, target: string) {
+    const name = target.replace(/\.md$/i, "").trim();
+    const library = tab.library ?? this.defaultLibrary();
+    if (!name || !library) {
       this.showNotice("info", `No note named "${target}"`);
       return;
     }
-    void this.open(hit.library, hit.path, undefined, true);
+    // A note of that name in the Trash is not made again (A): the user restores it (T4's Trash) or deletes it for good.
+    try {
+      const want = name.toLowerCase();
+      const trashed = (await this.platform.store.listTrash(library)).find((t) => {
+        const p = t.originalPath.replace(/\.md$/i, "").toLowerCase();
+        return p === want || p.endsWith("/" + want);
+      });
+      if (trashed) {
+        this.showNotice("info", `“${name}” is in the Trash. Restore it from Trash to follow this link.`);
+        return;
+      }
+    } catch {
+      /* no trash on this platform: make the note */
+    }
+    const path = join(tab.path ? dirOf(tab.path) : tab.folder, `${name}.md`);
+    const bytes = stampForSave(parseNote(enc.encode(`# ${name}\n`)), new Date().toISOString()).raw.slice();
+    try {
+      await this.platform.store.create(library, path, bytes);
+      this.index.saved(library, path, bytes);
+      this.listener?.changed(library, [path]);
+      void this.refreshLibraries();
+    } catch (e) {
+      if (codeOf(e) !== "exists") {
+        this.showNotice("info", `Could not make "${name}": ${errText(e)}`);
+        return;
+      }
+    }
+    await this.open(library, path, undefined, true);
   }
   showNotice(kind: "split" | "info", text: string) {
     this.notice = { kind, text };
@@ -772,7 +946,8 @@ export class Workspace {
     }
   }
   private async loadNote(tab: Tab, target: string): Promise<string | null> {
-    const hit = this.resolveLink(tab.library, target);
+    const r = this.index.resolve({ library: tab.library, path: this.fromPath(tab) }, refOf(target));
+    const hit = r.status === "resolved" && r.library ? { library: r.library, path: r.path } : this.resolveLink(tab.library, linkTargetName(target));
     if (!hit) return null;
     try {
       return parseNote((await this.platform.store.read(hit.library, hit.path)).bytes).body;
@@ -881,6 +1056,117 @@ export class Workspace {
     }
     throw new Error(`exists: ${folder}`);
   }
+  // ---- T6: link batches and Properties ------------------------------------------------------------------------
+  /** Save every open tab of a library now (a rename with link updates reads the files next). */
+  async flushLibrary(library: string): Promise<void> {
+    if (this.view && this.active && this.view.state.facet(tabId) === this.active.id) this.active.state = this.view.state;
+    await Promise.all(
+      this.tabs
+        .filter((t) => t.library === library && t.path && !t.conflict)
+        .map(async (t) => {
+          try {
+            await t.autosave.flush();
+          } catch {
+            /* that tab says why; the batch then finds its rev unchanged or stops */
+          }
+        }),
+    );
+  }
+  /** A note the app wrote outside its tab (a link rewrite, an Undo): clean tabs take the bytes without a banner. */
+  applyWritten(library: string, path: string, bytes: Uint8Array, rev: string) {
+    for (const t of this.tabs.filter((x) => x.library === library && x.path === path)) {
+      if (t.autosave.dirty || t.conflict) continue;
+      this.applyFile(t, bytes, rev);
+    }
+    this.emit();
+  }
+  /** The front matter text between the fences, exactly as in the file ("" when there is none). */
+  rawFrontMatter(tab: Tab): string {
+    if (!tab.bytes) return "";
+    const text = dec.decode(tab.bytes).replace(/^\uFEFF/, "");
+    const r = frontMatterRange(text);
+    return r ? text.slice(r.start, r.end) : "";
+  }
+  /**
+   * Change the front matter of a tab's note and save it the normal way (`stampForSave`: `updated` changes). `edit`
+   * returns the new note, or a message when it refuses. Returns null when done (or nothing changed), else the message.
+   */
+  editFrontMatter(id: string, edit: (note: Note) => Note | string): Promise<string | null> {
+    // One Properties edit at a time per tab: each starts from the bytes the one before it wrote.
+    const prev = this.fmQueue.get(id) ?? Promise.resolve(null);
+    const run = prev.then(() => this.editFrontMatterNow(id, edit));
+    this.fmQueue.set(id, run);
+    return run;
+  }
+  private fmQueue = new Map<string, Promise<string | null>>();
+  private async editFrontMatterNow(id: string, edit: (note: Note) => Note | string): Promise<string | null> {
+    const tab = this.tabs.find((t) => t.id === id);
+    if (!tab) return null;
+    try {
+      await tab.autosave.flush();
+    } catch (e) {
+      return `Not saved: ${errText(e)}`;
+    }
+    if (tab.conflict) return "Not saved: the note changed on disk";
+    if (!tab.library || !tab.path || !tab.bytes || !tab.rev) return "Type a title first: the note is not saved yet";
+    const before = tab.bytes;
+    const next = edit(parseNote(before));
+    if (typeof next === "string") return next;
+    if (sameBytes(next.raw, before)) return null;
+    const now = new Date().toISOString();
+    const bytes = stampForSave(next, now).raw.slice();
+    try {
+      const r = await this.platform.store.write(tab.library, tab.path, bytes, { baseRev: tab.rev });
+      if (!r.ok) {
+        tab.conflict = true;
+        this.emit();
+        return "Not saved: the note changed on disk";
+      }
+      const library = tab.library;
+      const path = tab.path;
+      this.lastSavedAt = now;
+      this.index.saved(library, path, bytes);
+      for (const t of this.tabs.filter((x) => x.library === library && x.path === path)) {
+        if (t === tab || (!t.autosave.dirty && !t.conflict)) this.applyFile(t, bytes, r.rev);
+      }
+      this.emit();
+      return null;
+    } catch (e) {
+      tab.error = `Not saved: ${errText(e)}`;
+      this.emit();
+      return tab.error;
+    }
+  }
+  /** Properties form: set (or with undefined, remove) front-matter keys; only those keys' lines change. */
+  setProperties(id: string, changes: Record<string, unknown>): Promise<string | null> {
+    return this.editFrontMatter(id, (note) => {
+      const fm = note.frontMatter ?? {};
+      const real: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(changes)) if (v !== undefined || k in fm) real[k] = v;
+      return Object.keys(real).length ? updateFrontMatter(note, real) : note;
+    });
+  }
+  /** Raw YAML Apply: the typed text becomes the front matter, as typed. Text that is not YAML (or not a mapping) is refused. */
+  applyRawYaml(id: string, yaml: string): Promise<string | null> {
+    return this.editFrontMatter(id, (note) => {
+      const doc = parseDocument(yaml);
+      if (doc.errors.length) return `Not YAML: ${doc.errors[0].message.split("\n")[0]}`;
+      if (doc.contents !== null && !isMap(doc.contents)) return "Not YAML front matter: it must be keys with values";
+      const full = dec.decode(note.raw);
+      const bom = full.startsWith("\uFEFF") ? "\uFEFF" : "";
+      const text = full.slice(bom.length);
+      const eol = text.split("\n")[0].endsWith("\r") ? "\r\n" : "\n";
+      let y = yaml.replace(/\r\n/g, "\n").replace(/\n/g, eol);
+      if (y !== "" && !y.endsWith(eol)) y += eol;
+      const r = frontMatterRange(text);
+      let out: string;
+      if (r) out = bom + text.slice(0, r.start) + y + text.slice(r.end);
+      else if (y.trim() === "") return note;
+      else out = bom + "---" + eol + y + "---" + eol + text;
+      return parseNote(enc.encode(out));
+    });
+  }
+
   private dispatchTo(tab: Tab, spec: Parameters<EditorView["dispatch"]>[0]) {
     if (this.view && this.activeId === tab.id) this.view.dispatch(spec);
     else {

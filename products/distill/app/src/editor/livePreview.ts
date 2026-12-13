@@ -3,7 +3,7 @@
 // and show on the lines that do. Headings, bold, italic, code, highlights, links, quotes and callouts are styled; tasks
 // are real checkboxes; `![[image]]` is an <img>, `![[Note]]` the other note's text, read only.
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { Facet, StateField, type EditorState, type Range } from "@codemirror/state";
+import { Facet, StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 
 /** What the editor needs from the app for links and embeds (per tab). */
@@ -12,8 +12,10 @@ export interface EditorContext {
   loadFile(target: string): Promise<{ url: string; image: boolean } | null>;
   /** A note embed's body text, or null when there is no such note. */
   loadNote(target: string): Promise<string | null>;
-  /** A click on a `[[link]]` label; `split` with Ctrl (or Cmd). */
+  /** A click on a `[[link]]` label (the whole target, `#heading` / `#^block` included); `split` with Ctrl (or Cmd). */
   openLink(target: string, split: boolean): void;
+  /** T6: false when a link's target is found in no reachable library (it is drawn as unresolved). */
+  isResolved?(target: string): boolean;
 }
 export const editorContext = Facet.define<EditorContext, EditorContext | null>({ combine: (v) => v[0] ?? null });
 
@@ -31,10 +33,19 @@ export const revealed = StateField.define<boolean>({
   update: (v, tr) => v || tr.docChanged || tr.selection !== undefined,
 });
 
+/** T6: the link index changed, so the link marks (resolved or not) are drawn again. */
+export const indexChanged = StateEffect.define<null>();
+/** T6 (A): Escape draws the cursor's line as rendered too, until the next edit or cursor move. */
+export const showMarksOff = StateEffect.define<null>();
+export const marksHidden = StateField.define<boolean>({
+  create: () => false,
+  update: (v, tr) => (tr.effects.some((e) => e.is(showMarksOff)) ? true : tr.docChanged || tr.selection !== undefined ? false : v),
+});
+
 /** The line numbers that hold a cursor or a selection (none before `revealed`). */
 function activeLines(state: EditorState): Set<number> {
   const out = new Set<number>();
-  if (!state.field(revealed, false)) return out;
+  if (!state.field(revealed, false) || state.field(marksHidden, false)) return out;
   for (const r of state.selection.ranges) {
     const a = state.doc.lineAt(r.from).number;
     const b = state.doc.lineAt(r.to).number;
@@ -236,7 +247,9 @@ function build(view: EditorView): DecorationSet {
           if (on(n.from, n.to)) out.push(markOf("cm-lp-wikilink cm-lp-raw").range(n.from, n.to));
           else {
             hide(n.from, label.from);
-            out.push(markOf("cm-lp-wikilink", { "data-wikilink": t }).range(label.from, label.to));
+            const ctx = state.facet(editorContext);
+            const missing = ctx?.isResolved ? !ctx.isResolved(t) : false;
+            out.push((missing ? markOf("cm-lp-wikilink cm-lp-unresolved", { "data-wikilink": t, "data-unresolved": "true" }) : markOf("cm-lp-wikilink", { "data-wikilink": t })).range(label.from, label.to));
             hide(label.to, n.to);
           }
           return false;
@@ -326,7 +339,7 @@ function buildEmbeds(state: EditorState): DecorationSet {
 const embedField = StateField.define<DecorationSet>({
   create: buildEmbeds,
   update(value, tr) {
-    if (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return buildEmbeds(tr.state);
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(showMarksOff)) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return buildEmbeds(tr.state);
     return value;
   },
   provide: (f) => EditorView.decorations.from(f),
@@ -339,7 +352,8 @@ const plugin = ViewPlugin.fromClass(
       this.decorations = build(view);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.selectionSet || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
+      const tick = u.transactions.some((tr) => tr.effects.some((e) => e.is(indexChanged) || e.is(showMarksOff)));
+      if (tick || u.docChanged || u.selectionSet || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
     }
   },
   { decorations: (v) => v.decorations },
@@ -354,10 +368,10 @@ const linkClicks = EditorView.domEventHandlers({
     const ctx = view.state.facet(editorContext);
     if (!ctx) return false;
     e.preventDefault();
-    ctx.openLink(linkTargetName(el.getAttribute("data-wikilink") ?? ""), e.ctrlKey || e.metaKey);
+    ctx.openLink(el.getAttribute("data-wikilink") ?? "", e.ctrlKey || e.metaKey);
     return true;
   },
 });
 
-export const livePreview = [embedField, plugin, linkClicks, EditorView.editorAttributes.of({ class: "cm-mode-live" })];
+export const livePreview = [marksHidden, embedField, plugin, linkClicks, EditorView.editorAttributes.of({ class: "cm-mode-live" })];
 export const sourceView = [EditorView.editorAttributes.of({ class: "cm-mode-source" })];

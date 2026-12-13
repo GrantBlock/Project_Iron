@@ -12,7 +12,8 @@ import type { Platform } from "./platform/types";
 import { Sidebar } from "./sidebar/sidebar";
 import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { ACCENT, report, setIndexSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { RightPanel } from "./shell/RightPanel";
 
 /** How often the libraries (and so a Shared host's status) are asked again (A: an offline host shows within 10 s). */
 const LIBRARY_POLL_MS = 4000;
@@ -21,8 +22,6 @@ export interface AppProps {
   platform: Platform;
   kind: "desktop" | "web";
 }
-
-const RIGHT_SECTIONS = ["Outline", "Backlinks", "Tags · Properties", "AI notes"];
 
 export function App({ platform, kind }: AppProps) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -50,10 +49,12 @@ export function App({ platform, kind }: AppProps) {
     void ws.refreshLibraries();
     const offTabs = setTabsSource(() => ws.info());
     const offSidebar = setSidebarSource(() => sb.info());
+    const offIndex = setIndexSource(() => ws.index.counts());
     const poll = kind === "desktop" ? setInterval(() => void ws.refreshLibraries(), LIBRARY_POLL_MS) : undefined;
     return () => {
       offTabs();
       offSidebar();
+      offIndex();
       if (poll) clearInterval(poll);
     };
   }, [ws, sb, kind]);
@@ -99,7 +100,7 @@ export function App({ platform, kind }: AppProps) {
   const pill = syncState === "no-host" ? "No Netting host" : syncState === "online" ? "Synced" : shared.some((l) => l.status === "unauthorized") ? "Sign in again" : "Offline";
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info() });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts() });
 
   const setTheme = (theme: Theme) => {
     savePref("theme", theme);
@@ -153,13 +154,7 @@ export function App({ platform, kind }: AppProps) {
               {right === "expanded" ? "»" : "«"}
             </button>
           </div>
-          <div className="col-body">
-            {RIGHT_SECTIONS.map((name) => (
-              <button key={name} type="button" className="section" data-testid="section-header" aria-expanded="false">
-                {name}
-              </button>
-            ))}
-          </div>
+          <RightPanel ws={ws} sb={sb} />
         </aside>
       </div>
       <footer className="status" data-testid="status-bar">

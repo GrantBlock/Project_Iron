@@ -29,5 +29,6 @@ export function relativePath(from: string, to: string): string {
 
 /** A path as a Markdown link destination: spaces and the characters that would end it percent-encoded. */
 export function encodeMdPath(path: string, angle: boolean): string {
-  return angle ? path.replace(/[<>]/g, (c) => encodeURIComponent(c)) : path.replace(/[ %()<>#?\t]/g, (c) => encodeURIComponent(c));
+  const pct = (c: string) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0");
+  return angle ? path.replace(/[<>]/g, pct) : path.replace(/[ %()<>#?\t]/g, pct);
 }
