@@ -20,3 +20,14 @@ Linux cloud, Chromium pre-installed. Test files unchanged since 92c6361 (empty `
   - [ ] Tray icon appears with tooltip "Jolt".
   - [ ] Default user-data folder is `%APPDATA%\Jolt`.
   - [ ] Frame looks right at 100% and 150% display scaling.
+
+## T2 (retest of 082f668, Lydia)
+Linux cloud, Chromium pre-installed. Test files unchanged by the Coder since e2bfbb9 (empty `git diff`).
+- install --frozen-lockfile, build, lint: clean.
+- `pnpm test` (vitest): 124/124 in 12 files (contract tests, seed data, schemas, symlink tests included).
+- `pnpm e2e --trace off`: 17/17.
+- `xvfb-run -a pnpm e2e:electron`: 9/9.
+- `pnpm ref --trace off`: 13 pass, 1 fail = the known prototype failure (ISSUES 5).
+- Windows-only checks (not run here):
+  - [ ] J9 (later): the real Agent on Windows paths: protected folders (`%USERPROFILE%\.ssh`, `%APPDATA%\Microsoft\Credentials`, the Agent data folder), junctions and symlinks, drive roots.
+  - [ ] T10: `JOLT_FAKES=1` on the installed app shows the pill connected.
