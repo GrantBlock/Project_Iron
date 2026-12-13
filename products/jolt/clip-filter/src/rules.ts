@@ -77,8 +77,8 @@ export const BUILT_IN_RULES: ReadonlyArray<Rule> = [
   ),
   regexRule(
     "headscale-preauth-key",
-    "Headscale pre-auth key: 48 hex characters straight after an auth-key option or variable name.",
-    /(?:pre)?auth-?key[=: ]["']?[0-9a-f]{48}(?![0-9a-z])/i,
+    "Headscale pre-auth key: 48 hex characters after an auth-key option or variable name (=, : or spaces, optional quote).",
+    /(?:pre)?auth-?key(?:[ \t]*[=:][ \t]*|[ \t]+)["']?[0-9a-f]{48}(?![0-9a-z])/i,
   ),
   regexRule(
     "jwt",

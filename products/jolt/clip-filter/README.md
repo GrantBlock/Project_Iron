@@ -20,17 +20,32 @@ filterClip(
 // → { status: "blocked", reason: "os-private" | "app-denylist" | "size-limit" }
 ```
 
-- `input.type`: `"text" | "markdown" | "image" | "file" | "snip"`. Only `text` and `markdown` clips are pattern-scanned (A: the `text` of any other type is a name or path and is ignored).
+- `input.type`: `"text" | "markdown" | "image" | "file" | "snip"`. `text` and `markdown` clips are pattern-scanned; the `text` of an `image`, `file` or `snip` clip is a name or path and is ignored (A). A clip of an unknown type with a string `text` is scanned like text (fail closed).
 - `input.size`: bytes; if absent, the UTF-8 byte length of `text` (0 if there is no text).
 - `input.sourceApp`: informational only, never matched. `input.processName` is the only field the denylist matches.
 - `input.osFlags`: `excludeFromMonitor: true`, `canIncludeInHistory: false` or `canUploadToCloud: false` marks the clip private.
 - `settings.denylist`: process names added to `DEFAULT_DENYLIST`. Matched trimmed, case-insensitively, on the whole name.
-- `settings.extraPatterns`: regular-expression sources run after the built-in rules, in the order given. An invalid pattern is skipped, never thrown (A).
+- `settings.extraPatterns`: regular-expression sources run after the built-in rules, in the order given. Bounded (A), see below. An invalid or refused pattern is skipped, never thrown.
 - `settings.maxBytes`: default 10 MiB (A). A clip of exactly `maxBytes` is allowed.
 - `RULES`: the built-in rules (`id`, `description`) in the order they are tried.
 - `DEFAULT_DENYLIST` (A): KeePassXC, KeePass, 1Password, Bitwarden, LastPass, Dashlane, Enpass, NordPass, Keeper, RoboForm and the Windows Credential UI (`CredentialUIBroker.exe`).
 
 `filterClip` is synchronous, never throws, and never mutates its input, its settings or `DEFAULT_DENYLIST`.
+
+### Fail closed (A)
+
+Any internal error (for example a throwing `text` or settings getter) and any malformed input (`null`, a non-object, an object without a string `type`) returns `{ status: "masked", reason: "secret-pattern", rule: "filter-error" }`. `filter-error` is not in `RULES`; a caller treats it like any masked clip (content dropped, stub kept).
+
+### Extra-pattern bounds (A)
+
+JavaScript regular expressions cannot be interrupted, so extra patterns are bounded and checked before they run. Extra patterns are the user's responsibility.
+
+- They look only at the first 4096 characters of the clip.
+- A pattern longer than 256 characters is skipped.
+- A pattern that could backtrack badly is refused (skipped like an invalid one):
+  - any backreference (`\1`…`\9`, `\k<name>`);
+  - a quantified group that contains a quantifier or an alternation, such as `(a+)+` or `(a|aa)*`;
+  - quantifiers that multiply to too much work: in practice at most one unbounded quantifier (`*`, `+`, `{n,}`) per pattern plus small bounded ones such as `\d{4}` or `x?`. So `ZEPHYR-\d{4}` and `ghp_\w+` run, `a*a*$` and `\w+@\w+\.\w+` are refused.
 
 ### Precedence (A)
 
