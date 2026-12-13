@@ -267,3 +267,41 @@ test("the size limit reaches the Agent in bytes; the denylist change reaches the
     await close();
   }
 });
+
+// Review r1 (Farengar), required change 3 / Planner (A): one Save changes the address to a second Agent AND edits the denylist.
+// The draft was read from the first Agent, so it is not sent anywhere; the list reloads from the second Agent.
+test("one Save with a new address and a denylist edit: the second Agent's own list is not replaced, Settings shows it", async () => {
+  const { page, api, file, close } = await begin();
+  const core2 = await startCore({});
+  const agent2 = await startAgent({ coreUrl: core2.url });
+  try {
+    const api2 = agentApi(agent2.url);
+    const own2 = [...(await api2.filter()).denylist, "t9-second-own.exe"];
+    await api2.putFilter({ denylist: own2, extraPatterns: [] });
+    const first = await api.filter();
+    await api.putFilter({ ...first, denylist: [...first.denylist, "t9-first-only.exe"] });
+    await page.reload();
+    await hooked(page);
+    await openSettings(page);
+    await expect(page.locator('[data-testid="denylist-item"][data-name="t9-first-only.exe"]')).toHaveCount(1);
+    await fill(page, "denylist-input", "t9-draft.exe");
+    await page.getByTestId("denylist-add").click();
+    await fill(page, "settings-agent-address", addr(agent2.url));
+    await saveOk(page);
+    await connected(page, "connected", 5000);
+    await expect(field(page, "settings-agent-address")).toHaveValue(addr(agent2.url));
+    expect(readJson(file).agentAddress).toBe(addr(agent2.url));
+    // the list on screen is the second Agent's own
+    const names = () => page.getByTestId("denylist-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-name")));
+    await expect.poll(names, { timeout: 5000 }).toEqual(own2);
+    // neither the draft nor the first Agent's extra entry reached the second Agent, and the first Agent was not written
+    await page.waitForTimeout(1500);
+    expect((await api2.filter()).denylist).toEqual(own2);
+    expect((await api.filter()).denylist).toContain("t9-first-only.exe");
+    expect((await api.filter()).denylist).not.toContain("t9-draft.exe");
+  } finally {
+    await agent2.stop();
+    await core2.stop();
+    await close();
+  }
+});
