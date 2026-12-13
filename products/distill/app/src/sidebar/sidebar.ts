@@ -245,7 +245,9 @@ export class Sidebar {
     }
   }
   private onExternal(library: string, e: StoreWatchEvent) {
-    if (e.type === "change") return;
+    // A "change" of a path the tree does not show yet is a create the watcher folded into a change (a delete and a
+    // re-create within its debounce): listed again too.
+    if (e.type === "change" && this.folders.get(sidebarKey(library, dirOf(e.path)))?.some((it) => it.path === e.path)) return;
     this.relistAround(library, e.path);
   }
 

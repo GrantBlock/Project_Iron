@@ -35,12 +35,16 @@ async function taken(store: Store, path: string): Promise<boolean> {
   }
 }
 
+/** Where a Shared source is set aside after a transfer (A): hidden, not in the trash, recoverable on the host. */
+export const TRANSFERRED = ".distill/transferred";
+
 /**
  * Move `path` of `from` to `toPath` of `to`, with its `.assets/`. `exists` when the target note or its `.assets/` is
- * there (nothing changes). The source copy goes to its library's trash; with `purgeSource` (Local, A) it is then
- * removed from that trash, since the note lives on in the other library.
+ * there (nothing changes). Then the source leaves: `purge` (Local, A) sends it to the trash and removes it from there,
+ * since the note lives on in the other library; `set-aside` (Shared, whose host has no purge yet, ISSUES 22) moves it
+ * with its `.assets/` under `.distill/transferred/<date>/`, out of the tree and the Trash list but still on the host.
  */
-export async function transferNote(from: Store, path: string, to: Store, toPath: string, opts: { purgeSource: boolean }): Promise<{ path: string }> {
+export async function transferNote(from: Store, path: string, to: Store, toPath: string, opts: { source: "purge" | "set-aside"; date?: string }): Promise<{ path: string }> {
   const { bytes } = await from.read(path);
   const srcAssets = assetsOf(path);
   const dstAssets = assetsOf(toPath);
@@ -68,7 +72,20 @@ export async function transferNote(from: Store, path: string, to: Store, toPath:
     }
     throw e;
   }
-  const { trashPath } = await from.delete(path);
-  if (opts.purgeSource) await from.purge(trashPath).catch(() => undefined);
+  if (opts.source === "purge") {
+    const { trashPath } = await from.delete(path);
+    await from.purge(trashPath).catch(() => undefined);
+    return { path: toPath };
+  }
+  const base = `${TRANSFERRED}/${opts.date ?? new Date().toISOString().slice(0, 10)}`;
+  for (let n = 1; ; n++) {
+    const aside = `${base}/${n === 1 ? path : path.replace(/\.md$/i, ` ${n}.md`)}`;
+    try {
+      await from.move(path, aside);
+      break;
+    } catch (e) {
+      if (!(e instanceof StoreError && e.code === "exists") || n > 99) throw e;
+    }
+  }
   return { path: toPath };
 }

@@ -20,6 +20,9 @@ Read-only hooks for the acceptance tests and the reference harness. They change 
 | `lastSavedAt` | `string \| null` | T5: ISO 8601 UTC of the last successful save of any note this session; `null` before the first |
 | `syncState` | `"no-host"` | `"no-host"` (T1 has no Netting connection) |
 | `libraries` | `{ id, name, scope, isObsidianVault, reachable }[]` | T3: the libraries in `<userData>/libraries.json` |
+| `sidebar` | `{ selected, expanded, recent, pinned }` | T4 (`src/sidebar/sidebar.ts`, read live): keys `<libraryId>:<path>`, a library root `<libraryId>:`, the groups `group:local` / `group:shared`. `selected` the last item clicked or created in the sidebar, or `null`; `expanded` what is open (groups and libraries start open; at a device's first view a library's top-level folders too); `recent` newest first, at most 20; `pinned` in pin order. Remembered per device in the page's `localStorage` key `distill.sidebar` |
+
+`syncState` (T4): `"no-host"` with no Shared library or none with a host, `"online"` when a Shared library is online, else `"offline"` (also for "sign in again").
 
 On the design screen the same fields come from `reference/proto-shim.js` (derived from its DOM; `accent` from the computed background of its "New page" button; `columns` from the shim's own collapse wiring).
 
@@ -31,10 +34,11 @@ On the design screen the same fields come from `reference/proto-shim.js` (derive
 | --- | --- |
 | `windowIcon` | the absolute path given to `new BrowserWindow({ icon })`: `electron/icons/icon.png` (`icon.ico` on Windows) |
 
-## The `window.distill` bridge (T5)
+## The `window.distill` bridge (T5, T4)
 
-`electron/preload.cjs` exposes `info`, `libraries`, `store.{list, read, create, write, rename}` and `watch` (test/T5-CONTRACT.md, "The bridge"). The main process handles them in `src/native/ipc.ts` over the T3 Local store, bundled to `dist-electron/native.cjs` by `pnpm build` (`vite.electron.config.ts`); every handler refuses a caller whose `event.senderFrame` URL is not the app's own page. The browser e2e and `pnpm ref` inject an in-memory bridge of the same shape (`test/t5-fake-bridge.ts`) before the app starts; `src/main.tsx` then runs the desktop platform over it.
+`electron/preload.cjs` exposes `info`, `libraries`, `store.{list, read, create, write, rename}` and `watch`; T4 adds `store.{mkdir, move, delete, restore, listTrash, purge, transfer}` (test/T4-CONTRACT.md "The bridge"), `list` entries may carry `unsupported: true`, and `libraries()` reports Shared status `online | offline | no-host | unauthorized` (probed on every call; the page asks every 4 s) (test/T5-CONTRACT.md, "The bridge"). The main process handles them in `src/native/ipc.ts` over the T3 Local store, bundled to `dist-electron/native.cjs` by `pnpm build` (`vite.electron.config.ts`); every handler refuses a caller whose `event.senderFrame` URL is not the app's own page. The browser e2e and `pnpm ref` inject an in-memory bridge of the same shape (`test/t5-fake-bridge.ts`) before the app starts; `src/main.tsx` then runs the desktop platform over it.
 
 ## Environment variables (main process, unpackaged only)
 - `DISTILL_E2E=1`: the main-process hook above.
 - `DISTILL_DEV_URL=http://localhost:1420/`: load the shell from the Vite dev server (loopback http only).
+- T4, with `DISTILL_E2E=1` only: `DISTILL_NETTING_URL` (loopback, e.g. the fake Netting server's `http://127.0.0.1:<port>/v1`) and `DISTILL_NETTING_TOKEN` give Shared libraries their host. Without them every Shared library is `no-host`. The token stays in the main process's memory.

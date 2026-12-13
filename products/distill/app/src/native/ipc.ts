@@ -146,14 +146,13 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     await (await storeFor(l)).purge(t);
     return null;
   });
-  // Share / Make local: the copy lands in the target first, then the note leaves the source (to its trash; a Local
-  // source's trash copy is removed too, A, since the note lives on in the other library).
+  // Share / Make local: the copy lands in the target first, then the note leaves the source (src/store/transfer.ts).
   handle("distill:store:transfer", z.tuple([lib, relPath, lib, relPath]), async ([a, p, b, q]) => {
     if (!/\.md$/i.test(p) || !/\.md$/i.test(q)) throw new StoreError("bad-path", q);
     const src = await entryFor(a);
     const dst = await entryFor(b);
     if (a === b) return src.store.move(p, q);
-    return transferNote(src.store, p, dst.store, q, { purgeSource: src.scope === "local" });
+    return transferNote(src.store, p, dst.store, q, { source: src.scope === "local" ? "purge" : "set-aside" });
   });
   // Subscription ids are the page's own (w1, w2 …): the map is keyed by the sender too, so one window can never close or
   // replace another window's watcher (review r1 item 7).
