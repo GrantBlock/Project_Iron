@@ -42,6 +42,8 @@ export function installFakeBridge4(seed: T4Seed): void {
   let counter = 0;
   const newRev = () => `rev-${++counter}`;
   let host: T4Seed["host"] = seed.host;
+  let hold = false;
+  let release: () => void = () => undefined;
   const ops: Op[] = [];
   const listCalls: { library: string; folder: string }[] = [];
   const watchers = new Map<string, Set<(e: Evt) => void>>();
@@ -226,6 +228,13 @@ export function installFakeBridge4(seed: T4Seed): void {
       const b = gate(toLib);
       checkName(toPath);
       log({ op: "transfer", library: fromLib, path, to: toPath, toLibrary: toLib });
+      if (hold) {
+        // Round 2: a slow copy. The source's revision is taken now; if the note changed by the time the copy is "done", the
+        // transfer stops with `invalid` and changes nothing (test/T4-CONTRACT.md "Round 2", rule 1).
+        const rev0 = a.files.get(path)?.rev;
+        await new Promise<void>((r) => (release = r));
+        if (a.files.get(path)?.rev !== rev0) fail("invalid", "the note changed while it was being copied");
+      }
       moveNote(a, path, toPath, b);
       emit(toLib, { type: "create", path: toPath });
       return { path: toPath };
@@ -276,6 +285,11 @@ export function installFakeBridge4(seed: T4Seed): void {
       return btoa(s);
     },
     setHost: (m: T4Seed["host"]) => void (host = m),
+    holdTransfers: () => void (hold = true),
+    releaseTransfer: () => {
+      hold = false;
+      release();
+    },
     external: (lib: string, p: string, text: string) => {
       const l = get(lib);
       const had = l.files.has(p);
@@ -301,6 +315,8 @@ interface Api {
   text(lib: string, p: string): string | null;
   base64(lib: string, p: string): string | null;
   setHost(m: HostMode): void;
+  holdTransfers(): void;
+  releaseTransfer(): void;
   external(lib: string, p: string, text: string): void;
   externalDelete(lib: string, p: string): void;
 }
@@ -317,6 +333,9 @@ export function fake4(page: Page) {
     paths: (lib: string) => page.evaluate((l) => (window as unknown as Fake4).__fake4.paths(l), lib),
     text: (lib: string, p: string) => page.evaluate((a) => (window as unknown as Fake4).__fake4.text(a.lib, a.p), { lib, p }),
     base64: (lib: string, p: string) => page.evaluate((a) => (window as unknown as Fake4).__fake4.base64(a.lib, a.p), { lib, p }),
+    /** Round 2: the next `transfer` waits (a slow host) until `releaseTransfer`; it then stops with `invalid` if the source changed meanwhile. */
+    holdTransfers: () => page.evaluate(() => (window as unknown as Fake4).__fake4.holdTransfers()),
+    releaseTransfer: () => page.evaluate(() => (window as unknown as Fake4).__fake4.releaseTransfer()),
     setHost: (m: HostMode) => page.evaluate((x) => (window as unknown as Fake4).__fake4.setHost(x), m),
     external: (lib: string, p: string, text: string) => page.evaluate((a) => (window as unknown as Fake4).__fake4.external(a.lib, a.p, a.text), { lib, p, text }),
     externalDelete: (lib: string, p: string) => page.evaluate((a) => (window as unknown as Fake4).__fake4.externalDelete(a.lib, a.p), { lib, p }),

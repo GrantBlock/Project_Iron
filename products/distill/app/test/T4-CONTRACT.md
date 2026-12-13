@@ -75,3 +75,23 @@ Top to bottom in `[data-col="left"]`: `app-header` (T1) · `new-note` (button na
 
 ## Not covered
 Phone layout (T13), search and tags contents (T7, T6), real Jolt calls and the Jolt picker (T9), offline queue and cache (T8), folder rename/delete/move (A), keyboard drag, multi-select, undo of a move, the marker's look (only its presence).
+
+## Round 2 (review r1, Lydia, Planner-approved)
+Tests for Farengar's must-fix 1 and should-fix 2-6 (`../reviews/T4-review-r1.md`), written before the code. No existing assertion changed. Planner's (A) choices until Grant answers the review's two questions: **(a)** after Share / Make local the Local source goes to the **Local trash** (restorable), not purged; **(b)** a note whose `.assets/` holds a symlink or goes deeper than the 32-level cap is **refused**.
+
+| File | Runs | Covers |
+| --- | --- | --- |
+| `test/t4-transfer-r2.test.ts` | `pnpm test` | `transferNote` rules 1-4 (real Local store, fake Netting) |
+| `test/t4-ipc-move.test.ts` | `pnpm test` | rule 6 |
+| `e2e/t4-round2.spec.ts` | `pnpm e2e` | rules 1 (editor side), 3, 5 on the T4 fake bridge |
+| `e2e-electron/t4-round2.spec.ts` | `xvfb-run -a pnpm e2e:electron` | rules 2 (notice text), 4 on real disk and the fake host |
+| helper `test/t4-fake-bridge.ts` | | adds `holdTransfers()` / `releaseTransfer()` (a slow host); a released transfer rejects `invalid: the note changed while it was being copied` if the source note's revision moved meanwhile |
+
+1. **Source changed during a transfer.** Before the source leaves, `transferNote` reads it again (the note and every `.assets/` file) and compares with what it copied. If anything differs it **rolls the target back** (A: not "keep both": a second, older copy would only confuse) and rejects `StoreError("invalid")` whose message contains "changed". The source is untouched (newer text, all files, not in the trash, not set aside); the target holds nothing live and nothing in its trash list. No retry inside; the user Shares again. The sidebar shows the notice (contains "changed"), does not retarget, and the open tab keeps its path and the newer text (it is not reloaded from the target). Applies to Local and Shared sources.
+2. **Host down or failing mid-transfer.** The source is untouched. A rolled-back target file leaves no live path and no row in `listTrash()` (Shared has no purge: roll back by moving under a hidden folder such as `.distill/transferred/`, not by `delete`). If the rollback cannot reach the host, a retry later must still succeed: a target `.assets/` with **no note** whose files match the source byte for byte is carried on over (A). Other bytes there are never overwritten: `exists`, and the message names the assets folder (`Pump.assets`, shown in the notice as that folder, not as "“Pump.md” already exists").
+3. **Title-driven rename, two tabs of one note.** `answerRename` retargets every tab of the note (like the sidebar's own rename), with no write to the old path; later saves from any of them go to the new file and end clean. Recent, Pinned and `selected` are rekeyed (`state().sidebar`).
+4. **Share leaves the Local source in the Local trash, after a read-back.** New option `source: "trash"` for `transferNote` (the IPC uses it for a Local source): the note and `.assets/` go to `.distill/trash/…` like a delete and `restore` brings them back to the original path. `"purge"` keeps its meaning (Hrongar's unit test stays valid). Before the source leaves, the target's note and every attachment are read back and compared with the source; a mismatch rolls the target back and rejects `invalid` (source untouched, not in the trash). A symlink (file or folder) in `.assets/`, or folders deeper than 32 levels, reject `bad-path` before anything is copied; the notice reads "Not moved" and names the attachments (`.assets`). Make local keeps its Shared set-aside.
+5. **Delete flushes first.** `deleteNote` flushes the open tab (like move, rename, transfer) before `store.delete`; text typed under 400 ms earlier is in the trashed copy and comes back on Restore. A tab that cannot be saved stops the delete with a notice (A).
+6. **IPC `distill:store:move`** refuses a target not ending `.md` with `bad-path: <target>`, nothing moved, as `rename` does.
+
+**Existing assertions that rule 4 makes false (not edited; Planner to approve a change):** `e2e-electron/t4-sidebar.spec.ts` "[T4-1] share, make local, delete and restore …": `expect(trashed).toHaveLength(1)` and the final `expect(c.diskTrash()).toEqual([])` (Share now leaves its own trash copy of `Projects/Pump skid notes.md`); `src/store/transfer.test.ts` stays valid (it uses `"purge"`).
