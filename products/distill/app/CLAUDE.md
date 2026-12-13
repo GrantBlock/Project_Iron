@@ -6,7 +6,7 @@ Electron (Node main process) + React 18 + TypeScript (strict) + Vite. Package ma
 ## Commands
 - `pnpm install` — install deps (downloads Electron)
 - `pnpm dev` — Vite dev server on :1420 (`/` the desktop entry, `/web.html` the web entry)
-- `pnpm build` — typecheck + `vite build` of `index.html` to `dist/` (loaded by Electron through `distill://app/`)
+- `pnpm build` — typecheck + `vite build` of `index.html` to `dist/` (loaded by Electron through `distill://app/`) + the main-process bundle `src/native/ipc.ts` → `dist-electron/native.cjs` (`vite.electron.config.ts`, T5)
 - `pnpm build:web` — the web entry `web.html` → `src/web/main.tsx` to `dist-web/` (`vite.web.config.ts`)
 - `pnpm test` — Vitest (`src/**/*.test.ts(x)`; `vitest.config.ts` keeps `new URL(.., import.meta.url)` a file: URL in tests)
 - `pnpm lint` — ESLint (flat config, typescript-eslint)
@@ -21,8 +21,10 @@ Electron (Node main process) + React 18 + TypeScript (strict) + Vite. Package ma
 - `src/App.tsx` — the design's empty frame: header `app-header` (mark, "Distill", empty `tablist`, `New tab`, `Search`, `sync-pill`), columns `data-col` + `data-testid="col-*"` left 280 px | view | right 300 px, sidebars collapse to 44 px strips (`collapse-left`, `collapse-right`, `aria-expanded`), status bar `status-bar`, Appearance dialog (System, Light, Dark, Aura)
 - `src/ds/DistillMark.tsx` — `design/app-icons/Distill/black-on-transparent/distill-icon-512.svg` inline, path data verbatim, `fill="currentColor"`, `data-testid="distill-mark"`; never an image file, never redrawn
 - `src/shell/` — `prefs.ts` (`distill.theme`, `distill.aura`; default system / sage), `refState.ts` (`window.__distill.state()`, `reference/HOOK.md`), `shell.css` (app tokens per theme, `--distill-accent: #5C7474` in every theme, the design's sizes), `aura.css` (14 grounds)
-- `src/platform/` — `types.ts` (`Platform`: `info()`), `desktop.ts` (over `window.distill`), `web.ts` (stub; anything but `info()` throws "not available on web")
-- `electron/` — `main.cjs` (window titled Distill, `distill://` protocol serving `dist/`, `__distillMain` with `DISTILL_E2E=1` unpackaged, `DISTILL_DEV_URL`), `preload.cjs` (`window.distill.info()`), `icons/` (byte copies of `design/app-icons/Distill/white-on-slate/`)
+- `src/platform/` — `types.ts` (`Platform`: `info()`, `libraries()`, `store.*`, `watch()`), `desktop.ts` (over `window.distill`, replies checked with zod), `web.ts` (stub; anything but `info()` throws "not available on web")
+- `src/editor/` (T5) — `workspace.ts` (tabs, the one CodeMirror view, autosave through the store, attachments, rename question, external changes), `livePreview.ts` + `markdownExt.ts` (CodeMirror 6 + `@lezer/markdown` live preview), `autosave.ts`, `save.ts`, `assets.ts`, `stats.ts` (pure, Vitest), `EditorArea.tsx`, `TabStrip.tsx`, `commands.ts`, `editor.css`
+- `src/native/` — main-process TypeScript: `libraries.ts` (T3), `ipc.ts` (T5: the IPC over the T3 store, `event.senderFrame` checked), bundled to `dist-electron/`
+- `electron/` — `main.cjs` (window titled Distill, `distill://` protocol serving `dist/`, `__distillMain` with `DISTILL_E2E=1` unpackaged, `DISTILL_DEV_URL`, loads `dist-electron/native.cjs`), `preload.cjs` (`window.distill`: `info`, `libraries`, `store`, `watch`), `icons/` (byte copies of `design/app-icons/Distill/white-on-slate/`)
 - Tests by Lydia (never edit): `e2e/`, `e2e-electron/`, `src/t1-*.test.ts`, `src/platform/t1-platform.test.ts`, `reference/fixture.ts`, `reference/targets.ts`, `reference/specs/`, `reference/SPECS.md`, `test/CONTRACT-TESTS.md`
 
 ## Rules
