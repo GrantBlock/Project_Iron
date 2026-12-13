@@ -3,7 +3,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { coreClient, uniq } from "../e2e/fakes-control";
-import { PNG_BYTES, agentCall, callLog, cancelBtn, cardNamed, cardNames, cards, clickCount, countClicks, liveMode, pendingRequests, picker, pickerTitle, selectBtn, settled, tab, tabNames } from "../e2e/t8-helpers";
+import { PNG_BYTES, agentCall, callLog, cancelBtn, cardNamed, cardNames, cards, countClicks, liveMode, pendingRequests, picker, pickerTitle, selectBtn, settled, tab, tabNames } from "../e2e/t8-helpers";
 import { blockedStub, maskedStub, mkClip } from "../e2e/t6-helpers";
 import { createReferenceHost } from "../test/reference-host/host";
 import { JoltForbidden, JoltUnauthorized, createJoltClient } from "../../client/src/index";
@@ -109,10 +109,10 @@ test("a Shared file comes back in 2 clicks with a localPath that can be read; th
     const item = await frag.client.put({ blob: PNG_BYTES, name, scope: "shared", folder: `/T8/${dir}` });
     const run = frag.addPhoto();
     const win = await pickerPage(app, run.requestId);
-    await countClicks(win);
+    const clicks_win = await countClicks(win);
     await cardNamed(win, name).click();
     await selectBtn(win).click();
-    expect(await clickCount(win)).toBe(2);
+    expect(clicks_win.count()).toBe(2);
     const res = await settled(run.result);
     expect(res.status).toBe("ok");
     expect(res.items![0]).toMatchObject({ kind: "item", item: { id: item.id, name, scope: "shared" } });
@@ -145,20 +145,20 @@ test("a clip comes back in 2 clicks (text: in the clip; image: with a readable l
     await expect(cards(win)).toHaveCount(2);
     expect(await win.content()).not.toContain(masked.id);
     expect(await win.content()).not.toContain(blocked.id);
-    await countClicks(win);
+    const clicks_win = await countClicks(win);
     await cards(win).filter({ has: win.locator(`xpath=self::*[@data-item-id='${text.id}']`) }).click();
     await selectBtn(win).click();
-    expect(await clickCount(win)).toBe(2);
+    expect(clicks_win.count()).toBe(2);
     const res = await settled(run.result);
     expect(res.items![0]).toMatchObject({ kind: "clip", clip: { id: text.id, content: text.content } });
     expect(JSON.stringify(res)).not.toMatch(new RegExp(`${masked.id}|${blocked.id}`));
 
     const run2 = shatter.openFile();
     const win2 = await pickerPage(app, run2.requestId);
-    await countClicks(win2);
+    const clicks_win2 = await countClicks(win2);
     await win2.locator(`[data-testid="picker-card"][data-item-id="${img.id}"]`).click();
     await selectBtn(win2).click();
-    expect(await clickCount(win2)).toBe(2);
+    expect(clicks_win2.count()).toBe(2);
     const res2 = await settled(run2.result);
     expect(res2.items![0]).toMatchObject({ kind: "clip", clip: { id: img.id } });
     expect(new Uint8Array(readFileSync(res2.localPath!))).toEqual(PNG_BYTES);

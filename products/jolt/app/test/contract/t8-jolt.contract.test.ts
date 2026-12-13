@@ -433,12 +433,14 @@ describe("put: no UI, only inside what the user granted at registration", () => 
     expectError(await post(agent.url, "/v1/jolt/put", { name, scope: "shared", folder: "/T8", contentBase64: b64("x") }, { token }), 403, "not_granted");
   });
 
-  it("grants: [] grants nothing; grants omitted keeps the T2 behaviour (no restriction)", async () => {
+  // UPDATED T8 r1 (Planner: omitted grants = none): omitted used to mean unrestricted in live mode.
+  it("grants: [] and grants omitted both grant nothing (Planner, A): put is 403 not_granted, list still works", async () => {
     const none = await register("frag", []);
     expectError(await post(agent.url, "/v1/jolt/put", { name: "x.md", scope: "shared", folder: "/T8", contentBase64: b64("x") }, { token: none }), 403, "not_granted");
-    const legacy = await register("shatter");
-    const r = await post(agent.url, "/v1/jolt/put", { name: `${uid("leg")}.md`, scope: "shared", folder: "/T8/legacy", contentBase64: b64("x") }, { token: legacy });
-    expect(r.status).toBe(200);
+    const omitted = await register("shatter");
+    expectError(await post(agent.url, "/v1/jolt/put", { name: "x.md", scope: "shared", folder: "/T8/omitted", contentBase64: b64("x") }, { token: omitted }), 403, "not_granted");
+    expectError(await post(agent.url, "/v1/jolt/put", { name: "x.md", scope: "local", folder: join(agent.localRoot, "Jolt"), contentBase64: b64("x") }, { token: omitted }), 403, "not_granted");
+    expect((await get(agent.url, "/v1/jolt/list", { token: omitted })).status).toBe(200);
   });
 
   it("a name with a slash, a backslash or nothing is 400", async () => {

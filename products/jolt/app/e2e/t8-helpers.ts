@@ -50,17 +50,20 @@ export const cancelBtn = (p: Page): Locator => p.getByTestId("picker-cancel");
 export const tabNames = async (p: Page): Promise<string[]> => (await tabs(p).allTextContents()).map((t) => t.trim());
 export const cardNames = async (p: Page): Promise<string[]> => (await p.getByTestId("picker-card-name").allTextContents()).map((t) => t.trim());
 
-/** Counts the user's real clicks in the page from now on (isTrusted mouse clicks, double-click counted as two). Read with clickCount(). */
-export async function countClicks(p: Page): Promise<void> {
-  await p.evaluate(() => {
-    const w = window as unknown as { __t8clicks?: number };
-    w.__t8clicks = 0;
+let clickProbes = 0;
+/** Counts the user's real clicks in the page from now on (isTrusted mouse clicks, a double-click counts as two). The count lives in this
+ *  Node process (exposeFunction), so it can be read after the page has closed itself. Read it with `.count()`. */
+export async function countClicks(p: Page): Promise<{ count: () => number }> {
+  let n = 0;
+  const name = `__t8click${clickProbes++}`;
+  await p.exposeFunction(name, () => void n++);
+  await p.evaluate((fn) => {
     document.addEventListener("click", (e) => {
-      if (e.isTrusted) w.__t8clicks = (w.__t8clicks ?? 0) + 1;
+      if (e.isTrusted) (window as unknown as Record<string, () => void>)[fn]!();
     }, true);
-  });
+  }, name);
+  return { count: () => n };
 }
-export const clickCount = (p: Page): Promise<number> => p.evaluate(() => (window as unknown as { __t8clicks?: number }).__t8clicks ?? 0);
 
 /** Wait until the host call settles (or fail after `ms`). */
 export async function settled<T>(result: Promise<T>, ms = 8000): Promise<T> {
