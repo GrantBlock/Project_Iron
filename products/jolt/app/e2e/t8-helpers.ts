@@ -13,11 +13,11 @@ export type J = Record<string, unknown>;
 export async function agentCall(base: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: Record<string, any> }> {
   const res = await fetch(base + path, { method, headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
-  let json: unknown;
+  let json: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
     json = JSON.parse(text);
   } catch {
-    json = text;
+    json = text as never;
   }
   return { status: res.status, json };
 }
