@@ -31,6 +31,8 @@ export interface ExplorerSource {
   saveMemory(m: ExplorerMemory): void;
   /** Electron: Add files through the native dialog. Absent: the page's own <input type="file">. */
   pick?: () => Promise<PickedFile[]>;
+  /** T9b, Electron: Add photos (`multiple`) / Add snip through the main process's image dialog. Absent: the page's own input. */
+  pickImages?: (multiple: boolean) => Promise<PickedFile[]>;
   /** Electron: Download through the native save dialog. Absent: an <a download>. */
   saveFile?: (name: string, bytes: Uint8Array) => Promise<void>;
   /** Electron: resolveConflict's window requests. */
@@ -81,6 +83,7 @@ export async function bridgeSource(win: Window = window): Promise<ExplorerSource
     memory,
     saveMemory: (m) => void explorer.save(m).catch(() => undefined),
     pick: () => files.pick(),
+    pickImages: files.pickImages ? (multiple) => files.pickImages({ multiple }) : undefined,
     saveFile: async (name, bytes) => void (await files.save({ name, bytes })),
     conflicts: conflict ? { onRequest: (cb) => conflict.onRequest(cb), answer: (id, c) => conflict.answer(id, c) } : undefined,
   };

@@ -31,7 +31,7 @@ const TYPE_NAMES: Record<string, string> = {
   webp: "WebP image",
   svg: "SVG image",
   pdf: "PDF document",
-  zip: "ZIP archive",
+  zip: "Zip file",
   jolt: "Jolt file",
 };
 

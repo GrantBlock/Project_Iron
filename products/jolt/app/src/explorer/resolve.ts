@@ -11,7 +11,8 @@ import { copyName } from "./format";
 import { canMerge, lineDiff, merge3 } from "./merge";
 import { join, nameOf, parentOf } from "./paths";
 
-export type ConflictChoice = "copy" | "merge" | "overwrite" | "cancel";
+export type ConflictChoice = "copy" | "merge" | "overwrite" | "cancel" | "update";
+/** The choices of a plain file (resolveConflict over IPC); a .jolt's window (T9b, the page only) offers update, merge and cancel. */
 export const CONFLICT_CHOICES: readonly ConflictChoice[] = ["copy", "merge", "overwrite", "cancel"];
 
 /** One side as the window shows it. */
@@ -34,6 +35,8 @@ export interface ConflictView {
   /** Merge is possible, or why not (the reason mentions binary). */
   merge: { ok: true } | { ok: false; reason: string };
   diff?: { op: "=" | "-" | "+"; text: string }[];
+  /** T9b: a .jolt (ISSUES 4): the window offers Update, Merge and Cancel only, and shows no text diff. */
+  jolt?: boolean;
 }
 
 export interface ConflictCase {

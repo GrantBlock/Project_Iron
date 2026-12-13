@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // mergeJolt: a three-way merge of two versions of one .jolt, path by path (format/test/CONTRACT.md "mergeJolt").
 import { JoltFormatError, type Limits } from "./errors";
-import { readAny, writeJolt } from "./jolt";
+import { readArchive, writeJolt } from "./jolt";
 import type { Manifest, ManifestItem } from "./manifest";
 import { pathKey } from "./paths";
 
@@ -17,7 +17,7 @@ const equal = (a: Uint8Array, b: Uint8Array): boolean => {
 };
 
 function joltOf(bytes: Uint8Array, limits?: Partial<Limits>) {
-  const r = readAny(bytes, { limits });
+  const r = readArchive(bytes, { limits });
   if (!r.isJolt) throw new JoltFormatError("not_jolt", "a plain zip cannot be merged");
   return { manifest: r.manifest, files: new Map(r.entries.map((e) => [e.path, e.bytes!])) };
 }

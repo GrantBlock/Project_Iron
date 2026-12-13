@@ -13,6 +13,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Device, Item } from "../contract";
 import { ApiError, type SharedApi } from "./api";
+import { addEntries, mergeJolt } from "../../../format/src/index";
+import { MAX_ARCHIVE_BYTES, MAX_IMAGE_BYTES, archiveItems, assetPaths, cleanName, isArchiveName, isImageName, locate, openArchiveBytes, refusalText, withBytes, type ArchiveSummary, type OpenArchive } from "./archive";
 import { findClashes, resolveClash, type ClashChoice } from "./clash";
 import { copyName, dateText, deviceNames, fromLabel, itemFrom, sortItems, fileKind, type DeviceNames, type SortKey } from "./format";
 import { emptyMemory, frequentList, historyList, isPinned, recordOpen, togglePin, type ExplorerMemory } from "./frequent";
@@ -83,6 +85,11 @@ export interface DragLoad {
 }
 
 export const READ_ONLY_TEXT = "Other devices are read only in this version: nothing was changed.";
+/** T9b: inside an archive (A): a generic one is read-only; an app session takes Add photos / Add snip only in Run 1. */
+export const ARCHIVE_READ_ONLY_TEXT = "This archive is read-only: Jolt adds photos and snips to an app session only.";
+export const SESSION_READ_ONLY_TEXT = "Read-only inside a session archive in this version: use Add photos or Add snip.";
+/** At most this many archives stay open in memory for Back and Forward (A). */
+const MAX_OPEN_ARCHIVES = 4;
 export const OFFLINE_TEXT = "Netting is offline: nothing was copied. Try again when it is back.";
 /** A placeholder file the page writes and trashes to make an empty folder on This PC (the Agent has no local mkdir, ISSUES 21). */
 export const FOLDER_PLACEHOLDER = ".jolt-new-folder";
@@ -150,6 +157,9 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const loads = useRef(new Map<string, number>());
+  // T9b: the archives opened like folders, by the Shared path of the file; a location under one is read from its bytes.
+  const archives = useRef(new Map<string, OpenArchive>());
+  const [, setArchiveTick] = useState(0);
 
   const [memory, setMemory] = useState<ExplorerMemory>(() => source?.memory ?? emptyMemory());
   const [devNames, setNames] = useState<DeviceNames>(() => new Map());
@@ -236,6 +246,12 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   /** A folder's items with `path` = their location (`pc-1:/a/b.txt` for a PC); `stale`: a device's last-known list. */
   const listLoc = useCallback(
     async (loc: string): Promise<{ items: Item[]; stale?: boolean }> => {
+      const inArchive = locate(archives.current, loc);
+      if (inArchive) {
+        const items = archiveItems(inArchive.archive, inArchive.inner);
+        if (!items) throw new ApiError(404, "not_found", `There is no folder ${inArchive.inner} in ${nameOf(inArchive.archive.path)}.`);
+        return { items };
+      }
       const side = sideOfLoc(loc);
       if (side === "shared") return { items: await api.list(loc) };
       const pc = pcOf(loc)!;
@@ -250,6 +266,11 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   );
   const readLoc = useCallback(
     (loc: string): Promise<Uint8Array> => {
+      const inArchive = locate(archives.current, loc);
+      if (inArchive) {
+        const bytes = inArchive.archive.files.get(inArchive.inner);
+        return bytes ? Promise.resolve(bytes) : Promise.reject(new ApiError(404, "not_found", `${nameOf(loc)} is not in ${nameOf(inArchive.archive.path)}.`));
+      }
       const side = sideOfLoc(loc);
       if (side === "shared") return api.read(loc);
       if (side === "pc") return needLocal().read(innerOf(loc));
@@ -259,6 +280,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   );
   const writeLoc = useCallback(
     async (loc: string, bytes: Uint8Array): Promise<void> => {
+      if (locate(archives.current, loc)) throw new ApiError(403, "read_only", ARCHIVE_READ_ONLY_TEXT);
       const side = sideOfLoc(loc);
       if (side === "shared") await api.put(loc, bytes);
       else if (side === "pc") await needLocal().write(innerOf(loc), bytes);
@@ -268,6 +290,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   );
   const mkdirLoc = useCallback(
     async (loc: string): Promise<void> => {
+      if (locate(archives.current, loc)) throw new ApiError(403, "read_only", ARCHIVE_READ_ONLY_TEXT);
       const side = sideOfLoc(loc);
       if (side === "shared") await api.mkdir(loc);
       else if (side === "pc") {
@@ -282,6 +305,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   );
   const trashLoc = useCallback(
     async (loc: string): Promise<void> => {
+      if (locate(archives.current, loc)) throw new ApiError(403, "read_only", ARCHIVE_READ_ONLY_TEXT);
       const side = sideOfLoc(loc);
       if (side === "shared") {
         const t = await api.trash(loc);
@@ -523,7 +547,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       const t = navigateActive(s.t, path);
       return t === s.t ? s : { ids: s.ids, t };
     });
-    if (path !== currentRef.current && !isRoot(path)) setMemory((m) => recordOpen(m, toActive(path)));
+    // An archive and its folders add nothing to History or Frequent (A, T9b).
+    if (path !== currentRef.current && !isRoot(path) && !locate(archives.current, path)) setMemory((m) => recordOpen(m, toActive(path)));
     setQuery("");
   }, []);
   /** T8: show the Shared item at `path` (its folder in front, the item selected). */
@@ -560,9 +585,72 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     });
   }, []);
 
+  const fail = useCallback(
+    (e: unknown, what: string) => {
+      if (e instanceof ApiError && e.code === "offline") return;
+      warn(`${what}: ${textOf(e)}`);
+    },
+    [warn],
+  );
+
+  // ---- T9b: archives open like folders ----
+  /** A .jolt or .zip file of Shared (not one inside an archive) opens like a folder. */
+  const opensAsArchive = useCallback(
+    (item: Item): boolean => item.kind === "file" && isArchiveName(item.name) && sideOfLoc(item.path) === "shared" && !locate(archives.current, item.path),
+    [sideOfLoc],
+  );
+  const putArchive = useCallback((a: OpenArchive) => {
+    const map = archives.current;
+    map.delete(a.path);
+    map.set(a.path, a);
+    for (const p of map.keys()) {
+      if (map.size <= MAX_OPEN_ARCHIVES) break;
+      if (p !== a.path && !under(currentRef.current, p)) map.delete(p);
+    }
+    setArchiveTick((n) => n + 1);
+  }, []);
+  /** The lists of an archive's folders the page knows, read again from its bytes. */
+  const relistArchive = useCallback(
+    (path: string) => {
+      for (const p of [...cache.current.keys()]) if (p === path || p.startsWith(`${path}/`)) void load(p);
+      if (under(currentRef.current, path)) void load(currentRef.current);
+    },
+    [load],
+  );
+  /** Reads the file once (GET), at the version of the folder's last listing; a refused archive shows an alert and opens nothing. */
+  const openArchive = useCallback(
+    async (item: Item) => {
+      if (offlineRef.current) {
+        warn(`Netting is offline: ${item.name} cannot be opened until it is back.`);
+        return;
+      }
+      if (item.size > MAX_ARCHIVE_BYTES) {
+        warn(`Jolt can't open ${item.name}: it is larger than Jolt reads at once (512 MB).`);
+        return;
+      }
+      let a: OpenArchive;
+      try {
+        const bytes = await api.read(item.path);
+        a = openArchiveBytes(item, bytes, item.version);
+      } catch (e) {
+        if (e instanceof ApiError) fail(e, `Open ${item.name}`);
+        else warn(refusalText(item.name, e));
+        return;
+      }
+      for (const p of [...cache.current.keys()]) if (p === item.path || p.startsWith(`${item.path}/`)) cache.current.delete(p);
+      putArchive(a);
+      go(item.path);
+    },
+    [api, fail, warn, go, putArchive],
+  );
+
   // ---- selection ----
   const clickItem = useCallback(
     (item: Item, mods: { ctrl: boolean; shift: boolean; selectOnly?: boolean }) => {
+      if (opensAsArchive(item) && !mods.ctrl && !mods.shift && !mods.selectOnly) {
+        void openArchive(item);
+        return;
+      }
       if (item.kind === "folder" && !mods.ctrl && !mods.shift && !mods.selectOnly) {
         // A plain click opens a folder, always (contract section 3); Ctrl-click selects it without opening (section 4).
         go(item.path);
@@ -588,7 +676,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         setSelection([item.name]);
       }
     },
-    [go],
+    [go, opensAsArchive, openArchive],
   );
 
   // ---- writes (Shared: never while offline; another device: never) ----
@@ -600,19 +688,11 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     [load],
   );
 
-  const fail = useCallback(
-    (e: unknown, what: string) => {
-      if (e instanceof ApiError && e.code === "offline") return;
-      warn(`${what}: ${textOf(e)}`);
-    },
-    [warn],
-  );
-
   const listed = (folder: string) => cache.current.get(folder) ?? [];
   /** The folder in front cannot be written: Shared while Netting is unreachable, or another device (read only). */
   const frontBlocked = useCallback(() => {
     const side = sideOfLoc(currentRef.current);
-    return side === "device" || (side === "shared" && offlineRef.current);
+    return side === "device" || (side === "shared" && offlineRef.current) || !!locate(archives.current, currentRef.current);
   }, [sideOfLoc]);
 
   const commitName = useCallback(
@@ -714,6 +794,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     (mode: "cut" | "copy") => {
       const items = selectedRef.current;
       if (items.length === 0) return;
+      if (locate(archives.current, items[0]!.path)) {
+        warn(ARCHIVE_READ_ONLY_TEXT);
+        return;
+      }
       if (mode === "cut" && sideOfLoc(items[0]!.path) === "device") {
         warn(READ_ONLY_TEXT);
         return;
@@ -784,6 +868,144 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       });
     },
     [api, fail, showConflict],
+  );
+
+  // ---- T9b: Add photos / Add snip into an app-session .jolt, and its Conflict window (Update / Merge / Cancel) ----
+  const saving = useRef(false);
+
+  /** A .jolt save answered 409: Update (newest manifest.modified wins), Merge (mergeJolt) or Cancel (test/T9b-CONTRACT.md). */
+  const joltConflict = useCallback(
+    async (a: OpenArchive, mine: Uint8Array, current: Item, what: string): Promise<void> => {
+      const name = nameOf(a.path);
+      let theirs: Uint8Array;
+      let theirsArc: OpenArchive;
+      let mineArc: OpenArchive;
+      try {
+        theirs = await api.read(a.path);
+      } catch (err) {
+        fail(err, what);
+        return;
+      }
+      try {
+        theirsArc = openArchiveBytes(a.item, theirs, current.version);
+        mineArc = openArchiveBytes(a.item, mine, a.version);
+      } catch (err) {
+        warn(refusalText(name, err));
+        return;
+      }
+      const view: ConflictView = {
+        path: a.path,
+        mine: { name, size: mine.byteLength, modifiedAt: mineArc.modified, from: fromLabel(thisPcRef.current, "jolt") },
+        theirs: { name, size: theirs.byteLength, modifiedAt: theirsArc.modified, from: itemFrom(current, namesRef.current) },
+        merge: { ok: true },
+        jolt: true,
+      };
+      let again: { a: OpenArchive; mine: Uint8Array; current: Item } | null = null;
+      await showConflict(view, async (choice) => {
+        if (choice === "cancel") return;
+        try {
+          if (choice === "update") {
+            if (Date.parse(mineArc.modified) > Date.parse(theirsArc.modified)) {
+              // Mine is newer: only the version shown goes to Trash, then mine is written as a new file.
+              const now = await api.stat(a.path);
+              if (now.version !== current.version) throw new ApiError(409, "conflict", `${name} was saved again while the window was open. Nothing was replaced.`, now);
+              const t = await api.trash(a.path);
+              setTrashLog((log) => [{ id: t.id, name, path: a.path }, ...log]);
+              const item = await api.put(a.path, mine);
+              putArchive(withBytes(a, mine, item.version));
+              say(`${name}: your version is newer and was saved; the other one is in Trash.`);
+            } else {
+              // Theirs is newer (or as new): nothing is written; the view shows theirs (A: no history store for my change).
+              putArchive(withBytes(a, theirs, current.version));
+              say(`${name}: the other version is newer, so it is kept and shown. Your change was not saved.`);
+            }
+          } else if (choice === "merge") {
+            const device = namesRef.current.get(current.sourceDevice) ?? current.sourceDevice;
+            let merged: Uint8Array;
+            try {
+              merged = mergeJolt(a.bytes, mine, theirs, { theirDevice: device }).bytes;
+            } catch (err) {
+              if (!(err instanceof Error && "code" in err && err.code === "bad_name")) throw err;
+              merged = mergeJolt(a.bytes, mine, theirs, { theirDevice: "other PC" }).bytes;
+            }
+            try {
+              const item = await api.put(a.path, merged, current.version);
+              putArchive(withBytes(a, merged, item.version));
+              say(`${name}: both versions were merged.`);
+            } catch (err) {
+              if (!(err instanceof ApiError && err.code === "conflict" && err.current)) throw err;
+              // Saved again in between: the window opens again for the merge against the newest version.
+              again = { a: withBytes(a, theirs, current.version), mine: merged, current: err.current };
+            }
+          }
+        } catch (err) {
+          fail(err, choice === "update" ? "Update" : "Merge");
+        }
+        relistArchive(a.path);
+        afterWrite(parentOf(a.path));
+      });
+      const next = again as { a: OpenArchive; mine: Uint8Array; current: Item } | null;
+      if (next) await joltConflict(next.a, next.mine, next.current, what);
+    },
+    // joltConflict calls itself for a second 409 (the latest closure is the same function).
+    [api, fail, warn, say, showConflict, putArchive, relistArchive, afterWrite],
+  );
+
+  /** Writes the picked images into `assets/` of the app session in front, then one PUT with ifVersion (test/T9b-CONTRACT.md). */
+  const addToArchive = useCallback(
+    async (kind: "photo" | "snip", picked: PickedFile[]) => {
+      const what = kind === "photo" ? "Add photos" : "Add snip";
+      const at = locate(archives.current, currentRef.current);
+      if (!at || !at.archive.writable || offlineRef.current || picked.length === 0 || saving.current) return;
+      const list = kind === "snip" ? picked.slice(0, 1) : picked;
+      const names = list.map((f) => cleanName(f.name));
+      const bad = list.findIndex((f, i) => !isImageName(names[i]!) || f.bytes.byteLength > MAX_IMAGE_BYTES);
+      if (bad >= 0) {
+        warn(`${what}: “${list[bad]!.name}” is not an image Jolt adds (PNG, JPEG, GIF, WebP or BMP, at most 50 MB). Nothing was added.`);
+        return;
+      }
+      const a = at.archive;
+      const paths = assetPaths(a, names);
+      saving.current = true;
+      try {
+        let next: Uint8Array;
+        try {
+          next = addEntries(a.bytes, list.map((f, i) => ({ path: paths[i]!, bytes: f.bytes, kind })), { modified: new Date().toISOString() });
+        } catch (e) {
+          warn(`${what}: ${textOf(e)}`);
+          return;
+        }
+        try {
+          const item = await api.put(a.path, next, a.version);
+          putArchive(withBytes(a, next, item.version));
+          say(`${paths.length === 1 ? nameOf(paths[0]!) : `${paths.length} images`} added to ${nameOf(a.path)}.`);
+        } catch (e) {
+          if (e instanceof ApiError && e.code === "conflict" && e.current) await joltConflict(a, next, e.current, what);
+          else fail(e, what);
+        }
+        relistArchive(a.path);
+        afterWrite(parentOf(a.path));
+      } finally {
+        saving.current = false;
+      }
+    },
+    [api, fail, warn, say, putArchive, relistArchive, afterWrite, joltConflict],
+  );
+
+  /** Add photos (several) / Add snip (one): Electron asks the main process (image dialog); the browser build uses its input. */
+  const addImages = useCallback(
+    async (kind: "photo" | "snip"): Promise<"input" | "done"> => {
+      const at = locate(archives.current, currentRef.current);
+      if (!at?.archive.writable || offlineRef.current) return "done";
+      if (!source?.pickImages) return "input";
+      try {
+        await addToArchive(kind, await source.pickImages(kind === "photo"));
+      } catch (e) {
+        fail(e, kind === "photo" ? "Add photos" : "Add snip");
+      }
+      return "done";
+    },
+    [source, addToArchive, fail],
   );
 
   // ---- T4: copy and move across the sides (test/T4-CONTRACT.md section 4) ----
@@ -874,6 +1096,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
   const transfer = useCallback(
     async (items: Item[], target: string, how: { drag: true; shift: boolean } | { drag: false; cut: boolean }, opts: { share?: boolean } = {}): Promise<boolean> => {
       if (items.length === 0 || !isLocation(target)) return false;
+      if (locate(archives.current, target) || items.some((i) => locate(archives.current, i.path))) {
+        warn(ARCHIVE_READ_ONLY_TEXT);
+        return false;
+      }
       const src = sideOfLoc(items[0]!.path);
       const tgt = sideOfLoc(target);
       const d = how.drag ? decideDrag({ source: src, target: tgt, shift: how.shift }) : decidePaste({ source: src, target: tgt, cut: how.cut });
@@ -1100,6 +1326,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
         return false;
       }
       const items = selectedRef.current;
+      if (items.some((i) => locate(archives.current, i.path))) {
+        warn(ARCHIVE_READ_ONLY_TEXT);
+        return false;
+      }
       let ok = true;
       for (const item of items) {
         if (parentOf(item.path) === dest) continue;
@@ -1293,7 +1523,11 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     [sideOfLoc, offline, otherDevices],
   );
 
-  const writable = shownSide === "pc" || (shownSide === "shared" && !offline);
+  // T9b: the archive on screen (activePath's rule: only once its list is on screen).
+  const shownArchive = locate(archives.current, shown.path)?.archive ?? null;
+  const archive: ArchiveSummary | null = shownArchive ? { path: shownArchive.path, kind: shownArchive.kind, writable: shownArchive.writable } : null;
+  const readOnlyReason = shownArchive ? (shownArchive.writable ? SESSION_READ_ONLY_TEXT : ARCHIVE_READ_ONLY_TEXT) : null;
+  const writable = !shownArchive && (shownSide === "pc" || (shownSide === "shared" && !offline));
   const sel = selectedItems;
   const can = {
     back: canBack(nav),
@@ -1302,7 +1536,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     create: writable,
     add: writable,
     cut: writable && sel.length > 0,
-    copy: sel.length > 0,
+    copy: !shownArchive && sel.length > 0,
     paste: writable && !!clip,
     rename: writable && sel.length === 1,
     // Share to Netting is for This PC's items (T4): a copy into Shared /Inbox.
@@ -1311,6 +1545,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     download: shownSide !== "pc" && !stale && sel.length === 1 && sel[0]!.kind === "file",
     move: shownSide === "shared" && writable && sel.length > 0,
     restore: shownSide === "shared" && writable,
+    addImages: !!shownArchive?.writable && !offline,
   };
 
   return {
@@ -1402,6 +1637,13 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     download,
     addFiles,
     uploadFiles,
+    // T9b
+    archive,
+    readOnlyReason,
+    opensAsArchive,
+    openArchive,
+    addImages,
+    addToArchive,
   };
 }
 

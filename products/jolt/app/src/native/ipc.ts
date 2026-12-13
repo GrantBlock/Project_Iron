@@ -43,7 +43,7 @@ export interface BridgeDeps {
   /** T3: explorer.json. */
   explorer: ExplorerStore;
   /** T3: files on disk (files.ts). */
-  files: Pick<FilesBridge, "upload" | "pick" | "save">;
+  files: Pick<FilesBridge, "upload" | "pick" | "save"> & Partial<Pick<FilesBridge, "pickImages">>;
   /** T3: the answer side of resolveConflict's window (conflict.ts createConflictAsker). */
   conflict: { answer(id: unknown, choice: unknown): Promise<string | undefined> };
   /** T6: the clip history (clipboard.ts createClipboardMain). */
@@ -105,6 +105,10 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("explorer.save", (value) => deps.explorer.save(value));
   handle("files.upload", (args) => deps.files.upload(args));
   handle("files.pick", () => deps.files.pick());
+  handle("files.pickImages", (args) => {
+    if (!deps.files.pickImages) throw new Error("Add photos is not available.");
+    return deps.files.pickImages(args);
+  });
   handle("files.save", (args) => deps.files.save(args));
   handle("conflict.answer", (id, choice) => deps.conflict.answer(id, choice));
   // T6: clipboard.ts checks every argument; list and content never carry a stub's content.

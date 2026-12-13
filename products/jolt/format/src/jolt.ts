@@ -24,8 +24,8 @@ export interface ReadResult {
 
 const dec = new TextDecoder("utf-8", { fatal: true });
 
-/** Reads and tells whether the zip is a real .jolt (a valid manifest.json) or a plain zip with a synthesised manifest. */
-export function readAny(bytes: Uint8Array, opts: ReadOptions = {}): ReadResult & { isJolt: boolean } {
+/** readJolt plus `isJolt`: true for a real .jolt (a valid manifest.json), false for a plain zip with a synthesised manifest. */
+export function readArchive(bytes: Uint8Array, opts: ReadOptions = {}): ReadResult & { isJolt: boolean } {
   const raw = readZip(bytes, limitsOf(opts.limits));
   const files = raw.filter((r) => !r.folder);
   const manifestFile = files.find((r) => r.name === MANIFEST_PATH);
@@ -63,7 +63,7 @@ export function readAny(bytes: Uint8Array, opts: ReadOptions = {}): ReadResult &
 
 /** Reads a .jolt, or a plain zip as a generic one. Throws JoltFormatError (bad_zip, unsafe_path, duplicate_path, too_large, too_many_entries). */
 export function readJolt(bytes: Uint8Array, opts: ReadOptions = {}): ReadResult {
-  const { manifest, entries } = readAny(bytes, opts);
+  const { manifest, entries } = readArchive(bytes, opts);
   return { manifest, entries };
 }
 
@@ -96,7 +96,7 @@ export interface NewFile {
 /** Adds files to a .jolt: old entries kept byte for byte, `modified` set, `version` + 1, one item per new `assets/` file. */
 export function addEntries(bytes: Uint8Array, files: NewFile[], opts: { modified: string; limits?: Partial<Limits> }): Uint8Array {
   if (!isIsoDate(opts?.modified)) throw new JoltFormatError("bad_manifest", "modified is not an ISO 8601 date-time");
-  const old = readAny(bytes, { limits: opts.limits });
+  const old = readArchive(bytes, { limits: opts.limits });
   if (!old.isJolt) throw new JoltFormatError("not_jolt", "a plain zip has no manifest to update");
   for (const f of files) {
     checkPath(f?.path);

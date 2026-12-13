@@ -2,7 +2,7 @@
 // @netting/jolt-format: the .jolt file format (reader, writer, manifest schema, merge, export stub). Browser, Electron and Node safe.
 export { DEFAULT_LIMITS, JoltFormatError, type ErrorCode, type Limits } from "./errors";
 export { ManifestSchema, ItemSchema, kindOf, type Manifest, type ManifestItem, type JoltKind } from "./manifest";
-export { readJolt, writeJolt, addEntries, type Entry, type ReadOptions, type ReadResult, type WriteInput, type NewFile } from "./jolt";
+export { readJolt, readArchive, writeJolt, addEntries, type Entry, type ReadOptions, type ReadResult, type WriteInput, type NewFile } from "./jolt";
 export { mergeJolt, copyName, type MergeResult } from "./merge";
 export { isSafePath, MANIFEST_PATH } from "./paths";
 

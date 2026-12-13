@@ -22,7 +22,7 @@ import type { HostAppsSource } from "../picker/hostApps";
 import { ApprovalPrompt, useApprovals } from "../picker/Approval";
 import { SettingsView } from "../settings/Settings";
 import type { SettingsSource } from "../settings/source";
-import { AddressBar, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
+import { AddressBar, ArchiveNote, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
 
 /** T1: one folder tab, Shared at the root of Netting (A: T3 adds tabs, paths and their history). */
 export const DEFAULT_TABS: readonly FolderTab[] = [{ id: "tab-1", title: "Shared", path: "netting://shared/" }];
@@ -137,6 +137,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       frequent: x.frequent.map((f) => ({ name: f.name, path: f.key, pinned: f.pinned })),
       history: x.history.map((h) => ({ name: h.name, path: h.key })),
       keyfileLog: x.keyfileLog,
+      archive: x.archive,
     },
     clips: { count: c.count, filter: c.filters.type },
     pins: c.pinsState,
@@ -181,6 +182,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
           <Sidebar x={x} />
           <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
             <Toolbar x={x} />
+            <ArchiveNote x={x} />
             {x.staleText && (
               <p className="stale" data-testid="stale-banner" role="note">
                 {x.staleText}

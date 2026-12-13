@@ -28,6 +28,8 @@ export interface ExplorerSnapshot {
   history: { name: string; path: string }[];
   /** T4 (J8): the key-file log, oldest first: `{ at, pattern, action }` only (test/T4-CONTRACT.md section 6). */
   keyfileLog?: { at: string; pattern: string; action: string }[];
+  /** T9b: the .jolt / .zip on screen (test/T9b-CONTRACT.md section 2): null outside one. */
+  archive?: { path: string; kind: "generic" | "app-session"; writable: boolean } | null;
 }
 
 export interface ShellSnapshot {
@@ -107,6 +109,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     frequent: (e?.frequent ?? []).map((f) => ({ name: f.name, path: f.path, pinned: f.pinned })),
     history: (e?.history ?? []).map((h) => ({ name: h.name, path: h.path })),
     keyfileLog: (e?.keyfileLog ?? []).map((k) => ({ at: k.at, pattern: k.pattern, action: k.action })),
+    archive: e?.archive ? { path: e.archive.path, kind: e.archive.kind, writable: e.archive.writable } : null,
     clips: { count: s.clips?.count ?? 0, filter: s.clips?.filter ?? "all" },
     pins: {
       pinned: [...(s.pins?.pinned ?? [])],
