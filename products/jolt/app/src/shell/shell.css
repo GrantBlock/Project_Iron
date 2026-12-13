@@ -1,0 +1,148 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Jolt shell (T1): app tokens per theme, copied from the Collide shell (products/collide/app/src/shell/shell.css, as
+   Frag's), and the empty window frame of design/prototype/index.html (README "Prototype layout"): title bar, address bar,
+   the four columns Open | folder sidebar | files | Clipboard, status bar.
+   Themes: Light (the base), Dark (the Collide design system as written) and Aura (aura.css grounds; Lichen is the default).
+   <html data-app-theme="light|dark|aura"> is set by prefs.ts; "system" resolves to dark, or to aura with the paper ground.
+   Colours come only from tokens; the Jolt mark takes currentColor and is never themed by hand. */
+
+/* ---------- App tokens. Bare :root = Collide Light. ---------- */
+:root {
+  /* The flame accent (SPEC "Screens and layout", README "Theme"): the same in every theme. */
+  --jolt-accent: #E25822; --jolt-on-accent: #FFFFFF;
+  --bg: #F3F2EF; --side: #ECEBE7; --panel: #FAFAF8; --raised: #FFFFFF; --hover: #E6E5E2; --sunk: #E6E5E2;
+  --line: rgba(9,9,11,.08); --line-2: rgba(9,9,11,.15);
+  --t1: #09090B; --t2: #26262E; --t3: #4B4B55; --t4: #6D6D77;
+  --canvas: #E9E8E4; --canvas-dot: rgba(9,9,11,.12);
+  --shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 12px 32px rgba(9,9,11,.10);
+  --font-ui: 'Geist', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --label-case: uppercase; --label-track: .14em; --label-size: 10.5px; --label-weight: 500;
+  --title-weight: 600; --title-track: -.02em;
+  --r-ctl: 6px; --r-card: 10px; --r-panel: 14px; --r-btn: 6px; --r-tab: 9px;
+  --border-w: 1px;
+  /* The prototype's sizes (README "Sizes and limits", Grant 2026-12-12). */
+  --titlebar-h: 42px; --tab-h: 34px; --tab-w: 190px; --addr-h: 56px; --status-h: 30px;
+  --col-side-w: 260px; --col-files-w: 530px; --col-clip-w: 270px; --col-strip-w: 44px; --col-open-min: 300px;
+  --round: 32px; --srch-w: 260px; --tile: 28px;
+  /* Scroll bars follow the theme (Collide, Grant 2026-11-15): thin, transparent track, pill thumb at 24 % of the text colour, 42 % on hover. */
+  --sb-thumb: color-mix(in srgb, var(--t1) 24%, transparent); --sb-thumb-hover: color-mix(in srgb, var(--t1) 42%, transparent);
+  --accent: var(--jolt-accent); --on-accent: var(--jolt-on-accent); --accent-soft: color-mix(in srgb, var(--jolt-accent) 16%, transparent);
+  color-scheme: light;
+}
+/* Collide Dark = the Collide design system as written. */
+:root[data-app-theme="dark"] {
+  --bg: var(--ink-950); --side: var(--ink-900); --panel: var(--ink-850); --raised: var(--ink-800); --hover: var(--ink-750); --sunk: var(--ink-900);
+  --line: rgba(255,255,255,.06); --line-2: rgba(255,255,255,.10);
+  --t1: var(--ink-50); --t2: var(--ink-200); --t3: var(--ink-300); --t4: var(--ink-400);
+  --canvas: var(--ink-950); --canvas-dot: rgba(255,255,255,.07);
+  --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 24px 60px rgba(0,0,0,.55);
+  color-scheme: dark;
+}
+/* Aura: flat grounds, tone steps instead of borders, ink text, pills. The highlight stays the flame accent. */
+:root[data-app-theme="aura"] {
+  --bg: var(--aura-bg); --side: var(--aura-bg); --panel: var(--aura-surface); --raised: var(--aura-tile); --hover: var(--aura-tile); --sunk: var(--aura-sunk);
+  --line: transparent; --line-2: var(--aura-line);
+  --t1: var(--aura-ink); --t2: var(--aura-ink);
+  --t3: color-mix(in srgb, var(--aura-ink) 72%, var(--aura-surface)); --t4: color-mix(in srgb, var(--aura-ink) 58%, var(--aura-surface));
+  --canvas: var(--aura-sunk); --canvas-dot: var(--aura-dot-ghost);
+  --shadow: none;
+  --font-ui: 'Helvetica Neue', Helvetica, 'Arimo', Arial, sans-serif;
+  --label-case: none; --label-track: 0; --label-size: 12px; --label-weight: 700;
+  --title-weight: 700; --title-track: -.03em;
+  --r-ctl: 14px; --r-card: 18px; --r-panel: 24px; --r-btn: 999px;
+  --border-w: 0px;
+  color-scheme: light;
+}
+:root[data-app-theme="aura"][data-aura-theme="ash"], :root[data-app-theme="aura"][data-aura-theme="slate"],
+:root[data-app-theme="aura"][data-aura-theme="olive"], :root[data-app-theme="aura"][data-aura-theme="umber"],
+:root[data-app-theme="aura"][data-aura-theme="moss"], :root[data-app-theme="aura"][data-aura-theme="cobalt"] {
+  --t3: color-mix(in srgb, var(--aura-ink) 80%, var(--aura-surface)); --t4: color-mix(in srgb, var(--aura-ink) 68%, var(--aura-surface));
+}
+
+/* ---------- Base ---------- */
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45 var(--font-ui); overflow: hidden; transition: background-color 240ms ease-out, color 240ms ease-out; }
+.app, .app * { box-sizing: border-box; }
+:where(.app) :where(button, input) { font: inherit; color: inherit; }
+:where(.app) :where(button) { cursor: pointer; }
+.app :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { body, .app * { transition: none !important; animation: none !important; } }
+.hint { color: var(--t4); font-size: var(--fs-xs); }
+.grow { flex: 1; }
+* { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: var(--radius-pill); border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); background-clip: padding-box; }
+
+/* ---------- Window frame: title bar, address bar, the columns, status bar ---------- */
+.app { height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+
+/* Title bar: mark and name, then the folder tabs and +, Appearance on the right. */
+.titlebar { display: flex; align-items: flex-end; height: var(--titlebar-h); padding: 0 var(--space-2) 0 var(--space-2); flex: none; background: var(--sunk); min-width: 0; }
+.brand { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-3) var(--space-1-5) var(--space-1); color: var(--t1); flex: none; }
+.brand .markwrap { display: inline-grid; place-items: center; color: var(--t1); }
+.brand .word { font-weight: var(--title-weight); letter-spacing: var(--title-track); font-size: 17px; }
+.ftabs { display: flex; align-items: flex-end; gap: var(--space-0-5); flex: 1; min-width: 0; overflow-x: auto; }
+.ftab { display: flex; align-items: center; gap: var(--space-2); height: var(--tab-h); width: var(--tab-w); flex: none; padding: 0 var(--space-1-5) 0 var(--space-3); border-radius: var(--r-tab) var(--r-tab) 0 0; color: var(--t3); font-size: 12.5px; cursor: default; }
+.ftab[aria-selected="true"] { background: var(--bg); color: var(--t1); font-weight: 600; }
+.ftab .ftabicon { color: var(--accent); }
+.ftab .ftabname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.newtab { width: 30px; height: 30px; margin: 0 0 2px var(--space-1); display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--t3); flex: none; }
+.newtab:hover { background: var(--hover); color: var(--t1); }
+.appear { position: relative; flex: none; margin: 0 0 5px var(--space-2); align-self: flex-end; }
+
+/* Round buttons (address bar, Appearance). */
+.round { width: var(--round); height: var(--round); display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--raised); color: var(--t1); flex: none; }
+.round:hover:not(:disabled) { background: var(--hover); }
+.round:disabled { opacity: .4; cursor: default; }
+.round.ghost { background: transparent; }
+.round.ghost:hover { background: var(--hover); }
+
+/* Address bar (Shatter's session bar): Back, Forward, Up, Refresh; folder tile; name over path; search. */
+.addr { display: flex; align-items: center; gap: var(--space-2); height: var(--addr-h); padding: 0 var(--space-3); flex: none; background: var(--panel); min-width: 0; }
+.atile { width: var(--tile); height: var(--tile); margin-left: var(--space-1-5); display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--sunk); color: var(--accent); flex: none; }
+.astack { display: grid; min-width: 0; }
+.astack .aname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apath { font: 11.5px var(--font-mono); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apath .aloc { font-style: normal; color: var(--t4); }
+.srch { width: var(--srch-w); flex: none; display: flex; align-items: center; gap: var(--space-1-5); height: var(--round); padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--raised); color: var(--t4); }
+.srch input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; font-size: var(--fs-sm); color: var(--t1); }
+
+/* The columns, left to right: Open | folder sidebar | files | Clipboard. While Open is expanded the files column is
+   530 px and Open takes the rest; with Open collapsed the files column grows. */
+.cols { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; }
+.cols > * { min-height: 0; }
+.pane { display: flex; flex-direction: column; flex: none; background: var(--panel); position: relative; }
+.pane.open { flex: 1 1 auto; min-width: var(--col-open-min); border-right: var(--border-w) solid var(--line); }
+.pane.clipboard { width: var(--col-clip-w); background: var(--bg); border-left: var(--border-w) solid var(--line); }
+.pane.col, .pane.open.col { flex: none; width: var(--col-strip-w); min-width: 0; }
+.phead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-2); flex: none; }
+.ptl { font-weight: 700; font-size: 13.5px; letter-spacing: -.01em; }
+.pcol { width: 28px; height: 28px; margin-left: auto; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--t1); flex: none; }
+.pcol:hover { background: var(--raised); }
+.pane.col .phead { flex-direction: column; gap: var(--space-3); padding: var(--space-3) 0; }
+.pane.col .pcol { margin: 0; order: -1; }
+.pane.col .picon { color: var(--t3); }
+.pane.col .ptl { writing-mode: vertical-rl; font-size: 12.5px; color: var(--t3); }
+.pbody { flex: 1; min-height: 0; overflow: auto; padding: var(--space-1) var(--space-3) var(--space-3); display: flex; flex-direction: column; }
+/* Open: the Collide dotted canvas. */
+.pane.open .canvas { flex: 1; min-height: 0; display: grid; place-items: center; border-radius: var(--r-card); background-color: var(--canvas); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1.2px); background-size: 16px 16px; padding: var(--space-4); text-align: center; }
+.side { width: var(--col-side-w); flex: none; display: flex; flex-direction: column; padding: var(--space-2) var(--space-1-5) var(--space-3); overflow: auto; border-right: var(--border-w) solid var(--line); background: var(--bg); }
+.files { flex: none; width: var(--col-files-w); display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+.cols:has(> .pane.open.col) > .files { flex: 1 1 auto; width: auto; }
+.placeholder { margin: 0; padding: var(--space-3) var(--space-2); }
+
+/* Status bar: text only. */
+.statusbar { height: var(--status-h); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-3); flex: none; border-top: var(--border-w) solid var(--line); background: var(--bg); color: var(--t3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; }
+
+/* ---------- Appearance (as Collide's pop) ---------- */
+.pop { position: absolute; right: 0; top: calc(100% + var(--space-2)); width: 280px; padding: var(--space-3); border-radius: var(--r-panel); background: var(--raised); border: var(--border-w) solid var(--line-2); box-shadow: var(--shadow); z-index: 30; display: grid; gap: var(--space-2); color: var(--t1); }
+.pop .poptitle { font-weight: 600; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1); }
+.seg button { height: 30px; padding: 0; border-radius: var(--r-btn); border: var(--border-w) solid var(--line-2); background: transparent; color: var(--t2); font-size: var(--fs-xs); }
+.seg button[aria-pressed="true"] { background: var(--t1); color: var(--bg); border-color: var(--t1); }
+.swatches { display: grid; grid-template-columns: repeat(7, 28px); gap: var(--space-2); }
+.sw { width: 28px; height: 28px; border-radius: 50%; border: 0; position: relative; padding: 0; background: var(--aura-bg); }
+.sw::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 38%; height: 38%; border-radius: 50%; background: var(--aura-accent); }
+.sw[aria-pressed="true"] { outline: 2px solid var(--t1); outline-offset: 2px; }
