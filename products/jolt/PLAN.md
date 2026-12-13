@@ -14,6 +14,7 @@ Every UI task's specs run on the prototype (`design/prototype/index.html`) first
 
 ## Dependencies approved by the Planner
 None beyond Collide's list (`products/collide/app/package.json`) yet. Any new one is added here with a reason before it is installed. Pre-approved if needed (A): a zip reader/writer for T9b only if Collide's list has none (`fflate`, MIT, no native code); record it here when used.
+- 2026-12-13 (Coder, Hrongar, T9b): `fflate` `^0.8.2` (MIT, no native code) is on Collide's list (`products/collide/app/package.json`), so no new approval: it is a dependency of `products/jolt/format` (`@netting/jolt-format`, with `zod` `^4.6.7`), and the app uses it through that package (relative import; resolved from `../format/node_modules`; not added to `app/package.json`).
 
 ## Branches
 Task branches `jolt/T<n>-<slug>` from `jolt/run`, squash-merged back by the Planner. One draft pull request `jolt/run` → `development` at the end. No agent merges into `development` or `main`.

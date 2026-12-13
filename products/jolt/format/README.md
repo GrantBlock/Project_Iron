@@ -20,6 +20,7 @@ const { bytes: merged, copies } = mergeJolt(base, mine, theirs, { theirDevice: "
 ```
 - `addEntries`: old entries byte for byte, `modified` set, `version + 1`, one `items[]` entry per new `assets/` file.
 - `mergeJolt`: per path against the base; a file changed on both sides is kept twice (`name (<device>).ext`, then `(<device> 2)` …); a deletion wins over an unchanged file, a change wins over a deletion (A). Manifest: mine's, later `modified`, higher `version + 1`, items united by path.
+- `readArchive(bytes, opts)`: `readJolt` plus `isJolt` (false for a plain zip read with a synthesised manifest), for callers that must tell a generic .jolt from a plain zip.
 - `export(itemId, target, purpose)`: rejects with "not decided (J-F3)".
 
 ## Safety
