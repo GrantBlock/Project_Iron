@@ -5,7 +5,9 @@
 import { runSharedCall, type SharedApi } from "../explorer/api";
 import type { ConflictView } from "../explorer/resolve";
 import type { AgentClient, NettingState } from "./agentClient";
-import { EVENT_CHANNELS, INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
+import type { ClipChange } from "../clipboard/strip";
+import { CLIPBOARD_CHANNEL_PREFIX, EVENT_CHANNELS, INVOKE_CHANNELS, type InvokeMethod, type IpcReply } from "./bridge";
+import type { ClipboardMain } from "./clipboard";
 import type { ExplorerStore } from "./explorerStore";
 import type { FilesBridge } from "./files";
 import type { SettingsStore } from "./settings";
@@ -34,6 +36,10 @@ export interface BridgeDeps {
   files: Pick<FilesBridge, "upload" | "pick" | "save">;
   /** T3: the answer side of resolveConflict's window (conflict.ts createConflictAsker). */
   conflict: { answer(id: unknown, choice: unknown): Promise<string | undefined> };
+  /** T6: the clip history (clipboard.ts createClipboardMain). */
+  clipboard: Pick<ClipboardMain, "list" | "content" | "write" | "delete" | "clear">;
+  /** T6, JOLT_E2E only: called with every reply of a jolt:clipboard-* channel, exactly as it crosses. */
+  ipcLog?: (channel: string, value: unknown) => void;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Jolt's desktop features. Restart Jolt.";
@@ -50,13 +56,18 @@ export function registerBridge(deps: BridgeDeps): string[] {
   const handle = (method: InvokeMethod, run: (...args: unknown[]) => unknown) => {
     registered.push(INVOKE_CHANNELS[method]);
     deps.ipcMain.handle(INVOKE_CHANNELS[method], async (event, ...args): Promise<IpcReply> => {
+      const reply = await answer(event, args);
+      if (deps.ipcLog && INVOKE_CHANNELS[method].startsWith(CLIPBOARD_CHANNEL_PREFIX)) deps.ipcLog(INVOKE_CHANNELS[method], reply);
+      return reply;
+    });
+    async function answer(event: IpcEventLike, args: unknown[]): Promise<IpcReply> {
       if (!trusted(event)) return { ok: false, error: UNTRUSTED_SENDER };
       try {
         return { ok: true, value: await run(...args) };
       } catch (e) {
         return { ok: false, error: errorText(e) };
       }
-    });
+    }
   };
 
   handle("settings.get", () => deps.settings.get());
@@ -71,6 +82,12 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("files.pick", () => deps.files.pick());
   handle("files.save", (args) => deps.files.save(args));
   handle("conflict.answer", (id, choice) => deps.conflict.answer(id, choice));
+  // T6: clipboard.ts checks every argument; list and content never carry a stub's content.
+  handle("clipboard.list", () => deps.clipboard.list());
+  handle("clipboard.content", (id) => deps.clipboard.content(id));
+  handle("clipboard.write", (p) => deps.clipboard.write(p));
+  handle("clipboard.delete", (id) => deps.clipboard.delete(id));
+  handle("clipboard.clear", () => deps.clipboard.clear());
   return registered;
 }
 
@@ -108,4 +125,26 @@ export function sendConflictRequest(target: () => WebContentsLike | null, isTrus
   if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return false;
   wc.send(EVENT_CHANNELS["conflict.request"], id, view);
   return true;
+}
+
+/**
+ * T6: every clip.captured / clip.deleted of the Agent goes through `clipboard.noteChange` (which strips the clip again and
+ * keeps the main process's view of each clip's status), then to the window (window.jolt.clipboard.onChanged), only while
+ * it shows Jolt's own page. `log` (JOLT_E2E) gets exactly what was sent.
+ */
+export function forwardClipChanges(
+  client: Pick<AgentClient, "onClipChanged">,
+  clipboard: Pick<ClipboardMain, "noteChange">,
+  target: () => WebContentsLike | null,
+  isTrusted: (url: string) => boolean,
+  log?: (channel: string, value: unknown) => void,
+): () => void {
+  return client.onClipChanged((change: ClipChange) => {
+    const msg = clipboard.noteChange(change);
+    if (!msg) return;
+    const wc = target();
+    if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return;
+    wc.send(EVENT_CHANNELS["clipboard.changed"], msg);
+    log?.(EVENT_CHANNELS["clipboard.changed"], msg);
+  });
 }

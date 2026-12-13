@@ -7,7 +7,7 @@
 | T3 Shared explorer, conflict window, live updates | Done 2026-12-13 | Done (05:21Z): Vitest 222, e2e 44, Electron 14, ref 38 + 2 known prototype fails (ISSUES 5, 13), lint/build clean; tabs with own history, address bar, sidebar, toolbar, list/grid, all Shared operations, conflict window (copy / merge / overwrite), live updates over SSE, offline per J2; review 2 rounds (click special case removed, merge/overwrite version race, upload only user-picked paths); ISSUES 13–15. **For Grant:** Lydia's `selectRow` now Ctrl-clicks folders and the T1 check allows the From label in `src/explorer/appLabels.ts` (Planner accepted); at 530 px the From/Status columns are clipped (TESTER-NOTES T3) |
 | T4 This PC + Other devices, copy across, key-file warning, offline | Not started | |
 | T5 `@netting/clip-filter` | Done 2026-12-13 | Done (04:22Z): clip-filter 385 tests (18 rules, 33 positive / 30 negative fixtures, privacy, repo-scan, purity, fail-closed), tsc clean; app 124; review 2 rounds (fail closed with `filter-error`, malformed input, extra-pattern bounds); ISSUES 11–12 |
-| T6 Clipboard panel | Not started | |
+| T6 Clipboard panel | Done 2026-12-13 | Done (06:04Z): Vitest 326, e2e 66, Electron 19, ref 54 + 2 known prototype fails, lint/build clean; Clipboard column (sync switch stub, type/device/app filters, Pinned + Recent, Copy, Save to Shared → /Inbox, Delete, Clear), live within 1 s over SSE, non-clean clips stripped to stubs in main and page; review 1 round passed + Planner nits (stub fields, save names, image cache); ISSUES 16–17 |
 | T7 Pin / unpin, Pinned, peer pull | Not started | |
 | T8 Picker, Save picker, `@netting/jolt-client`, reference host, registration | Not started | |
 | T9 Settings | Not started | |

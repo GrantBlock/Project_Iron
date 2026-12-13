@@ -27,6 +27,8 @@
   /* T3: the explorer's sizes, from the prototype (sidebar rows 30 px, toolbar buttons 32 px, grid tiles 150 px). */
   --row-h: 30px; --tool-h: 32px; --tool-w: 32px; --seg-h: 26px; --pin: 22px; --tree-indent: 18px; --chev-w: 14px;
   --tile-min: 150px; --tile-thumb: 96px; --menu-w: 200px; --modal-w: 420px; --modal-wide-w: 760px; --cell-max: 280px;
+  /* T6: the Clipboard column, from the prototype (thumbnail 84 px high, the sync switch 34 x 20 px with a 14 px knob). */
+  --clip-thumb-h: 84px; --switch-w: 34px; --switch-h: 20px; --switch-knob: 14px; --switch-inset: 3px;
   --diff-max-h: 260px; --toast-bottom: 44px; --z-menu: 40; --z-modal: 60; --z-toast: 80;
   --scrim: color-mix(in srgb, var(--ink-950) 38%, transparent);
   /* Scroll bars follow the theme (Collide, Grant 2026-11-15): thin, transparent track, pill thumb at 24 % of the text colour, 42 % on hover. */

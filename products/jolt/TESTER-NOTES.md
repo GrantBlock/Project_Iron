@@ -58,3 +58,22 @@ Linux cloud, Chromium pre-installed. My test files are unchanged by the Coder si
   - [ ] Add files opens the native Windows file dialog and uploads the picked files.
   - [ ] Download opens the Windows save dialog.
   - [ ] Pins and history persist after closing and reopening the installed app.
+
+## T6 (retest of 78edf14, Lydia)
+Linux cloud, Chromium pre-installed. My T6 test files and the fakes are unchanged by the Coder since 0f46184 (only `reviews/T6-review-r1.md` differs among them; the Coder added its own `src/clipboard/{strip,useClipboard}.test.tsx` and `saveName.nits.test.ts`). No server left running.
+- install --frozen-lockfile, build, lint: clean.
+- `pnpm test` (vitest): 326/326 in 25 files.
+- `pnpm e2e --trace off`: 66/66 (22 of them T6).
+- `xvfb-run -a pnpm e2e:electron`: 19/19 (5 T6).
+- `pnpm ref --trace off`: 54 pass, 2 fail = the two known prototype failures (ISSUES 5 theme, ISSUES 13 pinned marker); all 8 T6 reference tests pass on both targets.
+- Screenshot (1440 x 860, scale 1, fakes: text, markdown, image selected, masked, code) compared by eye with the prototype: same structure (sync switch, All/Text/Images/Code, Pinned then Recent, PC · app · time, Copy/Pin/Save to Shared). Differences, none blocking:
+  - Delete wraps to a second line under the three actions (the prototype has no Delete).
+  - Pin is greyed (until T7) and Pinned is empty; the prototype has 3 pinned.
+  - Device and App selects, Clear button and a Type label per row are new; the sync text is cut ("pc-1, pc-2, …").
+  - No online dot beside the PC name, and an image row shows no file name (the prototype shows one).
+  - The masked row shows only the italic "Blocked: looks like a key".
+- Windows-only checks (not run here):
+  - [ ] Copy of a text clip puts that text on the real Windows clipboard (paste into Notepad).
+  - [ ] Copy of an image clip pastes into Paint and into Word.
+  - [ ] Save to Shared writes the file to /Inbox on the real Netting core.
+  - [ ] J9 (later): a clip the real Agent masks or blocks shows only its stub.

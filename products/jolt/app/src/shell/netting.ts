@@ -4,6 +4,7 @@
 //   Browser build (no window.jolt.netting): the page runs the same Agent client itself, against the address in the query
 //   parameter `agent` (?agent=http%3A%2F%2F127.0.0.1%3A17811), else VITE_JOLT_AGENT, else the default (A, ISSUES 2).
 // T3: the browser build's explorer uses the same Agent client (item.changed) and address (the /v1/core/* relay).
+import { bridgeClipSource, httpClipSource, type ClipboardBridge, type ClipSource } from "../clipboard/source";
 import { createHttpApi, type FetchFn } from "../explorer/api";
 import { readLocalMemory, writeLocalMemory, type ExplorerSource } from "../explorer/source";
 import { agentAddress, createAgentClient, DEFAULT_AGENT_URL, type AgentClient, type FetchLike, type NettingState } from "../native/agentClient";
@@ -60,4 +61,19 @@ export function browserExplorerSource(win: Window = window): ExplorerSource {
     memory: readLocalMemory(storage),
     saveMemory: (m) => writeLocalMemory(storage, m),
   };
+}
+
+/** T6: the Clipboard panel's source: window.jolt.clipboard in Electron, else the browser build's Agent (GET /v1/clips, its
+ *  event stream) with navigator.clipboard for Copy. */
+export function defaultClipSource(win: Window = window): ClipSource {
+  const bridge = (win as unknown as { jolt?: { clipboard?: ClipboardBridge } }).jolt?.clipboard;
+  if (bridge) return bridgeClipSource(bridge);
+  const { client, url } = browserAgent(win);
+  return httpClipSource({
+    fetch: (u, init) => win.fetch(u, init),
+    agentUrl: url,
+    events: client,
+    clipboard: () => win.navigator.clipboard,
+    makeItem: (png) => new (win as unknown as { ClipboardItem: typeof ClipboardItem }).ClipboardItem({ "image/png": new Blob([png as BlobPart], { type: "image/png" }) }),
+  });
 }

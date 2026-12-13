@@ -2,6 +2,7 @@
 // T1: the type of `window.jolt`, the only thing the Electron preload (electron/preload.cjs) exposes to the page,
 // and the IPC channel names behind it (Collide's bridge pattern, renamed). Later tasks add channels.
 
+import type { ClipboardBridge } from "../clipboard/source";
 import type { SharedOp, SharedReply } from "../explorer/api";
 import type { ExplorerMemory } from "../explorer/frequent";
 import type { ConflictChoice, ConflictView } from "../explorer/resolve";
@@ -24,6 +25,12 @@ export const INVOKE_CHANNELS = {
   "files.pick": "jolt:files-pick",
   "files.save": "jolt:files-save",
   "conflict.answer": "jolt:conflict-answer",
+  // T6: the Clipboard panel (src/native/clipboard.ts).
+  "clipboard.list": "jolt:clipboard-list",
+  "clipboard.content": "jolt:clipboard-content",
+  "clipboard.write": "jolt:clipboard-write",
+  "clipboard.delete": "jolt:clipboard-delete",
+  "clipboard.clear": "jolt:clipboard-clear",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -33,7 +40,12 @@ export const EVENT_CHANNELS = {
   // T3: the Agent's item.changed, and resolveConflict's window.
   "shared.changed": "jolt:shared-changed",
   "conflict.request": "jolt:conflict-request",
+  // T6: clip.captured (stripped) and clip.deleted of the Agent.
+  "clipboard.changed": "jolt:clipboard-changed",
 } as const;
+
+/** T6: every channel of window.jolt.clipboard starts with this (the JOLT_E2E IPC log records exactly these). */
+export const CLIPBOARD_CHANNEL_PREFIX = "jolt:clipboard-";
 
 /** What every invoke channel answers; the preload turns `ok: false` into a rejected promise with `error` as its message. */
 export type IpcReply<T = unknown> = { ok: true; value: T } | { ok: false; error: string };
@@ -78,7 +90,9 @@ export interface JoltBridge {
     /** The user's choice; resolves once the main process performed it, with its error text if it failed. */
     answer(id: string, choice: ConflictChoice): Promise<string | undefined>;
   };
+  /** T6: the clip history of this PC's Agent; non-clean clips arrive stripped to their stub (test/T6-CONTRACT.md section 4). */
+  clipboard: ClipboardBridge;
 }
 
 /** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["conflict", "explorer", "files", "netting", "settings", "shared"] as const;
+export const BRIDGE_KEYS = ["clipboard", "conflict", "explorer", "files", "netting", "settings", "shared"] as const;

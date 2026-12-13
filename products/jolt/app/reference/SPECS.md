@@ -45,3 +45,7 @@ Note: the prototype has three tabs by default, the app one (T1); the spec only n
 ## T3 additions (Lydia)
 
 `specs/t3-explorer.spec.ts` (+ `t3-helpers.ts`) runs on both targets. Its test ids, roles, names and the new `state()` fields (`activePath`, `selection`, `view`, `frequent`, `history`) are listed in `../test/T3-CONTRACT.md` sections 1 and 2; `../test/T3-proto-shim-additions.js.txt` is the shim code that gives the prototype the same ids and fields (derived from its DOM at runtime). Known prototype failure besides ISSUES 5: ISSUES 13 (pinned marker in History).
+
+## T6 additions (Lydia)
+
+`specs/t6-clipboard.spec.ts` (+ `t6-helpers.ts`) runs on both targets. Its test ids, roles and names and `state().clips` are in `../test/T6-CONTRACT.md` sections 1, 2 and 6; `../test/T6-proto-shim-additions.js.txt` is the shim code that gives the prototype the same ids and field (merge it into `proto-shim.js`; with it all 8 tests pass on the prototype). The app project starts its own fake core and Agent per test (the shared fakes of `global-setup.ts` cannot be seeded with clips from a spec).

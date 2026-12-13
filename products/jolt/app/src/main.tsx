@@ -8,6 +8,7 @@ import "./shell/aura.css";
 import "./shell/shell.css";
 import { App } from "./App";
 import "./explorer/explorer.css";
+import "./clipboard/clipboard.css";
 import { applyTheme, loadPrefs } from "./shell/prefs";
 import { bridgeSource } from "./explorer/source";
 

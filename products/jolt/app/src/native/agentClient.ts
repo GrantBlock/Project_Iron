@@ -7,6 +7,7 @@
 // `fetch` and the timers are passed in, never imported: the Electron main process passes Node's, the browser build the
 // page's, the unit tests fakes. Nothing here imports Node or Electron.
 import { AgentEventSchema, AgentStatusSchema, type NettingStatus } from "../contract";
+import { clipChangeOf, type ClipChange } from "../clipboard/strip";
 
 /** What the bridge and the page get: exactly these two fields. */
 export interface NettingState {
@@ -52,6 +53,10 @@ export interface AgentClient {
   refresh(): Promise<NettingState>;
   /** T3: `cb` on every `item.changed` of the Agent's event stream (core `fs.changed`, relayed). Returns the unsubscribe. */
   onItemChanged(cb: (path: string | undefined) => void): () => void;
+  /** T6: `cb` on every clip.captured (the clip already stripped to its stub when it is not clean) and clip.deleted. */
+  onClipChanged(cb: (change: ClipChange) => void): () => void;
+  /** T6: `cb` each time the event stream (re)opens, so a listener can read the clip list again. */
+  onStreamOpen(cb: () => void): () => void;
 }
 
 export const POLL_MS = 2000;
@@ -91,6 +96,17 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
   let current: NettingState = { state: "connecting", coreReachable: false };
   const listeners = new Set<(s: NettingState) => void>();
   const itemListeners = new Set<(path: string | undefined) => void>();
+  const clipListeners = new Set<(change: ClipChange) => void>();
+  const openListeners = new Set<() => void>();
+  const emit = <A extends unknown[]>(set: Set<(...a: A) => void>, ...args: A) => {
+    for (const l of [...set]) {
+      try {
+        l(...args);
+      } catch {
+        /* a listener's own error never stops the others */
+      }
+    }
+  };
   let running = false;
   let pollTimer: unknown = null;
   let streamTimer: unknown = null;
@@ -147,6 +163,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
       const res = await deps.fetch(`${base}/v1/events`, { headers: { accept: "text/event-stream" }, signal: ctl.signal });
       if (!res.ok || !res.body) throw new Error(`events ${res.status}`);
       backoff = reconnectMs;
+      if (gen === generation && running) emit(openListeners);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
@@ -164,6 +181,12 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
           try {
             data = JSON.parse(line.slice(5).trim());
           } catch {
+            continue;
+          }
+          // T6: clip events are stripped before any schema or listener sees them (src/clipboard/strip.ts).
+          const change = clipChangeOf(data);
+          if (change) {
+            if (gen === generation && running) emit(clipListeners, change);
             continue;
           }
           const ev = AgentEventSchema.safeParse(data);
@@ -223,6 +246,14 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
     onItemChanged(cb) {
       itemListeners.add(cb);
       return () => void itemListeners.delete(cb);
+    },
+    onClipChanged(cb) {
+      clipListeners.add(cb);
+      return () => void clipListeners.delete(cb);
+    },
+    onStreamOpen(cb) {
+      openListeners.add(cb);
+      return () => void openListeners.delete(cb);
     },
   };
 }

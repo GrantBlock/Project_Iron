@@ -60,4 +60,18 @@ contextBridge.exposeInMainWorld("jolt", {
     },
     answer: (id, choice) => call("jolt:conflict-answer", id, choice),
   },
+  // T6: this PC's clip history through the main process (masked and blocked clips arrive as stubs only).
+  clipboard: {
+    list: () => call("jolt:clipboard-list"),
+    onChanged: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onChanged needs a function.");
+      const listener = (_event, change) => cb(change);
+      ipcRenderer.on("jolt:clipboard-changed", listener);
+      return () => ipcRenderer.removeListener("jolt:clipboard-changed", listener);
+    },
+    content: (id) => call("jolt:clipboard-content", id),
+    write: (p) => call("jolt:clipboard-write", p),
+    delete: (id) => call("jolt:clipboard-delete", id),
+    clear: () => call("jolt:clipboard-clear"),
+  },
 });

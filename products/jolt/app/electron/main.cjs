@@ -7,7 +7,7 @@
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, net, protocol, session } = require("electron");
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, net, protocol, session } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -152,9 +152,23 @@ app.whenReady().then(async () => {
   const contents = () => (main && !main.isDestroyed() ? main.webContents : null);
   const asker = native.createConflictAsker((id, view) => native.sendConflictRequest(contents, isAppUrl, id, view));
   const resolveConflict = native.createResolveConflict({ api: shared, ask: asker.ask });
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker });
+  // T6: the clip history; Copy goes to Electron's clipboard. JOLT_E2E records what crossed on jolt:clipboard-* (HOOK.md).
+  const clips = native.createClipboardMain({
+    fetch: (url, init) => globalThis.fetch(url, init),
+    agentUrl,
+    writeText: (text) => clipboard.writeText(text),
+    writeImage: (png) => {
+      const image = nativeImage.createFromBuffer(Buffer.from(png));
+      if (image.isEmpty()) throw new Error("The image could not be read.");
+      clipboard.writeImage(image);
+    },
+  });
+  const clipLog = [];
+  const ipcLog = testHook ? (channel, value) => clipLog.push(Object.freeze({ channel, json: JSON.stringify(value) })) : undefined;
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, ipcLog });
   native.forwardNetting(agentClient, contents, isAppUrl);
   native.forwardItemChanged(agentClient, contents, isAppUrl);
+  native.forwardClipChanges(agentClient, clips, contents, isAppUrl, ipcLog);
   agentClient.start();
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
@@ -176,6 +190,9 @@ app.whenReady().then(async () => {
     // T3: the next Add files uses these paths instead of the native dialog; resolveConflict as the Agent will call it.
     hook.setNextPick = (paths) => files.setNextPick(paths);
     hook.resolveConflict = (request) => resolveConflict(request);
+    // T6: what the main process last handed to Electron's clipboard, and the log of the jolt:clipboard-* channels.
+    hook.lastClipboardWrite = () => clips.lastWrite();
+    hook.clipboardIpcLog = () => clipLog.map((e) => ({ channel: e.channel, json: e.json }));
     globalThis.__joltMain = Object.freeze(hook);
   }
 });

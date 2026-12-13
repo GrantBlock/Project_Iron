@@ -139,6 +139,9 @@
   .side { width: auto; flex: 1 1 40%; }
   .files { width: auto; flex: 1 1 60%; }
   .pane.open, .pane.clipboard { display: none; }
-  .srch { width: auto; flex: 1 1 auto; }
+  .srch { width: auto; flex: 1 1 auto; min-width: var(--round); }
+  .srch input { width: 100%; }
+  /* T6: the address bar never makes the page scroll sideways (390 px, test/T6-CONTRACT.md section 3). */
+  .addr { overflow: hidden; }
   .csides { grid-template-columns: 1fr; }
 }

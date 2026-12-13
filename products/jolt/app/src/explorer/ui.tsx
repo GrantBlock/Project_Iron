@@ -527,7 +527,7 @@ export function OpenView({ x }: { x: Explorer }) {
 // ------------------------------------------------------------------------------------------------------------- dialogs
 
 /** A modal box: role="dialog", aria-modal, Escape = onCancel. */
-function Modal({ label, onCancel, children, className }: { label: string; onCancel: () => void; children: ReactNode; className?: string }) {
+export function Modal({ label, onCancel, children, className }: { label: string; onCancel: () => void; children: ReactNode; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

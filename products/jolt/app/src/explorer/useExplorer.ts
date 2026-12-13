@@ -794,6 +794,9 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     alert: alertMsg,
     say,
     warn,
+    // T6: the Clipboard panel saves through the same guarded api and asks for device names it does not know.
+    api,
+    refreshDevices,
     // actions
     go,
     back,
