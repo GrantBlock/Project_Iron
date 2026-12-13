@@ -34,13 +34,20 @@ export interface PinsMain {
   pull(deviceId: unknown, clipId: unknown): Promise<Clip>;
   /** A pin event as it may go to the page (checked again), or null. */
   noteEvent(raw: unknown): PinEvent | null;
+  /** The devices whose listed ids are remembered (tests). */
+  listedDevices(): string[];
 }
+
+/** Most devices whose listed peer clip ids are remembered. */
+export const MAX_LISTED_DEVICES = 64;
 
 const offlineError = () => new PinError(503, "offline", "Netting is offline: nothing was changed.");
 
 export function createPinsMain(d: PinsMainDeps): PinsMain {
   const calls = pinCalls(d.fetch, d.agentUrl);
-  /** The peer clip ids this module listed, per device (Pull is allowed for these only). */
+  /** The peer clip ids this module listed, per device (Pull is allowed for these only): each device's entry holds only the ids
+   *  of its latest list, a device whose list fails with 404 (no longer a PC of the tailnet) is dropped, and at most
+   *  MAX_LISTED_DEVICES devices are kept, the least recently listed going first (review r1 nit 2). */
   const listed = new Map<string, Set<string>>();
   const writable = () => {
     if (d.netting() !== "connected") throw offlineError();
@@ -49,8 +56,16 @@ export function createPinsMain(d: PinsMainDeps): PinsMain {
     list: () => calls.pins(),
     async peers(rawDevice) {
       const deviceId = checkDeviceId(rawDevice);
-      const r = await calls.peerClips(deviceId);
+      let r: PeerList;
+      try {
+        r = await calls.peerClips(deviceId);
+      } catch (e) {
+        if (e instanceof PinError && e.status === 404) listed.delete(deviceId);
+        throw e;
+      }
+      listed.delete(deviceId);
       listed.set(deviceId, new Set(r.clips.map((c) => c.id)));
+      while (listed.size > MAX_LISTED_DEVICES) listed.delete(listed.keys().next().value as string);
       return { clips: r.clips, stale: r.stale };
     },
     async pin(rawId, rawLabel) {
@@ -87,6 +102,7 @@ export function createPinsMain(d: PinsMainDeps): PinsMain {
       return calls.pull(deviceId, clipId);
     },
     noteEvent: (raw) => checkPinEvent(raw),
+    listedDevices: () => [...listed.keys()],
   };
 }
 

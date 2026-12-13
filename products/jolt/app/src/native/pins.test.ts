@@ -11,7 +11,7 @@ import { httpPinSource, parsePeerList, checkPinEvent } from "../clipboard/pinSou
 import { createAgentClient, type FetchLike, type PinEvent } from "./agentClient";
 import { createClipboardMain } from "./clipboard";
 import { createPinsMain } from "./pins";
-import { createPickerHost } from "./picker";
+import { ENDED_KEEP_MS, createPickerHost } from "./picker";
 import { forwardPins } from "./ipc";
 import { EVENT_CHANNELS } from "./bridge";
 
@@ -211,6 +211,18 @@ describe("main process: createPinsMain (window.jolt.pins)", () => {
     expect((await pins.pull("dev-3", peer.id)).content).toBe("BODY-ONLY-AFTER-PULL");
   });
 
+  it("keeps the listed ids of a device's latest list only, and forgets a device whose list is 404 (review r1 nit 2)", async () => {
+    const { pins } = setup();
+    const a = clip({ deviceId: "dev-2" });
+    await coreJson("POST", "/v1/test/peer-clips", { clip: a });
+    await pins.peers("dev-2");
+    await coreJson("DELETE", `/v1/test/peer-clips/${a.id}`);
+    await pins.peers("dev-2");
+    await expect(pins.pull("dev-2", a.id)).rejects.toThrow(/not listed/);
+    await expect(pins.peers("dev-9")).rejects.toThrow();
+    expect(pins.listedDevices()).toEqual(["dev-2"]);
+  });
+
   it("forwardPins sends checked pin events and a reopen to Jolt's own page only", () => {
     const sent: unknown[][] = [];
     let pinCb: (e: PinEvent) => void = () => undefined;
@@ -237,6 +249,37 @@ describe("main process: createPinsMain (window.jolt.pins)", () => {
 
 describe("picker host queue reads (ISSUES 22)", () => {
   const req = (id: string): JoltQueuedRequest => ({ requestId: id, hostApp: "shatter", app: "shatter", purpose: "p", mode: "pick", accept: ["*/*"], sources: ["clipboard"], multiple: false });
+  it("forgets finished request ids after ENDED_KEEP_MS (review r1 nit 1)", async () => {
+    let queue: JoltQueuedRequest[] = [req("e1")];
+    const f = (async () => ({ ok: true, status: 200, json: async () => ({ requests: queue }), arrayBuffer: async () => new ArrayBuffer(0) })) as never;
+    let closeCb: () => void = () => undefined;
+    let now = Date.now();
+    const realNow = Date.now;
+    Date.now = () => now;
+    const host = createPickerHost({
+      fetch: f,
+      agentUrl: "http://127.0.0.1:1",
+      events: { onJoltEvent: () => () => undefined, onStreamOpen: () => () => undefined },
+      openWindow: (_r, _t, onClosed) => ((closeCb = onClosed), { senderId: 1, close: () => closeCb() }),
+      closeDelayMs: 0,
+    });
+    try {
+      await host.sync();
+      expect(host.open()).toEqual(["e1"]);
+      closeCb(); // the user closed it: cancelled, never shown again
+      await host.sync();
+      expect(host.open()).toEqual([]);
+      expect(host.ended()).toBe(1);
+      queue = [];
+      now += ENDED_KEEP_MS + 1;
+      await host.sync();
+      expect(host.ended()).toBe(0);
+    } finally {
+      Date.now = realNow;
+      host.stop();
+    }
+  });
+
 
   it("an older, slower read of the queue never closes a window opened since; a failed read is tried again", async () => {
     const answers: { requests: JoltQueuedRequest[] | null; delay: number }[] = [];

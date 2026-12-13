@@ -928,7 +928,8 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       else blobs.delete(c.id);
       // The event is written on the next turn of the event loop, not inside the caller's own call: a test calls capture()
       // through Playwright's app.evaluate (the inspector), and socket writes made from inside that call could leave the
-      // Electron main process's sockets unserved for seconds under load (ISSUES 22, A).
+      // Electron main process's sockets unserved for seconds under load (ISSUES 22, A). Not dead code: removing it brings back
+      // the parallel-run flakes of e2e-electron/t6-clipboard and t8-picker (ISSUES 22).
       setImmediate(() => events.emit({ type: "clip.captured", clip: c }));
       return c;
     },

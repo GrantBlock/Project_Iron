@@ -430,7 +430,9 @@ export async function start(opts: FakeCoreOptions = {}): Promise<FakeCore> {
       if (!d) throw new Error(`The fake core has no device ${deviceId}.`);
       if (d.online === online) return;
       devices.set(deviceId, { ...d, online, lastSeen: now() });
-      // On the next turn of the event loop (as fakeAgent.capture: a test may call this through Playwright's app.evaluate).
+      // On the next turn of the event loop, as fakeAgent.capture: a test may call this through Playwright's app.evaluate, and
+      // a socket write made inside that call left the Electron main process's sockets unserved for seconds under parallel load.
+      // Not dead code: see ISSUES 22.
       setImmediate(() => events.emit({ type: online ? "device.online" : "device.offline", deviceId }));
     },
     peerClip: PEER_CLIP,

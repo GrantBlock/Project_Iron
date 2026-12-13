@@ -12,7 +12,7 @@ import { APP_LABELS } from "../explorer/appLabels";
 import type { DeviceNames } from "../explorer/format";
 import { NO_FILTERS, clipApps, clipDevices, filterClips, newestFirst, type ClipFilters, type TypeFilter } from "./filters";
 import { SAVE_FOLDER, canSaveToShared, saveFileName } from "./saveName";
-import { canPin, mergeClipboard, normalizeLabel, pinAsClip } from "./pins";
+import { canPin, mergeClipboard, normalizeLabel, pinAsClip, prunePulled } from "./pins";
 import type { PeerList, PinEvent, PinSource } from "./pinSource";
 import type { ClipSource } from "./source";
 import type { ClipChange } from "./strip";
@@ -217,6 +217,10 @@ export function useClipboard({ source, pins: pinSource, devices = NO_DEVICES, ap
     const shownPins = [...real, ...[...pendingPins.values()].filter((p) => !have.has(p.clipId))];
     return mergeClipboard({ recent: all, pins: shownPins, peers: [...peers.values()].flatMap((l) => l.clips), thisDeviceId: thisDeviceId ?? "" });
   }, [all, pins, pendingPins, peers, thisDeviceId]);
+  // A pulled clip's content stays only while its row is in Other PCs (the unfiltered list; review r1 nit 3).
+  useEffect(() => {
+    setPulled((m) => prunePulled(m, merged.peers));
+  }, [merged.peers]);
   const pinClips = useMemo(() => new Map(merged.pinned.map((p) => [p.id, pinAsClip(p)] as const)), [merged.pinned]);
   const everything = useMemo(() => [...pinClips.values(), ...merged.recent, ...merged.peers], [pinClips, merged]);
   const devicesOf = useMemo(() => clipDevices(everything), [everything]);

@@ -35,6 +35,8 @@ export const CLOSE_DELAY_MS = 250;
 /** ISSUES 22: a failed read of the queue is tried again after this; the queue is also read every POLL_MS. */
 export const RETRY_MS = 300;
 export const POLL_MS = 2000;
+/** How long a finished request id is remembered (it is out of the Agent's queue long before). */
+export const ENDED_KEEP_MS = 60_000;
 
 export const PICKER_METHODS = ["request", "devices", "list", "answer", "save"] as const;
 export type PickerMethod = (typeof PICKER_METHODS)[number];
@@ -63,6 +65,8 @@ export interface PickerHost {
   sync(): Promise<void>;
   /** The open requests (tests). */
   open(): string[];
+  /** How many finished request ids are remembered (tests). */
+  ended(): number;
 }
 
 export function createPickerHost(deps: PickerHostDeps): PickerHost {
@@ -70,7 +74,9 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
   const closeDelayMs = deps.closeDelayMs ?? CLOSE_DELAY_MS;
   const sessions = new Map<string, Session>();
   const bySender = new Map<number, string>();
-  const ended = new Set<string>();
+  /** Finished requests (never shown again), with when they finished; trimmed to ENDED_KEEP_MS on every read of the queue,
+   *  long after the Agent has taken them out of its queue (review r1 nit 1). */
+  const ended = new Map<string, number>();
   let offs: (() => void)[] = [];
 
   /** Answered or gone: the window closes after `closeDelayMs` (CLOSE_DELAY_MS by default). */
@@ -88,7 +94,7 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
     born.delete(id);
     // Never shown again: a window closed by the user is cancelled, an answered one is done (a read of the queue made before
     // the Agent took it out must not open it again).
-    ended.add(id);
+    ended.set(id, Date.now());
     if (!s) return;
     if (s.win) bySender.delete(s.win.senderId);
     sessions.delete(id);
@@ -120,6 +126,8 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
   const born = new Map<string, number>();
   const sync = async () => {
     const seq = ++syncSeq;
+    const old = Date.now() - ENDED_KEEP_MS;
+    for (const [id, at] of ended) if (at < old) ended.delete(id);
     let list: JoltQueuedRequest[];
     try {
       const res = await deps.fetch(`${base}/v1/jolt/requests`, { headers: { accept: "application/json" } });
@@ -225,5 +233,6 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
     isPickerSender: (senderId) => senderId !== undefined && bySender.has(senderId),
     sync,
     open: () => [...sessions.keys()],
+    ended: () => ended.size,
   };
 }

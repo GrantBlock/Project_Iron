@@ -119,6 +119,15 @@ export function stripPeer(raw: unknown): Clip | null {
   return r.success ? r.data : null;
 }
 
+/** The pulled clips whose peer row is still listed (review r1 nit 3): a pulled clip's content is dropped from the page's
+ *  state as soon as its row leaves Other PCs (the clip was deleted on its PC, pinned, or its PC left). Returns `pulled`
+ *  itself when nothing is dropped. */
+export function prunePulled(pulled: ReadonlyMap<string, Clip>, peers: readonly Clip[]): ReadonlyMap<string, Clip> {
+  const still = new Set(peers.map((c) => `${c.deviceId}/${c.id}`));
+  const keep = [...pulled].filter(([, c]) => still.has(`${c.deviceId}/${c.id}`));
+  return keep.length === pulled.size ? pulled : new Map(keep);
+}
+
 /** A pulled clip as the page may hold it: clean, parsed, text or markdown with its content; anything else null. */
 export function pulledClip(raw: unknown): Clip | null {
   if (!isObject(raw)) return null;
