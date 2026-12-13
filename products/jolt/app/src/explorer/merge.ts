@@ -156,3 +156,20 @@ export function canMerge(name: string, bytes: Uint8Array): { ok: true } | { ok: 
   if (!isTextBytes(bytes)) return { ok: false, reason: "This file holds binary data (not plain UTF-8 text), so it cannot be merged line by line." };
   return { ok: true };
 }
+
+/** A line diff of `a` (mine) against `b` (theirs) for the conflict window: "=" both, "-" only in mine, "+" only in theirs. */
+export function lineDiff(a: string, b: string): { op: "=" | "-" | "+"; text: string }[] {
+  const A = splitLines(a);
+  const B = splitLines(b);
+  const out: { op: "=" | "-" | "+"; text: string }[] = [];
+  const strip = (l: string) => l.replace(/\r?\n$/, "");
+  let pos = 0;
+  for (const h of diff(A, B)) {
+    for (let i = pos; i < h.bStart; i++) out.push({ op: "=", text: strip(A[i]!) });
+    for (let i = h.bStart; i < h.bEnd; i++) out.push({ op: "-", text: strip(A[i]!) });
+    for (let j = h.sStart; j < h.sEnd; j++) out.push({ op: "+", text: strip(B[j]!) });
+    pos = h.bEnd;
+  }
+  for (let i = pos; i < A.length; i++) out.push({ op: "=", text: strip(A[i]!) });
+  return out;
+}

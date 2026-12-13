@@ -14,6 +14,18 @@ export interface FolderTab {
   title: string;
   /** The tab's own path (README "Prototype layout": netting://shared/… or <pc>:/…). */
   path: string;
+  /** T3: that tab's history as activePath-style strings, oldest first in back, the nearest last in both. */
+  back?: string[];
+  forward?: string[];
+}
+
+/** T3: the explorer's part of the snapshot (test/T3-CONTRACT.md section 2). */
+export interface ExplorerSnapshot {
+  activePath: string;
+  selection: string[];
+  view: "list" | "grid";
+  frequent: { name: string; path: string; pinned: boolean }[];
+  history: { name: string; path: string }[];
 }
 
 export interface ShellSnapshot {
@@ -28,9 +40,11 @@ export interface ShellSnapshot {
   activeTab: number;
   /** T2: the Netting state the status pill shows. */
   netting: NettingStatus;
+  /** T3: the explorer (absent: the T1/T2 defaults below). */
+  explorer?: ExplorerSnapshot;
 }
 
-export interface RefStateV1 {
+export interface RefStateV1 extends ExplorerSnapshot {
   version: 1;
   theme: Theme;
   aura: AuraGround;
@@ -55,15 +69,21 @@ export function hexColour(value: string | null | undefined): string {
 }
 
 export function refState(s: ShellSnapshot): RefStateV1 {
+  const e = s.explorer;
   return {
     version: 1,
     theme: s.theme,
     aura: s.aura,
     accent: hexColour(s.accent),
     columns: { open: s.openCollapsed ? "collapsed" : "expanded", clipboard: s.clipboardCollapsed ? "collapsed" : "expanded" },
-    tabs: s.tabs.map((t) => ({ id: t.id, title: t.title, path: t.path })),
+    tabs: s.tabs.map((t) => ({ id: t.id, title: t.title, path: t.path, ...(t.back ? { back: [...t.back] } : {}), ...(t.forward ? { forward: [...t.forward] } : {}) })),
     activeTab: s.activeTab,
     netting: s.netting,
+    activePath: e?.activePath ?? "netting://shared/",
+    selection: [...(e?.selection ?? [])],
+    view: e?.view ?? "list",
+    frequent: (e?.frequent ?? []).map((f) => ({ name: f.name, path: f.path, pinned: f.pinned })),
+    history: (e?.history ?? []).map((h) => ({ name: h.name, path: h.path })),
   };
 }
 

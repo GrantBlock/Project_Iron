@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_PORT, OUT_DIR, type RefOptions } from "./targets";
+import { REF_APP_QUERY } from "./targets-t3";
 
 // The reference harness (T1, Collide's reference/playwright.config.ts): every spec in specs/ runs twice, against the
 // prototype (file://…/products/jolt/design/prototype/index.html, never edited; proto-shim.js gives it the hook and the
@@ -20,6 +21,8 @@ const prototypeOnly = process.env.REF_TARGET === "prototype";
 
 export default defineConfig<RefOptions>({
   testDir: "specs",
+  // T3: the fake core and Agent the app project reads Shared from (global-setup.ts).
+  globalSetup: "./global-setup.ts",
   outputDir: `${out}/test-results`,
   // A slow machine must not turn a correct spec into a failing one.
   workers: 2,
@@ -35,7 +38,7 @@ export default defineConfig<RefOptions>({
   },
   projects: [
     { name: "prototype", use: { target: "prototype", targetUrl: prototype } },
-    { name: "app", use: { target: "app", targetUrl: `http://localhost:${APP_PORT}/` } },
+    { name: "app", use: { target: "app", targetUrl: `http://localhost:${APP_PORT}/${REF_APP_QUERY}` } },
   ],
   webServer: prototypeOnly
     ? undefined

@@ -29,4 +29,35 @@ contextBridge.exposeInMainWorld("jolt", {
       return () => ipcRenderer.removeListener("jolt:netting-changed", listener);
     },
   },
+  // T3: Shared through the main process's Agent client; the main process checks every argument.
+  shared: {
+    call: (op, args) => call("jolt:shared-call", op, args),
+    onChanged: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onChanged needs a function.");
+      const listener = (_event, path) => cb(typeof path === "string" ? path : undefined);
+      ipcRenderer.on("jolt:shared-changed", listener);
+      return () => ipcRenderer.removeListener("jolt:shared-changed", listener);
+    },
+  },
+  // T3: pins, open counts and history in explorer.json (user-data folder).
+  explorer: {
+    load: () => call("jolt:explorer-load"),
+    save: (memory) => call("jolt:explorer-save", memory),
+  },
+  // T3: files on this PC's disk: upload from paths, Add files (native dialog), Download (native save dialog).
+  files: {
+    upload: (args) => call("jolt:files-upload", args),
+    pick: () => call("jolt:files-pick"),
+    save: (args) => call("jolt:files-save", args),
+  },
+  // T3: resolveConflict's window.
+  conflict: {
+    onRequest: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onRequest needs a function.");
+      const listener = (_event, id, view) => cb(id, view);
+      ipcRenderer.on("jolt:conflict-request", listener);
+      return () => ipcRenderer.removeListener("jolt:conflict-request", listener);
+    },
+    answer: (id, choice) => call("jolt:conflict-answer", id, choice),
+  },
 });

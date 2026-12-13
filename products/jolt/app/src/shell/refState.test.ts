@@ -25,6 +25,12 @@ describe("refState (version 1)", () => {
       tabs: [{ id: "tab-1", title: "Shared", path: "netting://shared/" }],
       activeTab: 0,
       netting: "connecting",
+      // T3: the explorer's fields, with no explorer in the snapshot
+      activePath: "netting://shared/",
+      selection: [],
+      view: "list",
+      frequent: [],
+      history: [],
     });
     expect(refState(snap({ netting: "unreachable" })).netting).toBe("unreachable");
     expect(refState(snap({ openCollapsed: true, clipboardCollapsed: true })).columns).toEqual({ open: "collapsed", clipboard: "collapsed" });

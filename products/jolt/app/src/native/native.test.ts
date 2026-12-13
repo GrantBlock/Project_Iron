@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BRIDGE_KEYS, EVENT_CHANNELS, INVOKE_CHANNELS } from "./bridge";
+import { createHttpApi } from "../explorer/api";
+import { createExplorerStore } from "./explorerStore";
 import type { NettingState } from "./agentClient";
 import { forwardNetting, registerBridge, UNTRUSTED_SENDER, type IpcEventLike } from "./ipc";
 import { createSettings, FILE_NAME } from "./settings";
@@ -114,6 +116,10 @@ describe("IPC table", () => {
       isTrusted: (url) => url.startsWith("jolt://app/"),
       settings: createSettings({ fs, path: path.posix, userData: () => "/ud" }),
       netting: { status: () => ({ state: "connected", coreReachable: true }) },
+      shared: createHttpApi(async () => ({ ok: true, status: 200, json: async () => ({ path: "/", items: [] }), arrayBuffer: async () => new ArrayBuffer(0) }), "http://127.0.0.1:1"),
+      explorer: createExplorerStore({ fs, path: path.posix, userData: () => "/ud" }),
+      files: { upload: async () => ({ uploaded: [], failed: [] }), pick: async () => [], save: async () => false },
+      conflict: { answer: async () => undefined },
     });
     return { handlers, registered };
   };
@@ -192,7 +198,7 @@ describe("preload", () => {
     const channels = [...Object.values(INVOKE_CHANNELS), ...Object.values(EVENT_CHANNELS)];
     for (const channel of channels) expect(preload).toContain(`"${channel}"`);
     expect([...new Set([...preload.matchAll(/"(jolt:[a-z-]+)"/g)].map((m) => m[1]))].sort()).toEqual(channels.sort());
-    expect(BRIDGE_KEYS).toEqual(["netting", "settings"]);
+    expect(BRIDGE_KEYS).toEqual(["conflict", "explorer", "files", "netting", "settings", "shared"]);
     for (const key of BRIDGE_KEYS) expect(preload).toMatch(new RegExp(`^  ${key}: \\{`, "m"));
   });
 });

@@ -50,6 +50,8 @@ export interface AgentClient {
   onStatus(cb: (s: NettingState) => void): () => void;
   /** One status call now (also what the poll runs). */
   refresh(): Promise<NettingState>;
+  /** T3: `cb` on every `item.changed` of the Agent's event stream (core `fs.changed`, relayed). Returns the unsubscribe. */
+  onItemChanged(cb: (path: string | undefined) => void): () => void;
 }
 
 export const POLL_MS = 2000;
@@ -88,6 +90,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 
   let current: NettingState = { state: "connecting", coreReachable: false };
   const listeners = new Set<(s: NettingState) => void>();
+  const itemListeners = new Set<(path: string | undefined) => void>();
   let running = false;
   let pollTimer: unknown = null;
   let streamTimer: unknown = null;
@@ -164,6 +167,16 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
             continue;
           }
           const ev = AgentEventSchema.safeParse(data);
+          if (ev.success && ev.data.type === "item.changed" && gen === generation && running) {
+            const path = ev.data.path;
+            for (const l of [...itemListeners]) {
+              try {
+                l(path);
+              } catch {
+                /* a listener's own error never stops the others */
+              }
+            }
+          }
           if (ev.success && ev.data.type === "core.status" && gen === generation && running) {
             set(fromReachable(ev.data.coreReachable));
             // Confirm with a status call (the stream may run ahead of the probe).
@@ -207,5 +220,9 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
       return () => void listeners.delete(cb);
     },
     refresh,
+    onItemChanged(cb) {
+      itemListeners.add(cb);
+      return () => void itemListeners.delete(cb);
+    },
   };
 }

@@ -7,7 +7,7 @@
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, Tray, ipcMain, net, protocol, session } = require("electron");
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, net, protocol, session } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -39,6 +39,9 @@ const testHook = native.testHookEnabled(app.isPackaged, process.env);
 // T2, tests and dev only: JOLT_FAKES=1 starts the fake Netting core and Agent in this process (test/fakes, bundled to
 // dist-electron/fakes.cjs, which a packaged app does not contain) and points the Agent client at the fake Agent.
 const useFakes = native.fakesEnabled(app.isPackaged, process.env);
+// T3, tests and dev only: JOLT_AGENT_URL=<loopback http> joins another Agent (a second Jolt instance on the first one's
+// fakes); with it set no fakes start. A packaged app never reads it.
+const agentOverride = native.agentUrlFromEnv(app.isPackaged, process.env);
 function loadFakes() {
   try {
     return require("../dist-electron/fakes.cjs");
@@ -119,15 +122,38 @@ app.whenReady().then(async () => {
   protocol.handle(SCHEME, serveDist);
   if (useFakes) fakes = await loadFakes().startFakes();
   // The Agent on this PC: the fake one with JOLT_FAKES=1, else the default address (A, ISSUES 2; T9 makes it a Setting).
-  agentClient = native.createAgentClient({ fetch: (url, init) => globalThis.fetch(url, init), agentUrl: fakes ? fakes.agent.url : native.DEFAULT_AGENT_URL });
+  const agentUrl = agentOverride || (fakes ? fakes.agent.url : native.DEFAULT_AGENT_URL);
+  agentClient = native.createAgentClient({ fetch: (url, init) => globalThis.fetch(url, init), agentUrl });
+  // T3: Shared through the Agent's /v1/core/* relay, never core directly.
+  const shared = native.createHttpApi((url, init) => globalThis.fetch(url, init), agentUrl);
   // Jolt's own session downloads nothing and grants no permission (Jolt asks for none in T1).
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on("will-download", (event) => event.preventDefault());
   // settings.json sits in the user-data folder (%APPDATA%/Jolt/, from productName).
   const settings = native.createSettings({ fs, path, userData: () => app.getPath("userData") });
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient });
-  native.forwardNetting(agentClient, () => (main && !main.isDestroyed() ? main.webContents : null), isAppUrl);
+  const explorer = native.createExplorerStore({ fs, path, userData: () => app.getPath("userData") });
+  const files = native.createFilesBridge({
+    fs,
+    path,
+    api: shared,
+    showOpen: async () => {
+      const opts = { title: "Add files to Shared", properties: ["openFile", "multiSelections"] };
+      const r = main && !main.isDestroyed() ? await dialog.showOpenDialog(main, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? [] : r.filePaths;
+    },
+    showSave: async (name) => {
+      const opts = { title: "Download", defaultPath: name };
+      const r = main && !main.isDestroyed() ? await dialog.showSaveDialog(main, opts) : await dialog.showSaveDialog(opts);
+      return r.canceled || !r.filePath ? null : r.filePath;
+    },
+  });
+  const contents = () => (main && !main.isDestroyed() ? main.webContents : null);
+  const asker = native.createConflictAsker((id, view) => native.sendConflictRequest(contents, isAppUrl, id, view));
+  const resolveConflict = native.createResolveConflict({ api: shared, ask: asker.ask });
+  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings, netting: agentClient, shared, explorer, files, conflict: asker });
+  native.forwardNetting(agentClient, contents, isAppUrl);
+  native.forwardItemChanged(agentClient, contents, isAppUrl);
   agentClient.start();
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
@@ -146,6 +172,9 @@ app.whenReady().then(async () => {
     const hook = { tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon };
     // T2: the fakes' own controllers (stop/start/setOnline, capture), only with JOLT_FAKES=1 as well.
     if (fakes) hook.fakes = Object.freeze({ core: fakes.core, agent: fakes.agent });
+    // T3: the next Add files uses these paths instead of the native dialog; resolveConflict as the Agent will call it.
+    hook.setNextPick = (paths) => files.setNextPick(paths);
+    hook.resolveConflict = (request) => resolveConflict(request);
     globalThis.__joltMain = Object.freeze(hook);
   }
 });

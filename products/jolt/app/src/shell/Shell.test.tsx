@@ -59,7 +59,8 @@ describe("Shell (T1 frame)", () => {
   it("defaults to Aura Lichen with the flame accent and one Shared tab", () => {
     render(<Shell />);
     expect(state()).toMatchObject({ version: 1, theme: "aura", aura: "lichen", accent: "#E25822", activeTab: 0 });
-    expect(state().tabs).toEqual([{ id: "tab-1", title: "Shared", path: "netting://shared/" }]);
+    expect(state().tabs).toEqual([{ id: "tab-1", title: "Shared", path: "netting://shared/", back: [], forward: [] }]);
+    expect(state()).toMatchObject({ activePath: "netting://shared/", selection: [], view: "list", frequent: [], history: [] });
     expect(document.documentElement.dataset.appTheme).toBe("aura");
     expect(document.documentElement.dataset.auraTheme).toBe("lichen");
   });

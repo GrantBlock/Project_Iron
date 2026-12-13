@@ -4,12 +4,12 @@
 
 export interface Nav<L> {
   current: L;
-  back: L[];
-  forward: L[];
+  back: readonly L[];
+  forward: readonly L[];
 }
 
 export interface Tabs<L> {
-  tabs: Nav<L>[];
+  tabs: readonly Nav<L>[];
   active: number;
 }
 
