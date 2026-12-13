@@ -441,15 +441,45 @@ Decided *(Grant 2026-12-12)*: a copy of the Shatter design, with a Windows-style
 
 Grant's next step is installing Netting OS on the Boxx, booted into Linux (2026-12-12). These steps are the guide until the installer exists; the installer (NT14 task) automates them. Commands follow each tool's docs at the time of writing; check versions on the day (A).
 
+### 7.0 Router and network
+
+**Today** *(Grant 2026-12-12)*: a Google Nest Wifi Pro. The public name is a dynamic-DNS name *(Grant 2026-12-12)*. Grant is specifying a router to replace or sit in front of the Nest.
+
+**What Netting needs from the router**
+
+| # | Requirement | Why | Nest Wifi Pro |
+| --- | --- | --- | --- |
+| R1 | Port forwarding (443/TCP, 3478/UDP) to a reserved LAN address | Headscale control, DERP and STUN for off-site devices | Yes (Google Home app) |
+| R2 | DHCP reservation | The forwards follow the host | Yes |
+| R3 | A public WAN IPv4 (no CGNAT) | Without it, port forwarding can't work | Depends on the ISP |
+| R4 | Built-in dynamic-DNS client | Keeps `[headscale-url]` current without a host job | No (use `ddclient` on the host) |
+| R5 | Local admin, no vendor account or cloud management | The off-Google/Apple/Microsoft goal; the same for Netting hardware buyers | No: needs a Google account; managed through Google's services |
+| R6 | Wired 2.5GbE or faster to the host | Shared file transfers to and from the 2 TB store | No: 1 Gbps ports |
+| R7 | VLANs or a separate network segment for the host | Isolates the internet-facing host from the home LAN | Limited |
+| R8 | Firewall logs and rules the admin can read | Pairs with fail2ban; shows what reaches 443 | Limited |
+| R9 | Open firmware with long-term updates | Security over the host's life; a known base for Netting hardware sales | No |
+| R10 | Power-loss recovery (back on by itself) | Always-on host | Yes |
+
+**Options** `Draft (not yet approved by Grant):`
+
+| Option | What | Meets | Trade-off |
+| --- | --- | --- | --- |
+| **A. Keep the Nest Wifi Pro** | Forwards and a reservation in the Google Home app; `ddclient` on the host | R1, R2, R10 (R3 by ISP) | Works now; Google account and cloud management stay; 1 Gbps; little visibility |
+| **B. OPNsense appliance in front (recommended)** | A fanless 4-port 2.5GbE Intel N150 box running OPNsense (open source, local web admin, DDNS plugin, VLANs, firewall logs). The host goes on its own port or VLAN; the Nest stays behind it for Wi-Fi for now | R1–R10 | About $300–$470 barebones for the box class (Protectli VP2430 or similar) plus RAM and SSD; more to set up; Wi-Fi clients behind the Nest get double NAT until the Nest is replaced by local-admin access points |
+| C. GL.iNet Flint 2 | One OpenWrt-based Wi-Fi router replaces the Nest: local admin, DDNS, 2.5GbE, VLANs | R1–R8, R10 | About $160; one box; its OpenWrt base lags upstream, so R9 is weaker |
+
+**Recommendation (Draft):** B. It meets every requirement, keeps the network self-owned, and doubles as the reference router for Netting hardware sales. The Boxx plugs into its own port, and the Nest Wi-Fi is replaced later. **A** is fine for the first host check if the new router isn't in yet.
+
 ### 7.1 Host (the Boxx, Linux)
 
 1. **Disks.** Keep Windows on its own disk (the Boxx is partly dedicated). Install **Ubuntu Server 24.04 LTS** on a separate disk with LUKS full-disk encryption (the installer's "encrypt" option). Put the 2 TB data disk on LUKS too, as ext4, mounted at `/srv/netting`.
 2. **Boot.** Set the BIOS boot order to Linux by default. Set it to power on after power loss (always-on).
 3. **GPU.** `sudo ubuntu-drivers install`, reboot, then check `nvidia-smi` shows the card.
-4. **Network.**
+4. **Network** (router per §7.0).
    - Give the host a fixed LAN address in the router (a DHCP reservation).
    - Forward 443/TCP and 3478/UDP to it.
-   - Create the public DNS name `[headscale-url]` pointing at your public IP (a dynamic-DNS name if the IP changes).
+   - Check that the router's WAN address is a public IP, not CGNAT (`100.64.0.0/10`) or another private range. If it isn't public, port forwarding can't work; ask the ISP for a public IPv4.
+   - Create the dynamic-DNS name `[headscale-url]` *(Grant 2026-12-12: dynamic DNS)* and keep it updated: by the router's own DDNS client if it has one, otherwise `ddclient` on the host.
 5. **Headscale.**
    - Install the `.deb` from Headscale's GitHub releases: `sudo apt install ./headscale_<version>_linux_amd64.deb`.
    - In `/etc/headscale/config.yaml`:

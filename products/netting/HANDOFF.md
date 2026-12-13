@@ -159,7 +159,7 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 
 ## For Grant
 
-- **Have ready before the host check:** the public name for `[headscale-url]` (a domain or dynamic-DNS name you own), the two router forwards (443/TCP, 3478/UDP), and the 2 TB data disk in the Boxx.
+- **Have ready before the host check:** a dynamic-DNS name for `[headscale-url]` *(Grant 2026-12-12)*; a router per `SPEC.md` §7.0 (today the Nest Wifi Pro, option A; recommended B, an OPNsense appliance); the two forwards (443/TCP, 3478/UDP); a public WAN IPv4 (no CGNAT); and the 2 TB data disk in the Boxx (not in yet, Grant 2026-12-12).
 - **Netting icon:** still Draft (`design/app-icons/Netting/`); the run uses it as is.
 - **After your feedback on the built apps:** the Planner adds the `SPEC.md` §10 changes to each app's next run, with your feedback first.
 
