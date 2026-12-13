@@ -94,8 +94,52 @@ export function serializeNote(note: Note): Uint8Array {
   return note.raw.slice();
 }
 
-const fromText = (full: string): Note => parseNote(encoder.encode(full));
-const noteText = (note: Note): string => decoder.decode(note.raw);
+/**
+ * A note's bytes and their decoded text, edited together. Edits are given as text offsets and applied to the bytes by
+ * splicing, so every byte outside an edited range is kept as written, including bytes that are not valid UTF-8
+ * (they decode to U+FFFD, which would not encode back to the same bytes).
+ */
+interface Doc { raw: Uint8Array; full: string }
+
+const docOf = (note: Note): Doc => ({ raw: note.raw, full: decoder.decode(note.raw) });
+
+/** Byte index just after the n-th LF (0 => 0). LF bytes always decode to "\n" one for one, so line starts line up. */
+function lineStartByte(raw: Uint8Array, n: number): number {
+  let i = 0;
+  for (let seen = 0; seen < n; seen++) {
+    const j = raw.indexOf(0x0a, i);
+    if (j < 0) return raw.length;
+    i = j + 1;
+  }
+  return i;
+}
+
+/** The byte offset for text offset `off`, measured from the nearer line boundary through text that holds no U+FFFD. */
+function byteAt(d: Doc, off: number): number {
+  const ls = d.full.lastIndexOf("\n", off - 1) + 1;
+  let n = 0;
+  for (let i = d.full.indexOf("\n"); i >= 0 && i < ls; i = d.full.indexOf("\n", i + 1)) n++;
+  const lsB = lineStartByte(d.raw, n);
+  const before = d.full.slice(ls, off);
+  if (!before.includes("\uFFFD")) return lsB + encoder.encode(before).length;
+  const nl = d.full.indexOf("\n", off);
+  const le = nl < 0 ? d.full.length : nl;
+  const leB = nl < 0 ? d.raw.length : lineStartByte(d.raw, n + 1) - 1;
+  return leB - encoder.encode(d.full.slice(off, le)).length;
+}
+
+/** Replace text `start..end` with `text`, in both the bytes and the text. */
+function splice(d: Doc, start: number, end: number, text: string): Doc {
+  const a = byteAt(d, start), b = end === start ? a : byteAt(d, end);
+  const mid = encoder.encode(text);
+  const raw = new Uint8Array(a + mid.length + d.raw.length - b);
+  raw.set(d.raw.subarray(0, a), 0);
+  raw.set(mid, a);
+  raw.set(d.raw.subarray(b), a + mid.length);
+  return { raw, full: d.full.slice(0, start) + text + d.full.slice(end) };
+}
+
+const done = (d: Doc): Note => parseNote(d.raw);
 
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -163,16 +207,19 @@ function keySpans(yamlText: string): KeySpan[] {
 
 /** Set (or with `undefined`, remove) top-level front-matter keys, rewriting only those keys' lines. */
 export function updateFrontMatter(note: Note, changes: Record<string, unknown>): Note {
-  const s = splitText(noteText(note));
+  let d = docOf(note);
+  const s = splitText(d.full);
+  const base = s.bom.length; // text offsets below are in `s.text`; the BOM is first in `d.full`
   const entries = Object.entries(changes);
   if (!s.hasFm) {
     const add = entries.filter(([, v]) => v !== undefined);
-    if (!add.length) return fromText(s.bom + s.text);
+    if (!add.length) return done(d);
     const eol = lineEnd(s.text);
     const block = "---" + eol + add.map(([k, v]) => valueLines(k, v, null, "  ", eol) + eol).join("") + "---" + eol;
-    return fromText(s.bom + block + s.text);
+    return done(splice(d, base, base, block));
   }
   const eol = s.eol;
+  const yamlStart = base + s.fmStart;
   let yamlText = s.text.slice(s.fmStart, s.fmEnd);
   const current = s.data ?? {};
   for (const [key, v] of entries) {
@@ -180,23 +227,26 @@ export function updateFrontMatter(note: Note, changes: Record<string, unknown>):
     if (has && deepEqual(current[key], v)) continue;
     if (!has && v === undefined) continue;
     const span = keySpans(yamlText).find((sp) => sp.key === key);
+    let start: number, end: number, text: string;
     if (span) {
+      start = span.start;
+      end = span.end;
       if (v === undefined) {
-        let end = span.end;
         const nl = /^\r?\n/.exec(yamlText.slice(end));
         if (nl) end += nl[0].length;
-        yamlText = yamlText.slice(0, span.start) + yamlText.slice(end);
+        text = "";
       } else {
-        const style = span.style ?? null;
-        yamlText = yamlText.slice(0, span.start) + valueLines(key, v, style, span.indent, eol) + yamlText.slice(span.end);
+        text = valueLines(key, v, span.style ?? null, span.indent, eol);
       }
     } else {
-      if (yamlText !== "" && !yamlText.endsWith("\n")) yamlText += eol;
-      yamlText += valueLines(key, v, null, "  ", eol) + eol;
+      start = end = yamlText.length;
+      text = (yamlText !== "" && !yamlText.endsWith("\n") ? eol : "") + valueLines(key, v, null, "  ", eol) + eol;
     }
+    d = splice(d, yamlStart + start, yamlStart + end, text);
+    yamlText = yamlText.slice(0, start) + text + yamlText.slice(end);
     current[key] = v;
   }
-  return fromText(s.bom + s.text.slice(0, s.fmStart) + yamlText + s.text.slice(s.fmEnd));
+  return done(d);
 }
 
 /** Prepare a note for saving: id (ULID, kept), created (only if missing), updated (always). */
@@ -216,6 +266,8 @@ export function stampForSave(note: Note, now: string, makeId: () => string = new
 
 /** Replace only the body; front-matter bytes (or their absence) and BOM unchanged. */
 export function setBody(note: Note, body: string): Note {
-  const s = splitText(noteText(note));
-  return fromText(s.bom + (s.hasFm ? s.text.slice(0, s.bodyStart) : "") + body);
+  const d = docOf(note);
+  const s = splitText(d.full);
+  const start = s.bom.length + (s.hasFm ? s.bodyStart : 0);
+  return done(splice(d, start, d.full.length, body));
 }

@@ -22,6 +22,8 @@ export function fileNameFor(title: string): string {
   let s = trimDotsSpaces(title.replace(ILLEGAL, ""));
   const chars = Array.from(s);
   if (chars.length > 120) s = trimDotsSpaces(chars.slice(0, 120).join(""));
-  if (RESERVED.test(s)) s += "_";
+  const dot = s.indexOf(".");
+  const stem = dot < 0 ? s : s.slice(0, dot);
+  if (RESERVED.test(stem)) s = stem + "_" + s.slice(stem.length);
   return s === "" ? "Untitled" : s;
 }

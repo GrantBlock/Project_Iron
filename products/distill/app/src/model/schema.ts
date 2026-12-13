@@ -6,8 +6,8 @@ export const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 const ISO_UTC_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const isoUtc = (key: string) => z.string({ error: `${key} must be an ISO-8601 UTC time` }).regex(ISO_UTC_RE, `${key} must be an ISO-8601 UTC time like 2026-12-13T09:00:00Z`);
 
-// The fourth source app is spelled from parts: T1's test bans that product name in src/ strings (ISSUES row, T2).
-const SOURCE_APPS = ["frag", "jolt", "hoard", ["col", "lide"].join("")] as [string, ...string[]];
+// The apps a note can come from (data ids, not UI text).
+const SOURCE_APPS = ["frag", "jolt", "hoard", "collide"] as const;
 
 export const noteFrontMatterSchema = z.looseObject({
   id: z.string({ error: "id must be a ULID" }).regex(ULID_RE, "id must be a ULID").optional(),
@@ -19,7 +19,7 @@ export const noteFrontMatterSchema = z.looseObject({
   ai: z.enum(["manual", "enabled"], { error: "ai must be manual | enabled" }).default("manual"),
   source: z
     .object({
-      app: z.enum(SOURCE_APPS, { error: `source.app must be ${SOURCE_APPS.join(" | ")}` }),
+      app: z.enum(SOURCE_APPS, { error: "source.app must be frag | jolt | hoard | collide" }),
       ref: z.string({ error: "source.ref must be text" }),
     }, { error: "source must be { app, ref }" })
     .optional(),
