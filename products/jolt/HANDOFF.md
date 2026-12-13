@@ -70,6 +70,12 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
   11. Branches: other `claude/*` branches with unmerged commits were not merged (ISSUES 1).
 - **Grant's Windows checks:** listed in `TESTER-NOTES.md` per task, T1–T10. They include the installer, the real clipboard, a real drag from Explorer, the Recycle Bin and the picker staying on top.
 
+## Grant's answer (2026-12-13)
+
+- **Accepted** (Grant 2026-12-13, "Yes, accept"): every (A) decision and every Planner-accepted test edit in the stop note above. Recorded in `docs/agentic-dev-plan.md`.
+- **Windows checks:** Grant tests this week (`TESTER-NOTES.md`).
+- **Still open:** demo installer user-data folder (ISSUES 26); other unmerged `claude/*` branches (ISSUES 1).
+
 ## Next step
 
 Grant: review the draft pull request `jolt/run` → `development`, answer the (A) list above, try the Windows checks. Next queue item: Distill Run 1 (`docs/run-queue.md`, item 4a).
