@@ -205,8 +205,5 @@ def create_app(config: Optional[SpeechConfig] = None, *, voice: Optional[dict] =
         app.state.tts_ms = (app.state.tts_ms + [ms])[-100:]
         return Response(data, media_type="audio/wav", headers={"Server-Timing": f"tts;dur={ms:.1f}"})
 
-<<<<<<< HEAD
     register_voice(app, sessions)
-=======
->>>>>>> origin/netting/run
     return app

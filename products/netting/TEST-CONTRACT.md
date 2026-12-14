@@ -382,7 +382,6 @@ Speech service scaffold (VOICE V1, SPEC 2.7, PLAN "Run 1b planner lines"). Tests
 - **Not tested here:** real Parakeet/Kokoro/Silero loading and a real GPU (host check, `TESTER-NOTES.md`), transcription (V2), TTS (V3), pipeline (V4), the `speech` change-feed topic, `GET /speech/status` caching, the Hoard UI.
 - **Currently red until built:** everything (no `speech/netting_speech`, no `core/src/adapters/speech.ts`, route missing); two core tests (`only GET`, `unversioned path`) pass already by 404.
 
-<<<<<<< HEAD
 ## V3 (Lydia, tests first; Hrongar implements, never edits these tests)
 
 Text-to-speech (VOICE V3, PLAN "Run 1b"). Tests: `speech/tests/test_tts.py`. Fakes only; no model, GPU, audio file or network (the V1 autouse guard applies). Run: `pnpm test:speech`.
@@ -395,7 +394,7 @@ Text-to-speech (VOICE V3, PLAN "Run 1b"). Tests: `speech/tests/test_tts.py`. Fak
 - **No audio leaves the host:** `POST /tts` makes no connection (the autouse guard fails the test otherwise).
 - **Not tested here:** real Kokoro loading and audio quality, the real-GPU latency, Opus output, streaming over HTTP (V4).
 - **Currently red until built:** everything (no `VOICE`, `MAX_TEXT_CHARS`, `stream`, `gpu_queue`, `/tts`).
-=======
+
 ## V8 (Lydia, tests first; Hrongar implements, never edits these tests)
 
 Tests: `packages/netting-api/test/voice.test.ts` (+ `voiceFixtures.ts`), `packages/netting-api/test/contracts/hoard-voice.test.ts` (uses `helpers.ts`), `packages/netting-client/test/voice-client.test.ts`. Fixtures are invented. Hoard builds the real Talk-through screen (H12) in its own run; this ticket is the contract, the doc and the scripted client. Shapes marked (A) are Lydia's picks where VOICE.md is silent.
@@ -413,7 +412,6 @@ Tests: `packages/netting-api/test/voice.test.ts` (+ `voiceFixtures.ts`), `packag
 - `VOICE-CLIENT.md` "Errors" must state, in these phrases (case-insensitive, backticks ignored): "401 and 403 are never retried"; "503 `speech_unavailable` is retried with backoff"; and "3 times" (the default).
 - Scripted client at default `retries: 3`: a 503 `speech_unavailable` on create is attempted 4 times (1 + 3 retries) with growing backoff gaps, then thrown as `NettingError` with no marks sent; a 503 followed by success resolves; 401 and 403 are attempted once and thrown.
 - Currently red until the doc is extended (the client tests should already pass).
->>>>>>> origin/netting/run
 
 ## V2 (Lydia, tests first; Hrongar implements, never edits these tests)
 
@@ -450,7 +448,6 @@ Tests: `speech/tests/test_jobs_r2.py`, `core/test/voice/transcribe-r2.test.ts`. 
 - **N2 modes:** `jobs_dir` is 0700 and every file in it 0600 after a job.
 - **Currently red until built:** all of the above except the existing-argv format checks that already pass by chance.
 
-<<<<<<< HEAD
 ## V4 (Lydia, tests first; Hrongar implements, never edits these tests)
 
 Live pipeline (VOICE V4, SPEC 2.7). Tests: `speech/tests/test_pipeline.py` (+ test-owned doubles in `speech/tests/pipeline_fakes.py`) and `core/test/voice/sessions.test.ts`. Fakes only: virtual clock, fake models, in-memory transport; no audio file, no network (V1 guard applies), no Pipecat or WebRTC in the cloud. Run: `pnpm test:speech`, `pnpm test`. Test extra now includes `anyio` (async tests use the anyio pytest plugin, no pytest-asyncio).
@@ -477,20 +474,6 @@ Live pipeline (VOICE V4, SPEC 2.7). Tests: `speech/tests/test_pipeline.py` (+ te
 - **B2 `CoreLlm` real post:** `CoreLlm(base_url="http://127.0.0.1:<port>", token=...)` (or the injected `post=`; not both; neither or empty token -> `ValueError`/`TypeError`). Bases refused at construction: any non-loopback, hostnames (incl. `localhost`), `0.0.0.0`, `https`, userinfo or lookalike hosts, bad port, path/query; accepted: `127.0.0.0/8` and `[::1]` literals over `http`. Request: `POST <base>/api/v1/ai/run`, `Authorization: Bearer <token>`, JSON body `{action:"voice.turn", input:{history, text}, stream:true}`; response is streamed plain text (as core's router), yielded as it arrives (first text before the body ends), UTF-8 safe across chunk splits. Consumer `aclose()` or task cancel closes the connection (stub sees the disconnect, never finishes). HTTP errors and connection failures raise; neither exception text nor any log record (root logger, DEBUG) nor `repr`/`str` of the object holds the token, history, user text or model text. Redirects are not followed. Token scope `ai` is issued in core (Hrongar/Grant decision, review nit 2); the speech service reads it from config or env, never argv.
 - **B3 `QueuedTts`:** each chunk is submitted at priority `TTS` and comes back in order; a TTS chunk queued behind a running job runs before a queued `BATCH` job; an adapter exception reaches the consumer and the queue still works; `aclose()` mid-stream stops further submits and leaves the queue working; task cancel during a slow chunk frees the slot within one chunk and no more synthesis follows. Cancel token (A, V3 r2 not on this branch; xfail until it lands): `tts.stream(text, cancel=token)` with `token.cancelled`; `QueuedTts` passes it and sets it on `aclose`/cancel so the Kokoro job stops after the current chunk.
 - **Currently red until built:** 45 tests (routes, `CoreLlm` real post); the 6 `QueuedTts` tests and the 189 earlier ones pass, the token test is xfail.
-=======
-## V3 (Lydia, tests first; Hrongar implements, never edits these tests)
-
-Text-to-speech (VOICE V3, PLAN "Run 1b"). Tests: `speech/tests/test_tts.py`. Fakes only; no model, GPU, audio file or network (the V1 autouse guard applies). Run: `pnpm test:speech`.
-
-- **Adapter (A):** `netting_speech.adapters.tts` exports `VOICE` (the one fixed voice id, a non-empty string), `MAX_TEXT_CHARS = 2000`, and `synthesize(text, voice=None) -> (pcm16 bytes, sample_rate)` (mono, little-endian 16-bit, even length) and `stream(text)` yielding `bytes` chunks (>= 2 for a sentence; the concatenation equals `synthesize` output). `voice` of `None` or `VOICE` is accepted, anything else raises `ValueError`. `FakeTts(available=True, delay_s=0.0)` returns deterministic tones: same text gives the same bytes, different text a different length or content; `delay_s` sleeps before the first chunk/result. `KokoroTts` has the same two methods (loading is real-host only).
-- **`POST /tts { text, voice? }` (A: wav chosen for tests; Opus is a later option):** 200 `audio/wav`, mono 16-bit, the adapter's rate, frames equal to `synthesize` output. 400: missing, non-string, empty or whitespace-only `text`, invalid JSON, any `voice` other than `VOICE`. 413: `text` longer than 2000 characters (exactly 2000 passes). 405 for GET. Model missing (`model_id()` is `None`) gives 503 (A). An adapter exception gives 500 with no internal text, and the next call recovers.
-- **Internal only (A):** TTS is used by V4 inside the speech service. There is no `/api/v1/tts` in core (tests expect 404 on the speech service for that path), and `/status` keeps its five keys.
-- **Latency budget as a metric:** with a fake that sleeps 50 ms, the first stream chunk arrives in 40-300 ms and a whole `POST /tts` in under 300 ms. The real check (a test sentence under 300 ms on the host GPU, (A)) goes to `TESTER-NOTES.md`.
-- **One GPU queue (A):** `netting_speech.gpu_queue` exports `GpuQueue()`, `TTS`, `BATCH` (priorities), `submit(priority, fn) -> concurrent.futures.Future`, `close()`. One job runs at a time; a running job is never preempted; queued `TTS` jobs run before queued `BATCH` (transcription) jobs; FIFO within a priority; a job's exception lands on its future and the queue keeps working. `SpeechConfig(queue=None)` defaults to a new `GpuQueue`; `POST /tts` submits at `TTS` priority through `config.queue` (V2's batch transcription must use the same queue at `BATCH`).
-- **No audio leaves the host:** `POST /tts` makes no connection (the autouse guard fails the test otherwise).
-- **Not tested here:** real Kokoro loading and audio quality, the real-GPU latency, Opus output, streaming over HTTP (V4).
-- **Currently red until built:** everything (no `VOICE`, `MAX_TEXT_CHARS`, `stream`, `gpu_queue`, `/tts`).
->>>>>>> origin/netting/run
 
 ## V3 r2 (Lydia; review r1 blocking B1 and V4 dependencies; Hrongar implements, never edits these tests)
 
