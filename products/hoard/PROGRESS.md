@@ -2,7 +2,7 @@
 
 | Task | State | Notes |
 |---|---|---|
-| H1 Scaffold (PWA), shell, icons, fake Netting server, network-allowlist test | Not started | Must |
+| H1 Scaffold (PWA), shell, icons, fake Netting server, network-allowlist test | In progress (03:58Z) | Must |
 | H2 `netting-api` + `netting-client` (contract, SSE, backoff, cache, outbox, uploads) | Not started | Must |
 | H3 Pairing and connection states | Not started | Must |
 | H4 Home and computer detail | Not started | Must |
