@@ -26,6 +26,8 @@ export type PublishInput = Omit<FeedEvent, "id" | "at" | "topic"> & { topic: str
 interface Sub {
   userId: string; deviceId: string; topics: Set<string>; lastSent: bigint;
   res: ServerResponse; timer?: NodeJS.Timeout; closed: boolean;
+  /** NT04: releases this stream's `?watch=<nodeId>` registration. */
+  release?: () => void;
 }
 
 export interface EventsDeps {
@@ -33,6 +35,8 @@ export interface EventsDeps {
   clock: Clock;
   heartbeatMs?: number;
   maxEvents?: number;
+  /** NT04 (A): a stream with `?watch=<nodeId>` registers as a watcher; returns its release. */
+  onWatch?: (nodeId: string, who: { userId: string; deviceId: string }) => (() => void) | undefined;
 }
 
 const badRequest = (message: string) => new HttpError(400, "bad_request", message);
@@ -48,6 +52,7 @@ export function createEvents(deps: EventsDeps) {
     s.closed = true;
     if (s.timer) clearInterval(s.timer);
     subs.delete(s);
+    s.release?.();
     try { s.res.end(); } catch { /* socket already gone */ }
   }
 
@@ -108,7 +113,7 @@ export function createEvents(deps: EventsDeps) {
   }
 
   function register(app: FastifyInstance) {
-    app.get<{ Querystring: { topics?: string } }>("/api/v1/events", async (req, reply: FastifyReply) => {
+    app.get<{ Querystring: { topics?: string; watch?: string } }>("/api/v1/events", async (req, reply: FastifyReply) => {
       const auth = req.auth;
       if (!auth) throw new HttpError(401, "unauthorized", "Missing, unknown or revoked credentials");
       const topics = parseTopics(req.query.topics);
@@ -147,6 +152,10 @@ export function createEvents(deps: EventsDeps) {
         }
         if (s.closed) return;
         subs.add(s);
+        const watch = req.query.watch;
+        if (typeof watch === "string" && watch.length > 0 && watch.length <= 200 && deps.onWatch) {
+          s.release = deps.onWatch(watch, { userId: s.userId, deviceId: s.deviceId });
+        }
         s.timer = setInterval(() => write(s, ": ping\n\n"), heartbeatMs);
       } catch (err) {
         req.log.error({ err }, "event stream setup failed");

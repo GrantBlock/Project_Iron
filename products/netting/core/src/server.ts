@@ -8,6 +8,7 @@ import { CORE_VERSION } from "./version";
 import { createIdentity, type Clock } from "./identity";
 import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
+import { createDevices, migrateDevices } from "./devices/registry";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
@@ -65,16 +66,22 @@ export function createCore(opts: CoreOptions): Core {
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
-  const events = createEvents({ db: getDb, clock, heartbeatMs: opts.sseHeartbeatMs, maxEvents: opts.eventRetention?.maxEvents });
+  const headscale = opts.adapters?.headscale ?? noopHeadscale();
+  const events = createEvents({
+    db: getDb, clock, heartbeatMs: opts.sseHeartbeatMs, maxEvents: opts.eventRetention?.maxEvents,
+    onWatch: (nodeId, who) => devices.watch(nodeId, who),
+  });
+  const devices = createDevices({ db: getDb, clock, headscale, publish: (e) => events.publish(e) });
   const identity = createIdentity({
-    db: getDb, clock, headscale: opts.adapters?.headscale ?? noopHeadscale(),
-    onRevoke: (deviceId) => events.closeDevice(deviceId),
+    db: getDb, clock, headscale,
+    onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
   });
   identity.register(app);
   createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}),
     ...(opts.egressAllowlist ? { checkEndpoint: (u: string) => assertAllowedEgress(u, opts.egressAllowlist!) } : {}) })
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
+  devices.register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -105,6 +112,7 @@ export function createCore(opts: CoreOptions): Core {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
+      migrateDevices(db);
       ensureAiTables(db);
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
