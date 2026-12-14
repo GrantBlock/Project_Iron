@@ -1,0 +1,22 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "O6",
+      "question": "Merge the beds or keep them apart",
+      "options": [
+        "Merge",
+        "Keep apart"
+      ],
+      "line": 1,
+      "endLineAtLeast": 3
+    },
+    {
+      "n": 2,
+      "label": "O7",
+      "question": "Sprinkler timer?",
+      "options": [],
+      "line": 5
+    }
+  ]
+}

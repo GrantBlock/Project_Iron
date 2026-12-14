@@ -53,15 +53,21 @@ Data-channel messages `Caption` `{ speaker: agent | user, text, final }`. A turn
 
 Every error body is `ApiError` `{ code, message }`; `@netting/client` throws `NettingError` with `status` and `code`.
 
+Retries (`@netting/client`):
+
+- 401 and 403 are never retried: the client throws at once (after a 401 it also stops calling until the device pairs again).
+- 503 `speech_unavailable` is retried with backoff, 3 times by default (the client's `retries`), then thrown; Talk through then shows unavailable. 502, 504 and network errors are retried the same way.
+- Other 4xx are never retried.
+
 | Status | Code | Hoard shows |
 | --- | --- | --- |
 | 401 | (any) | Token refused: pair again (the client stops calling). |
 | 403 | `forbidden` | This device has no `voice` scope. |
 | 404 | `not_found` | The session is gone; start again. |
 | 409 | `conflict` | The session is busy (e.g. a mode switch during a turn); try again. |
-| 503 | `speech_unavailable` | The host speech service is down; Talk through is unavailable. |
+| 503 | `speech_unavailable` | Mainly on start (`POST /voice/sessions`): the host speech service is down; thrown after the retries; Talk through is unavailable. |
 | 2xx with a body that does not match the schema | `bad_response` | Netting's answer did not match the contract. |
-| no answer | `network_error` | Netting did not answer. 502/503/504 and network errors are retried with backoff by the client. |
+| no answer | `network_error` | Netting did not answer (after the retries). |
 
 ## Test client
 

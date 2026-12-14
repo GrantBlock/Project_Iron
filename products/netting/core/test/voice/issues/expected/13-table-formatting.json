@@ -1,0 +1,25 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "Issue 1",
+      "question": "Use hyphens in names?",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "line": 3
+    },
+    {
+      "n": 2,
+      "label": "Issue 2",
+      "question": "Keep tags short?",
+      "options": [
+        "Yes",
+        "No",
+        "Maybe"
+      ],
+      "line": 4
+    }
+  ]
+}

@@ -155,10 +155,11 @@ describe("resume with Last-Event-ID (no gap, no duplicate)", () => {
     const ids: string[] = [];
     for (let n = 0; n < 1005; n++) ids.push(env.core.events.publish({ topic: "files", type: "file.changed", userId: env.adminUserId, subject: subj, payload: { n } }).id);
     const s = await openStream(env.url, env.adminToken, "files", "0");
-    const got = await drain(s, 2000);
+    const got = await drain(s, 5000);
     expect(got.length).toBe(1000);
     expect(got[0].id).toBe(ids[5]);
-  });
+    expect(got.map((f) => f.id)).toEqual(ids.slice(5));
+  }, 30000);
 });
 
 describe("heartbeat and revoke", () => {

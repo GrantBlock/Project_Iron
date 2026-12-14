@@ -102,11 +102,12 @@ export function createVoiceTestClient(o: VoiceTestClientOptions): VoiceTestClien
       if (!(clip instanceof Uint8Array) || clip.byteLength === 0) throw new Error("voiceTestClient: empty clip.");
       if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error("voiceTestClient: durationMs must be positive.");
       const clipId = `clip-${++clipSeq}`;
-      transport.sendMark({ type: "ptt.start", clipId, atMs: Math.max(0, Math.round(now())) });
+      const startMs = Math.max(0, Math.round(now()));
+      transport.sendMark({ type: "ptt.start", clipId, atMs: startMs });
       transport.sendAudio(clipId, clip);
       // Release: the stop mark is taken from the clock when the button is let go (after the hold).
       await Promise.resolve();
-      transport.sendMark({ type: "ptt.stop", clipId, atMs: Math.max(0, Math.round(now())) });
+      transport.sendMark({ type: "ptt.stop", clipId, atMs: Math.max(startMs, Math.round(now())) });
       return { clipId };
     },
 

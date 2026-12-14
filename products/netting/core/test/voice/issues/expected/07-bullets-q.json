@@ -1,0 +1,22 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "Issue 1",
+      "question": "Who waters over the holiday?",
+      "options": [],
+      "line": 3
+    },
+    {
+      "n": 2,
+      "label": "Issue 2",
+      "question": "Do we buy a second hose?",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "line": 4,
+      "endLineAtLeast": 6
+    }
+  ]
+}
