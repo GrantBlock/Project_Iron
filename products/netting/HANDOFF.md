@@ -178,6 +178,13 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 2. Run 1b V1–V9.
 3. Follow-ups from the reviews (`TESTER-NOTES.md` "Known follow-ups", ISSUES rows marked Open).
 
+## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
+
+- **Run 1a (A) set:** still open. Grant flagged the 15 s event-stream heartbeat and the occurrence caps (62 days / 5000 items) and then skipped both for now; the rest of the set was not yet approved.
+- **VNC login (NT11):** keep the default: the one-time VNC password goes once to the requesting client and is never logged.
+- **Next run:** approved: first ship core and speech in the host `.deb` with `--bind` / `--data-dir`, then Run 1b V1–V9 and the review follow-ups. Also NT17 (Hoard contract review, Grant 2026-12-14).
+- **Host-check prep:** none done yet. Router: Grant will use the recommended option B (an OPNsense appliance, `SPEC.md` §7.0).
+
 ## Run setup (filled when the queue starts it)
 
 - **Parked 2026-12-14 (session 1; superseded — resumed ~9:00 AM, Run 1a finished, see "Run 1a result")** at the 5-hour usage limit (Opus coders stopped about 6:10 AM Central); this close-out ran at about 9:00 AM after a worker restart, so no task work after 7:00 AM. **On `netting/run`:** NT01–NT07, NT09, NT13 (748 tests, build green). **Review passed, waiting for the squash:** NT10, NT14, NT15 (their branches). **Open:** NT08 (r2 tests in, fix not started), NT11 and NT12 (tests in, partial WIP builds, unreviewed), NT16, then Run 1b V1–V9. **Resume:** squash NT10, NT14, NT15 into `netting/run` (conflicts only in `ISSUES.md`/`TEST-CONTRACT.md`: keep both, renumber), then NT08 r2, NT11, NT12, NT16. Two local stashes on the old container (an aborted NT04 squash, an unfinished NT10 squash) hold nothing that isn't on the branches.
