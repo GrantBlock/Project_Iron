@@ -182,7 +182,7 @@ export function PairScreen({ connection, revokedNotice, server }: { connection: 
                     <label className="pair-field__label" htmlFor="pair-name">
                       Phone name
                     </label>
-                    <input id="pair-name" className="pair-field__input" data-testid="pair-name-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+                    <input id="pair-name" className="pair-field__input" data-testid="pair-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" />
                   </div>
                 ) : null}
               </li>

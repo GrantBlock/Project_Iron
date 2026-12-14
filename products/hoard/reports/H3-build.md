@@ -12,7 +12,7 @@ Branch `hoard/H3-pairing`. Ticket `tickets/H3.md`, contract `app/TEST-CONTRACT.m
 - Fake: `POST /__fake/pairing-code` (single use, 10 min default), `POST /__fake/connection`, re-pair after a dashboard revoke.
 
 ## Decisions (A)
-- ISSUES 14 (Open): the code is redeemed on the step-3 click with a suggested name; step 4 names the phone in Hoard; S0 shows "Paired" for 1.2 s.
+- ISSUES 14 (Resolved by the Planner): the code is redeemed on the step-3 click with a suggested name; step 4 sends `PATCH /me { name }` (Draft in the contract; offline: outbox kind `rename`, A); S0 shows "Paired" for 1.2 s.
 - Theme choice in `localStorage` `hoard.theme` (a convenience, not data); `html[data-theme]` drives the light tokens.
 - Dot: online gold, relayed amber, no-tailnet grey (`--status-offline`), server-down / ca-untrusted / revoked red (`--status-down: #d0604c`, new token).
 - "as of" = the last time Netting answered, local 24 h clock. A bad (non-JSON) answer counts as no-tailnet (captive portal).
@@ -20,5 +20,5 @@ Branch `hoard/H3-pairing`. Ticket `tickets/H3.md`, contract `app/TEST-CONTRACT.m
 
 ## Counts
 - `pnpm build`: pass. `pnpm lint`: pass, 0 problems.
-- `pnpm test`: 211 passed (19 files), incl. Lydia's h3-payload 4 and h3-hook 1, and 4 Coder tests in `src/pairing/pairing.test.ts`.
+- `pnpm test`: 214 passed (20 files), incl. Lydia's h3-payload 4 and h3-hook 1, and 7 Coder tests in `src/pairing/pairing.test.ts` and `rename.test.ts`.
 - `pnpm e2e`: 95 passed, 1 skipped (ref, by design), workers 1, both viewports.

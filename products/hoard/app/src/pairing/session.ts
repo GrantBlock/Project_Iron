@@ -8,8 +8,8 @@
 //   client and show S0 with a notice. A network error or a 5xx never unpairs.
 // - Every request goes through the H2 client; 401/403 are never retried, and the checks here do not retry at all
 //   (the next check is the retry).
-import { Device, Health, PairResponse } from "@hoard/netting-api";
-import { NettingError, type Client } from "@hoard/netting-client";
+import { Device, DEVICE_NAME_MAX, Health, PairResponse } from "@hoard/netting-api";
+import { isTransient, NettingError, type Client } from "@hoard/netting-client";
 import { appStorage, getClient, onClientChange, pointClient } from "../client";
 import type { Connection } from "../shell/hook";
 import { parsePairPayload } from "./payload";
@@ -163,9 +163,10 @@ export async function redeemCode(text: string, name: string): Promise<{ ok: true
   }
 }
 
-/** Step 4: store the pairing and open Home. */
+/** Step 4: store the pairing, give Netting's device record the chosen name (PATCH /me, Draft, ISSUES 14) and open
+ *  Home. A rename that cannot be sent now waits in the outbox (kind `rename`, A). */
 export async function finishPairing(pending: Pending, name: string): Promise<void> {
-  const deviceName = name.trim() || pending.serverName;
+  const deviceName = name.trim().slice(0, DEVICE_NAME_MAX) || pending.serverName;
   const s = appStorage();
   await s.set(K_TOKEN, pending.token);
   await s.set(K_NAME, deviceName);
@@ -173,7 +174,17 @@ export async function finishPairing(pending: Pending, name: string): Promise<voi
   const c = pointClient(pending.origin, pending.token);
   c.outbox.start();
   set({ paired: true, justPaired: true, deviceName, origin: pending.origin, revokedNotice: false, connection: "unknown" });
+  await renameOnServer(c, deviceName, pending.serverName);
   await checkConnection();
+}
+
+async function renameOnServer(c: Client, name: string, current: string): Promise<void> {
+  if (name === current) return;
+  try {
+    await c.request({ method: "PATCH", path: "/me", body: { name }, schema: Device, retries: 0 });
+  } catch (e) {
+    if (isTransient(e)) await c.outbox.enqueue("rename", { name }).catch(() => undefined);
+  }
 }
 
 /** How long S0 shows "Paired" before Home opens. */

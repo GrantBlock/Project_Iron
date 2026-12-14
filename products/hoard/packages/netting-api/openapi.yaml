@@ -60,6 +60,31 @@ paths:
                 $ref: "#/components/schemas/Device"
         "401":
           $ref: "#/components/responses/Error"
+    patch:
+      tags: [Devices]
+      summary: Rename this device (the name the phone was given at pairing step 4).
+      description: >-
+        Draft (not yet approved by Grant): added for H3 (ISSUES 14). Idempotent: sending the same name again changes
+        nothing. The name is trimmed and must be 1 to 40 characters. Hoard sends it again from its outbox when offline.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyOptional"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRename"
+      responses:
+        "200":
+          description: The renamed device.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
   /devices:
     get:
       tags: [Devices]
@@ -840,6 +865,12 @@ components:
       properties:
         code: { type: string }
         name: { type: string }
+    DeviceRename:
+      type: object
+      description: Draft (not yet approved by Grant). Trimmed, 1 to 40 characters.
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
     PairResponse:
       type: object
       required: [device, token]

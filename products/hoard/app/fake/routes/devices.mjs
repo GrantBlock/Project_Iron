@@ -1,4 +1,4 @@
-// Devices: POST /devices/pair, GET /me, GET /devices, DELETE /devices/{id}. Pairing codes are single use: the fixed
+// Devices: POST /devices/pair, GET /me, PATCH /me { name } (Draft, ISSUES 14), GET /devices, DELETE /devices/{id}. Pairing codes are single use: the fixed
 // PAIR-0001 (H2 tests) and codes minted by POST /__fake/pairing-code (H3: 10 min TTL by default).
 import { FAKE_PAIRING_CODE, FAKE_TOKEN, PHONE, SERVER_URL, seedDevices } from "../fixtures.mjs";
 import { httpError } from "../http.mjs";
@@ -31,6 +31,21 @@ export const deviceRoutes = [
     method: "GET",
     path: "/api/v1/me",
     handle: ({ state, json, device }) => json(200, state.devices.find((d) => d.id === device)),
+  },
+  {
+    method: "PATCH",
+    path: "/api/v1/me",
+    handle: async ({ state, json, body, device, effect }) => {
+      const b = (await body()) ?? {};
+      const name = typeof b.name === "string" ? b.name.trim() : "";
+      if (name.length < 1 || name.length > 40) throw httpError(400, "bad_request", "name must be 1 to 40 characters");
+      const d = state.devices.find((x) => x.id === device);
+      if (d.name !== name) {
+        d.name = name;
+        effect("rename", d.id, name);
+      }
+      json(200, d);
+    },
   },
   { method: "GET", path: "/api/v1/devices", handle: (a) => sendPage(a, a.state.devices) },
   {

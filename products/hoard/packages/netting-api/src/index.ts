@@ -124,6 +124,9 @@ export type Page<T> = { items: T[]; nextCursor: string | null };
 // ---- Request/response bodies (the endpoints of the SPEC table) ----
 
 export const PairRequest = z.object({ code: z.string().min(1), name: z.string() });
+/** PATCH /me (Draft, ISSUES 14): the device's new name, trimmed, 1 to 40 characters. */
+export const DEVICE_NAME_MAX = 40;
+export const DeviceRename = z.object({ name: z.string().trim().min(1).max(DEVICE_NAME_MAX) });
 export const PairResponse = z.object({ device: Device, token: z.string().min(1) });
 export const FileChanged = z.object({ id: Id, path: z.string(), etag: z.string() });
 export const FileSaved = z.object({ id: Id, etag: z.string() });

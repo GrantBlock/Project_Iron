@@ -6,7 +6,7 @@
 // - Auth: `Authorization: Bearer <token>`; GET /health and POST /devices/pair need none.
 // - Idempotency: every POST needs Idempotency-Key (400 otherwise); a PUT may carry one. The first response for
 //   (method, path, key) is stored if it is a 2xx (a 4xx is never pinned to a key: the client may fix the cause and
-//   retry with the same key, review r1); a repeat gets it again with `Idempotent-Replay: true` and changes nothing.
+//   retry with the same key, review r1); PATCH too (H3). A repeat gets it again with `Idempotent-Replay: true` and changes nothing.
 //   The check comes before If-Match, so a replayed PUT with a now-stale etag still gets its stored 200.
 import { failCode, takeFault } from "./faults.mjs";
 import { sendError, sendJson } from "./http.mjs";
@@ -78,7 +78,7 @@ export async function handleApi(ctx, route, req, res, url) {
     sendError(res, 400, "idempotency_key_required", "every POST needs an Idempotency-Key header");
     return;
   }
-  const idemKey = key && (method === "POST" || method === "PUT") ? `${method} ${url.pathname} ${key}` : null;
+  const idemKey = key && (method === "POST" || method === "PUT" || method === "PATCH") ? `${method} ${url.pathname} ${key}` : null;
   const drop = () => res.destroy();
 
   if (idemKey && rt.idem.has(idemKey)) {
