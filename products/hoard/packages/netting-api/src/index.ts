@@ -145,6 +145,18 @@ export const FragDelta = z.object({ sessionId: Id, itemId: Id, delta: z.string()
 export const PortStatusChange = z.object({ id: Id, status: PortStatus, lastChecked: Timestamp });
 export const PortRemoved = z.object({ id: Id });
 
+/** GET /jolt/shared query (H4 adds `recent`, A): `path` lists one folder, `q` searches below it, `recent=N` returns
+ *  the N newest files of the whole tree (folders excluded), newest first by `modifiedAt`, as one page. */
+export const SHARED_RECENT_MAX = 50;
+export const SharedQuery = z.object({
+  path: z.string().optional(),
+  q: z.string().optional(),
+  recent: z.coerce.number().int().min(1).max(SHARED_RECENT_MAX).optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+export type SharedQuery = z.infer<typeof SharedQuery>;
+
 // ---- Server-sent events (`GET /events`) ----
 
 const ev = <T extends string, D extends z.ZodType>(type: T, data: D) => z.object({ id: z.string().min(1), type: z.literal(type), data });

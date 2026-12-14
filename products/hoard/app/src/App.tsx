@@ -6,6 +6,8 @@ import { MobileComposer } from "./components/MobileComposer";
 import { MobileHeader } from "./components/MobileHeader";
 import { TabBar } from "./components/TabBar";
 import { checkConnection, dismissForbidden, endPairedPause, loadSession, PAIRED_PAUSE_MS, session } from "./pairing/session";
+import { homeStore, markStale, refreshNodes, refreshRecent, startHome } from "./home/store";
+import { ComputerScreen } from "./screens/ComputerScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { FragScreen, JoltScreen, PortsScreen } from "./screens/PlaceholderScreens";
@@ -56,6 +58,21 @@ function useRoute() {
   return [route, navigate] as const;
 }
 
+/** The browser's own network flag (false = no network at all). */
+function useBrowserOnline() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+
 /** Keeps the connection fresh while paired: a timer while visible, and the browser's online / visibility events. */
 function useConnectionWatch(paired: boolean) {
   useEffect(() => {
@@ -101,6 +118,22 @@ export default function App() {
     void loadSession();
   }, []);
   useConnectionWatch(s.paired);
+  const browserOnline = useBrowserOnline();
+  const home = useSyncExternalStore(homeStore.subscribe, homeStore.get);
+  // H4: Home's data loads and listens while paired (a new pairing or a wipe starts it over).
+  useEffect(() => (s.paired ? startHome() : undefined), [s.paired]);
+  const offline = !browserOnline || s.connection === "server-down" || s.connection === "no-tailnet";
+  const reachable = browserOnline && (s.connection === "online" || s.connection === "relayed");
+  useEffect(() => {
+    if (!s.paired) return;
+    if (offline) markStale();
+    else if (reachable) {
+      // Netting answers (again): confirm what is shown.
+      void refreshNodes();
+      void refreshRecent();
+    }
+  }, [s.paired, offline, reachable]);
+  const nodeCached = offline || !home.live;
   useEffect(() => {
     if (!s.justPaired) return;
     const t = window.setTimeout(endPairedPause, PAIRED_PAUSE_MS);
@@ -123,11 +156,15 @@ export default function App() {
       outbox,
       paired: s.paired,
       deviceName: s.deviceName,
+      nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
     },
     checkAndPaint,
   );
 
   const goTab = useCallback((tab: Tab) => navigate({ tab, settings: false }), [navigate]);
+  const openComputer = (id: string) => navigate({ tab: "home", settings: false, computer: id }, true);
+  // Back to Home; a deep link to /hoard/computers/<id> has nothing to go back to, so replace it.
+  const closeComputer = () => (window.history.state?.hoard ? window.history.back() : goTab("home"));
   const openSettings = () => navigate({ tab: route.tab, settings: true }, true);
   // Back to where Settings was opened from; a deep link to /hoard/settings has nothing to go back to, so go Home.
   const closeSettings = () => (window.history.state?.hoard ? window.history.back() : goTab(route.tab));
@@ -163,8 +200,10 @@ export default function App() {
             themeChoice={choice}
             setTheme={setChoice}
           />
+        ) : route.computer ? (
+          <ComputerScreen id={route.computer} offline={offline} onBack={closeComputer} />
         ) : route.tab === "home" ? (
-          <HomeScreen go={goTab} />
+          <HomeScreen go={goTab} openComputer={openComputer} offline={offline} health={s.health} />
         ) : route.tab === "jolt" ? (
           <JoltScreen />
         ) : route.tab === "frag" ? (
@@ -173,7 +212,7 @@ export default function App() {
           <PortsScreen />
         )}
       </main>
-      {route.tab === "home" && !route.settings ? <MobileComposer /> : null}
+      {route.tab === "home" && !route.settings && !route.computer ? <MobileComposer onSend={() => goTab("frag")} /> : null}
       <TabBar active={route.settings ? null : route.tab} onSelect={goTab} />
     </div>
   );

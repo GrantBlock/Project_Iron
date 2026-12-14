@@ -885,3 +885,244 @@ a {
   justify-content: flex-end;
   gap: 10px;
 }
+
+/* ---- H4 Home: offline banner, Computers strip, Netting health, Recent in Shared ---- */
+
+.home-offline {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-s);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.home-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.home-section__title {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.home-section__title--rule {
+  margin-top: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-empty {
+  margin: 8px 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  list-style: none;
+}
+
+/* The strip scrolls inside itself; it never widens the page. */
+.computers-strip {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 4px;
+}
+
+.computer-chip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-height: 64px;
+  max-width: min(16rem, 80vw);
+  padding: 11px 14px 9px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.computer-chip__name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.computer-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.computer-chip__status {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.computer-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-offline);
+  color: var(--status-offline);
+}
+.computer-dot[data-state="online"] {
+  background: var(--status-online);
+  color: var(--status-online);
+}
+.computer-dot[data-state="relayed"] {
+  background: var(--status-relayed);
+  color: var(--status-relayed);
+}
+
+.netting-health {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin: 14px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.netting-health__label {
+  margin-right: 6px;
+  color: var(--text);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.recent-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.recent-item__ext {
+  flex: none;
+  width: 40px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--accent-bright);
+}
+.recent-item__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-item__when {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+/* ---- H4 S1a Computer detail ---- */
+
+.computer__title {
+  margin: 12px 0 4px;
+  font-size: 1.75rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.computer__asof {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.computer__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0 0;
+}
+.computer__fact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.computer__fact dt {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.computer__fact dd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.computer__apps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.computer-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-height: var(--touch);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.computer-app__name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-weight: 600;
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+.computer-app__version {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.computer-app__state {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.computer-app[data-running="true"] .computer-app__state {
+  color: var(--accent-bright);
+}
