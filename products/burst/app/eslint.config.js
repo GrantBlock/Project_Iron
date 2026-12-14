@@ -16,6 +16,14 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
+    // B11 hook script: plain Node ESM, no bundler (linted from products/burst, see the "lint" script).
+    files: ["hooks/**/*.mjs"],
+    languageOptions: {
+      sourceType: "module",
+      globals: { process: "readonly", fetch: "readonly", AbortSignal: "readonly", setTimeout: "readonly", URL: "readonly" },
+    },
+  },
+  {
     // Acceptance tests (Lydia's, never edited by the Coder) type loose fixture objects as `any`.
     files: ["**/*.test.{ts,tsx}", "e2e/**/*.ts", "e2e-electron/**/*.ts"],
     rules: { "@typescript-eslint/no-explicit-any": "off" },
