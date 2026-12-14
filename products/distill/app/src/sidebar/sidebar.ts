@@ -311,7 +311,9 @@ export class Sidebar {
   /** List every expanded folder that is visible and not listed yet. */
   private ensure() {
     for (const l of this.ws.libraries) {
-      if (!l.reachable || !this.expandedSet.has(l.scope === "shared" ? GROUP_SHARED : GROUP_LOCAL) || !this.expandedSet.has(sidebarKey(l.id, ""))) continue;
+      // T8: an offline Shared library with notes in this PC's cache is listed from the cache (the main process answers).
+      const cachedOffline = l.scope === "shared" && l.status === "offline" && l.notes.length > 0;
+      if ((!l.reachable && !cachedOffline) || !this.expandedSet.has(l.scope === "shared" ? GROUP_SHARED : GROUP_LOCAL) || !this.expandedSet.has(sidebarKey(l.id, ""))) continue;
       const walk = (folder: string) => {
         const items = this.folders.get(sidebarKey(l.id, folder));
         if (!items) {

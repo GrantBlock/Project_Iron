@@ -525,7 +525,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     const store = await deps.storeOf(lib.id);
     const entry = await queue.get(hostPath(lib, path));
     if (!entry) return null;
-    let theirs: { bytes: Uint8Array; rev: string; pc?: string } | null = null;
+    let theirs: { bytes: Uint8Array; rev: string; pc?: string } | null;
     try {
       theirs = await store.read(path);
       reached();
@@ -538,7 +538,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     const info = conflicts.get(keyOf(library, path))!;
     const b = index(lib.id).bases[path];
     const base = b && b.rev === info.mineRev ? b.text : null;
-    let taken: string[] = [];
+    let taken: string[];
     try {
       taken = (await store.list(dirOf(path))).map((e) => e.path);
     } catch {

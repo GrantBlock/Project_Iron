@@ -24,6 +24,10 @@ Read-only hooks for the acceptance tests and the reference harness. They change 
 
 | `index` | `{ notes, links, unresolved, tags }` | T6 (`src/index/appIndex.ts`, read live): `countsAcross` over the reachable libraries in list order (`src/index/links.ts`). `notes` = indexed notes; `links` = note links (attachment links, code and web links left out); `unresolved` = links found in no reachable library (T4's cross-library fallback applied); `tags` = lower-case tag -> number of notes with that tag exactly as written (front matter and inline, once per note), the libraries added. Counts only; a fresh plain object on every call; `{ notes: 0, links: 0, unresolved: 0, tags: {} }` before anything is indexed. The index is a cache: built from `libraries().notes` + `store.read` (never `store.list`, never a write), kept current from the watcher, the app's own saves and renames, and the 4 s libraries poll |
 
+| `sync` | `{ state, queued, conflicts }` | T8: the main process's sync snapshot (`src/sync/types.ts` `SyncSnapshot`): `state` `"no-host" \| "online" \| "syncing" \| "offline" \| "conflict"` (no Shared library or no host; else the host cannot be reached; else an open conflict; else a drain or the first probe under way; else online), `queued` = queued writes not held by a conflict, `conflicts` = `{ library, path, mineRev, theirsRev, theirsPC, detectedAt }[]`. Without a `sync` member in the bridge (web build, the browser tests' other fake bridges): `{ state: syncState, queued: 0, conflicts: [] }` |
+
+T8: `tabs[i].conflict` is `true` (and only then present) while that tab's note has an open sync conflict.
+
 `syncState` (T4): `"no-host"` with no Shared library or none with a host, `"online"` when a Shared library is online, else `"offline"` (also for "sign in again").
 
 On the design screen the same fields come from `reference/proto-shim.js` (derived from its DOM; `accent` from the computed background of its "New page" button; `columns` from the shim's own collapse wiring).
@@ -35,12 +39,18 @@ On the design screen the same fields come from `reference/proto-shim.js` (derive
 | Key | Value |
 | --- | --- |
 | `windowIcon` | the absolute path given to `new BrowserWindow({ icon })`: `electron/icons/icon.png` (`icon.ico` on Windows) |
+| `sync.killDrain({ after, phase })` | T8: arms a kill: at the `after`-th drain step (1-based, counted from process start, one step per queued write sent) and its `phase` (`"before-send"`: before the step's PUT; `"after-accept"`: after the host accepted it, before its queue entry is removed) the main process ends at once with SIGKILL (no cleanup, no flush). Implemented through `registerIpc`'s `onDrainStep` |
 
 ## The `window.distill` bridge (T5, T4)
 
 `electron/preload.cjs` exposes `info`, `libraries`, `store.{list, read, create, write, rename}` and `watch`; T4 adds `store.{mkdir, move, delete, restore, listTrash, purge, transfer}` (test/T4-CONTRACT.md "The bridge"), `list` entries may carry `unsupported: true`, and `libraries()` reports Shared status `online | offline | no-host | unauthorized` (probed on every call; the page asks every 4 s) (test/T5-CONTRACT.md, "The bridge"). The main process handles them in `src/native/ipc.ts` over the T3 Local store, bundled to `dist-electron/native.cjs` by `pnpm build` (`vite.electron.config.ts`); every handler refuses a caller whose `event.senderFrame` URL is not the app's own page. The browser e2e and `pnpm ref` inject an in-memory bridge of the same shape (`test/t5-fake-bridge.ts`) before the app starts; `src/main.tsx` then runs the desktop platform over it.
 
+T8 adds `sync: { state, onChange, conflict, resolve }` over the channels `distill:sync:state`, `distill:sync:subscribe` / `distill:sync:unsubscribe` (events `distill:sync-event` (subId, snapshot)), `distill:sync:conflict` (library, path) and `distill:sync:resolve` (library, path, resolution), sender-checked and zod-checked as the others. The preload has no `jolt` member: the page then answers conflicts with its in-app window (the fake Jolt of ISSUES 8). A bridge that has `jolt.resolveConflict` (the real Jolt later, or a test's fake, `test/fake-jolt/`) is used instead. The browser tests add `sync` (and optionally `jolt`) with `test/t8-fake-bridge.ts`.
+
+The main process keeps `<userData>/cache/<libraryId>/<library-relative path>` (bytes as on the host) with `<userData>/cache/<libraryId>.json` (revisions, last writer, base texts) and `<userData>/queue/<id>.json` (one `QueuedWrite` per file).
+
 ## Environment variables (main process, unpackaged only)
 - `DISTILL_E2E=1`: the main-process hook above.
 - `DISTILL_DEV_URL=http://localhost:1420/`: load the shell from the Vite dev server (loopback http only).
 - T4, with `DISTILL_E2E=1` only: `DISTILL_NETTING_URL` (loopback, e.g. the fake Netting server's `http://127.0.0.1:<port>/v1`) and `DISTILL_NETTING_TOKEN` give Shared libraries their host. Without them every Shared library is `no-host`. The token stays in the main process's memory.
+- T8, with `DISTILL_E2E=1` only: `DISTILL_PC_NAME` (letters, digits, space, `.`, `_`, `-`; at most 64): this PC's device name for the run, sent as `X-Distill-PC` on every request. Otherwise the OS host name.
