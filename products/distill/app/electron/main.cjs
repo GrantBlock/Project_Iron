@@ -41,10 +41,7 @@ if (!app.isPackaged && process.env.DISTILL_E2E === "1") {
     if (!o || !Number.isInteger(o.after) || o.after < 1 || !["before-send", "after-accept"].includes(o.phase)) throw new Error("killDrain needs { after: n >= 1, phase }");
     killArm = { after: o.after, phase: o.phase };
   };
-  // `sync` is non-enumerable (A, ISSUES row): T1's e2e lists the hook's own enumerable keys as exactly ["windowIcon"].
-  const hook = { windowIcon };
-  Object.defineProperty(hook, "sync", { value: Object.freeze({ killDrain }), enumerable: false, writable: false, configurable: false });
-  globalThis.__distillMain = Object.freeze(hook);
+  globalThis.__distillMain = Object.freeze({ windowIcon, sync: Object.freeze({ killDrain }) });
 }
 /** Awaited by the drain at each step (src/sync/engine.ts); only the test hook above uses it. */
 function onDrainStep(step) {
