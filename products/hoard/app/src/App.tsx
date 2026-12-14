@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { getClient, onClientChange } from "./client";
+import { PortOpened, type MobilePort } from "@hoard/netting-api";
+import { clientOrigin, getClient, onClientChange } from "./client";
+import { checkProxyUrl } from "./ports/framing";
 import { version } from "../package.json";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { MobileComposer } from "./components/MobileComposer";
@@ -11,8 +13,10 @@ import { ComputerScreen } from "./screens/ComputerScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { FragScreen } from "./screens/FragScreen";
-import { PortsScreen } from "./screens/PlaceholderScreens";
 import { fragStore, hostBack, send as fragSend, sessionTitle, setMode, startFrag, targetSession } from "./frag/store";
+import { portsStore, startPorts } from "./ports/store";
+import { PortScreen, type PortViewStatus } from "./screens/PortScreen";
+import { PortsScreen, type PortsNotice } from "./screens/PortsScreen";
 import { JoltScreen } from "./screens/jolt/JoltScreen";
 import { jolt, joltHookState, resetJolt } from "./jolt/store";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -104,6 +108,89 @@ function useConnectionWatch(paired: boolean) {
   }, [paired]);
 }
 
+/** H7: the mobile ports list, kept for the current client while paired (live on every tab). */
+function usePorts(paired: boolean) {
+  const [gen, setGen] = useState(0);
+  useEffect(() => onClientChange(() => setGen((g) => g + 1)), []);
+  useEffect(() => (paired ? startPorts(getClient()) : undefined), [paired, gen]);
+  return useSyncExternalStore(portsStore.subscribe, portsStore.get);
+}
+
+const PORT_NOTICE_TEXT: Record<NonNullable<PortsNotice> | "none", string | null> = {
+  none: null,
+  offline: "You're offline. Connect to Netting to open a port.",
+  "open-failed": "Netting couldn't open that port. Try again.",
+  "unsafe-url": "Netting answered with an address that isn't this port's own, so Hoard won't open it.",
+};
+
+type PortView = { id: string; label: string; proxyUrl: string | null; status: PortViewStatus };
+const isOnline = (c: string) => c === "online" || c === "relayed";
+const inPortEntry = () => Boolean((window.history.state as { hoardPort?: string } | null)?.hoardPort);
+
+/** H7 S4a: open a port (POST /ports/{id}/open, once, never offline) and show it full screen. The view has its own
+ *  history entry, so the phone's Back closes it like the back bar does. */
+function usePortView(connection: string, paired: boolean) {
+  const [view, setView] = useState<PortView | null>(null);
+  const [notice, setNotice] = useState<PortsNotice>(null);
+  const seq = useRef(0);
+  const drop = useCallback(() => {
+    seq.current += 1;
+    setView(null);
+  }, []);
+  const close = useCallback(() => {
+    if (inPortEntry()) window.history.back();
+    else drop();
+  }, [drop]);
+  useEffect(() => {
+    const onPop = () => {
+      if (!inPortEntry()) drop();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [drop]);
+  useEffect(() => {
+    if (!paired) drop();
+  }, [paired, drop]);
+  useEffect(() => {
+    if (isOnline(connection)) setNotice((n) => (n === "offline" ? null : n));
+  }, [connection]);
+
+  const open = useCallback(
+    async (port: MobilePort) => {
+      if (!isOnline(connection)) {
+        setNotice("offline");
+        return;
+      }
+      setNotice(null);
+      const mine = ++seq.current;
+      setView({ id: port.id, label: port.label, proxyUrl: null, status: "loading" });
+      window.history.pushState({ hoardPort: port.id }, "", window.location.pathname);
+      let proxyUrl: string | null;
+      try {
+        const r = await getClient().request({ method: "POST", path: `/ports/${encodeURIComponent(port.id)}/open`, schema: PortOpened, retries: 0 });
+        // Review r1: only the port's own subdomain of the paired server, never Hoard's origin or another host.
+        proxyUrl = checkProxyUrl(r.proxyUrl, port.id, clientOrigin(), window.location.origin);
+      } catch {
+        if (mine !== seq.current) return;
+        close();
+        setNotice("open-failed");
+        return;
+      }
+      if (mine !== seq.current) return;
+      if (!proxyUrl) {
+        close();
+        setNotice("unsafe-url");
+        return;
+      }
+      const url = proxyUrl;
+      setView((v) => (v && v.id === port.id ? { ...v, proxyUrl: url } : v));
+    },
+    [connection, close],
+  );
+  const onStatus = useCallback((status: PortViewStatus) => setView((v) => (v && v.status !== status ? { ...v, status } : v)), []);
+  return { view, notice, setNotice, open, close, onStatus };
+}
+
 const hostOf = (origin: string) => {
   try {
     return new URL(origin).host;
@@ -123,6 +210,10 @@ export default function App() {
   const { theme, choice, setChoice } = useTheme();
   const s = useSyncExternalStore(session.subscribe, session.get);
   const outbox = useOutboxCounts();
+  const ports = usePorts(s.paired);
+  const portView = usePortView(s.connection, s.paired);
+  const { setNotice } = portView;
+  useEffect(() => setNotice(null), [route.tab, setNotice]);
   useSyncExternalStore(jolt.subscribe, jolt.get); // re-render so __hoard.state().jolt stays current
 
   useEffect(() => {
@@ -183,6 +274,8 @@ export default function App() {
       jolt: joltHookState(),
       nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
       frag: { sessionId: fragTarget, mode: fragMode, streaming: Object.keys(frag.streams).length > 0 },
+      ports: ports.ports.map((p) => ({ id: p.id, status: p.status })),
+      portView: portView.view ? { id: portView.view.id, status: portView.view.status } : null,
     },
     checkAndPaint,
   );
@@ -204,6 +297,21 @@ export default function App() {
     return (
       <div className="shell" data-theme={theme}>
         <PairScreen connection={s.connection} revokedNotice={s.revokedNotice} server={hostOf(window.location.origin)} />
+      </div>
+    );
+  }
+
+  // S4a is full screen: no header, banner or tab bar; the tab stays Ports.
+  if (portView.view) {
+    return (
+      <div className="shell" data-theme={theme}>
+        <PortScreen
+          key={portView.view.id}
+          label={portView.view.label}
+          proxyUrl={portView.view.proxyUrl}
+          onBack={portView.close}
+          onStatus={portView.onStatus}
+        />
       </div>
     );
   }
@@ -230,7 +338,15 @@ export default function App() {
             setTheme={setChoice}
           />
         ) : route.computer ? (
-          <ComputerScreen id={route.computer} offline={offline} onBack={closeComputer} />
+          <ComputerScreen
+            id={route.computer}
+            offline={offline}
+            onBack={closeComputer}
+            ports={ports.ports.filter((p) => p.nodeId === route.computer)}
+            portsStale={ports.fromCache}
+            portNotice={PORT_NOTICE_TEXT[portView.notice ?? "none"]}
+            onOpenPort={portView.open}
+          />
         ) : route.tab === "home" ? (
           <HomeScreen go={goTab} openComputer={openComputer} offline={offline} health={s.health} />
         ) : route.tab === "jolt" ? (
@@ -238,7 +354,7 @@ export default function App() {
         ) : route.tab === "frag" ? (
           <FragScreen sessionId={route.session} open={openSession} back={closeSession} offline={offline} deviceName={s.deviceName} />
         ) : (
-          <PortsScreen />
+          <PortsScreen ports={ports.ports} nodeNames={ports.nodeNames} loaded={ports.loaded} stale={ports.fromCache} asOf={ports.asOf} notice={portView.notice} onOpen={portView.open} />
         )}
       </main>
       {!route.settings && !route.computer && (route.tab === "home" || (route.tab === "frag" && route.session)) ? (

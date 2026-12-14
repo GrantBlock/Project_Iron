@@ -2,11 +2,12 @@
 // localhost (ISSUES 3): the /api/v1 contract (packages/netting-api) from in-memory state through api.mjs (log, faults,
 // auth, idempotency), /__fake/* for tests (routes/control.mjs), and the production build under /hoard/.
 // Listens on HOARD_FAKE_PORT (default 4318) on the loopback addresses only (127.0.0.1 and ::1), so `localhost`
-// and later `<port-id>.ports.localhost` reach it.
+// and `<port-id>.ports.localhost` (the H7 port proxy, portproxy.mjs) reach it.
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { handleApi } from "./api.mjs";
 import { sendError } from "./http.mjs";
+import { handlePort, handlePortUpgrade, portIdOfHost } from "./portproxy.mjs";
 import { createRouter } from "./router.mjs";
 import { apiRoutes, controlRoutes } from "./routes/index.mjs";
 import { freshState } from "./state.mjs";
@@ -16,7 +17,8 @@ export { FAKE_TOKEN, FAKE_PAIRING_CODE } from "./fixtures.mjs";
 
 const BASE = "/hoard/";
 
-/** Build the request handler; exported so tests or later tasks can mount it in-process. */
+/** Build the request handler (and the `upgrade` handler of the port proxy's WebSocket); exported so tests or later
+ *  tasks can mount it in-process. */
 export function createFake({ distDir = fileURLToPath(new URL("../dist", import.meta.url)) } = {}) {
   const ctx = { state: freshState() };
   const api = createRouter(apiRoutes, ctx);
@@ -28,6 +30,9 @@ export function createFake({ distDir = fileURLToPath(new URL("../dist", import.m
     // before any answer, so a /__fake/drop would be seen twice by the network and once by the client. Closing after
     // each answer makes every drop reach the client's own retry logic exactly once.
     res.shouldKeepAlive = false;
+    // H7: `<port-id>.ports.localhost` is the port proxy, before everything else.
+    const portId = portIdOfHost(req.headers.host);
+    if (portId) return handlePort(ctx, req, res, portId);
     const url = new URL(req.url ?? "/", "http://fake.invalid");
     if (url.pathname.startsWith("/api/")) return handleApi(ctx, api, req, res, url);
     if (await control(req, res, url)) return;
@@ -38,16 +43,19 @@ export function createFake({ distDir = fileURLToPath(new URL("../dist", import.m
     }
     sendError(res, 404, "not_found", `${req.method} ${url.pathname}`);
   };
-  return { ctx, handler };
+  /** @param {import("node:http").IncomingMessage} req @param {import("node:stream").Duplex} socket @param {Buffer} head */
+  const upgrade = (req, socket, head) => handlePortUpgrade(ctx, req, socket, head);
+  return { ctx, handler, upgrade };
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
   const port = Number(process.env.HOARD_FAKE_PORT ?? 4318);
-  const { handler } = createFake();
+  const { handler, upgrade } = createFake();
   let listening = 0;
   for (const host of ["127.0.0.1", "::1"]) {
     const server = createServer(handler);
+    server.on("upgrade", upgrade);
     server.on("error", (e) => {
       // A box without IPv6 loopback still serves on 127.0.0.1.
       if (host === "::1" && (e.code === "EADDRNOTAVAIL" || e.code === "EAFNOSUPPORT")) return;

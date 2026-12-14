@@ -1,10 +1,28 @@
 import { useSyncExternalStore } from "react";
+import type { MobilePort } from "@hoard/netting-api";
 import { Icon } from "../components/Icon";
 import { asOfTime, chipState, lastSeenText, STATE_LABEL } from "../home/format";
 import { homeStore } from "../home/store";
 
 /** S1a Computer detail (H4): status, last seen, direct or relayed, apps with versions, mobile ports (H7). */
-export function ComputerScreen({ id, offline, onBack }: { id: string; offline: boolean; onBack: () => void }) {
+export function ComputerScreen({
+  id,
+  offline,
+  onBack,
+  ports = [],
+  portsStale = false,
+  portNotice = null,
+  onOpenPort,
+}: {
+  id: string;
+  offline: boolean;
+  onBack: () => void;
+  /** H7: this computer's mobile ports (showOnPhones), each opens S4a. */
+  ports?: MobilePort[];
+  portsStale?: boolean;
+  portNotice?: string | null;
+  onOpenPort?: (p: MobilePort) => void;
+}) {
   const d = useSyncExternalStore(homeStore.subscribe, homeStore.get);
   const node = d.nodes?.find((n) => n.id === id) ?? null;
   const cached = offline || !d.live;
@@ -62,7 +80,39 @@ export function ComputerScreen({ id, offline, onBack }: { id: string; offline: b
       )}
       <h2 className="home-section__title home-section__title--rule">Mobile ports</h2>
       <div className="computer__ports" data-testid="computer-ports">
-        <p className="home-empty">Mobile ports on this computer show here once Ports is built.</p>
+        {portNotice ? (
+          <p className="ports__notice" data-testid="computer-port-notice" role="status">
+            {portNotice}
+          </p>
+        ) : null}
+        {ports.length === 0 ? (
+          <p className="home-empty">No mobile ports on this computer. Mark a port Show on phones in Shatter.</p>
+        ) : (
+          <ul className="port-group__list">
+            {ports.map((p) => {
+              const health = portsStale ? "unknown" : p.status;
+              return (
+                <li key={p.id}>
+                  <button type="button" className="port-row" data-testid="computer-port" data-port-id={p.id} onClick={() => onOpenPort?.(p)}>
+                    <span className="port-row__text">
+                      <span className="port-row__label">{p.label}</span>
+                      <span className="port-row__where">
+                        {p.project} · :{p.port}
+                      </span>
+                    </span>
+                    <span className="port-row__status" data-state={health}>
+                      <span className="port-health" data-state={health} aria-hidden="true" />
+                      {health === "up" ? "Up" : health === "down" ? "Down" : "Unknown"}
+                    </span>
+                    <span className="port-row__chevron">
+                      <Icon name="chevron" size={18} strokeWidth={2} />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </section>
   );
