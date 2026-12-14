@@ -103,6 +103,7 @@ Tests: `core/test/events/events-r2.test.ts`.
 - **Name the Coder provides:** `core.events.openStreams(): number` on the object `createCore` returns, the count of currently open SSE streams (subscriptions). Always available. The test also relies on `sseHeartbeatMs` being honoured at small values (>= 10).
 - **B1:** `Last-Event-ID` is a decimal integer in `0..9223372036854775807` (2^63-1). A larger value (e.g. `9999999999999999999`) is 400 `{ code, message }`, JSON, not `text/event-stream`, decided before `hijack()`/`writeHead(200)` and before any timer is created. After such requests `openStreams()` is 0 and stays 0 over several heartbeat periods (no leaked timer or stream). `9223372036854775807` itself is 200; on client disconnect `openStreams()` returns to 0 within 1 s.
 - **N1 (A):** a `Last-Event-ID` greater than the newest stored id is treated as "from now": 200, nothing back-filled, and events published afterwards are delivered in order (the server clamps the cursor to the current max id).
+
 ## NT04 (Lydia, tests first; Hrongar implements, never edits these tests)
 
 Tests: `core/test/devices/{registry,roots-fs}.test.ts`; `helpers.ts` there starts a real listening core, a fake Headscale with `listNodes()`, and a `ws` client for the agent link. Builds on NT03 (auth, revoke, pairing) and NT05 (feed). Fixtures are synthetic (`[pc-1]`, `[member-1]`, `node-42`, `/data/[proj-1]`). **Coder adds `ws` (and `@types/ws`) to `core` devDependencies and, for the link itself, a WebSocket library (e.g. `@fastify/websocket`).**

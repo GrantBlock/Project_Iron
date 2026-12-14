@@ -11,3 +11,4 @@
 
 ## Notes (A)
 See `ISSUES.md` row 10.
+See `ISSUES.md` row 16.

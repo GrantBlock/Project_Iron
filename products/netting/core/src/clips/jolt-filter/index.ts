@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// Copied unchanged from products/jolt/clip-filter/src/index.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0); used in core under AGPL-3.0-only, notice kept (A). Edit there first.
+// SPDX-License-Identifier: Apache-2.0
+// Copied unchanged from products/jolt/clip-filter/src/index.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0). Edit there first.
 // @netting/clip-filter: decides whether a clipboard clip is clean, masked (content dropped, stub kept) or blocked (never
 // captured). Pure and synchronous; the result never contains the clip text or any part of a secret.
 

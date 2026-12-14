@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// Copied unchanged from products/jolt/clip-filter/src/checks.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0); used in core under AGPL-3.0-only, notice kept (A). Edit there first.
+// SPDX-License-Identifier: Apache-2.0
+// Copied unchanged from products/jolt/clip-filter/src/checks.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0). Edit there first.
 // Small numeric checks done in code rather than in regular expressions: UTF-8 length, Luhn and Shannon entropy.
 
 /** UTF-8 byte length of a string, counted without TextEncoder so it runs anywhere. */

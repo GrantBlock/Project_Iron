@@ -8,10 +8,10 @@ import { CORE_VERSION } from "./version";
 import { createIdentity, type Clock } from "./identity";
 import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
-import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
-import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { createDevices, migrateDevices } from "./devices/registry";
 import { createClips, migrateClips } from "./clips/clips";
+import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
+import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 
 export interface CoreOptions {
   dataDir: string;
@@ -100,9 +100,9 @@ export function createCore(opts: CoreOptions): Core {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
-      ensureAiTables(db);
       migrateDevices(db);
       migrateClips(db);
+      ensureAiTables(db);
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();

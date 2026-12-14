@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// Copied unchanged from products/jolt/clip-filter/src/denylist.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0); used in core under AGPL-3.0-only, notice kept (A). Edit there first.
+// SPDX-License-Identifier: Apache-2.0
+// Copied unchanged from products/jolt/clip-filter/src/denylist.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0). Edit there first.
 // Default app denylist (A): process names of password managers and the Windows Credential UI. Matched trimmed,
 // case-insensitively, against the whole process name. The Netting/Headscale admin UI has no process name yet (it runs in
 // a browser, or in the Netting Agent built in J9), so it is not listed here until it has one.

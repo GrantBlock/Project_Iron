@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// Copied unchanged from products/jolt/clip-filter/src/extra.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0); used in core under AGPL-3.0-only, notice kept (A). Edit there first.
+// SPDX-License-Identifier: Apache-2.0
+// Copied unchanged from products/jolt/clip-filter/src/extra.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0). Edit there first.
 // User-supplied extra patterns (settings.extraPatterns), bounded (A). JavaScript regular expressions cannot be
 // interrupted, so a pattern is checked before it runs and refused if it could backtrack badly; a refused pattern is
 // treated like an invalid one and skipped, never thrown. Extra patterns are the user's responsibility.

@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// Copied unchanged from products/jolt/clip-filter/src/rules.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0); used in core under AGPL-3.0-only, notice kept (A). Edit there first.
+// SPDX-License-Identifier: Apache-2.0
+// Copied unchanged from products/jolt/clip-filter/src/rules.ts (@netting/clip-filter), licensed Apache-2.0 (http://www.apache.org/licenses/LICENSE-2.0). Edit there first.
 // Built-in secret rules, most specific first: the first rule that matches a clip wins.
 //
 // Every pattern starts behind a look-behind boundary (so it never fires inside a longer word or run and the engine never

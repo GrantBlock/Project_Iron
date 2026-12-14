@@ -9,4 +9,4 @@
 - Merged `netting/NT04-devices` (conflicts with the NT05 squash resolved keeping both sides; ISSUES NT04 row renumbered 16).
 
 ## Notes (A)
-See `ISSUES.md` row 17 (storage in SQLite, licence header question, 404/502/504 mapping).
+See `ISSUES.md` row 17 (storage in SQLite, 404/502/504 mapping); copied filter keeps its Apache-2.0 header (Planner, A).
