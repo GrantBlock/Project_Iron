@@ -39,7 +39,7 @@ Sources for every row: `START.md` (D10, D15, D17, D34, R14, "Run 2 adds"), `prod
 ## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
 
 - **This list (S1–S11): on hold.** Item 5 in `docs/run-queue.md` stays not ready.
-- **S5 (clipboard to Jolt):** run it in Run 2, not after Netting core.
+- **S5 (clipboard to Jolt):** run it in Run 2, not after Netting core. Jolt's clipboard is the only part of Jolt embedded in other apps; files are picked in the full Jolt app with "Open in Shatter" (Jolt T13, Grant 2026-12-14).
 - **S8 (UltraVNC):** add the Settings field for the `ultravnc.ini` path; Grant still provides the file or its path.
 - **D15:** dropped from Shatter; Hoard takes over phone access.
 - **Effect of a Frag decision (Grant 2026-12-14):** default builds have no Frag characters and no picker (Frag T15), so **S7 (character picker in Shatter) is likely void**; confirm with Grant when the list comes off hold.

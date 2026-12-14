@@ -500,3 +500,4 @@ Do not create the role files, labels or scheduled tasks until I approve them. Lo
 - [stated] 2026-12-14: The report is called "Sprint summary"; two sprint summaries per night, one per 5-hour run window; no phone notification. Agent Chat must accept the new line 1 (ticket in `docs/morning-report.md`) (Grant).
 - [stated] 2026-12-14: Jolt's flame icon set in `design/app-icons/Jolt/` is final (Grant sent the same pack in chat; byte-identical) (Grant).
 - [stated] 2026-12-14: Frag will use agents from Scramble; the default agent is Frag with the Frag logo; all characters (Thud, Batter, Quiver) are excluded from default builds, so no character picker (Frag ticket T15, replaces T14; Shatter Run 2 S7 to revisit) (Grant).
+- [stated] 2026-12-14: Jolt's first-pass picker window is not approved. Apps use the full Jolt app, which offers "Open in <requesting app>" for the selection; the clipboard is the only part of Jolt embedded in other apps (Jolt ticket T13) (Grant).
