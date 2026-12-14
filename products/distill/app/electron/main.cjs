@@ -6,7 +6,7 @@
 // The user-data folder is named after productName ("Distill").
 "use strict";
 
-const { app, BrowserWindow, ipcMain, net, protocol } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -73,6 +73,28 @@ function nettingFromEnv() {
   }
 }
 
+/**
+ * T14: the OS credential store for the Claude key. Tests only (unpackaged, DISTILL_E2E=1, and DISTILL_FAKE_CREDENTIALS_FILE an
+ * absolute path): the fake file store of test/T14-CONTRACT.md. Otherwise Electron safeStorage (Planner (A)); where the OS gives no real
+ * encryption (no keychain, or Linux's "basic_text" fallback) a key is refused.
+ */
+function credentialsStore(native, userData) {
+  if (!app.isPackaged && process.env.DISTILL_E2E === "1") {
+    const file = process.env.DISTILL_FAKE_CREDENTIALS_FILE;
+    if (file && path.isAbsolute(file)) return native.createFileCredentials(fs, file);
+    if (file) return null; // refused before this is reached (fakeCredentialsRefused), never the real store in its place
+  }
+  // safeStorage is asked only when a key is stored or read (src/settings/credentials.ts), never at start.
+  return native.createSafeStorageCredentials({ fs, settingsDir: userData, safeStorage });
+}
+
+/** T14: Settings › Libraries' Browse: the OS folder dialog, over the window that asked. */
+async function pickFolder(sender) {
+  const win = BrowserWindow.fromWebContents(sender);
+  const r = win ? await dialog.showOpenDialog(win, { properties: ["openDirectory"] }) : await dialog.showOpenDialog({ properties: ["openDirectory"] });
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+}
+
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 /** The file of dist/ a distill://app/ request names, or null if it leaves dist/. */
@@ -137,7 +159,8 @@ app.on("web-contents-created", (_event, contents) => {
 
 // The main process's logic is TypeScript (src/native/ipc.ts over the T3 store, ISSUES 21), bundled to
 // dist-electron/native.cjs by `pnpm build` (vite.electron.config.ts). Every handler checks event.senderFrame's URL.
-const { registerIpc } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
+const native = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
+const { registerIpc } = native;
 let ipc = null;
 // IPC callers must be the app's own page. A custom scheme's URL origin is "null" (as file: URLs are), so this compares
 // the URL's start with the start URL instead of the origin.
@@ -219,9 +242,26 @@ function createMainWindow() {
   return win;
 }
 
+/**
+ * T14 review r1 should-fix 5: in a test run (unpackaged, DISTILL_E2E=1) a DISTILL_FAKE_CREDENTIALS_FILE that is not an absolute path
+ * is refused loudly: one error line that names the variable (never its value or a file's contents), and the app exits with code 2,
+ * so a test never quietly runs against the real store.
+ */
+function fakeCredentialsRefused() {
+  const file = process.env.DISTILL_FAKE_CREDENTIALS_FILE;
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1" || !file || path.isAbsolute(file)) return false;
+  process.stderr.write("Distill: DISTILL_FAKE_CREDENTIALS_FILE must be an absolute path; it is refused and the app stops (no credential store is used).\n");
+  return true;
+}
+
 app.whenReady().then(() => {
+  if (fakeCredentialsRefused()) {
+    app.exit(2);
+    return;
+  }
   protocol.handle(SCHEME, serveDist);
-  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), pcName: pcNameFromEnv(), onDrainStep });
+  const userData = app.getPath("userData");
+  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
   createMainWindow();
 });
 
