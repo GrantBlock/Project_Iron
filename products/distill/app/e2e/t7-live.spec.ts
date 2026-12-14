@@ -129,7 +129,8 @@ test.describe("renames, deletes, moves in the sidebar", () => {
 
   test("deleting a note (to the trash) removes it from the results; the trash copy is never indexed", async ({ page }) => {
     const f = await boot7(page);
-    await item(page, LOCAL, "Projects").getByTestId("folder-row").click();
+    // T4 opens every top-level folder on a device's first view: click the row only when it is closed (as t6-ui openNote).
+    if ((await item(page, LOCAL, "Projects").getAttribute("aria-expanded")) === "false") await item(page, LOCAL, "Projects").getByTestId("folder-row").click();
     await noteRow(page, LOCAL, L2).click();
     await item(page, LOCAL, L2).focus();
     await page.keyboard.press("Delete");

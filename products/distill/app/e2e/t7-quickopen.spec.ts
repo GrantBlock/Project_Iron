@@ -27,7 +27,7 @@ test.describe("opening and closing", () => {
     await expect(quickInput(page)).toHaveValue("");
     await page.keyboard.press("Escape");
     await expect(palette(page)).toBeHidden();
-    await expect(editor(page).locator(".cm-content")).toBeFocused();
+    await expect(editor(page)).toBeFocused();
     expect(await editor(page).innerText()).toBe(before);
     expect((await fullState(page)).tabs[0]!.dirty).toBe(false);
     expect(await f.ops()).toEqual([]);
@@ -230,7 +230,7 @@ test.describe("Create note", () => {
     expect(text).toMatch(/\nid: \S+\n/);
     expect(text).toMatch(/\n---\n# Brand new idea\n?$/);
     // The editor is ready to type in, at the end of the note, and the note stays saved as it was named.
-    await expect(editor(page).locator(".cm-content")).toBeFocused();
+    await expect(editor(page)).toBeFocused();
     await page.keyboard.insertText("\nFirst thought.");
     await expect.poll(async () => (await f.text(LOCAL, "Projects/Brand new idea.md")) ?? "", { timeout: 5000 }).toContain("First thought.");
     expect((await activeTab(page))?.path).toBe("Projects/Brand new idea.md");
@@ -261,7 +261,7 @@ test.describe("Create note", () => {
     expect(await f.text(LOCAL, "Inbox/Q4 plan draft.md")).toContain("# Q4 plan: draft");
   });
 
-  test("with a note selected, the new note goes next to it (its folder); with nothing selected it goes where New note goes: the first Shared library's root", async ({ page }) => {
+  test("with a note selected, the new note goes next to it (its folder); with nothing selected it goes where New note goes: the first Shared library's root", async ({ page, browser }) => {
     const f = await boot7(page);
     await openNote(page, LOCAL, L2); // selects the note
     await openPalette(page);
@@ -270,7 +270,9 @@ test.describe("Create note", () => {
     await expect.poll(async () => (await activeTab(page))?.path, { timeout: 5000 }).toBe("Projects/Next to conveyor.md");
     expect((await f.notes(LOCAL)).includes("Projects/Next to conveyor.md")).toBe(true);
 
-    const page2 = await page.context().newPage();
+    // A second device: a new browser context, so no localStorage (T4 rule 6, the selection persists per device) carries the selection over.
+    const context2 = await browser.newContext();
+    const page2 = await context2.newPage();
     const f2 = await boot7(page2);
     expect((await stateOf(page2)).sidebar.selected).toBeNull();
     await openPalette(page2);
@@ -279,6 +281,7 @@ test.describe("Create note", () => {
     await expect.poll(async () => (await activeTab(page2))?.path, { timeout: 5000 }).toBe("Shared by default.md");
     expect((await f2.notes(SHARED)).includes("Shared by default.md")).toBe(true);
     expect((await f2.ops()).filter((o) => o.op === "create").map((o) => o.library)).toEqual([SHARED]);
+    await context2.close();
   });
 
   test("a title that is already a note's title, alias or file name (any case) is NOT offered; Escape creates nothing", async ({ page }) => {

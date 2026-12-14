@@ -250,7 +250,8 @@ test.describe("[T7-live] kept current from the real watcher and the app's own sa
   test("text typed in the editor is saved to the file and found within 5 s of the save", async () => {
     await withApp({ local: localDocs() }, async (a) => {
       await a.ready(LOCAL_COUNT);
-      await folderRow(a.page, LOCAL_ID, "Projects").click();
+      // T4 opens every top-level folder on a device's first view: click the row only when it is closed (as t6-ui openNote).
+      if ((await a.page.locator(`[data-testid="tree-item"][data-library="${LOCAL_ID}"][data-path="Projects"]`).first().getAttribute("aria-expanded")) === "false") await folderRow(a.page, LOCAL_ID, "Projects").click();
       await a.page.locator(`[data-testid="tree-item"][data-path="Projects/Conveyor retrofit.md"]`).getByTestId("note-row").click();
       await a.page.getByTestId("editor").click();
       await a.page.keyboard.press("Control+End");

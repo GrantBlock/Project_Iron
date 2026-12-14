@@ -115,8 +115,13 @@ test.describe("the palette (Quick open)", () => {
     expect(second.a === 0 || lum(await css(rows.nth(1), "background-color")) >= 0.9).toBe(true);
   });
 
-  test("the badges: SHARED in the accent with light text, LOCAL in a pale grey with dark text", async ({ page, openPalette }) => {
+  test("the badges: SHARED in the accent with light text, LOCAL in a pale grey with dark text", async ({ page, target, openPalette }) => {
     await openPalette();
+    // The app's Quick open matches title, alias and path only: "guide" has no Shared hit there, "sp" has one of each (Drive spec, the alias Guide spacing).
+    if (target === "app") {
+      await page.getByTestId("quick-input").fill("sp");
+      await expect.poll(() => page.getByTestId("quick-row").count()).toBeGreaterThanOrEqual(2);
+    }
     const badges = page.getByTestId("quick-row").getByTestId("result-badge");
     const seen: Record<string, { bg: string; fg: string }> = {};
     for (let i = 0; i < Math.min(await badges.count(), 8); i++) seen[await text(badges.nth(i))] = { bg: await css(badges.nth(i), "background-color"), fg: await css(badges.nth(i), "color") };
