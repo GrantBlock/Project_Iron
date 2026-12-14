@@ -5,7 +5,7 @@
 // The user-data folder is named after productName ("Burst"). No update feed.
 "use strict";
 
-const { app, BrowserWindow, ipcMain, net, protocol, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, net, protocol, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
@@ -115,6 +115,50 @@ const isAppUrl = (url) => {
 // IPC callers must be the app's own page. A custom scheme's URL origin is "null", so compare the URL's start instead.
 const isAppPage = (url) => typeof url === "string" && url.startsWith(startUrl);
 
+// B12 (A12): no background Chromium networking (component updater to redirector.gvt1.com, safe-browsing, domain
+// reliability, hyperlink auditing pings, metrics, spell-check dictionaries). Must run before "ready".
+for (const sw of ["disable-component-update", "disable-background-networking", "no-pings", "disable-domain-reliability", "disable-breakpad", "no-default-browser-check", "no-first-run"]) {
+  app.commandLine.appendSwitch(sw);
+}
+app.commandLine.appendSwitch("disable-features", "MediaRouter,OptimizationHints,AutofillServerCommunication,CertificateTransparencyComponentUpdater,SpareRendererForSitePerProcess");
+
+/** B12 (A12): the only origins a request of the app's session may reach: burst://, dist/ files, the dev server, Netting. */
+function allowedRequest(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol === `${SCHEME}:` || ["data:", "blob:", "devtools:", "chrome-extension:"].includes(u.protocol)) return true;
+  if (u.protocol === "file:") {
+    try {
+      return path.resolve(decodeURIComponent(u.pathname)).startsWith(DIST + path.sep);
+    } catch {
+      return false;
+    }
+  }
+  const httpOrigin = `${u.protocol === "ws:" ? "http:" : u.protocol === "wss:" ? "https:" : u.protocol}//${u.host}`;
+  if (startUrl !== APP_URL && httpOrigin === new URL(startUrl).origin) return true;
+  return Boolean(NETTING) && httpOrigin === new URL(NETTING).origin;
+}
+// BURST_E2E only (not packaged): every request the session saw and every one it cancelled, read by the Electron e2e
+// through `electronApp.evaluate(() => globalThis.__burstNet)`.
+const netLog = !app.isPackaged && process.env.BURST_E2E === "1" ? { seen: [], blocked: [] } : null;
+if (netLog) globalThis.__burstNet = netLog;
+function guardSession(ses) {
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    const ok = allowedRequest(details.url);
+    if (netLog) {
+      netLog.seen.push(details.url);
+      if (!ok) netLog.blocked.push(details.url);
+    }
+    callback({ cancel: !ok });
+  });
+  // No spell-check dictionary downloads (Chromium fetches them from a Google CDN).
+  ses.setSpellCheckerEnabled?.(false);
+}
+
 app.setName(APP_NAME);
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
@@ -167,6 +211,7 @@ app.whenReady().then(async () => {
       CSP = contentSecurityPolicy(NETTING);
     }
   }
+  guardSession(session.defaultSession);
   protocol.handle(SCHEME, serveDist);
   ipc = registerIpc({
     ipcMain,
