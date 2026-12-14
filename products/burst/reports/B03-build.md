@@ -24,8 +24,24 @@ Branch `burst/B03-occurrences` (B01 + B02 merged; Lydia's `app/src/model/b03-occ
 | `pnpm fake` | starts; `/api/occurrences?…&agent=lydia` returns the 10:44Z Lydia occurrence |
 
 ## Assumptions
-ISSUES row 10 (A): paused schedules expand; RRULE INTERVAL/COUNT/UNTIL ignored; DST gap/repeat handling; mergeRuns output is one item per occurrence; 400 without a window.
+ISSUES row 11 (A): paused schedules expand; RRULE INTERVAL/COUNT/UNTIL ignored; DST gap/repeat handling; mergeRuns output is one item per occurrence; 400 without a window.
 
 ## Questions for Grant
 1. Should paused schedules produce occurrences (shown greyed) or none?
 2. Should runs with no planned occurrence (manual, retry) be merged into the same list, or kept separate as now?
+
+## Round 2 (review r1 fixes, Hrongar, 2026-12-14)
+Merged `origin/burst/B02-contract` first (strip-types HttpError fix), no conflicts.
+- Must-fix 1, 2: `rruleRule` throws "unsupported RRULE part" for `INTERVAL`≠1, `COUNT`, `UNTIL`, `BYSETPOS`, ordinal `BYDAY` (`1MO`, `-1FR`) and any part outside FREQ/INTERVAL/BYHOUR/BYMINUTE/BYSECOND(=0)/BYMONTH/BYMONTHDAY/BYDAY/WKST. No DTSTART added to the schema. `BYDAY` de-duplicated and sorted.
+- Must-fix 3: zone offset read once per local day (2 Intl calls) when it matches a day either side; days near a DST change resolve each time as before. Cap 10,000 occurrences per schedule per call (`MAX_PER_SCHEDULE`, earliest kept), documented in the file header and ISSUES row 11.
+  - Timing, 2027, America/Chicago: `*/5 * * * *` full year (105,120, by month windows) 175 ms (was 1.6 s); one year call capped at 10,000: 15 ms; `0 * * * *` year (8,760): 18 ms.
+- Nits: cron tokens must match `N`, `N-M`, `*` with optional `/step` (`1,,2`, `-5`, `5-`, `*/0`, out of range throw); numeric sort for day-of-week; DOM/DOW keep cron OR, with Vixie's rule that a field starting `*` makes it AND; header notes no month/day names.
+- PLAN "Dependencies" line is now (A) Draft (not yet approved by Grant), see ISSUES row 11.
+- Tests: 22 new Coder cases in `occurrences-extras.test.ts` (unsupported RRULE parts, malformed cron, numeric sort, DOM/DOW, cap, timing < 300 ms, DST across a year). Lydia's `b03-occurrences.test.ts` unchanged and green.
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` | 9 files, 117 passed (94 before + 22 new + 1 from the B02 merge) |
+| `pnpm lint` | 0 problems |
+| `pnpm build` | ok |
+| `pnpm fake` | starts; `/api/occurrences` returns the day's occurrences; 400 without from/to |

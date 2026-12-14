@@ -51,6 +51,8 @@ const { registerIpc, nettingOrigin, contentSecurityPolicy } = require(path.join(
 // packaged: none yet). The CSP allows only the app itself plus that origin for connect-src; no other network.
 const NETTING = nettingOrigin(process.env.BURST_NETTING_URL, app.isPackaged);
 const CSP = contentSecurityPolicy(NETTING);
+// Dev only: the Netting token comes from BURST_NETTING_TOKEN (e.g. the fake's token); never a literal, never when packaged.
+const DEV_TOKEN = app.isPackaged ? null : process.env.BURST_NETTING_TOKEN || null;
 
 async function serveDist(request) {
   const file = distFile(request.url);
@@ -112,7 +114,7 @@ function createMainWindow() {
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
-  ipc = registerIpc({ ipcMain, version: app.getVersion(), isAppUrl: isAppPage, netting: NETTING ? { url: NETTING, token: "test-token" } : null });
+  ipc = registerIpc({ ipcMain, version: app.getVersion(), isAppUrl: isAppPage, netting: NETTING && DEV_TOKEN ? { url: NETTING, token: DEV_TOKEN } : null });
   createMainWindow();
 });
 

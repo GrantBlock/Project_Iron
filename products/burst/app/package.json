@@ -10,10 +10,11 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build -c vite.electron.config.ts",
+    "build": "tsc --noEmit && vite build && vite build -c vite.electron.config.ts && node scripts/check-no-dev-token.mjs",
+    "check:no-dev-token": "node scripts/check-no-dev-token.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint": "eslint .",
+    "lint": "eslint . && cd .. && eslint -c app/eslint.config.js hooks",
     "e2e": "playwright test",
     "fake": "node --experimental-strip-types --disable-warning=ExperimentalWarning fake/cli.ts",
     "e2e:electron": "pnpm build && playwright test -c playwright.electron.config.ts",
@@ -56,7 +57,14 @@
       "!node_modules"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "electron/icons/icon.ico",
       "signAndEditExecutable": true
     },

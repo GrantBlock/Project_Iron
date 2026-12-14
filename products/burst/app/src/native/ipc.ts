@@ -17,7 +17,7 @@ export interface IpcDeps {
 }
 
 /** B04: the one Netting origin the app may reach. Dev builds (not packaged): BURST_NETTING_URL if it is plain http on
- *  this machine, else the fake's fixed port http://127.0.0.1:4317, token `test-token`. Packaged: none until the real
+ *  this machine, else the fake's fixed port http://127.0.0.1:4317; the token comes from BURST_NETTING_TOKEN (main.cjs). Packaged: none until the real
  *  core's port and device pairing exist (ISSUES). Returns the origin (scheme://host:port) or null. */
 export function nettingOrigin(raw: string | undefined, packaged: boolean): string | null {
   if (packaged) return null;

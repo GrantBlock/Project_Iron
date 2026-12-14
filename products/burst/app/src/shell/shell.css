@@ -8,6 +8,8 @@
 :root {
   /* The mauve-gray accent (B01): the same in every theme. */
   --accent: #8F8793; --on-accent: #FFFFFF; --accent-soft: color-mix(in srgb, #8F8793 16%, transparent);
+  /* Status colours (B04, SPEC "Status colours" (A)): the same in every theme; the only place their hex lives. */
+  --status-steel: #4C87C4; --status-signal: #FF3D1F; --on-status: var(--on-accent);
   --bg: #F3F2EF; --side: #ECEBE7; --panel: #FAFAF8; --raised: #FFFFFF; --hover: #E6E5E2; --sunk: #E6E5E2;
   --line: rgba(9,9,11,.08); --line-2: rgba(9,9,11,.15);
   --t1: #09090B; --t2: #26262E; --t3: #4B4B55; --t4: #6D6D77;
@@ -69,7 +71,7 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
    edge; succeeded steel; failed signal red-orange; missed dashed outline; parked striped. Agent colour on the left. */
 .app {
   --gutter-w: 52px;
-  --st-steel: var(--steel-500, #4C87C4); --st-signal: var(--signal-500, #FF3D1F);
+  --st-steel: var(--status-steel); --st-signal: var(--status-signal);
   --st-stripe: color-mix(in srgb, var(--t3) 28%, transparent);
 }
 .week { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -101,8 +103,8 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .block[data-status="queued"] { background: var(--panel); border-style: dotted; border-color: var(--t3); border-left: 3px solid var(--agent); }
 .block[data-status="running"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); border-left: 3px solid var(--agent);
   box-shadow: inset 0 -3px 0 var(--on-accent); animation: burst-live 1.6s ease-in-out infinite; }
-.block[data-status="succeeded"] { background: var(--st-steel); color: #FFFFFF; border-color: var(--st-steel); border-left: 3px solid var(--agent); }
-.block[data-status="failed"] { background: var(--st-signal); color: var(--text-on-signal, #FFFFFF); border-color: var(--st-signal); border-left: 3px solid var(--agent); }
+.block[data-status="succeeded"] { background: var(--st-steel); color: var(--on-status); border-color: var(--st-steel); border-left: 3px solid var(--agent); }
+.block[data-status="failed"] { background: var(--st-signal); color: var(--on-status); border-color: var(--st-signal); border-left: 3px solid var(--agent); }
 .block[data-status="missed"] { background: var(--panel); border-style: dashed; border-color: var(--t3); border-left: 3px solid var(--agent); color: var(--t3); }
 .block[data-status="parked"] { background-color: var(--raised); background-image: repeating-linear-gradient(135deg, var(--st-stripe) 0 4px, transparent 4px 8px); border-color: var(--t4); border-left: 3px solid var(--agent); }
 .block[data-status="cancelled"] { background: var(--sunk); border-color: var(--line-2); border-left: 3px solid var(--agent); color: var(--t4); text-decoration: line-through; opacity: .75; }

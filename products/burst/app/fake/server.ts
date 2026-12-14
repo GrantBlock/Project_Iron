@@ -36,7 +36,7 @@ const key = (runId: string, seq: number) => `${runId}#${seq}`;
 
 /** Validates an event against the stored state; returns an error message, or null when it can be applied. */
 function eventError(e: RunEvent): string | null {
-  if (e.type === "status" && !RunStatusSchema.safeParse(e.payload.status).success) return "payload.status must be a run status";
+  if (STATUS_TYPES.has(e.type) && !RunStatusSchema.safeParse(e.payload.status).success) return "payload.status must be a run status";
   return null;
 }
 
@@ -47,7 +47,7 @@ function applyEvent(s: State, e: RunEvent): void {
     l.push(e.payload.line);
     s.logs.set(e.runId, l);
   }
-  if (e.type === "status") {
+  if (STATUS_TYPES.has(e.type)) {
     const st = RunStatusSchema.safeParse(e.payload.status);
     if (!st.success) return;
     const last = s.statusSeq.get(e.runId) ?? -1;
@@ -55,8 +55,34 @@ function applyEvent(s: State, e: RunEvent): void {
     if (r && e.seq > last) {
       r.status = st.data;
       s.statusSeq.set(e.runId, e.seq);
+      // B11: started/ended also stamp the run's times.
+      if (e.type === "started") r.startedAt ??= e.ts;
+      if (e.type === "ended") r.endedAt = e.ts;
     }
   }
+}
+
+// B11: `started`/`ended` carry `payload.status` like `status` events (Claude Code hook, products/burst/hooks).
+const STATUS_TYPES = new Set<RunEvent["type"]>(["status", "started", "ended"]);
+// B11 (A): a started/ended event for an unknown runId creates a manual Claude Code run (the hook's session id).
+const HOOK_AGENT = "claude-pc-1";
+const HOOK_DEVICE = "pc-1";
+function runFromHookEvent(e: RunEvent): Run | undefined {
+  if (e.type !== "started" && e.type !== "ended") return undefined;
+  const agent = fixture.agents.find((a) => a.id === HOOK_AGENT && a.kind === "claude-code");
+  if (!agent) return undefined;
+  return {
+    id: e.runId,
+    agentId: agent.id,
+    deviceId: agent.defaultDeviceId ?? HOOK_DEVICE,
+    status: e.type === "started" ? "running" : "succeeded",
+    trigger: "manual",
+    startedAt: e.ts,
+    logRef: `logs/${e.runId}.log`,
+    outputs: [],
+    sessionRef: e.runId,
+    scope: "shared",
+  };
 }
 
 function freshState(): State {
@@ -65,7 +91,7 @@ function freshState(): State {
   for (const e of fixture.runEvents) {
     s.seen.add(key(e.runId, e.seq));
     if (e.type === "log" && typeof e.payload.line === "string") s.logs.set(e.runId, [...(s.logs.get(e.runId) ?? []), e.payload.line]);
-    if (e.type === "status") s.statusSeq.set(e.runId, Math.max(e.seq, s.statusSeq.get(e.runId) ?? -1));
+    if (STATUS_TYPES.has(e.type)) s.statusSeq.set(e.runId, Math.max(e.seq, s.statusSeq.get(e.runId) ?? -1));
   }
   return s;
 }
@@ -81,8 +107,8 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 export const MAX_BODY_BYTES = 1024 * 1024;
 
 class HttpError extends Error {
+  // Plain field, not a parameter property: Node's type stripping rejects parameter properties.
   readonly status: number;
-  // No parameter property: Node's type stripping (`pnpm fake`) rejects them.
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
@@ -236,7 +262,14 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       const p = RunEventSchema.safeParse(b.value);
       if (!p.success) return send(res, 400, { error: p.error.message });
       const e = p.data;
-      if (!s.runs.some((r) => r.id === e.runId)) return send(res, 404, { error: "no such run" });
+      if (!s.runs.some((r) => r.id === e.runId)) {
+        const created = runFromHookEvent(e);
+        if (!created) return send(res, 404, { error: "no such run" });
+        // Never create a run from an invalid event.
+        const bad = eventError(e);
+        if (bad) return send(res, 400, { error: bad });
+        s.runs.push(created);
+      }
       if (s.seen.has(key(e.runId, e.seq))) return send(res, 200, { applied: false });
       const err = eventError(e);
       if (err) return send(res, 400, { error: err });

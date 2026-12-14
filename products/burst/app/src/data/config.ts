@@ -4,7 +4,9 @@
 // Playwright config), with the fake's token `test-token` in development builds only. Otherwise: not configured.
 import type { DataConfig } from "./client";
 
-export const DEV_TOKEN = "test-token";
+/** The fake's token, in development builds only: the literal sits inside an `import.meta.env.DEV` branch, which Vite
+ *  replaces with `false` in production builds, so it is dropped from dist/ (checked by scripts/check-no-dev-token.mjs). */
+export const DEV_TOKEN: string = import.meta.env.DEV ? "test-token" : "";
 
 type BurstBridge = { config?: () => Promise<{ nettingUrl?: string | null; token?: string | null } | null> };
 
@@ -27,7 +29,7 @@ export async function resolveConfig(src: ConfigSources): Promise<DataConfig | nu
     return null;
   }
   const url = clean(src.env.url);
-  if (url && src.env.dev) return { baseUrl: url, token: DEV_TOKEN };
+  if (url && src.env.dev && DEV_TOKEN) return { baseUrl: url, token: DEV_TOKEN };
   return null;
 }
 
