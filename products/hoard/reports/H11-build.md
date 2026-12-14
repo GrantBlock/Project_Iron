@@ -26,3 +26,6 @@ Branch `hoard/H11-audio-notes` (from `hoard/run`, H1–H7 and H9). Ticket `ticke
 
 ## Issues
 45 (upload count includes `/complete`), 46 (openapi path table and SSE count), 47 (A: offline outbox, UI choices), 48 (H6 exact `frag` keys vs H11 `recording`).
+
+## After the Planner's approval (ISSUES 45, 46, 48; 47 confirmed)
+The test edits were applied exactly as proposed in ISSUES 45, 46 and 48, each marked "Planner, ISSUES <n>", and the rows are marked Resolved. On that tree: `pnpm lint` passes, `pnpm test` passes 315/315, `pnpm build` passes, and the full e2e has 449 passed, 1 skipped, 0 failed (19.3 min).
