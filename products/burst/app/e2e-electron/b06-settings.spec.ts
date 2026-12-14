@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appEnv, startFake, type RunningFake } from "./helpers/fake";
 
 // B06 acceptance (Lydia): settings.json in userData restores view and filters after restart.
 // Launch pattern from B01 (TEST-CONTRACT.md). Run: `xvfb-run -a pnpm e2e:electron`.
@@ -11,11 +12,8 @@ import { fileURLToPath } from "node:url";
 const appDir = fileURLToPath(new URL("..", import.meta.url));
 type Hooked = { __burst?: { state?: () => any } };
 
-function launch(configHome: string): Promise<ElectronApplication> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
-  delete env.BURST_DEV_URL;
-  env.BURST_E2E = "1";
+function launch(configHome: string, fake: RunningFake): Promise<ElectronApplication> {
+  const env = appEnv(fake);
   if (process.platform === "win32") env.APPDATA = configHome;
   else if (process.platform === "darwin") env.HOME = configHome;
   else env.XDG_CONFIG_HOME = configHome;
@@ -26,8 +24,9 @@ test("view Month and an unchecked agent survive a restart; settings.json exists"
   const home = realpathSync(mkdtempSync(join(tmpdir(), "burst-e2e-")));
   const configHome = join(home, "config");
   mkdirSync(configHome, { recursive: true });
+  const fake = await startFake();
   try {
-    let app = await launch(configHome);
+    let app = await launch(configHome, fake);
     let page = await app.firstWindow();
     await page.waitForFunction(() => typeof (window as unknown as Hooked).__burst?.state === "function");
     await page.waitForSelector('[data-testid="filter-agent"]');
@@ -47,7 +46,7 @@ test("view Month and an unchecked agent survive a restart; settings.json exists"
     expect(existsSync(file)).toBe(true);
     expect(() => JSON.parse(readFileSync(file, "utf8"))).not.toThrow();
 
-    app = await launch(configHome);
+    app = await launch(configHome, fake);
     page = await app.firstWindow();
     await page.waitForFunction(() => typeof (window as unknown as Hooked).__burst?.state === "function");
     await page.waitForSelector('[data-testid="filter-agent"]');
@@ -58,6 +57,7 @@ test("view Month and an unchecked agent survive a restart; settings.json exists"
     await expect(page.locator(`[data-testid="filter-agent"][data-agent-id="${agentId}"]`)).not.toBeChecked();
     await app.close();
   } finally {
+    await fake.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });

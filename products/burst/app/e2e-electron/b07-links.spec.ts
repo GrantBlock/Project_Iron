@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appEnv, startFake } from "./helpers/fake";
 
 // B07 review r1 (Hrongar): links open in the system browser only for this repository's GitHub URLs; every new window
 // is denied and every other navigation stays blocked. shell.openExternal is stubbed in the main process.
@@ -13,10 +14,8 @@ const REPO = "https://github.com/grantblock/project_iron";
 test("window.open and navigation: only repository links go to shell.openExternal, no window opens", async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "burst-e2e-")));
   mkdirSync(join(home, "config"), { recursive: true });
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
-  delete env.BURST_DEV_URL;
-  env.BURST_E2E = "1";
+  const fake = await startFake();
+  const env = appEnv(fake);
   if (process.platform === "win32") env.APPDATA = join(home, "config");
   else if (process.platform === "darwin") env.HOME = join(home, "config");
   else env.XDG_CONFIG_HOME = join(home, "config");
@@ -51,6 +50,7 @@ test("window.open and navigation: only repository links go to shell.openExternal
     expect(page.url()).toMatch(/^burst:\/\/app\//);
   } finally {
     await app.close().catch(() => undefined);
+    await fake.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });
