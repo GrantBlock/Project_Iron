@@ -885,3 +885,247 @@ a {
   justify-content: flex-end;
   gap: 10px;
 }
+
+/* ---- S4 Ports (H7; design/screens/Ports.dc.html) ---- */
+
+.ports__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 0 8px;
+}
+.ports__title {
+  margin: 0;
+  font-size: 2.625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 0.98;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.ports__lede,
+.ports__empty {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.ports__empty {
+  margin-top: 20px;
+}
+.ports__notice {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-s);
+  border-left: 3px solid var(--status-relayed);
+  background: var(--surface-raised);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.port-group {
+  display: flex;
+  flex-direction: column;
+  padding-top: 16px;
+}
+.port-group__title {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.port-group__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.port-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 0;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.port-row__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.port-row__label {
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.port-row__where {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.port-row__status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--status-unknown);
+}
+.port-row__status[data-state="up"] {
+  color: var(--status-online);
+}
+.port-row__status[data-state="down"] {
+  color: var(--status-down);
+}
+.port-health {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-unknown);
+}
+.port-health[data-state="up"] {
+  background: var(--status-online);
+}
+.port-health[data-state="down"] {
+  background: var(--status-down);
+}
+.port-row__chevron {
+  flex: none;
+  display: flex;
+  color: var(--text-muted);
+}
+
+/* ---- S4a Port view (H7; design/screens/Port.dc.html), full screen ---- */
+
+.port-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-app);
+}
+.port-view__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: calc(env(safe-area-inset-top, 0px) + 4px) 6px 4px;
+}
+.port-view__icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.port-view__icon:disabled,
+.port-view__icon[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+.port-view__heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.port-view__title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.port-view__host {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.port-view__progress {
+  flex: none;
+  height: 3px;
+  width: 60%;
+  background: var(--accent);
+}
+.port-view__frame {
+  flex: 1 1 auto;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  border: none;
+  background: #fafaf8; /* the app's own page; most dev servers assume a light ground */
+}
+.port-refused {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 40px 20px 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+}
+.port-refused__title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+.port-refused__body {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.port-refused__open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-decoration: none;
+}

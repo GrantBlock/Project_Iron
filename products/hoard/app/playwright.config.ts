@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
+import "./localhost-dns"; // H7: *.localhost -> loopback for the tests' own requests, as in Chromium
 
 // Browser e2e (`pnpm e2e`), Chromium only, at the two phone sizes of the SPEC. Uses the preinstalled browser when present.
 // The app under test is the PRODUCTION build served by the fake Netting server (`node fake/server.mjs`) under /hoard/,

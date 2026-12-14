@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { PortOpened, type MobilePort } from "@hoard/netting-api";
 import { getClient, onClientChange } from "./client";
 import { version } from "../package.json";
 import { ConnectionBanner } from "./components/ConnectionBanner";
@@ -8,7 +9,10 @@ import { TabBar } from "./components/TabBar";
 import { checkConnection, dismissForbidden, endPairedPause, loadSession, PAIRED_PAUSE_MS, session } from "./pairing/session";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
-import { FragScreen, JoltScreen, PortsScreen } from "./screens/PlaceholderScreens";
+import { portsStore, startPorts } from "./ports/store";
+import { FragScreen, JoltScreen } from "./screens/PlaceholderScreens";
+import { PortScreen, type PortViewStatus } from "./screens/PortScreen";
+import { PortsScreen, type PortsNotice } from "./screens/PortsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { useHoardHook } from "./shell/hook";
 import { parseRoute, routePath, type Route } from "./shell/route";
@@ -77,6 +81,80 @@ function useConnectionWatch(paired: boolean) {
   }, [paired]);
 }
 
+/** H7: the mobile ports list, kept for the current client while paired (live on every tab). */
+function usePorts(paired: boolean) {
+  const [gen, setGen] = useState(0);
+  useEffect(() => onClientChange(() => setGen((g) => g + 1)), []);
+  useEffect(() => (paired ? startPorts(getClient()) : undefined), [paired, gen]);
+  return useSyncExternalStore(portsStore.subscribe, portsStore.get);
+}
+
+type PortView = { id: string; label: string; proxyUrl: string | null; status: PortViewStatus };
+const isOnline = (c: string) => c === "online" || c === "relayed";
+const isWebUrl = (u: string) => {
+  try {
+    const p = new URL(u).protocol;
+    return p === "http:" || p === "https:";
+  } catch {
+    return false;
+  }
+};
+const inPortEntry = () => Boolean((window.history.state as { hoardPort?: string } | null)?.hoardPort);
+
+/** H7 S4a: open a port (POST /ports/{id}/open, once, never offline) and show it full screen. The view has its own
+ *  history entry, so the phone's Back closes it like the back bar does. */
+function usePortView(connection: string, paired: boolean) {
+  const [view, setView] = useState<PortView | null>(null);
+  const [notice, setNotice] = useState<PortsNotice>(null);
+  const seq = useRef(0);
+  const drop = useCallback(() => {
+    seq.current += 1;
+    setView(null);
+  }, []);
+  const close = useCallback(() => {
+    if (inPortEntry()) window.history.back();
+    else drop();
+  }, [drop]);
+  useEffect(() => {
+    const onPop = () => {
+      if (!inPortEntry()) drop();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [drop]);
+  useEffect(() => {
+    if (!paired) drop();
+  }, [paired, drop]);
+  useEffect(() => {
+    if (isOnline(connection)) setNotice((n) => (n === "offline" ? null : n));
+  }, [connection]);
+
+  const open = useCallback(
+    async (port: MobilePort) => {
+      if (!isOnline(connection)) {
+        setNotice("offline");
+        return;
+      }
+      setNotice(null);
+      const mine = ++seq.current;
+      setView({ id: port.id, label: port.label, proxyUrl: null, status: "loading" });
+      window.history.pushState({ hoardPort: port.id }, "", window.location.pathname);
+      try {
+        const r = await getClient().request({ method: "POST", path: `/ports/${encodeURIComponent(port.id)}/open`, schema: PortOpened, retries: 0 });
+        if (!isWebUrl(r.proxyUrl)) throw new Error("proxyUrl is not an http(s) URL");
+        if (mine === seq.current) setView((v) => (v && v.id === port.id ? { ...v, proxyUrl: r.proxyUrl } : v));
+      } catch {
+        if (mine !== seq.current) return;
+        close();
+        setNotice("open-failed");
+      }
+    },
+    [connection, close],
+  );
+  const onStatus = useCallback((status: PortViewStatus) => setView((v) => (v && v.status !== status ? { ...v, status } : v)), []);
+  return { view, notice, setNotice, open, close, onStatus };
+}
+
 const hostOf = (origin: string) => {
   try {
     return new URL(origin).host;
@@ -96,6 +174,10 @@ export default function App() {
   const { theme, choice, setChoice } = useTheme();
   const s = useSyncExternalStore(session.subscribe, session.get);
   const outbox = useOutboxCounts();
+  const ports = usePorts(s.paired);
+  const portView = usePortView(s.connection, s.paired);
+  const { setNotice } = portView;
+  useEffect(() => setNotice(null), [route.tab, setNotice]);
 
   useEffect(() => {
     void loadSession();
@@ -123,6 +205,8 @@ export default function App() {
       outbox,
       paired: s.paired,
       deviceName: s.deviceName,
+      ports: ports.ports.map((p) => ({ id: p.id, status: p.status })),
+      portView: portView.view ? { id: portView.view.id, status: portView.view.status } : null,
     },
     checkAndPaint,
   );
@@ -138,6 +222,21 @@ export default function App() {
     return (
       <div className="shell" data-theme={theme}>
         <PairScreen connection={s.connection} revokedNotice={s.revokedNotice} server={hostOf(window.location.origin)} />
+      </div>
+    );
+  }
+
+  // S4a is full screen: no header, banner or tab bar; the tab stays Ports.
+  if (portView.view) {
+    return (
+      <div className="shell" data-theme={theme}>
+        <PortScreen
+          key={portView.view.id}
+          label={portView.view.label}
+          proxyUrl={portView.view.proxyUrl}
+          onBack={portView.close}
+          onStatus={portView.onStatus}
+        />
       </div>
     );
   }
@@ -170,7 +269,7 @@ export default function App() {
         ) : route.tab === "frag" ? (
           <FragScreen />
         ) : (
-          <PortsScreen />
+          <PortsScreen ports={ports.ports} nodeNames={ports.nodeNames} loaded={ports.loaded} notice={portView.notice} onOpen={portView.open} />
         )}
       </main>
       {route.tab === "home" && !route.settings ? <MobileComposer /> : null}

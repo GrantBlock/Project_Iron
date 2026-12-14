@@ -17,6 +17,9 @@ export type HoardState = {
   /** H3: paired with Netting; the device name (null when unpaired). Never the token. */
   paired: boolean;
   deviceName: string | null;
+  /** H7: the mobile ports shown (showOnPhones only) and the open port view, if any. */
+  ports: { id: string; status: "up" | "down" | "unknown" }[];
+  portView: null | { id: string; status: "loading" | "open" | "refused" };
 };
 /** `checkConnection` is a test hook (TEST-CONTRACT H3): run the connection check now. */
 export type HoardHook = { state: () => HoardState; checkConnection: () => Promise<void> };
@@ -34,7 +37,11 @@ export function useHoardHook(state: HoardState, checkConnection: () => Promise<v
   const check = useRef(checkConnection);
   check.current = checkConnection;
   useEffect(() => {
-    const hook: HoardHook = { state: () => ({ ...latest.current, outbox: { ...latest.current.outbox } }), checkConnection: () => check.current() };
+    const state = (): HoardState => {
+      const s = latest.current;
+      return { ...s, outbox: { ...s.outbox }, ports: s.ports.map((p) => ({ ...p })), portView: s.portView ? { ...s.portView } : null };
+    };
+    const hook: HoardHook = { state, checkConnection: () => check.current() };
     window.__hoard = hook;
     return () => {
       if (window.__hoard === hook) delete window.__hoard;
