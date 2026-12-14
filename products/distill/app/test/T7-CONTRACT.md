@@ -3,7 +3,10 @@
 
 Written before the code, for the Coder. The ticket (`../../tickets/T7.md`) is the source; where it is silent the choice is marked **(A)**, the smallest that fits. If an (A) looks wrong, put a row in `ISSUES.md`; do not edit the tests. Paths are relative to `products/distill/app/`. Invented names only. Grant's 2026-12-13 decisions apply (no backwards compatibility; Distill never accepts symlinks; common design: mark and name in the top row of the left sidebar).
 
-## Planner first: three existing tests that T7 replaces (not edited; they stay green until the code lands)
+## Planner-approved test rewrite (ISSUES 58, follows the T7 ticket; Grant to confirm): three old tests rewritten to the T7 behaviour
+The Planner approved a rewrite, not a delete. Done by Lydia: (1) `e2e/t4-sidebar.spec.ts` "Quick open (button and Ctrl+K) is a stub until T7 …" is now "Quick open (button and Ctrl+K) opens the palette": the button and Ctrl+K open `quick-palette`, Escape closes it, no stub notice, no ops. (2) `e2e/t6-index.spec.ts` "[T6-4] a click on a tag filters …": a tag click opens `search-panel` with `filter-tag` = `plant`, the same notes as before (computed the same way) as `result-group`s, a click on a result opens it, `filters-reset` clears the tag (the T7 way of clearing it; no second click, the tree is hidden), Escape brings the full tag tree back. (3) "[T6-4] a nested tag filters by itself …": the same two notes via the panel for the note's chip and for the Tags-tree click. Every other assertion is unchanged. They are red until T7 is built. The table below is what they replaced (original reasons):
+
+## Original report: three existing tests that T7 replaces
 The brief says a T4 or T6 stub test that T7 replaces is to be reported, not edited. These three assert the stub behaviour itself, so they go red when T7 is built. Each is covered by a T7 test that says the new thing; the Planner decides: delete, or rewrite to the new behaviour.
 | # | Test | What it asserts now | Why T7 changes it | Covered in T7 by |
 | --- | --- | --- | --- | --- |

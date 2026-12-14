@@ -311,14 +311,19 @@ test.describe("New note", () => {
     expect(paths.indexOf("Specs/Drawings")).toBeLessThan(paths.indexOf("Specs/Drive spec.md"));
   });
 
-  test("Quick open (button and Ctrl+K) is a stub until T7: a notice says so and nothing else changes", async ({ page }) => {
+  test("Quick open (button and Ctrl+K) opens the palette", async ({ page }) => {
     const f = await boot(page);
+    const palette = page.getByTestId("quick-palette");
     await page.getByTestId("quick-open").click();
-    await expect(notice(page)).toContainText(/quick open/i);
+    await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
     await page.locator('[data-col="view"]').click();
     await page.keyboard.press("Control+k");
-    await expect(notice(page)).toContainText(/quick open/i);
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+    await expect(notice(page)).toBeHidden(); // no stub notice
     expect((await f.ops())).toEqual([]);
   });
 });

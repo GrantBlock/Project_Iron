@@ -56,24 +56,32 @@ test.describe("[T6-4] the Tags tree in the left sidebar", () => {
     await expect(tree(page).locator('[data-tag="plant"] [data-testid="tag-count"]')).toHaveText(String(plantNotes.length));
   });
 
-  test("a click on a tag filters: a list of the notes that carry it or a tag below it, from every library; a click on a note opens it; a second click on the tag clears it", async ({ page }) => {
+  test("a click on a tag opens the Search panel filtered to it: the notes that carry it or a tag below it, from every library; a click on a note opens it; Reset filters clears the tag and the full tree is back", async ({ page }) => {
     await boot(page);
     await ready(page);
     await tree(page).locator('[data-tag="plant"] [data-testid="tag-label"]').click();
-    const results = page.getByTestId("tag-results");
+    const results = page.getByTestId("search-panel");
     await expect(results).toBeVisible();
+    await expect(results.getByTestId("filter-tag")).toHaveValue("plant");
     const seed = t6Seed();
     const want = seed.libraries
       .flatMap((l) => Object.entries(l.files).filter(([, v]) => typeof v === "string").map(([p, v]) => ({ lib: l.id, p, tags: tagsOfText(v as string) })))
       .filter((n) => n.tags.some((t) => t === "plant" || t.startsWith("plant/")))
       .map((n) => `${n.lib}:${n.p}`)
       .sort();
-    const got = await results.getByTestId("tag-result").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-library")}:${e.getAttribute("data-path")}`).sort());
+    await expect.poll(() => results.getByTestId("result-group").count()).toBe(want.length);
+    const got = await results.getByTestId("result-group").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-library")}:${e.getAttribute("data-path")}`).sort());
     expect(got).toEqual(want);
-    await results.getByTestId("tag-result").filter({ hasText: "Last" }).click();
+    await results.getByTestId("result-group").filter({ hasText: "Last" }).getByTestId("result-title").click();
     await expect.poll(async () => (await activeTab(page))?.path).toBe("zeta/Last.md");
-    await tree(page).locator('[data-tag="plant"] [data-testid="tag-label"]').click();
+    // The T7 way to clear the tag filter: Reset filters; then closing the panel brings the whole tag tree back.
+    await results.getByTestId("filters-reset").click();
+    await expect(results.getByTestId("filter-tag")).toHaveValue("");
+    await expect(results.getByTestId("result-group")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(results).toBeHidden();
+    await expect(tree(page)).toBeVisible();
+    expect(await visibleRows(page)).toEqual(expectedTagTree(allTexts()).map((n) => ({ tag: n.tag, depth: 0, count: n.count })));
   });
 
   test("a nested tag filters by itself, and the note's own tag chip does the same", async ({ page }) => {
@@ -81,8 +89,20 @@ test.describe("[T6-4] the Tags tree in the left sidebar", () => {
     await openNote(page, LOCAL, PUMP);
     await ready(page);
     await body(page, "tags-properties").locator('[data-testid="note-tag"][data-tag="plant/line-2"]').click();
-    const got = await page.getByTestId("tag-results").getByTestId("tag-result").evaluateAll((els) => els.map((e) => e.getAttribute("data-path")!).sort());
-    expect(got).toEqual(["Projects/Conveyor retrofit.md", PUMP]);
+    const panel = page.getByTestId("search-panel");
+    await expect(panel.getByTestId("filter-tag")).toHaveValue("plant/line-2");
+    await expect.poll(() => panel.getByTestId("result-group").count()).toBe(2);
+    const chipGot = await panel.getByTestId("result-group").evaluateAll((els) => els.map((e) => e.getAttribute("data-path")!).sort());
+    expect(chipGot).toEqual(["Projects/Conveyor retrofit.md", PUMP]);
+    // The same through the left Tags tree: close the panel, open the tag's parent, click the nested tag.
+    await panel.getByTestId("filters-reset").click();
+    await page.keyboard.press("Escape");
+    await tree(page).locator('[data-tag="plant"] [data-testid="tag-toggle"]').click();
+    await tree(page).locator('[data-tag="plant/line-2"] [data-testid="tag-label"]').click();
+    await expect(panel.getByTestId("filter-tag")).toHaveValue("plant/line-2");
+    await expect.poll(() => panel.getByTestId("result-group").count()).toBe(2);
+    const treeGot = await panel.getByTestId("result-group").evaluateAll((els) => els.map((e) => e.getAttribute("data-path")!).sort());
+    expect(treeGot).toEqual(["Projects/Conveyor retrofit.md", PUMP]);
   });
 
   test("counts follow edits: a tag typed in a note appears, a note another program deletes takes its tags with it", async ({ page }) => {
