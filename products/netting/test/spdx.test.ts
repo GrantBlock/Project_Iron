@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -20,6 +20,17 @@ const rules: Record<string, string> = {
   agent: "Apache-2.0",
 };
 
+// Vendored third-party code keeps its own licence header (Planner decision, ISSUES 17).
+const VENDORED: Record<string, string> = {
+  "core/src/clips/jolt-filter/": "Apache-2.0",
+};
+
+function expectedId(f: string, id: string): string {
+  const rel = relative(root, f).split(sep).join("/");
+  for (const [dir, vid] of Object.entries(VENDORED)) if (rel.startsWith(dir)) return vid;
+  return id;
+}
+
 describe("SPDX headers", () => {
   for (const [folder, id] of Object.entries(rules)) {
     it(folder + " files start with " + id, () => {
@@ -28,7 +39,7 @@ describe("SPDX headers", () => {
       for (const f of files) {
         const lines = readFileSync(f, "utf8").split("\n");
         const first = lines[0].startsWith("// @vitest-environment") ? lines[1] : lines[0];
-        expect(first, f).toBe("// SPDX-License-Identifier: " + id);
+        expect(first, f).toBe("// SPDX-License-Identifier: " + expectedId(f, id));
       }
     });
   }
