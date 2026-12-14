@@ -121,12 +121,12 @@ test("text file preview shows the text, HTML-looking text stays text", async ({ 
   await expect(tid(page, "preview-edit")).toHaveCount(0);
 });
 
-test("Edit shows on .md only, disabled until H8", async ({ page }) => {
+test("Edit shows on .md only, and is enabled (H8 supersedes: it was disabled until H8)", async ({ page }) => {
   await openPaired(page);
   await toProjects(page);
   await row(page, "notes.md").click();
   await expect(tid(page, "preview-edit")).toBeVisible();
-  await expect(tid(page, "preview-edit")).toBeDisabled();
+  await expect(tid(page, "preview-edit")).toBeEnabled();
   await expect(tid(page, "preview-collide-note")).toHaveCount(0);
 });
 
