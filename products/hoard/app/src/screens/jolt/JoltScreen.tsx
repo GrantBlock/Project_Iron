@@ -1,5 +1,5 @@
 // S2 Jolt (H5): segmented Files / Clipboard (design/screens/Shared.dc.html). Files: breadcrumb, search in folder,
-// Upload photo, New .md (disabled until H8), rows (folders first; .jolt / .zip open like folders). Clipboard: Pinned
+// Upload photo, New .md (H8: name prompt, then S2b), rows (folders first; .jolt / .zip open like folders). Clipboard: Pinned
 // and Recent with source PC and app; masked clips never show their content. A file opens S2a; Upload photo opens S2c.
 // No rename, move or delete (Run 1, A). H9 (Stretch): "Send a clip" on the Clipboard segment (text area, Paste where
 // the browser can read the clipboard) sends through the outbox; the clip shows in Recent tagged from this phone.
@@ -9,9 +9,11 @@ import { getClient } from "../../client";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { clipText, crumbs, kindLabel, listClips, listFolder, parentOf, prefetchChildren, recentListing, rowKind, type Listing, type SafeClip } from "../../jolt/files";
+import { checkMdName, createMd } from "../../jolt/mdEdit";
 import { canPaste, checkClip, CLIP_MAX_CHARS, sendClip, type SendResult } from "../../jolt/sendClip";
 import { session } from "../../pairing/session";
-import { jolt, openFolder, openPreview, openUpload, setSegment } from "../../jolt/store";
+import { jolt, openEditor, openFolder, openPreview, openUpload, setSegment } from "../../jolt/store";
+import { MdEditorScreen } from "./MdEditorScreen";
 import { PreviewScreen } from "./PreviewScreen";
 import { UploadScreen } from "./UploadScreen";
 import "./jolt.css";
@@ -19,6 +21,7 @@ import "./jolt.css";
 export function JoltScreen() {
   const v = useSyncExternalStore(jolt.subscribe, jolt.get);
   if (v.uploading) return <UploadScreen view={v} />;
+  if (v.editor) return <MdEditorScreen key={v.editor.file.id} file={v.editor.file} fresh={v.editor.from === "folder"} />;
   if (v.preview) return <PreviewScreen file={v.preview} />;
   return (
     <section className="screen jolt" data-testid="screen-jolt" aria-labelledby="jolt-heading">
@@ -76,6 +79,7 @@ function FilesView({ path }: { path: string }) {
   const [list, setList] = useState<Listing | null>(() => recentListing(path));
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
+  const [naming, setNaming] = useState(false);
   const seq = useRef(0);
   useFileChanges(() => setTick((t) => t + 1), "file.changed");
 
@@ -138,11 +142,12 @@ function FilesView({ path }: { path: string }) {
           <Icon name="camera" size={18} strokeWidth={2} />
           <span>Upload photo</span>
         </button>
-        <button type="button" className="jolt-action" data-testid="jolt-new-md" disabled title="New Markdown files come in a later update">
+        <button type="button" className="jolt-action" data-testid="jolt-new-md" aria-expanded={naming} onClick={() => setNaming(true)}>
           <Icon name="plus" size={18} strokeWidth={2} />
           <span>New .md</span>
         </button>
       </div>
+      {naming ? <NewMdPrompt folder={path} taken={(list?.items ?? []).filter((f) => f.path === `${path}/${f.name}`).map((f) => f.name)} onClose={() => setNaming(false)} /> : null}
       {list && asOfText(list) ? <p className="jolt-asof">{asOfText(list)}</p> : null}
       {error ? (
         <EmptyState icon="folder" title="Can't load">
@@ -162,6 +167,71 @@ function FilesView({ path }: { path: string }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** New .md: a name (".md" added unless it ends so), then the file is created at once and opens in S2b. */
+function NewMdPrompt({ folder, taken, onClose }: { folder: string; taken: string[]; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const check = checkMdName(name, taken);
+  const full = check.name;
+  const create = async () => {
+    if (!full || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const f = await createMd(folder, full);
+      openEditor(f, "folder");
+    } catch {
+      setError("Netting did not answer, so the file was not created. Try again when the phone is back online.");
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="new-md"
+      role="dialog"
+      aria-label="New Markdown file"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void create();
+      }}
+    >
+      <label className="new-md__label" htmlFor="new-md-name">
+        Name of the new file
+      </label>
+      <input
+        id="new-md-name"
+        className="new-md__input"
+        data-testid="new-md-name"
+        aria-describedby="new-md-hint"
+        aria-invalid={check.error ? true : undefined}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="meeting-notes"
+        autoFocus
+        autoComplete="off"
+        enterKeyHint="done"
+      />
+      <p className="new-md__hint" id="new-md-hint" data-testid="new-md-hint" role={check.error ? "alert" : undefined}>
+        {check.error ?? (full ? `Creates ${full} in this folder now.` : ".md is added for you.")}
+      </p>
+      {error ? (
+        <p className="new-md__error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="new-md__actions">
+        <button type="button" className="jolt-action" data-testid="new-md-cancel" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="jolt-action jolt-action--primary" data-testid="new-md-create" disabled={!full || busy}>
+          Create
+        </button>
+      </div>
+    </form>
   );
 }
 

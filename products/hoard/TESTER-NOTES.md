@@ -66,6 +66,13 @@ Cloud: lint, build, 296 Vitest, 160 e2e (H6, H4, shell, allowlist; none skipped)
 - [ ] Ask in a session gets an answer that streams in on the phone
 - [ ] Airplane mode: Ask is hidden and Note stays; write a note (it shows pending), reconnect; it is sent once and appears once on a PC
 
+### H8 (retest, Lydia)
+Cloud: lint, build, 288 Vitest, 106 e2e on the H8/H5/shell files (Hrongar's full run: 311 passed, 1 skipped) pass against the fake server. Phone checks for Grant:
+- [ ] Edit a `.md` on the phone and save; open it on a PC within 5 s: it shows the new text
+- [ ] Edit the same `.md` on the phone and a PC at once, save both: a `name (phone conflict).md` copy exists next to it and both texts are kept
+- [ ] Airplane mode: edit a `.md` and save (it shows "Waiting to send"), reconnect: one save lands, no duplicate
+- [ ] Close the app in the middle of an edit and reopen it: the text is back with "Restored unsaved changes" (Discard works)
+
 ### H9 (retest, Lydia)
 Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 skipped) against the fake server. Phone checks for Grant:
 - [ ] Send a clip from the phone (Jolt, Clipboard, Send a clip), then paste it on a PC: the text arrives once and Recent on the phone shows it tagged "this phone"
