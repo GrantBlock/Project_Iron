@@ -184,16 +184,17 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       return send(res, 200, occ);
     }
     if (path === "/api/conflicts") {
-      // Same code as the app (B09): the rules engine over the runs (current state) starting in [from, to).
+      // Same code as the app (B09): the rules engine over all runs (current state), then the
+      // conflicts whose window overlaps [from, to) (a zero-length window counts when inside it).
       const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
       const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;
       if (Number.isNaN(from) || Number.isNaN(to)) return send(res, 400, { error: "from/to must be dates" });
-      const inWindow = s.runs.filter((r) => {
-        const t = startOf(r);
-        return t >= from && t < to;
-      });
       const { devices, agents, schedules, events } = fixture;
-      return send(res, 200, detectConflicts(inWindow, { devices, agents, schedules, personalEvents: events, now: s.now }));
+      const all = detectConflicts(s.runs, { devices, agents, schedules, personalEvents: events, now: s.now });
+      return send(res, 200, all.filter((c) => {
+        const ws = Date.parse(c.window.start), we = Date.parse(c.window.end);
+        return ws < to && (we > from || (ws === we && ws >= from));
+      }));
     }
     if (path === "/api/runs") {
       const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;

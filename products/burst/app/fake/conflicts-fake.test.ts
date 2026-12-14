@@ -18,15 +18,13 @@ beforeAll(async () => {
 afterAll(() => close());
 
 describe("GET /api/conflicts", () => {
-  it("equals detectConflicts over the week's runs and parses with ConflictSchema", async () => {
+  it("equals detectConflicts over all runs, filtered to windows overlapping the week, and parses", async () => {
     const got = await (await get(`/api/conflicts?${WEEK}`)).json();
     const from = Date.parse("2026-12-14T06:00:00Z"), to = Date.parse("2026-12-21T06:00:00Z");
-    const week = fixture.runs.filter((r) => {
-      const t = Date.parse((r.startedAt ?? r.plannedStart)!);
-      return t >= from && t < to;
-    });
     const { devices, agents, schedules, events } = fixture;
-    expect(got).toEqual(detectConflicts(week, { devices, agents, schedules, personalEvents: events, now: FIXTURE_NOW }));
+    const all = detectConflicts(fixture.runs, { devices, agents, schedules, personalEvents: events, now: FIXTURE_NOW });
+    const want = all.filter((c) => Date.parse(c.window.start) < to && Date.parse(c.window.end) >= from);
+    expect(got).toEqual(want);
     for (const c of got) expect(ConflictSchema.safeParse(c).success).toBe(true);
   });
 
@@ -38,7 +36,7 @@ describe("GET /api/conflicts", () => {
     }
   });
 
-  it("only counts runs starting in the window, and 400 on a bad date", async () => {
+  it("returns nothing for a window with no conflicts, and 400 on a bad date", async () => {
     expect(await (await get("/api/conflicts?from=2030-01-01T00:00:00Z&to=2030-01-08T00:00:00Z")).json()).toEqual([]);
     expect((await get("/api/conflicts?from=nope")).status).toBe(400);
   });
@@ -52,5 +50,18 @@ describe("detectConflicts rules override", () => {
     expect(detectConflicts(dec14, base).filter((c) => c.rule === "account-budget")).toEqual([]);
     const cs = detectConflicts(dec14, { ...base, rules: { accountBudgetMin: 120 } }).filter((c) => c.rule === "account-budget");
     expect(cs.map((c) => c.runIds)).toEqual([["r-1214-irileth", "r-1214-hrongar", "r-1214-farengar"]]);
+  });
+});
+
+describe("GET /api/conflicts window filter (r1 nit)", () => {
+  it("keeps a conflict whose window crosses `from` although its runs start before it", async () => {
+    const all = await (await get("/api/conflicts")).json();
+    const c = all.find((x: { window: { start: string; end: string } }) => Date.parse(x.window.end) - Date.parse(x.window.start) >= 120_000);
+    expect(c).toBeDefined();
+    const mid = new Date(Date.parse(c.window.start) + 60_000).toISOString();
+    const got = await (await get(`/api/conflicts?from=${mid}&to=2030-01-01T00:00:00Z`)).json();
+    expect(got.map((x: { id: string }) => x.id)).toContain(c.id);
+    const after = await (await get(`/api/conflicts?from=${c.window.end}&to=2030-01-01T00:00:00Z`)).json();
+    expect(after.map((x: { id: string }) => x.id)).not.toContain(c.id);
   });
 });

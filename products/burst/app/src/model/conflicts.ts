@@ -78,7 +78,9 @@ function localMinuteOfDay(ms: number, tz: string): number {
 
 /** Conflicts among `runs` under the O7 rules. Sorted by window start, then rule, then id. */
 export function detectConflicts(runs: Run[], ctx: ConflictContext): Conflict[] {
-  const rules = { ...DEFAULT_RULES, ...ctx.rules };
+  // Explicit `undefined` in `rules` keeps the default (B09 r1 nit).
+  const overrides = Object.fromEntries(Object.entries(ctx.rules ?? {}).filter(([, v]) => v !== undefined));
+  const rules: ConflictRules = { ...DEFAULT_RULES, ...overrides };
   const now = Date.parse(ctx.now);
   const agents = new Map(ctx.agents.map((a) => [a.id, a]));
   const schedules = new Map(ctx.schedules.map((s) => [s.id, s]));
@@ -89,7 +91,9 @@ export function detectConflicts(runs: Run[], ctx: ConflictContext): Conflict[] {
     if (!startIso) continue;
     const start = Date.parse(startIso);
     const expectedMin = (run.scheduleId && schedules.get(run.scheduleId)?.expectedDurationMin) || rules.defaultDurationMin;
-    const end = run.endedAt ? Date.parse(run.endedAt) : start + expectedMin * 60_000;
+    // A running run with no end still occupies its device, branch and account until now (B09 r1 must-fix 1).
+    const planned = start + expectedMin * 60_000;
+    const end = run.endedAt ? Date.parse(run.endedAt) : run.status === "running" ? Math.max(planned, now) : planned;
     spans.push({ run, start, end: Math.max(start, end), expectedMin });
   }
   spans.sort((a, b) => a.start - b.start || (a.run.id < b.run.id ? -1 : a.run.id > b.run.id ? 1 : 0)); // copy, input untouched
@@ -101,15 +105,29 @@ export function detectConflicts(runs: Run[], ctx: ConflictContext): Conflict[] {
   };
   const occupying = spans.filter((s) => OCCUPYING.has(s.run.status));
 
-  // 1. device-concurrency: over `deviceConcurrency` heavy runs at once on one device. One conflict per overlapping pair.
+  // 1. device-concurrency: over `deviceConcurrency` heavy runs at once on one device.
+  //    Limit 1: one conflict per overlapping pair. Limit > 1: one conflict per maximal set of runs
+  //    live at the same instant with more than the limit (sweep over start times), window = their common span.
   const heavy = occupying.filter((s) => HEAVY.has(agents.get(s.run.agentId)?.kind as Agent["kind"]));
-  for (let i = 0; i < heavy.length; i++) {
-    const a = heavy[i];
-    const live = heavy.filter((b) => b !== a && b.run.deviceId === a.run.deviceId && overlaps(a, b));
-    if (live.length < rules.deviceConcurrency) continue;
-    for (const b of live) {
-      if (heavy.indexOf(b) < i) continue; // each pair once
-      add("device-concurrency", "overlap", "warning", [a, b], Math.max(a.start, b.start), Math.min(a.end, b.end));
+  if (rules.deviceConcurrency <= 1) {
+    for (let i = 0; i < heavy.length; i++)
+      for (let j = i + 1; j < heavy.length; j++) {
+        const a = heavy[i], b = heavy[j];
+        if (a.run.deviceId === b.run.deviceId && overlaps(a, b))
+          add("device-concurrency", "overlap", "warning", [a, b], Math.max(a.start, b.start), Math.min(a.end, b.end));
+      }
+  } else {
+    const byDevice = new Map<string, Span[]>();
+    for (const s of heavy) byDevice.set(s.run.deviceId, [...(byDevice.get(s.run.deviceId) ?? []), s]);
+    for (const list of byDevice.values()) {
+      const sets: Span[][] = [];
+      for (const t of list) {
+        const live = list.filter((s) => s.start <= t.start && t.start < s.end); // sorted order kept
+        if (live.length > rules.deviceConcurrency) sets.push(live);
+      }
+      const maximal = sets.filter((a, i) => !sets.some((b, j) => j !== i && (b.length > a.length || j < i) && a.every((x) => b.includes(x))));
+      for (const set of maximal)
+        add("device-concurrency", "overlap", "warning", set, Math.max(...set.map((m) => m.start)), Math.min(...set.map((m) => m.end)));
     }
   }
 

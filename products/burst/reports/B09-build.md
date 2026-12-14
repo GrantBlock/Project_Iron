@@ -31,3 +31,17 @@ ISSUES row 12 (A): account window 5 h, budget 180 min, strictly over 75 %; tumbl
 1. Claude account window and budget: keep 5 h and 180 run-minutes, or give the real budget per account?
 2. Add `busy?: boolean` to `Event` (ISSUES 9) so the busy-event rule has data?
 3. Should frag sessions and Netting jobs get the business-hours info, or only agent runs (`iron`, `claude-code`)?
+
+## Round 2 (review r1 fixes, part 1, Hrongar)
+- Must-fix 1: `src/model/conflicts.ts`: a `running` run with no `endedAt` now spans to `max(start + expected, now)` for every rule (device concurrency, branch write, busy event / business hours, account budget). Other statuses with no end keep `start + expected`. Farengar's example (x running 08:00Z, y 08:45-09:00Z, now 09:00Z) now gives `device-concurrency x+y`, `branch-write x+y` and `missed-or-overrun x`.
+- Nit: `deviceConcurrency > 1` now reports each maximal set of runs live at the same instant with more than the limit (sweep over start times), window = their common span. Limit 1 keeps one conflict per overlapping pair (output unchanged).
+- Nit: explicit `undefined` values in `rules` are dropped before merging, so they keep the default.
+- Nit: fake `GET /api/conflicts` now runs the engine on all runs, then returns the conflicts whose window overlaps `[from, to)` (a zero-length window counts when inside it).
+- Other r1 nits left for Grant (ISSUES 12).
+- Tests: new `app/src/model/conflicts-extras.test.ts` (10); `app/fake/conflicts-fake.test.ts` first case updated to the new filter, plus 1 new window-crossing case. Lydia's file not touched.
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` | 12 files, 167 tests passed |
+| `pnpm lint` | 0 problems |
+| `pnpm build` | ok |
