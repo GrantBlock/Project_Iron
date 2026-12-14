@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import { createClient, createMemoryStorage } from "../src/index";
 
 export const TOKEN = "tok-synthetic-0001";
-export const BASE = "https://[netting-host]";
+export const BASE = "https://netting-host.example";
 export type Call = { url: string; method: string; headers: Record<string, string>; body: string | null; signal?: AbortSignal | null };
 export type Step = Response | Error | ((c: Call) => Response | Error | Promise<Response | Error>);
 
