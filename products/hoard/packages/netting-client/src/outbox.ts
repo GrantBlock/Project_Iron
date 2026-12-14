@@ -5,22 +5,27 @@
 // `rejected` (kept in storage with its code, counted in `rejectedCount`, skipped so the queue moves on); a 412 is
 // rejected with `conflict: true` until H8 maps it to the conflict copy (A). Every answer is zod-checked: a 2xx
 // without the expected shape counts as a transient failure and is retried.
-import { Clip, Device, FileEntry, FileSaved, FragItem } from "@hoard/netting-api";
+import { Clip, Device, FileEntry, FileSaved, FragItem, TranscribeAccepted } from "@hoard/netting-api";
 import { backoffDelay } from "./backoff";
 import type { Core } from "./core";
 import { isAuthError, NettingError, RETRY_STATUS } from "./errors";
 import type { Storage } from "./storage";
 import { forgetUpload, runUpload, type UploadInput } from "./upload";
 
-export type OutboxKind = "note" | "upload" | "md-save" | "clip" | "rename";
-/** H6: `photos` are uploaded first (keys `<item key>:p<n>`, resumable), then the note is posted with their ids. */
-export type NotePayload = { sessionId: string; body: string; uploadIds?: string[]; photos?: UploadInput[] };
+export type OutboxKind = "note" | "upload" | "md-save" | "clip" | "rename" | "transcribe";
+/** H6: `photos` are uploaded first (keys `<item key>:p<n>`, resumable), then the note is posted with their ids.
+ *  H11: `transcribe` lists the indexes in `photos` of audio clips; once the note is stored, one `transcribe` item per
+ *  clip is queued (key `<note key>:t<n>`, path `/Frag/uploads/<uploadId>/<name>`), so transcription runs only after
+ *  the note, once, also after a reconnect. */
+export type NotePayload = { sessionId: string; body: string; uploadIds?: string[]; photos?: UploadInput[]; transcribe?: number[] };
+/** H11: POST /transcribe { path } (Draft); replayed with its idempotency key, so Netting starts one job. */
+export type TranscribePayload = { path: string; language?: string };
 export type ClipPayload = { type: "text"; body: string };
 export type MdSavePayload = { fileId: string; body: string; etag: string };
 /** PATCH /me { name } (Draft, ISSUES 14). */
 export type RenamePayload = { name: string };
 export type UploadPayload = { name: string; mime: string; data: Uint8Array; folder?: string };
-export type OutboxPayload = NotePayload | ClipPayload | MdSavePayload | UploadPayload | RenamePayload;
+export type OutboxPayload = NotePayload | ClipPayload | MdSavePayload | UploadPayload | RenamePayload | TranscribePayload;
 
 export type OutboxItem = {
   id: string;
@@ -201,6 +206,9 @@ export class Outbox {
         return { sent, remaining: await remaining(), blocked: "network" };
       }
       this.sending = null;
+      // H11: the follow-up transcriptions are queued before the note leaves the queue (stable keys, so a replay after
+      // a crash between the two steps starts no second job).
+      if (row.item.kind === "note") await this.queueTranscriptions(row.item, result);
       await this.storage.delete(row.key);
       await forgetUploads(this.storage, row.item);
       sent++;
@@ -208,6 +216,22 @@ export class Outbox {
       this.settle({ item: { ...row.item }, ok: true, result });
     }
     return { sent, remaining: await remaining(), blocked: null };
+  }
+
+  private async queueTranscriptions(item: OutboxItem, result: unknown) {
+    const p = item.payload as NotePayload;
+    if (!p.transcribe?.length) return;
+    const ids = (result as { attachments?: { id: string }[] } | null)?.attachments?.map((a) => a.id) ?? [];
+    const pre = p.uploadIds?.length ?? 0;
+    const queued = new Set((await this.load()).map((r) => r.item.idempotencyKey));
+    for (const i of p.transcribe) {
+      const photo = p.photos?.[i];
+      const uploadId = ids[pre + i];
+      if (!photo || !uploadId) continue;
+      const key = transcribeKey(item.idempotencyKey, i);
+      if (queued.has(key)) continue;
+      await this.enqueue("transcribe", { path: uploadPath(uploadId, photo.name) } satisfies TranscribePayload, { idempotencyKey: key });
+    }
   }
 
   private async send(item: OutboxItem): Promise<unknown> {
@@ -233,6 +257,10 @@ export class Outbox {
       case "clip": {
         const p = item.payload as ClipPayload;
         return core.request({ method: "POST", path: "/jolt/clips", body: { type: p.type, body: p.body }, idempotencyKey: key, retries: 0, schema: Clip });
+      }
+      case "transcribe": {
+        const p = item.payload as TranscribePayload;
+        return core.request({ method: "POST", path: "/transcribe", body: { path: p.path, ...(p.language ? { language: p.language } : {}) }, idempotencyKey: key, retries: 0, schema: TranscribeAccepted });
       }
       case "rename": {
         const p = item.payload as RenamePayload;
@@ -335,6 +363,11 @@ export class Outbox {
     this.loopRun = run;
   }
 }
+
+/** H11: the path Netting core gives an uploaded file (A, TEST-CONTRACT "H11"): `/Frag/uploads/<uploadId>/<name>`. */
+export const uploadPath = (uploadId: string, name: string) => `/Frag/uploads/${uploadId}/${name}`;
+/** H11: the idempotency key of the transcription of a note's n-th attachment. */
+export const transcribeKey = (noteKey: string, i: number) => `${noteKey}:t${i}`;
 
 /** The upload key of a note's n-th photo (H6). */
 const photoKey = (key: string, i: number) => `${key}:p${i}`;

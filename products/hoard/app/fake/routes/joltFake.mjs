@@ -49,7 +49,7 @@ const removeTree = (state, path) => {
   state.files = state.files.filter((f) => f.path !== path && !f.path.startsWith(path + "/"));
 };
 
-function putFile(state, path, mime, bytes) {
+export function putFile(state, path, mime, bytes) {
   removeTree(state, path);
   ensureFolders(state, parentOf(path));
   const f = { id: nextId(state, "file"), path, name: nameOf(path), kind: "file", mime: String(mime || "application/octet-stream"), size: bytes.length, modifiedAt: now(), modifiedBy: "[pc-1]", etag: nextId(state, "etag-r"), bytes };

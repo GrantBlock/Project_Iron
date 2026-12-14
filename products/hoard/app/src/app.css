@@ -1703,3 +1703,110 @@ a {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* H11: Record, the recording indicator, the clip waiting in the composer, audio notes and their transcript. */
+.composer__audio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: var(--radius-s);
+  background: var(--surface-raised-2);
+}
+
+.composer__player,
+.frag-item__player {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 40px;
+}
+
+.composer__audio .composer__attachment-remove {
+  width: var(--touch);
+  height: var(--touch);
+}
+
+.composer__recording {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-raised-2);
+  color: var(--text);
+}
+
+.composer__rec-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--status-down);
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer__rec-dot {
+    animation: none;
+  }
+}
+
+@keyframes rec-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.composer__rec-label {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.composer__rec-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.composer__rec-stop {
+  flex: none;
+  margin-left: auto;
+  min-width: 72px;
+  min-height: var(--touch);
+  padding: 0 14px;
+  border: none;
+  border-radius: 12px;
+  background: var(--status-down);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.composer__icon-button:disabled {
+  opacity: 0.4;
+}
+
+.frag-item__audio {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+}
+
+.frag-item__transcript {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 0.9375rem;
+}
+
+.frag-item__transcript-state {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
