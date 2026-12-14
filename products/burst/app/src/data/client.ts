@@ -47,6 +47,16 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A log body as lines: split on newlines, drop each line's trailing "\r" (CRLF logs), and drop the one empty string
+ * that a final newline leaves at the end ("a\nb\n" is two lines, not three). Blank lines inside the log are kept.
+ */
+export function logLines(text: string): string[] {
+  const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
 export function createClient(config: DataConfig, fetchFn: typeof fetch = (...a) => fetch(...a)): Client {
   const base = config.baseUrl.replace(/\/+$/, "");
   const url = (path: string, params?: Record<string, string | number | undefined>) => {
@@ -81,7 +91,7 @@ export function createClient(config: DataConfig, fetchFn: typeof fetch = (...a) 
     occurrences: (q) => json(OccurrenceSchema.array(), "/api/occurrences", { ...q }),
     getText: async (path, params) => (await get(path, params)).text(),
     log: async (runId, tail) =>
-      (await (await get(`/api/runs/${encodeURIComponent(runId)}/log`, { tail })).text()).split("\n").map((l) => l.replace(/\r$/, "")).filter((l, i, a) => l !== "" || i < a.length - 1),
+      logLines(await (await get(`/api/runs/${encodeURIComponent(runId)}/log`, { tail })).text()),
     openInJolt: (joltPath) => integrate("/api/integrations/jolt/open", { joltPath }),
     openInShatter: (sessionRef) => integrate("/api/integrations/shatter/open", { sessionRef }),
     sendToDistill: (runId, summary) => integrate("/api/integrations/distill/append", { runId, summary }),

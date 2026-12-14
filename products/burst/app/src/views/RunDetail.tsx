@@ -3,7 +3,7 @@
 // vs actual start, duration, device, trigger, account; schedule in words and the next 5 occurrences; Logs (last 200
 // lines, Open full log); Outputs (Open in Jolt); Summary (Send to Distill); Open in Shatter; GitHub links (iron runs).
 // The buttons are contract calls to Netting core through the data client (ISSUES row 4, Draft).
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Client } from "../data/client";
 import { detailOf, FULL_LOG_TAIL, LOG_TAIL } from "../data/detail";
 import type { ShellState } from "../shell/store";
@@ -31,42 +31,65 @@ export function RunDetail({ s, client }: { s: ShellState; client: { current: Cli
   const runId = block?.run?.id ?? null;
   const [log, setLog] = useState<LogState | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Which action buttons have a call in flight (key: action label + target), so a double click sends one call.
+  // The state drives `disabled`; the ref is the synchronous guard (two clicks in one React batch see the same state).
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const inFlight = useRef(new Set<string>());
+  // Each log request gets an id; only the latest request's answer is shown, so a slow tail=200 answer that lands after
+  // "Open full log" (or after another run is selected) is ignored.
+  const logReq = useRef(0);
 
-  const loadLog = (id: string, full: boolean) => {
-    const c = client.current;
-    if (!c) {
-      setLog({ runId: id, lines: null, full, error: "No Netting connection is set up." });
-      return;
-    }
-    c.log(id, full ? FULL_LOG_TAIL : LOG_TAIL).then(
-      (lines) => setLog((cur) => (cur?.runId === id ? { runId: id, lines, full, error: null } : cur)),
-      (e: unknown) => setLog((cur) => (cur?.runId === id ? { runId: id, lines: null, full, error: msg(e) } : cur)),
-    );
-  };
+  const loadLog = useCallback(
+    (id: string, full: boolean) => {
+      const req = ++logReq.current;
+      const c = client.current;
+      if (!c) {
+        setLog({ runId: id, lines: null, full, error: "No Netting connection is set up." });
+        return;
+      }
+      const latest = () => logReq.current === req;
+      c.log(id, full ? FULL_LOG_TAIL : LOG_TAIL).then(
+        (lines) => { if (latest()) setLog({ runId: id, lines, full, error: null }); },
+        (e: unknown) => { if (latest()) setLog({ runId: id, lines: null, full, error: msg(e) }); },
+      );
+    },
+    [client],
+  );
 
   useEffect(() => {
     setNote(null);
+    inFlight.current = new Set();
+    setPending(new Set());
     if (!runId) {
+      logReq.current++;
       setLog(null);
       return;
     }
     setLog({ runId, lines: null, full: false, error: null });
     loadLog(runId, false);
-    // loadLog reads only the client ref: re-run on a new run only.
-  }, [runId]);
+  }, [runId, loadLog]);
 
   if (!block) {
     return <p className="empty-line">Select a run on the planner to see when it runs and what it produced.</p>;
   }
   const d = detailOf(block, s.data, s.now);
   const r = d.run;
-  const act = (label: string, call: (c: Client) => Promise<void>) => () => {
+  const busy = (key: string) => pending.has(key);
+  const act = (key: string, label: string, call: (c: Client) => Promise<void>) => () => {
     const c = client.current;
     if (!c) return setNote("No Netting connection is set up.");
+    if (inFlight.current.has(key)) return;
+    const flight = inFlight.current;
+    flight.add(key);
+    const done = () => {
+      flight.delete(key);
+      setPending((cur) => { const next = new Set(cur); next.delete(key); return next; });
+    };
+    setPending((cur) => new Set(cur).add(key));
     setNote(`${label}…`);
     call(c).then(
-      () => setNote(`${label}: sent`),
-      (e: unknown) => setNote(`${label} failed: ${msg(e)}`),
+      () => { done(); setNote(`${label}: sent`); },
+      (e: unknown) => { done(); setNote(`${label} failed: ${msg(e)}`); },
     );
   };
 
@@ -95,7 +118,7 @@ export function RunDetail({ s, client }: { s: ShellState; client: { current: Cli
         <>
           <div className="label">Next 5</div>
           <ol className="detail-next" data-testid="detail-next">
-            {d.next.map((n) => <li key={n}>{n}</li>)}
+            {d.next.map((n, i) => <li key={`${i}:${n}`}>{n}</li>)}
           </ol>
         </>
       ) : null}
@@ -113,10 +136,10 @@ export function RunDetail({ s, client }: { s: ShellState; client: { current: Cli
           <div className="label">Outputs</div>
           {r.outputs.length ? (
             <ul className="detail-outputs">
-              {r.outputs.map((o) => (
-                <li key={o.joltPath} className="detail-output" data-testid="detail-output">
+              {r.outputs.map((o, i) => (
+                <li key={`${i}:${o.joltPath}`} className="detail-output" data-testid="detail-output">
                   <span className="detail-file" title={o.joltPath}>{o.joltPath.split("/").pop()}</span>
-                  <button type="button" className="ctl" onClick={act("Open in Jolt", (c) => c.openInJolt(o.joltPath))}>Open in Jolt</button>
+                  <button type="button" className="ctl" disabled={busy(`jolt:${i}`)} onClick={act(`jolt:${i}`, "Open in Jolt", (c) => c.openInJolt(o.joltPath))}>Open in Jolt</button>
                 </li>
               ))}
             </ul>
@@ -127,19 +150,19 @@ export function RunDetail({ s, client }: { s: ShellState; client: { current: Cli
           <div className="label">Summary</div>
           <div className="detail-summary" data-testid="detail-summary">
             <p className="detail-text">{r.summary ?? "No summary."}</p>
-            <button type="button" className="ctl" data-testid="send-distill" onClick={act("Send to Distill", (c) => c.sendToDistill(r.id, d.distillSummary))}>Send to Distill</button>
+            <button type="button" className="ctl" data-testid="send-distill" disabled={busy("distill")} onClick={act("distill", "Send to Distill", (c) => c.sendToDistill(r.id, d.distillSummary))}>Send to Distill</button>
           </div>
 
           {r.sessionRef ? (
-            <button type="button" className="ctl" data-testid="open-shatter" onClick={act("Open in Shatter", (c) => c.openInShatter(r.sessionRef!))}>Open in Shatter</button>
+            <button type="button" className="ctl" data-testid="open-shatter" disabled={busy("shatter")} onClick={act("shatter", "Open in Shatter", (c) => c.openInShatter(r.sessionRef!))}>Open in Shatter</button>
           ) : null}
 
           {d.github.length ? (
             <>
               <div className="label">GitHub</div>
               <div className="detail-github" data-testid="detail-github">
-                {d.github.map((g) => (
-                  <a key={g.key} href={g.href} target="_blank" rel="noreferrer noopener">{g.label}</a>
+                {d.github.map((g, i) => (
+                  <a key={`${i}:${g.key}`} href={g.href} target="_blank" rel="noreferrer noopener">{g.label}</a>
                 ))}
               </div>
             </>

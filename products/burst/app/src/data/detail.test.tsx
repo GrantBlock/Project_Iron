@@ -66,9 +66,25 @@ describe("detailOf", () => {
     expect(d.github).toEqual([]);
   });
   it("links outside this repository are dropped; branches become tree URLs", () => {
-    const r = { ...runOf("r-1214-lydia"), links: { issue: "https://github.com/other/repo/issues/1", branch: "burst/B07 x" } };
-    expect(githubLinks(r)).toEqual([{ key: "branch", label: "Branch burst/B07 x", href: `${REPO_URL}/tree/burst/B07%20x` }]);
+    const r = { ...runOf("r-1214-lydia"), links: { issue: "https://github.com/other/repo/issues/1", branch: "burst/B07-x" } };
+    expect(githubLinks(r)).toEqual([{ key: "branch", label: "Branch burst/B07-x", href: `${REPO_URL}/tree/burst/B07-x` }]);
     expect(githubLinks({ ...r, links: { pullRequest: `${REPO_URL}.evil.com/pull/1` } })).toEqual([]);
+  });
+  it("review r1: .., javascript:, http:, look-alike hosts, userinfo and unsafe branches give no link", () => {
+    const base = runOf("r-1214-lydia");
+    const bad = [
+      { issue: `${REPO_URL}/../other/issues/1` },
+      { issue: "javascript:alert(1)" },
+      { pullRequest: "http://github.com/grantblock/project_iron/pull/1" },
+      { pullRequest: "https://github.com.evil.com/grantblock/project_iron/pull/1" },
+      { issue: "https://evil@github.com/grantblock/project_iron/issues/1" },
+      { issue: `${REPO_URL}/pull/1` },
+      { pullRequest: `${REPO_URL}/tree/x/pull/1` },
+      { branch: "../.." },
+      { branch: "a/./b" },
+      { branch: "burst/B07 x" },
+    ];
+    for (const links of bad) expect(githubLinks({ ...base, links })).toEqual([]);
   });
 });
 
@@ -142,6 +158,37 @@ describe("RunDetail panel", () => {
     expect(c.sendToDistill).toHaveBeenCalledWith(r.id, r.summary);
     await act(async () => click(screen.getByTestId("open-full-log")));
     expect(c.log).toHaveBeenLastCalledWith(r.id, 100_000);
+  });
+
+  it("review r1: a slow tail answer that lands after Open full log is ignored", async () => {
+    const r = runOf("r-1214-lydia");
+    let resolveTail: (l: string[]) => void = () => {};
+    const c = fakeClient();
+    vi.mocked(c.log).mockImplementation((_id: string, tail: number) => (tail === 200 ? new Promise<string[]>((res) => (resolveTail = res)) : Promise.resolve(["full"])));
+    render(<RunDetail s={state(r.id, [r])} client={{ current: c }} />);
+    await act(async () => click(screen.getByTestId("open-full-log")));
+    expect(screen.getByTestId("detail-log").textContent).toBe("full");
+    await act(async () => resolveTail(["tail"]));
+    expect(screen.getByTestId("detail-log").textContent).toBe("full");
+    expect(screen.queryByTestId("open-full-log")).toBeNull();
+  });
+
+  it("review r1: a button is disabled while its call is in flight, so a double click sends one call", async () => {
+    const r = runOf("r-1214-lydia");
+    let finish: () => void = () => {};
+    const c = fakeClient();
+    vi.mocked(c.sendToDistill).mockImplementation(() => new Promise<void>((res) => (finish = res)));
+    render(<RunDetail s={state(r.id, [r])} client={{ current: c }} />);
+    await act(async () => {});
+    const btn = screen.getByTestId("send-distill") as HTMLButtonElement;
+    await act(async () => { click(btn); click(btn); });
+    expect(c.sendToDistill).toHaveBeenCalledTimes(1);
+    expect(btn.disabled).toBe(true);
+    expect((screen.getByTestId("open-shatter") as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => finish());
+    expect(btn.disabled).toBe(false);
+    await act(async () => click(btn));
+    expect(c.sendToDistill).toHaveBeenCalledTimes(2);
   });
 
   it("a predicted occurrence (no run) shows schedule info and No run yet", () => {

@@ -5,9 +5,10 @@
 import { describeSchedule, nextOccurrences, type Agent, type Device, type Run, type Schedule } from "../model";
 import type { Block } from "./blocks";
 import { clockLabel, dateWords, localOf } from "./time";
+import { branchUrl, isRepoGithubUrl, REPO_URL } from "../native/links";
 
 /** The only repository Burst links to (ISSUES row 10). */
-export const REPO_URL = "https://github.com/grantblock/project_iron";
+export { REPO_URL };
 /** Lines asked for when the panel opens (SPEC: last 200 lines). */
 export const LOG_TAIL = 200;
 /** "Open full log" (A): asks for this many lines; Netting core has no "whole log" query in the contract yet. */
@@ -62,16 +63,16 @@ function durationMsOf(r: Run, nowMs: number): number | null {
   return null;
 }
 
-const inRepo = (href: string) => href === REPO_URL || href.startsWith(`${REPO_URL}/`);
-
-/** GitHub links of an `iron` run: issue and pull request URLs inside this repository, the branch as its tree URL. */
+/** GitHub links of an `iron` run: issue and pull request URLs of this repository
+ * (src/native/links.ts rules), the branch as its tree URL when its name is safe. Anything else is dropped. */
 export function githubLinks(r: Run): GithubLink[] {
   const out: GithubLink[] = [];
   const l = r.links ?? {};
-  const num = (href: string) => /\/(\d+)$/.exec(href)?.[1];
-  if (l.issue && inRepo(l.issue)) out.push({ key: "issue", label: `Issue #${num(l.issue) ?? ""}`.trim(), href: l.issue });
-  if (l.pullRequest && inRepo(l.pullRequest)) out.push({ key: "pullRequest", label: `Pull request #${num(l.pullRequest) ?? ""}`.trim(), href: l.pullRequest });
-  if (l.branch) out.push({ key: "branch", label: `Branch ${l.branch}`, href: `${REPO_URL}/tree/${l.branch.split("/").map(encodeURIComponent).join("/")}` });
+  const num = (href: string) => /\/(\d+)$/.exec(href)?.[1] ?? "";
+  if (l.issue && isRepoGithubUrl(l.issue) && l.issue.startsWith(`${REPO_URL}/issues/`)) out.push({ key: "issue", label: `Issue #${num(l.issue)}`, href: l.issue });
+  if (l.pullRequest && isRepoGithubUrl(l.pullRequest) && l.pullRequest.startsWith(`${REPO_URL}/pull/`)) out.push({ key: "pullRequest", label: `Pull request #${num(l.pullRequest)}`, href: l.pullRequest });
+  const tree = l.branch ? branchUrl(l.branch) : null;
+  if (l.branch && tree) out.push({ key: "branch", label: `Branch ${l.branch}`, href: tree });
   return out;
 }
 

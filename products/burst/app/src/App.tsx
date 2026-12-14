@@ -49,7 +49,10 @@ function Switch<T extends string>(props: { label: string; items: { id: T; label:
 /** The data client, filled in once the Netting origin is known (B07 run detail calls it). */
 export type ClientRef = { current: Client | null };
 
-export function App({ store, client = { current: null } }: { store: Store; client?: ClientRef }) {
+// One stable empty ref (a new object per render would re-run the run detail's log effect on every render).
+const NO_CLIENT: ClientRef = { current: null };
+
+export function App({ store, client = NO_CLIENT }: { store: Store; client?: ClientRef }) {
   const s = useSyncExternalStore(store.subscribe, store.get);
   const { left, right } = s.columns;
   return (
