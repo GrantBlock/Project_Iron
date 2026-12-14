@@ -13,8 +13,9 @@ import { ComputerScreen } from "./screens/ComputerScreen";
 import { DistillScreen, type DistillStatus } from "./screens/DistillScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
+import { FragScreen } from "./screens/FragScreen";
+import { fragStore, hostBack, send as fragSend, sessionTitle, setMode, startFrag, targetSession } from "./frag/store";
 import { portsStore, startPorts } from "./ports/store";
-import { FragScreen } from "./screens/PlaceholderScreens";
 import { PortScreen, type PortViewStatus } from "./screens/PortScreen";
 import { PortsScreen, type PortsNotice } from "./screens/PortsScreen";
 import { JoltScreen } from "./screens/jolt/JoltScreen";
@@ -227,6 +228,9 @@ export default function App() {
   const home = useSyncExternalStore(homeStore.subscribe, homeStore.get);
   // H4: Home's data loads and listens while paired (a new pairing or a wipe starts it over).
   useEffect(() => (s.paired ? startHome() : undefined), [s.paired]);
+  // H6: Frag sessions load and listen while paired.
+  useEffect(() => (s.paired ? startFrag() : undefined), [s.paired]);
+  const frag = useSyncExternalStore(fragStore.subscribe, fragStore.get);
   const offline = !browserOnline || s.connection === "server-down" || s.connection === "no-tailnet";
   const reachable = browserOnline && (s.connection === "online" || s.connection === "relayed");
   useEffect(() => {
@@ -236,6 +240,8 @@ export default function App() {
       // Netting answers (again): confirm what is shown.
       void refreshNodes();
       void refreshRecent();
+      getClient().outbox.wake(); // queued saves and notes go now, not after the backoff sleep (H8)
+      hostBack();
     }
   }, [s.paired, offline, reachable]);
   const nodeCached = offline || !home.live;
@@ -254,6 +260,12 @@ export default function App() {
     wasPaired.current = s.paired;
   }, [s.paired, navigate]);
 
+  // AI rule (PLAN fold-in): with no host reachable Ask is removed and the composer is on Note.
+  // Until the first check has answered (connection "unknown") no host is known to be reachable either (review r1).
+  const askAvailable = reachable;
+  const fragMode = askAvailable ? frag.mode : "note";
+  const fragTarget = targetSession(frag);
+
   useHoardHook(
     {
       version,
@@ -266,6 +278,7 @@ export default function App() {
       deviceName: s.deviceName,
       jolt: joltHookState(),
       nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
+      frag: { sessionId: fragTarget, mode: fragMode, streaming: Object.keys(frag.streams).length > 0 },
       ports: ports.ports.map((p) => ({ id: p.id, status: p.status })),
       portView: portView.view ? { id: portView.view.id, status: portView.view.status } : null,
       distill: route.distill ? { status: distillStatus } : null,
@@ -290,6 +303,9 @@ export default function App() {
     if (ours) window.history.back();
     else goTab("home");
   };
+  const openSession = useCallback((id: string) => navigate({ tab: "frag", settings: false, session: id }, true), [navigate]);
+  // Back to the list; a deep link or a reload on a thread has nothing of ours to go back to, so replace it.
+  const closeSession = useCallback(() => (canGoBack() ? window.history.back() : navigate({ tab: "frag", settings: false })), [navigate]);
   const openSettings = () => navigate({ tab: route.tab, settings: true }, true);
   // Back to where Settings was opened from; a deep link to /hoard/settings has nothing to go back to, so go Home.
   const closeSettings = () => (canGoBack() ? window.history.back() : goTab(route.tab));
@@ -364,12 +380,26 @@ export default function App() {
         ) : route.tab === "jolt" ? (
           <JoltScreen />
         ) : route.tab === "frag" ? (
-          <FragScreen />
+          <FragScreen sessionId={route.session} open={openSession} back={closeSession} offline={offline} deviceName={s.deviceName} />
         ) : (
           <PortsScreen ports={ports.ports} nodeNames={ports.nodeNames} loaded={ports.loaded} stale={ports.fromCache} asOf={ports.asOf} notice={portView.notice} onOpen={portView.open} />
         )}
       </main>
-      {route.tab === "home" && !route.settings && !route.computer ? <MobileComposer onSend={() => goTab("frag")} /> : null}
+      {!route.settings && !route.computer && (route.tab === "home" || (route.tab === "frag" && route.session)) ? (
+        <MobileComposer
+          context={sessionTitle(route.tab === "frag" ? (route.session ?? null) : fragTarget, frag)}
+          mode={fragMode}
+          askAvailable={askAvailable}
+          onMode={setMode}
+          disabled={route.tab === "home" && !fragTarget}
+          onSend={(text, files, mode) => {
+            const target = route.tab === "frag" && route.session ? route.session : fragTarget;
+            if (!target) return;
+            void fragSend(target, mode, text, files);
+            if (route.tab === "home") navigate({ tab: "frag", settings: false, session: target });
+          }}
+        />
+      ) : null}
       <TabBar active={route.settings ? null : route.tab} onSelect={goTab} />
     </div>
   );

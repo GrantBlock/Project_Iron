@@ -11,6 +11,8 @@ export type Route = {
   computer?: string;
   /** H13: the Distill screen (`/hoard/distill`, A), full screen over Home; Distill's own build lives at `/hoard/distill/`. */
   distill?: boolean;
+  /** S3 (H6): the Frag session whose thread is open (`/hoard/frag/<id>`). */
+  session?: string;
 };
 
 export function parseRoute(pathname: string): Route {
@@ -25,13 +27,21 @@ export function parseRoute(pathname: string): Route {
       return { tab: "home", settings: false };
     }
   }
+  if (first === "frag" && second) {
+    try {
+      return { tab: "frag", settings: false, session: decodeURIComponent(second) };
+    } catch {
+      return { tab: "frag", settings: false };
+    }
+  }
   const tab = (TABS as readonly string[]).includes(first) ? (first as Tab) : "home";
   return { tab, settings: false };
 }
 
-export function routePath({ tab, settings, computer, distill }: Route): string {
+export function routePath({ tab, settings, computer, session, distill }: Route): string {
   if (settings) return `${BASE}settings`;
   if (distill) return `${BASE}distill`;
   if (computer) return `${BASE}computers/${encodeURIComponent(computer)}`;
+  if (tab === "frag" && session) return `${BASE}frag/${encodeURIComponent(session)}`;
   return tab === "home" ? BASE : `${BASE}${tab}`;
 }

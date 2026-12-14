@@ -8,7 +8,7 @@ export { backoffDelay, systemClock, BACKOFF_BASE_MS, BACKOFF_CAP_MS, type Clock 
 export { Cache, DEFAULT_MAX_BODY_BYTES, type Cached, type CacheEntry } from "./cache";
 export { NettingError, isAuthError, isTransient, type ErrorCode } from "./errors";
 export { createSseParser, type Events, type StreamState, type SubscribeOptions } from "./events";
-export { Outbox, type FlushResult, type OutboxItem, type OutboxKind, type OutboxPayload } from "./outbox";
+export { Outbox, conflictCopyName, createConflictCopy, type FlushResult, type MdSavePayload, type NotePayload, type OutboxItem, type OutboxKind, type OutboxPayload, type OutboxSettled, type Settled } from "./outbox";
 export { createMemoryStorage, type MemoryStorage, type Storage } from "./storage";
 export { forgetUpload, MAX_UPLOAD_RESTARTS, PART_SIZE, sha256Hex, type UploadInput, type UploadOptions, type UploadResult } from "./upload";
 export type { FetchLike, RequestOptions, Signal } from "./core";

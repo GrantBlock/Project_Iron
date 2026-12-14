@@ -53,12 +53,25 @@ Cloud: lint, build, 251 Vitest, 209 e2e (1 skipped by design) pass against the f
 - [ ] Clipboard: copy a clip from a PC and paste it in a phone app; a masked clip shows only "Masked clip"
 - [ ] Share out a file and a photo from the preview to another phone app
 
+### H6 (retest, Lydia)
+Cloud: lint, build, 296 Vitest, 160 e2e (H6, H4, shell, allowlist; none skipped) pass against the fake server. Phone checks for Grant:
+- [ ] A Frag note with an iPhone (HEIC) photo and an Android (JPEG) photo shows in that session on a PC, labelled "from [phone name]", within 5 s
+- [ ] Ask in a session gets an answer that streams in on the phone
+- [ ] Airplane mode: Ask is hidden and Note stays; write a note (it shows pending), reconnect; it is sent once and appears once on a PC
+
 ### H7 (retest, Lydia)
 Cloud: lint, build, 236 Vitest, 153 e2e (1 skipped by design) pass against the fake server; 2 failures are the known `h3r1-coder` hardcoded port 4318 (fixed on H5). Phone checks for Grant:
 - [ ] A dev server on a PC marked "Show on phones" in Shatter shows in Hoard Ports within 5 s and opens full screen in Hoard, and the same URL loads in Shatter
 - [ ] Live reload works on the phone (edit a file on the PC; the page in Hoard reloads, including over its WebSocket)
 - [ ] A frame-refusing app (X-Frame-Options DENY) shows the refused card and Open in browser opens it in the phone browser
 - [ ] Stop the dev server: the port's dot turns red in Hoard
+
+### H8 (retest, Lydia)
+Cloud: lint, build, 288 Vitest, 106 e2e on the H8/H5/shell files (Hrongar's full run: 311 passed, 1 skipped) pass against the fake server. Phone checks for Grant:
+- [ ] Edit a `.md` on the phone and save; open it on a PC within 5 s: it shows the new text
+- [ ] Edit the same `.md` on the phone and a PC at once, save both: a `name (phone conflict).md` copy exists next to it and both texts are kept
+- [ ] Airplane mode: edit a `.md` and save (it shows "Waiting to send"), reconnect: one save lands, no duplicate
+- [ ] Close the app in the middle of an edit and reopen it: the text is back with "Restored unsaved changes" (Discard works)
 
 ### H9 (retest, Lydia)
 Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 skipped) against the fake server. Phone checks for Grant:

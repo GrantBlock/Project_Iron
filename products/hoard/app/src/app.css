@@ -1383,6 +1383,327 @@ a {
   color: var(--text-muted);
 }
 
+/* ---- Frag S3 (H6): session list, thread, composer photos ---- */
+
+.frag-heading {
+  margin: 20px 0 8px;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.frag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frag-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--touch);
+  padding: 16px 0;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.frag-row__title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.frag-row__meta {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.frag-thread__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -20px;
+  padding: 6px 12px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-app);
+}
+
+.frag-thread__back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.frag-thread__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.frag-thread__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.frag-thread__meta {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.frag-summary {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.frag-summary__label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.frag-items {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frag-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.frag-item--message,
+.frag-item--note {
+  align-items: flex-end;
+}
+
+.frag-item__who {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.frag-item--note .frag-item__who {
+  color: var(--accent-bright);
+}
+
+.frag-item__body {
+  max-width: min(300px, 100%);
+  padding: 12px 14px 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.frag-item--message .frag-item__body {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.frag-item--note .frag-item__body {
+  background: #3a3324;
+  border-color: rgba(214, 178, 94, 0.4);
+  color: #ececed;
+}
+
+.frag-item[data-state="pending"] .frag-item__body {
+  opacity: 0.7;
+}
+
+.frag-item__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.frag-item__attachment {
+  display: flex;
+  align-items: flex-end;
+  width: 140px;
+  max-width: 100%;
+  height: 80px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #3a3324;
+  color: #ececed;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+
+.composer__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.composer__attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 4px 4px 4px;
+  border-radius: var(--radius-s);
+  background: var(--surface-raised-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.composer__thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.composer__attachment-name {
+  min-width: 0;
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer__attachment-remove {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.composer__attachment-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.composer__attachment-note {
+  font-size: 0.625rem;
+  color: var(--text-muted);
+}
+
+.composer__error {
+  margin: 0;
+  padding-left: 8px;
+  color: var(--status-down);
+  font-size: 0.8125rem;
+}
+
+.frag-item__body--md {
+  white-space: normal;
+}
+
+.frag-item__body--md > :first-child {
+  margin-top: 0;
+}
+
+.frag-item__body--md > :last-child {
+  margin-bottom: 0;
+}
+
+.frag-item__body--md pre {
+  overflow-x: auto;
+  max-width: 100%;
+  white-space: pre;
+}
+
+.frag-item__body--md h1,
+.frag-item__body--md h2,
+.frag-item__body--md h3 {
+  font-size: 1.0625rem;
+  margin: 0.4em 0;
+}
+
+.frag-item__failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(300px, 100%);
+  color: var(--status-down);
+  font-size: 0.8125rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.frag-item__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.frag-item__action {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 2px 12px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* ---- H13 Distill screen: full viewport (iPad too), thin back bar, the frame fills the rest ---- */
 .shell--full {
   max-width: none;

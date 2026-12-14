@@ -203,6 +203,43 @@ export const monthsNow = (page: Page) =>
     return [`${d.getFullYear()}-${p(d.getMonth())}`, `${d.getUTCFullYear()}-${p(d.getUTCMonth())}`];
   });
 
+// ---- H8 helpers (Lydia). Selectors and fake controls: TEST-CONTRACT.md, "H8 test contract". ----
+export type FakeFileFull = FakeFile & { etag: string; modifiedBy: string };
+export const fakeFilesFull = async (r: APIRequestContext) => (await fakeFiles(r)) as FakeFileFull[];
+export async function fakeFileByPath(r: APIRequestContext, path: string): Promise<FakeFileFull> {
+  const f = (await fakeFilesFull(r)).find((x) => x.path === path);
+  expect(f, `fake file ${path}`).toBeTruthy();
+  return f!;
+}
+export const fakeText = async (r: APIRequestContext, id: string) => (await fakeFileBytes(r, id)).toString("utf8");
+/** A PC changes a file (same id, new etag, `file.changed` emitted). H8 fake control `POST /__fake/file-edit`. */
+export const pcEdit = (r: APIRequestContext, path: string, text: string): Promise<{ id: string; etag: string }> =>
+  fakePost(r, "/__fake/file-edit", { path, text });
+/** Names of the files (not folders) directly in a folder, per the fake. */
+export async function namesIn(r: APIRequestContext, folder: string) {
+  return (await fakeFilesFull(r)).filter((f) => f.kind !== "folder" && f.path === `${folder}/${f.name}`).map((f) => f.name).sort();
+}
+/** Every PUT /jolt/files/<id> the fake saw, with its If-Match (weak prefix and quotes stripped) and status. */
+export async function putsFor(r: APIRequestContext, id: string) {
+  const res = await r.get("/__fake/log");
+  const reqs = (await res.json()).requests as { method: string; url: string; status: number | null; headers: Record<string, string> }[];
+  return reqs
+    .filter((q) => q.method === "PUT" && new RegExp(`/jolt/files/${id}(\\?|$)`).test(q.url))
+    .map((q) => ({ status: q.status, ifMatch: (q.headers["if-match"] ?? "").replace(/^W\//, "").replace(/"/g, "") }));
+}
+export const NOTES_PATH = `${PROJECTS}/notes.md`;
+/** Open `notes.md` (or another file in Projects) in the editor from the Files list. */
+export async function openEditor(page: Page, name = "notes.md") {
+  await openFolders(page, ["Hoard", "Projects"]);
+  await row(page, name).click();
+  await expect(tid(page, "screen-preview")).toBeVisible();
+  await tid(page, "preview-edit").click();
+  await expect(tid(page, "screen-md-editor")).toBeVisible();
+  await expect(tid(page, "md-editor")).toBeVisible();
+}
+export const select = (page: Page, start: number, end = start) =>
+  tid(page, "md-editor").evaluate((el, [s, e]) => { const t = el as HTMLTextAreaElement; t.focus(); t.setSelectionRange(s, e); }, [start, end]);
+
 // ---- H9 (Lydia): send a clip. Selectors: TEST-CONTRACT.md, "H9 test contract". ----
 export const CLIP_LIMIT = 64 * 1024; // (A) 64 KB of text
 export type PostedClip = { id: string; type: string; origin: string; sourcePC: string; createdAt: string; pinned: boolean; masked: boolean; preview: string };
