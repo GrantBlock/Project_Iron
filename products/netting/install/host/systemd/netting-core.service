@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Netting core. Binds the tailnet address and loopback only (SPEC 6), never all interfaces.
+[Unit]
+Description=Netting core
+Documentation=file:///usr/share/doc/netting-host
+Wants=network-online.target
+After=network-online.target tailscaled.service headscale.service
+
+[Service]
+Type=simple
+User=netting
+Group=netting
+EnvironmentFile=/etc/netting/core.env
+LoadCredential=ca.key:/etc/netting/secrets/ca.key
+LoadCredential=session-signing.key:/etc/netting/secrets/session-signing.key
+LoadCredential=headscale-api.key:/etc/netting/secrets/headscale-api.key
+ExecStartPre=/bin/sh -c 'test -n "$NETTING_TAILNET_IP"'
+ExecStart=/usr/bin/node /usr/lib/netting/core/main.js --data-dir /srv/netting --bind 127.0.0.1:443 --bind ${NETTING_TAILNET_IP}:443
+WorkingDirectory=/srv/netting
+ReadWritePaths=/srv/netting
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

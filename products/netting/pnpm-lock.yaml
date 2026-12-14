@@ -143,6 +143,18 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.8)(jsdom@26.1.0)
 
+  install:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.8
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.8)(jsdom@26.1.0)
+
 packages:
 
   '@asamuzakjp/css-color@3.2.0':

@@ -10,6 +10,7 @@ import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
+import { registerFirstRun } from "./firstRun";
 
 export interface CoreOptions {
   dataDir: string;
@@ -27,6 +28,8 @@ export interface CoreOptions {
   sseHeartbeatMs?: number;
   /** Event backlog retention (A): newest `maxEvents` per core (default 1000). */
   eventRetention?: { maxEvents?: number };
+  /** D5 first-run page: GET /setup to loopback peers only (default false). */
+  firstRun?: boolean;
 }
 
 export interface Core {
@@ -62,6 +65,7 @@ export function createCore(opts: CoreOptions): Core {
   createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
+  if (opts.firstRun === true) registerFirstRun(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 

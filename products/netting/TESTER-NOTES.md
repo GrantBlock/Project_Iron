@@ -11,6 +11,7 @@ Lydia (Tester). Placeholders: host `[netting-host]`, `[headscale-url]`, PCs `[pc
 
 ## Windows checks (Grant) — NT10, NT14
 - [ ] Agent installs offline (resedit route), adds the CA after consent, stores its token in Credential Manager, uninstalls cleanly (NA16)
+- [ ] NT14: build the offline Agent installer on Windows by the resedit route (`install/agent/windows/installer-spec.md`), no Wine; install, CA consent, Credential Manager token, uninstall leaves nothing behind (NA16)
 - [ ] Clipboard private flags respected; a fake key is blocked and never reaches the host (NA7)
 - [ ] UltraVNC starts only on request, View only first, stops on disconnect (NA11)
 - [ ] Electron desktop app opens with the taskbar in order Netting, Shatter, Collide, Frag, Jolt, Distill, Burst (NA13)

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Radicale (CalDAV for Burst), loopback only; core proxies it. Overrides the distro unit.
+[Unit]
+Description=Radicale CalDAV server for Netting
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=netting
+Group=netting
+ExecStart=/usr/bin/radicale --hosts 127.0.0.1:5232 --storage-filesystem-folder /srv/netting/caldav
+ReadWritePaths=/srv/netting
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

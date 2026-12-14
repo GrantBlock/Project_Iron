@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# netting-host prerm. Stops and disables the Netting services on remove; upgrades keep them running.
+set -e
+
+case "$1" in
+  remove|deconfigure)
+    systemctl stop netting-core.service netting-speech.service || true
+    systemctl disable netting-core.service netting-speech.service || true
+    ;;
+  upgrade|failed-upgrade)
+    ;;
+  *)
+    echo "prerm called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0
