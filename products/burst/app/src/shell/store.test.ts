@@ -8,6 +8,7 @@ describe("shell store and hook", () => {
       version: 1, app: "Burst", accent: ACCENT, theme: "light", view: "week", lanes: "off", scope: "shared",
       columns: { left: "expanded", right: "expanded" },
       week: { start: "2026-12-14" }, date: "2026-12-16", blocks: {}, selectedRunId: null,
+      thisDeviceId: "", filters: { hiddenAgents: [], solo: null, hiddenKinds: [], hiddenDevices: [], hiddenStatuses: [] },
     });
   });
 

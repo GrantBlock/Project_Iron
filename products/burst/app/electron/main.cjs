@@ -6,7 +6,10 @@
 "use strict";
 
 const { app, BrowserWindow, ipcMain, net, protocol, shell } = require("electron");
+const fs = require("node:fs");
 const path = require("node:path");
+const { spawn } = require("node:child_process");
+const { setTimeout } = require("node:timers");
 const { pathToFileURL } = require("node:url");
 
 const APP_NAME = "Burst";
@@ -45,14 +48,50 @@ function distFile(url) {
 }
 
 // The main process's logic is TypeScript (src/native/ipc.ts), bundled to dist-electron/native.cjs by `pnpm build`.
-const { registerIpc, nettingOrigin, contentSecurityPolicy, externalLinks } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
+const { registerIpc, nettingOrigin, contentSecurityPolicy, parseFakeBanner, externalLinks } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
 
 // B04: the one Netting origin the page may reach (dev: loopback only, BURST_NETTING_URL or the fake's 127.0.0.1:4317;
 // packaged: none yet). The CSP allows only the app itself plus that origin for connect-src; no other network.
-const NETTING = nettingOrigin(process.env.BURST_NETTING_URL, app.isPackaged);
-const CSP = contentSecurityPolicy(NETTING);
+let NETTING = nettingOrigin(process.env.BURST_NETTING_URL, app.isPackaged);
+let CSP = contentSecurityPolicy(NETTING);
 // Dev only: the Netting token comes from BURST_NETTING_TOKEN (e.g. the fake's token); never a literal, never when packaged.
-const DEV_TOKEN = app.isPackaged ? null : process.env.BURST_NETTING_TOKEN || null;
+let DEV_TOKEN = app.isPackaged ? null : process.env.BURST_NETTING_TOKEN || null;
+// B06: dev only, "this device" for the Local scope (else the page uses the first device Netting lists).
+const THIS_DEVICE = app.isPackaged ? null : process.env.BURST_THIS_DEVICE || null;
+
+// B06, e2e only (BURST_E2E=1, not packaged, no BURST_NETTING_URL / _TOKEN given): start the fake Netting server
+// (`fake/cli.ts`, Node's type stripping) on a free loopback port and use the URL and token it prints, so the Electron
+// tests load agents with no extra env. The child is stopped when Burst quits.
+let fakeChild = null;
+function startE2eFake() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (!done) {
+        done = true;
+        resolve(v);
+      }
+    };
+    try {
+      fakeChild = spawn("node", ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", path.join(__dirname, "..", "fake", "cli.ts")], {
+        env: { ...process.env, BURST_FAKE_PORT: "0" },
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      return finish(null);
+    }
+    let buf = "";
+    fakeChild.stdout.on("data", (d) => {
+      buf += String(d);
+      const hit = parseFakeBanner(buf);
+      if (hit) finish(hit);
+    });
+    fakeChild.on("error", () => finish(null));
+    fakeChild.on("exit", () => finish(null));
+    setTimeout(() => finish(null), 10_000);
+  });
+}
+const wantsE2eFake = () => !app.isPackaged && process.env.BURST_E2E === "1" && !process.env.BURST_NETTING_URL && !process.env.BURST_NETTING_TOKEN;
 
 async function serveDist(request) {
   const file = distFile(request.url);
@@ -118,10 +157,31 @@ function createMainWindow() {
   return win;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (wantsE2eFake()) {
+    const fake = await startE2eFake();
+    const origin = fake ? nettingOrigin(fake.url, app.isPackaged) : null;
+    if (fake && origin) {
+      NETTING = origin;
+      DEV_TOKEN = fake.token;
+      CSP = contentSecurityPolicy(NETTING);
+    }
+  }
   protocol.handle(SCHEME, serveDist);
-  ipc = registerIpc({ ipcMain, version: app.getVersion(), isAppUrl: isAppPage, netting: NETTING && DEV_TOKEN ? { url: NETTING, token: DEV_TOKEN } : null });
+  ipc = registerIpc({
+    ipcMain,
+    version: app.getVersion(),
+    isAppUrl: isAppPage,
+    netting: NETTING && DEV_TOKEN ? { url: NETTING, token: DEV_TOKEN } : null,
+    settings: { dir: app.getPath("userData"), io: { fs, path } },
+    thisDeviceId: THIS_DEVICE,
+  });
   createMainWindow();
+});
+
+process.on("exit", () => fakeChild?.kill());
+app.on("will-quit", () => {
+  fakeChild?.kill();
 });
 
 app.on("window-all-closed", () => {
