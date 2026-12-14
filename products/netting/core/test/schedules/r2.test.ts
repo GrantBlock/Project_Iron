@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // NT12 r2 (review r1: B1 range cap, nits N1 N2 N3 N5). Synthetic data only. Red until Hrongar implements (A).
+import { request } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { addUser, closeAll, fakeHttp, getLog, getRun, pairDevice, postEvent, schedules, seedRun, startSchedEnv, DAY, NOW } from "./helpers";
 
 afterEach(closeAll);
 const src = { type: "iron-manifest", ref: "agents/schedule.yaml" };
+// fetch normalises dot segments before sending; node:http sends the raw path.
+const rawStatus = (base: string, path: string, token: string) =>
+  new Promise<number>((resolve, reject) => {
+    const u = new URL(base);
+    const req = request({ host: u.hostname, port: u.port, path, method: "PROPFIND", headers: { authorization: `Bearer ${token}` } }, (res) => { res.resume(); res.on("end", () => resolve(res.statusCode!)); });
+    req.on("error", reject);
+    req.end();
+  });
 const get = (env: any, q: string) => env.call("GET", `/occurrences?${q}`, { token: env.adminToken });
 
 describe("B1 /occurrences range and size caps", () => {
@@ -47,8 +56,7 @@ describe("N2 /dav/ path traversal", () => {
     const rad = await fakeHttp(() => ({ status: 207, body: "<m/>" }));
     const env = await startSchedEnv({ radicaleUrl: rad.url + "/radicale" });
     for (const p of ["/dav/../admin/x", "/dav/%2e%2e/admin/x", "/dav/%2E%2E/admin/x", "/dav/a/%2e%2e/%2e%2e/admin", "/dav/a/..", "/dav/.%2e/x"]) {
-      const r = await fetch(env.url + p, { method: "PROPFIND", headers: { authorization: `Bearer ${env.adminToken}` } });
-      expect(r.status, p).toBe(400);
+      expect(await rawStatus(env.url, p, env.adminToken), p).toBe(400);
     }
     expect(rad.seen).toEqual([]);
   });
