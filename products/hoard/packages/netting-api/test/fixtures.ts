@@ -91,4 +91,5 @@ export const sseData: Record<string, unknown> = {
   "port.added": mobilePort,
   "port.status": { id: "port-1", status: "down", lastChecked: ISO },
   "port.removed": { id: "port-1" },
+  "transcript.done": { path: "/Frag/uploads/up-1/note.webm", transcriptPath: "/Shared/Hoard/Transcripts/note.webm.txt" }, // Planner, ISSUES 46
 };

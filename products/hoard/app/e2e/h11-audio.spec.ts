@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hoardState, tid } from "./helpers";
-import { checkConnection, openPaired, resetFake, setConnection } from "./helpers/pair";
+import { checkConnection, fakeLog, openPaired, resetFake, setConnection } from "./helpers/pair"; // fakeLog: Planner, ISSUES 45
 import { PC_LABEL, effects, fakeThread, items, openSession, setSessions } from "./helpers/frag";
 import {
   fakeUploadFull, finishTranscribe, installFakeRecorder, isRecording, logCount, logIndex, recStats, setTranscribe, transcribeJobs,
@@ -113,7 +113,8 @@ test.describe("Send: one upload, one note, one transcription", () => {
     await expect(tid(page, "composer-audio")).toHaveCount(0); // composer cleared
     await expect(tid(page, "composer-send")).toBeDisabled();
     await page.waitForTimeout(1500); // no late duplicates
-    expect(await logCount(request, "POST", "/api/v1/uploads"), "one upload session").toBe(1);
+    // Planner, ISSUES 45: count only the upload create (not its /complete)
+    expect((await fakeLog(request)).filter((e) => e.method === "POST" && e.url === "/api/v1/uploads").length, "one upload session").toBe(1);
     expect(await effects(request, "upload-complete")).toHaveLength(1);
     expect(await effects(request, "note")).toHaveLength(1);
     const notes = (await fakeThread(request, "sg")).items.filter((i) => i.kind === "note");
@@ -281,7 +282,8 @@ test.describe("Offline: record works, the note queues, transcription waits for N
     await page.waitForTimeout(1500); // exactly once
     expect(await transcribeJobs(request)).toHaveLength(1);
     expect(await logCount(request, "POST", "/api/v1/transcribe")).toBe(1);
-    expect(await logCount(request, "POST", "/api/v1/uploads")).toBe(1);
+    // Planner, ISSUES 45: count only the upload create (not its /complete)
+    expect((await fakeLog(request)).filter((e) => e.method === "POST" && e.url === "/api/v1/uploads").length).toBe(1);
     expect(await effects(request, "upload-complete")).toHaveLength(1);
     expect(await effects(request, "note")).toHaveLength(1);
     expect(await effects(request, "transcribe")).toHaveLength(1);

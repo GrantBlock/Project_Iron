@@ -54,6 +54,9 @@ const TABLE: Array<[string, string[]]> = [
   ["/uploads/{}/complete", ["post"]],
   ["/ports", ["get"]],
   ["/ports/{}/open", ["post"]],
+  ["/transcribe", ["post"]], // Planner, ISSUES 46
+  ["/jobs/{}", ["get"]], // Planner, ISSUES 46
+  ["/uploads/{}", ["get"]], // Planner, ISSUES 46
 ];
 
 describe("H2 netting-api: openapi.yaml", () => {
