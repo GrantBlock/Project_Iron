@@ -245,6 +245,74 @@ Paths are full Shared paths starting `/Shared`. The Jolt tab opens on Files at `
 ## Not tested here
 Collide's Recent on a PC within 10 s (success criterion 4: needs Collide; Grant's phone check and the SPEC "Morning handoff"). Real PDF rendering (Chromium headless has no viewer: the test accepts the frame or the fallback). `navigator.share` on a real phone. HEIC from an iPhone.
 
+---
+
+# H6 test contract (Lydia -> Hrongar)
+
+The H6 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Choices the ticket left open are marked **(decided)**; Grant or the Planner can overrule them in `ISSUES.md`. Tests: `e2e/h6-frag.spec.ts`; helpers `e2e/helpers/frag.ts`. Every e2e test runs at 390x844 and 360x800. The tests do not depend on H5: photos are generated PNGs set on `composer-photo-input`. **H6 supersedes** H4's composer rule "sends nothing": `h4-home.spec.ts` was updated (its test "composer (H6 supersedes) ...").
+
+## Routes and state
+- Frag tab: list at `/hoard/frag`, thread at `/hoard/frag/<sessionId>` (A; a reload or deep link stays in the thread; an unknown id shows the list). Tab `frag` stays current in both.
+- `window.__hoard.state().frag = { sessionId: string | null, mode: "ask" | "note", streaming: boolean }`. `sessionId` = the **last-used session** (the thread open now, or the last one opened or sent to; kept across reload in `kv`); **(decided)** with none used yet it is the session with the latest `updatedAt` once sessions have loaded (`null` before). `mode` starts `ask`. `streaming` is true from the first `frag.delta` until `frag.done` of an Ask answer.
+
+## S3 list (`screen-frag`)
+- `frag-session-list` holds one `frag-session-row` per session of `GET /frag/sessions` (a button/link >= 44px high, `data-session-id`), in the server's order (latest `updatedAt` first). Each has `frag-session-title` (the title) and `frag-session-meta` (last activity as a readable time or day, never the raw ISO string). The list is live: `frag.session.updated` (and `frag.note.added`) re-sorts it within 5 s.
+- **No New session** (OPEN-18: Later): no `frag-new-session`, and no button named "New session", "New chat" or "Start a session", on the list or in a thread.
+
+## Thread (`frag-thread`, replaces the list inside `screen-frag`)
+- `frag-back` (to the list), `frag-thread-title`, `frag-summary` (the session's `summary`; absent when it has none), then one `frag-item` per FragItem in `createdAt` order, **newest at the bottom**, with `data-kind` = `message | answer | note | capture`, `data-id`, and `data-state` = `pending` (queued in the outbox) or `sent` on notes and messages this phone wrote. A thread opens scrolled to its newest item, which is above the composer.
+- Each item has `frag-item-who`: note = text containing `from <fromDevice>` (e.g. `Note · from [phone-1]`), message = contains `fromDevice`, answer = contains `Frag`, capture = contains `Capture`. Body text in the item. `frag-item-attachment` (one per attachment, `data-upload-id`), thumbnails allowed.
+- `frag-streaming` (one, only while an answer streams; holds `frag-streaming-text`, the text so far **without** a caret glyph) sits at the bottom of the thread. At `frag.done` it is removed and the answer shows as a normal `frag-item` `data-kind="answer"` once (no duplicate). Deltas are appended in order.
+- `frag.note.added` for the open session appends a `frag-item` within 5 s; for another session it does not touch this thread.
+- Cached threads draw offline (H2 cache).
+
+## Composer (shared by Home and the thread; `composer`)
+- `composer-context` ("To session · <title>" the target session), `composer-mode-ask`, `composer-mode-note` (buttons, `aria-pressed`, >= 40px), `composer-input`, `composer-add-photo` (button, opens the picker), `composer-photo-input` (`<input type="file" multiple accept="image/*">`, in the DOM, tests call `setInputFiles` on it), `composer-attachments` (only when >= 1 photo; one `composer-attachment` each, with `composer-attachment-remove`), `composer-send`.
+- `composer-send` is disabled unless the draft has non-blank text **or** at least one photo. Sending clears the text, the previews and the input.
+- **Note** (no AI call): photos go through H2 uploads (H5's location stripping when merged), then `POST /frag/sessions/{id}/notes` `{ body, uploadIds }` through the outbox. **Ask**: `POST /frag/sessions/{id}/messages` `{ body, uploadIds }`; the answer streams. Both show the item in the thread at once (`data-state="pending"`, then `sent`). A photo-only send uses an empty body (A).
+- **AI rule (PLAN fold-in):** while `connection` is not `online`/`relayed` (no host reachable: `server-down`, `no-tailnet`), `composer-mode-ask` is **removed** (not disabled), `composer-mode-note` stays and is on (`state().frag.mode` `note`); it comes back when the host answers. Notes (and their photos) queue in the outbox, `state().outbox.pending` counts them, and on reconnect they send once, in order, with their idempotency key (the fake sees one note each).
+- **Home:** the Home composer is this component. It targets `state().frag.sessionId` (its `composer-context` shows that title; "No session yet" until sessions load). Send posts to that session (Note or Ask), then opens the Frag tab on that session's thread (`tab: "frag"`). The ActionCard "Ask Frag about a session" is unchanged (opens the Frag tab).
+
+## Fake controls (new; all JSON POST, not logged, cleared by `/__fake/reset`; the Coder builds them in `app/fake/routes/frag.mjs` and `control.mjs`)
+- `POST /__fake/frag/sessions { sessions: [{ id, title, updatedAt?, summary?, items?: [{ id?, kind, body, fromDevice?, createdAt?, attachments? }] }] }` -> `{ ok: true }`. **Replaces** all sessions and items (ids invented when missing; `fromDevice` default `[pc-1]`; `createdAt` default now). Without a call the seeds stay (`sess-1` "Checkout flow" with a summary, `sess-2`).
+- `POST /__fake/frag/answer { text?, chunkSize?, delayMs? }` -> `{ ok: true }`. Configures the answer the fake streams for **every** following `POST /frag/sessions/{id}/messages` until reset: `text` (default the canned `(fake Frag) Noted: ...`), `chunkSize` characters per `frag.delta` (default 12), `delayMs` between deltas (default 0). The POST answers 201 at once and the deltas follow on a timer over SSE as `frag.delta { sessionId, itemId, delta }` (same `itemId` throughout), then `frag.done` with the answer FragItem (`kind: "answer"`, the same id, full `body`), which is also stored. Timers are cleared by `/__fake/reset`.
+- `POST /__fake/frag/note { sessionId, body, fromDevice?, attachments? }` -> `{ id }`. A note from a PC: stored (`kind: "note"`, `fromDevice` default `[pc-1]`), session `updatedAt` = now, broadcasts `frag.note.added` (the FragItem) then `frag.session.updated` (the FragSession).
+- A phone `POST .../notes` or `.../messages` also bumps the session `updatedAt` and broadcasts `frag.session.updated` (A). Existing and used: `GET /api/v1/frag/sessions/{id}` (the tests read it with the device token), `/__fake/effects` (`note`, `message`, `upload-complete`; idempotent replays are not added again), `/__fake/uploads/{id}`, `/__fake/connection`, `/__fake/reset`. `fromDevice` of phone items stays `[phone-1]`.
+
+## Tests (counts at hand-over)
+`e2e/h6-frag.spec.ts`: 33 tests per project (list, thread, composer, Note with 2 photos, Ask streaming, live PC note, Home, offline). `e2e/h4-home.spec.ts`: the composer test updated.
+
+# H7 test contract (Lydia -> Hrongar)
+
+The H7 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Tests: `e2e/h7-ports.spec.ts` (helper `e2e/helpers/ports.ts`); `e2e/allowlist` rule is checked inside that spec; `e2e/shell.spec.ts` no longer expects `empty-state` on Ports (Planner, ISSUES 17). Choices left open are **(decided)**. Run with `HOARD_FAKE_PORT=4338` if the default port is busy. Both phone projects (390x844, 360x800).
+
+## S4 Ports (`screen-ports`, the tab `tab-ports`; `state().tab === "ports"`)
+- `port-group` (`data-project="<project>"`, one per project, sorted by project name **(decided)**), containing `port-group-title` (project) and `port-row`s. A group with no rows is removed.
+- `port-row` (`data-port-id="<id>"`, a button or link, tappable, >= 44px high, within the viewport width): text has the label; `port-computer` (the node name, e.g. `[pc-1]`, looked up from `GET /nodes` by `nodeId`); `port-health` = the dot itself, `data-state` = `up | down | unknown` and a computed `background-color`: down red (r > 150, g and b < 110), up not red (gold/green per design), unknown grey (channels within 30).
+- Only ports with `showOnPhones: true` (`GET /ports?mobile=true`). Live from `port.added`, `port.status` (`{ id, status }`), `port.removed` (`{ id }`) within 5 s, also while another tab is shown. No create-port UI at all: no add/new/create/register button or link, no text field, no testids `port-create|port-add|port-new|add-port|create-port`, and the client never sends `POST /ports`.
+- `__hoard.state().ports: { id: string; status: "up"|"down"|"unknown" }[]` (mobile ports only) and `portView: null | { id: string; status: "loading" | "open" | "refused" }`.
+- No horizontal scroll at 360px. The list is cached (H4 cache) and stays shown offline.
+
+## S4a Port view (`screen-port`)
+- Tap a row: the client sends `POST /ports/{id}/open` exactly once, then shows `screen-port` **full screen**: no `tab-bar`, `tab` stays `ports`, `portView = { id, status: "loading" -> "open" }`. Thin bar: `port-back` (to the list, `portView` null, frame removed, `tab-bar` back), `port-title` (label), `port-reload` (reloads the frame: a new GET of `/` reaches the port origin), `port-open-browser` (`<a target="_blank" rel="noopener" href=<proxyUrl>>`). All three >= 44px high.
+- `port-frame`: an `<iframe>` whose `src` attribute is exactly the `proxyUrl` returned by open, `http://<port-id>.ports.localhost:<HOARD_FAKE_PORT>/`; width >= viewport width, height >= viewport height - 90.
+- **Refused (decided)**: detect by load timeout of at most 8 s (A) (a refused frame never fires a usable load or message), or a `securitypolicyviolation` message if the app can get one. Then `portView.status = "refused"`, `port-refused` is visible (the design card "This app won't open inside Hoard") with `port-refused-open` (`<a target="_blank" href=<proxyUrl>>`, >= 44px); `port-back` still works. `port-refused` is absent while a normal app is open.
+- **Offline (decided)**: when `connection` is not `online | relayed` (no-tailnet, server-down, ...), tapping a row sends no `/open`, shows `port-offline-notice` (text matches `/offline|connect/i`), opens no `screen-port`, `portView` stays null, the list stays.
+- The device token / `Authorization` header never goes to a port origin: the app does not add it to the frame, the iframe has no token in its URL, and `document.cookie` of Hoard has no token.
+
+## Fake controls (JSON POST, not logged, cleared by `/__fake/reset`)
+- Seed ports get `proxyUrl: http://<id>.ports.localhost:<HOARD_FAKE_PORT>/` (was `https://<id>.ports.[netting-host]/`). port-1 up, port-2 down, port-3 hidden, all app `test`.
+- `POST /__fake/ports { id, label, project, nodeId?="pc-1", status?="up", app?="test"|"refuse", showOnPhones?=true }` -> the MobilePort (as Shatter's `POST /ports`); appends `port.added` with the MobilePort when `showOnPhones`. `POST /__fake/ports/status { id, status }` -> `{ ok: true }`, appends `port.status { id, status }`. `POST /__fake/ports/remove { id }` -> `{ ok: true }`, appends `port.removed { id }`.
+- `POST /api/v1/ports/{id}/open`: unchanged (200 `{ proxyUrl, expiresAt }`, `Set-Cookie: netting_port=<alnum>; HttpOnly; Max-Age<=600`) and now also records a server-side grant for that port **(decided: a cookie set by `localhost:<p>` cannot be sent to `<id>.ports.localhost`, so the fake grants by port id, expiring with the cookie)**.
+- **Port proxy**: any request whose Host is `<port-id>.ports.localhost[:port]` is served by the port proxy, before `/hoard/` static and the API. No grant -> 401 `{ code: "no_port_cookie" }`. Grant and port status `down` -> 502 text "port down". Unknown id -> 404.
+  - app `test` (`GET /`): HTML with `<h1 id="app-title">Test app <port-id></h1>`, `#ws-status` (text `connecting` -> `open` | `closed`), `#ws-input`, `#ws-send` (button), `#ws-echo` (output); a script in a separate `GET /app.js` opens `ws://<host>/ws`, `#ws-send` sends the input text. The fake's WebSocket (`upgrade` on `/ws`, minimal RFC 6455) answers every text message `echo:<text>`.
+  - app `refuse`: `GET /` answers 200 HTML with `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`.
+- `GET /__fake/port-log` -> `{ requests: [{ n, method, url, host, status, ws: boolean, headers }] }` of every request and WebSocket upgrade that reached a port origin (headers lower-case, as received).
+- Chromium resolves `*.localhost` to loopback; the spec's "environment" test proves it with its own server.
+
+## Allowlist
+Hoard's requests (page, frame, service worker) go only to the fake origin and `http://<id>.ports.localhost:<HOARD_FAKE_PORT>`; checked in `h7-ports.spec.ts` "network allowlist" (rule: `isAllowedOrigin` in `e2e/helpers/ports.ts`). The H1 `allowlist.spec.ts` is unchanged.
+
 # H8 test contract (Lydia -> Hrongar)
 
 The H8 tests are the definition of done; do not edit them, ask in `ISSUES.md`. Test: `e2e/h8-markdown.spec.ts` (helpers `e2e/helpers/jolt.ts`, "H8 helpers"), both phone sizes. Design: `design/screens/Markdown.dc.html` (tweaks Out of date, Simulate conflict). **H8 supersedes** the H5 lines that say `preview-edit` and `jolt-new-md` are disabled: both are enabled now (the two H5 tests were changed for that, by Lydia, and say so).
@@ -270,3 +338,25 @@ The H8 tests are the definition of done; do not edit them, ask in `ISSUES.md`. T
 - `POST /__fake/file-edit { path | id, text }` -> 200 `{ id, etag }`: a PC changes the file: **same id and path**, new body, **new etag**, `modifiedBy` `[pc-1]`, emits `file.changed { id, path, etag }`. Unknown file: 404.
 - `GET /__fake/files` and `GET /__fake/files/:id` also return `etag` and `modifiedBy` for each entry. `/:id` keeps `base64` (read bodies); conflict copies are ordinary files in the list.
 - Existing and used: `PUT /jolt/files/:id` (428 without `If-Match`, 412 on mismatch, new etag on success), `POST /jolt/files`, `/__fake/log` (header `if-match`, status), `/__fake/connection`.
+
+# H9 test contract (Lydia -> Hrongar)
+
+The H9 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Test: `e2e/h9-send-clip.spec.ts`; helpers added to `e2e/helpers/jolt.ts` (`fakeClipList`, `fakeClipPosts`, `openCompose`, `CLIP_LIMIT`). Both phone projects (390x844, 360x800); run with `HOARD_FAKE_PORT=4338` if the default port is busy. Choices left open are **(decided)**.
+
+## UI (Clipboard segment of S2 only)
+- `clip-send-open`: button "Send a clip" (text matches /send a clip/i), >= 44px high, shown on the Clipboard segment, absent on Files. It opens an inline panel or sheet with:
+- `clip-input`: `<textarea>`, >= 44px high. `clip-send`: button, >= 44px high, **disabled** while the text is empty or whitespace-only. `clip-paste` (optional **(decided)**): button >= 44px, present only when `navigator.clipboard.readText` exists; a tap puts the phone's clipboard text into `clip-input`. No horizontal scroll.
+- `clip-status` (after Send): `data-state` = `sent` when the server answered, `queued` when it went to the outbox (text matches /queued|offline|send when/i). The text area is cleared in both cases. `clip-error` (text matches /64 ?KB|too long|too big|too large|limit/i) shows for an over-limit clip; the text is kept, nothing is queued or sent.
+- **Limit (A):** 64 KB = 65536 characters of text (the tests use ASCII). 65536 is accepted, 65537 refused. Check it before enqueueing; `clip-send` may stay enabled or be disabled.
+- Whitespace-only text counts as empty.
+
+## Wire
+- Send = `outbox.enqueue("clip", { type: "text", body })` (client already maps it to `POST /jolt/clips { type: "text", body }` with the item's `Idempotency-Key`; the ticket's `text` field is the client's `body`). Online it goes out at once; offline it stays in the outbox (`state().outbox.pending` is 1) and replays on reconnect **exactly once** (every attempt reuses one key; the fake dedupes on it). The app does not retry with a new key and does not enqueue twice on a double tap.
+- On the fake the clip is `type: "text"`, `origin` and `sourcePC` = the phone's device name (`/^\[phone-\d+\]$/`), `masked: false`, `preview` = the text (the fake cuts `preview` at 200 characters, so fixtures for equality stay short).
+
+## Recent
+- The new clip shows once in `clip-group-recent` (not Pinned), first row (newest), however it arrives (the response, SSE `clip.added`, a refetch): no duplicate. `clip-source` contains the origin (`[phone-N]`) and the row has `data-from-phone="true"` (only for clips whose `origin` is this phone's device name **(decided)**). Text is shown as text only (`textContent`): `<img onerror>`, `<script>`, `<b>` stay literal; `window.__pwned` stays undefined.
+- `__hoard.state().jolt` and `state().outbox` carry no clip text.
+
+## Not tested here
+Real keyboard and long-press paste on a phone; masked or pinned state of a sent clip (the server decides).

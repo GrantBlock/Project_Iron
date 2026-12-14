@@ -17,10 +17,15 @@ export type HoardState = {
   /** H3: paired with Netting; the device name (null when unpaired). Never the token. */
   paired: boolean;
   deviceName: string | null;
+  /** H7: the mobile ports shown (showOnPhones only) and the open port view, if any. */
+  ports: { id: string; status: "up" | "down" | "unknown" }[];
+  portView: null | { id: string; status: "loading" | "open" | "refused" };
   /** H5: the Jolt tab's folder, segment and upload queue (ids, states, progress; never names, clip text or EXIF). */
   jolt: { path: string; segment: "files" | "clipboard"; uploads: { id: string; state: "queued" | "uploading" | "done" | "failed"; progress: number }[] };
   /** H4: the computers Home shows (cached ones offline), empty until loaded. */
   nodes: { id: string; online: boolean; path: "direct" | "relayed" }[];
+  /** H6: the last-used Frag session (null before sessions load), the composer mode, an answer streaming now. */
+  frag: { sessionId: string | null; mode: "ask" | "note"; streaming: boolean };
 };
 /** `checkConnection` is a test hook (TEST-CONTRACT H3): run the connection check now. */
 export type HoardHook = { state: () => HoardState; checkConnection: () => Promise<void> };
@@ -39,12 +44,18 @@ export function useHoardHook(state: HoardState, checkConnection: () => Promise<v
   check.current = checkConnection;
   useEffect(() => {
     const hook: HoardHook = {
-      state: () => ({
-        ...latest.current,
-        outbox: { ...latest.current.outbox },
-        jolt: { ...latest.current.jolt, uploads: latest.current.jolt.uploads.map((u) => ({ ...u })) },
-        nodes: latest.current.nodes.map((n) => ({ ...n })),
-      }),
+      state: () => {
+        const s = latest.current;
+        return {
+          ...s,
+          outbox: { ...s.outbox },
+          jolt: { ...s.jolt, uploads: s.jolt.uploads.map((u) => ({ ...u })) },
+          nodes: s.nodes.map((n) => ({ ...n })),
+          frag: { ...s.frag },
+          ports: s.ports.map((p) => ({ ...p })),
+          portView: s.portView ? { ...s.portView } : null,
+        };
+      },
       checkConnection: () => check.current(),
     };
     window.__hoard = hook;

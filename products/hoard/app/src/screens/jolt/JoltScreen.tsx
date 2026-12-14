@@ -1,7 +1,8 @@
 // S2 Jolt (H5): segmented Files / Clipboard (design/screens/Shared.dc.html). Files: breadcrumb, search in folder,
 // Upload photo, New .md (H8: name prompt, then S2b), rows (folders first; .jolt / .zip open like folders). Clipboard: Pinned
 // and Recent with source PC and app; masked clips never show their content. A file opens S2a; Upload photo opens S2c.
-// No rename, move or delete (Run 1, A).
+// No rename, move or delete (Run 1, A). H9 (Stretch): "Send a clip" on the Clipboard segment (text area, Paste where
+// the browser can read the clipboard) sends through the outbox; the clip shows in Recent tagged from this phone.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FileEntry } from "@hoard/netting-api";
 import { getClient } from "../../client";
@@ -9,6 +10,8 @@ import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { clipText, crumbs, kindLabel, listClips, listFolder, parentOf, prefetchChildren, recentListing, rowKind, type Listing, type SafeClip } from "../../jolt/files";
 import { checkMdName, createMd } from "../../jolt/mdEdit";
+import { canPaste, checkClip, CLIP_MAX_CHARS, sendClip, type SendResult } from "../../jolt/sendClip";
+import { session } from "../../pairing/session";
 import { jolt, openEditor, openFolder, openPreview, openUpload, setSegment } from "../../jolt/store";
 import { MdEditorScreen } from "./MdEditorScreen";
 import { PreviewScreen } from "./PreviewScreen";
@@ -262,6 +265,9 @@ function ClipboardView() {
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
   useFileChanges(() => setTick((t) => t + 1), "clip");
+  const me = useSyncExternalStore(session.subscribe, () => session.get().deviceName);
+  // A clip sent from the outbox (now or on reconnect) is read back with the list.
+  useEffect(() => getClient().outbox.onChange(() => setTick((t) => t + 1)), []);
   useEffect(() => {
     let live = true;
     listClips().then(
@@ -273,9 +279,11 @@ function ClipboardView() {
     };
   }, [tick]);
 
+  const compose = <ClipCompose onSent={() => setTick((t) => t + 1)} />;
   if (error && !clips) {
     return (
-      <div id="jolt-panel-clipboard" role="tabpanel" aria-labelledby="jolt-tab-clipboard">
+      <div className="clips" id="jolt-panel-clipboard" role="tabpanel" aria-labelledby="jolt-tab-clipboard">
+        {compose}
         <EmptyState icon="copy" title="Can't load">
           Netting did not answer, and there is no saved copy of the clipboard on the phone yet.
         </EmptyState>
@@ -289,13 +297,14 @@ function ClipboardView() {
   ];
   return (
     <div className="clips" id="jolt-panel-clipboard" role="tabpanel" aria-labelledby="jolt-tab-clipboard" aria-busy={!clips}>
+      {compose}
       {clips && asOfText(clips) ? <p className="jolt-asof">{asOfText(clips)}</p> : null}
       {groups.map((g) => (
         <section key={g.id} className="clip-group" data-testid={`clip-group-${g.id}`} aria-label={g.label}>
           <h2 className="clip-group__label">{g.label}</h2>
           {clips && g.clips.length === 0 ? <p className="clip-group__empty">No {g.label.toLowerCase()} clips.</p> : null}
           {g.clips.map((c) => (
-            <ClipRow key={c.id} c={c} />
+            <ClipRow key={c.id} c={c} fromPhone={!!me && c.sourcePC === me} />
           ))}
         </section>
       ))}
@@ -320,7 +329,130 @@ async function copyClip(c: SafeClip): Promise<void> {
   await clip.writeText(await text);
 }
 
-function ClipRow({ c }: { c: SafeClip }) {
+const STATUS_TEXT: Record<Exclude<SendResult, "rejected">, string> = {
+  sent: "Sent to the Shared clipboard.",
+  queued: "Offline · queued. It will send when Netting is back.",
+};
+
+/** H9: the "Send a clip" button and its inline panel. */
+function ClipCompose({ onSent }: { onSent: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Exclude<SendResult, "rejected"> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [paste] = useState(canPaste);
+  const sending = useRef(false);
+
+  if (!open) {
+    return (
+      <button type="button" className="jolt-action jolt-action--primary clip-send-open" data-testid="clip-send-open" onClick={() => setOpen(true)}>
+        <Icon name="send" size={18} strokeWidth={2} />
+        <span>Send a clip</span>
+      </button>
+    );
+  }
+
+  const empty = !text.trim();
+  const send = async () => {
+    if (sending.current) return; // a double tap sends once
+    const c = checkClip(text);
+    if (!c.ok) {
+      setStatus(null);
+      setError(c.why === "too-long" ? `Too long: a clip can be up to 64 KB (${CLIP_MAX_CHARS.toLocaleString()} characters). Nothing was sent.` : null);
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const r = await sendClip(c.text);
+      if (r === "rejected") {
+        setError("Netting refused this clip. It was not sent.");
+      } else {
+        setText("");
+        setStatus(r);
+        if (r === "sent") onSent();
+      }
+    } catch {
+      setError("This clip could not be saved on the phone. Try again.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  const doPaste = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t) {
+        setText(t);
+        setError(null);
+        setStatus(null);
+      }
+    } catch {
+      setError("The phone did not allow reading its clipboard.");
+    }
+  };
+
+  return (
+    <form
+      className="clip-compose"
+      data-testid="clip-compose"
+      aria-label="Send a clip"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      <label className="clip-compose__label" htmlFor="clip-input">
+        Send a clip to the Shared clipboard
+      </label>
+      <textarea
+        id="clip-input"
+        className="clip-compose__input"
+        data-testid="clip-input"
+        rows={3}
+        value={text}
+        placeholder="Type or paste text"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? "clip-error" : undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          setError(null);
+          setStatus(null);
+        }}
+      />
+      <div className="clip-compose__actions">
+        {paste ? (
+          <button type="button" className="jolt-action" data-testid="clip-paste" onClick={() => void doPaste()}>
+            <Icon name="copy" size={18} strokeWidth={2} />
+            <span>Paste</span>
+          </button>
+        ) : null}
+        <button type="button" className="jolt-action" data-testid="clip-cancel" onClick={() => setOpen(false)}>
+          <span>Close</span>
+        </button>
+        <button type="submit" className="jolt-action jolt-action--primary" data-testid="clip-send" disabled={empty || busy}>
+          <Icon name="send" size={18} strokeWidth={2} />
+          <span>{busy ? "Sending" : "Send"}</span>
+        </button>
+      </div>
+      {error ? (
+        <p className="clip-compose__error" id="clip-error" data-testid="clip-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {status ? (
+        <p className="clip-compose__status" data-testid="clip-status" data-state={status} role="status">
+          {STATUS_TEXT[status]}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+function ClipRow({ c, fromPhone }: { c: SafeClip; fromPhone: boolean }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (status === "idle") return;
@@ -334,9 +466,10 @@ function ClipRow({ c }: { c: SafeClip }) {
       () => setStatus("failed"),
     );
   };
-  const source = `${c.sourcePC} · ${c.sourceApp}`;
+  // A clip from this phone has origin = sourcePC = its name: say it once, and that it came from here.
+  const source = fromPhone ? `${c.sourcePC} · this phone` : `${c.sourcePC} · ${c.sourceApp}`;
   return (
-    <div className="clip-row" data-testid="clip-row" data-id={c.id} data-masked={c.masked ? "true" : "false"}>
+    <div className="clip-row" data-testid="clip-row" data-id={c.id} data-masked={c.masked ? "true" : "false"} data-from-phone={fromPhone ? "true" : "false"}>
       {c.masked ? (
         <span className="clip-row__text clip-row__text--masked" data-testid="clip-text">
           Masked clip · content hidden

@@ -27,6 +27,14 @@ export function freshRuntime() {
     connection: "online",
     /** H3: pairing codes minted by POST /__fake/pairing-code: code -> { expiresAt (ms), used }. */
     codes: new Map(),
+    /** H7: open grants per port id (POST /ports/{id}/open) -> expiry (ms); the port proxy serves only granted ports. */
+    portGrants: new Map(),
+    /** H7: the fake app behind each port id ("test" | "refuse"; seeds are "test"). */
+    portApps: new Map(),
+    /** H7: every request and WebSocket upgrade that reached a port origin (GET /__fake/port-log). */
+    portLog: [],
+    /** H7: open WebSocket echo sockets (closed by /__fake/reset). */
+    portSockets: new Set(),
   };
 }
 

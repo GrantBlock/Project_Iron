@@ -10,12 +10,18 @@
 //   GET  /__fake/log | /__fake/auth | /__fake/effects | /__fake/uploads/{id}
 //   POST /__fake/node { id, name?, os?, online?, path?, lastSeen?, apps? }   upsert a computer, broadcast node.status (H4)
 //   POST /__fake/recent { files: [{ name, modifiedAt?, mime?, size? }] }   add files under /Shared (H4)
+//   POST /__fake/frag/sessions { sessions }   POST /__fake/frag/answer { text?, chunkSize?, delayMs? }   (H6, frag.mjs)
+//   POST /__fake/frag/note { sessionId, body, fromDevice?, attachments? } -> { id }   a note from a PC (H6)
 //   POST /__fake/events { type, data } -> { id }           POST /__fake/events/drop    POST /__fake/events/config { overlap? }
+//   POST /__fake/ports { id, label, project, nodeId?, status?, app?, showOnPhones? } -> MobilePort   (H7, as Shatter)
+//   POST /__fake/ports/status { id, status }   POST /__fake/ports/remove { id }   GET /__fake/port-log
 // `match` is "METHOD /api/v1/path", `*` = one segment; omitted = any /api/v1 request.
 import { armFault } from "../faults.mjs";
+import { portProxyUrl } from "../fixtures.mjs";
 import { httpError } from "../http.mjs";
 import { freshState, nextId, patchState } from "../state.mjs";
 import { appendEvent, closeStreams } from "./events.mjs";
+import { clearFragTimers, fragControlRoutes } from "./frag.mjs";
 import { uploadView } from "./uploads.mjs";
 
 const CONNECTION = new Set(["online", "relayed", "no-tailnet", "server-down", "ca-untrusted"]);
@@ -27,6 +33,27 @@ const PATHS = new Set(["direct", "relayed"]);
 const MIME = { md: "text/markdown", txt: "text/plain", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", heic: "image/heic", pdf: "application/pdf", json: "application/json" };
 const mimeOf = (name) => MIME[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "application/octet-stream";
 const timesOf = (b) => (b.times === undefined ? 1 : b.times);
+const PORT_STATUS = new Set(["up", "down", "unknown"]);
+const PORT_APPS = new Set(["test", "refuse"]);
+const PORT_ID = /^[a-z0-9-]+$/;
+
+/** H7: a port as Shatter registers it (POST /__fake/ports), with the fields of a MobilePort. */
+function shatterPort(state, req, b) {
+  if (typeof b.id !== "string" || !PORT_ID.test(b.id)) throw httpError(400, "bad_request", "id must be lower-case letters, digits or -");
+  if (typeof b.label !== "string" || typeof b.project !== "string") throw httpError(400, "bad_request", "label and project are required");
+  const status = b.status ?? "up";
+  const app = b.app ?? "test";
+  if (!PORT_STATUS.has(status)) throw httpError(400, "bad_request", "status must be up, down or unknown");
+  if (!PORT_APPS.has(app)) throw httpError(400, "bad_request", "app must be test or refuse");
+  const listen = req.socket.localPort;
+  return {
+    port: {
+      id: b.id, label: b.label, project: b.project, nodeId: b.nodeId ?? "pc-1", port: 3000 + state.ports.length, scheme: "http", path: "/",
+      showOnPhones: b.showOnPhones ?? true, createdBy: "shatter", status, lastChecked: new Date().toISOString(), proxyUrl: portProxyUrl(b.id, listen),
+    },
+    app,
+  };
+}
 
 /** @type {import("../router.mjs").Route[]} */
 export const controlRoutes = [
@@ -41,6 +68,8 @@ export const controlRoutes = [
     path: "/__fake/reset",
     handle: ({ ctx, json }) => {
       closeStreams(ctx.state);
+      clearFragTimers(ctx.state);
+      for (const socket of ctx.state.rt.portSockets) socket.destroy();
       ctx.state = freshState();
       json(200, { ok: true });
     },
@@ -111,6 +140,47 @@ export const controlRoutes = [
       json(200, { ok: true });
     },
   },
+  {
+    method: "POST",
+    path: "/__fake/ports",
+    handle: async ({ state, req, json, body }) => {
+      const { port, app } = shatterPort(state, req, (await body()) ?? {});
+      state.ports = [...state.ports.filter((p) => p.id !== port.id), port];
+      state.rt.portApps.set(port.id, app);
+      if (port.showOnPhones) appendEvent(state, "port.added", port);
+      json(200, port);
+    },
+  },
+  {
+    method: "POST",
+    path: "/__fake/ports/status",
+    handle: async ({ state, json, body }) => {
+      const b = (await body()) ?? {};
+      if (!PORT_STATUS.has(b.status)) throw httpError(400, "bad_request", "status must be up, down or unknown");
+      const port = state.ports.find((p) => p.id === b.id);
+      if (!port) throw httpError(404, "not_found", "no such port");
+      port.status = b.status;
+      port.lastChecked = new Date().toISOString();
+      // The contract's PortStatusChange also carries lastChecked.
+      if (port.showOnPhones) appendEvent(state, "port.status", { id: port.id, status: port.status, lastChecked: port.lastChecked });
+      json(200, { ok: true });
+    },
+  },
+  {
+    method: "POST",
+    path: "/__fake/ports/remove",
+    handle: async ({ state, json, body }) => {
+      const b = (await body()) ?? {};
+      const port = state.ports.find((p) => p.id === b.id);
+      if (!port) throw httpError(404, "not_found", "no such port");
+      state.ports = state.ports.filter((p) => p.id !== port.id);
+      state.rt.portGrants.delete(port.id);
+      state.rt.portApps.delete(port.id);
+      if (port.showOnPhones) appendEvent(state, "port.removed", { id: port.id });
+      json(200, { ok: true });
+    },
+  },
+  { method: "GET", path: "/__fake/port-log", handle: ({ state, json }) => json(200, { requests: state.rt.portLog }) },
   { method: "GET", path: "/__fake/log", handle: ({ state, json }) => json(200, { requests: state.rt.log }) },
   { method: "GET", path: "/__fake/auth", handle: ({ state, json }) => json(200, { failures: state.rt.authFailures }) },
   { method: "GET", path: "/__fake/effects", handle: ({ state, json }) => json(200, { changes: state.rt.effects }) },
@@ -203,4 +273,5 @@ export const controlRoutes = [
       json(200, { overlap: state.rt.eventOverlap });
     },
   },
+  ...fragControlRoutes,
 ];

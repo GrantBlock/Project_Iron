@@ -56,17 +56,22 @@ export const seedFiles = () => [
   { id: "file-2", path: "/Shared/notes/todo.txt", name: "todo.txt", kind: "file", mime: "text/plain", size: 0, modifiedAt: T0, modifiedBy: "[pc-2]", etag: "etag-file-2", content: "- check the login screen\n" },
 ];
 
+/** The port the fake listens on: HOARD_FAKE_PORT (default 4318) */
+export const fakePort = () => Number(process.env.HOARD_FAKE_PORT ?? 4318);
+/** H7: a port's proxy URL on the fake, `http://<id>.ports.localhost:<port>/` (stands in for `https://<id>.ports.[netting-host]/`). */
+export const portProxyUrl = (id, port = fakePort()) => `http://${id}.ports.localhost:${port}/`;
+
 export const seedPorts = () => [
   {
     id: "port-1", label: "Dev server", project: "[project-1]", nodeId: "pc-1", port: 5173, scheme: "http", path: "/",
-    showOnPhones: true, createdBy: "shatter", status: "up", lastChecked: T1, proxyUrl: "https://port-1.ports.[netting-host]/",
+    showOnPhones: true, createdBy: "shatter", status: "up", lastChecked: T1, proxyUrl: portProxyUrl("port-1"),
   },
   {
     id: "port-2", label: "Storybook", project: "[project-1]", nodeId: "pc-1", port: 6006, scheme: "http", path: "/",
-    showOnPhones: true, createdBy: "shatter", status: "down", lastChecked: T1, proxyUrl: "https://port-2.ports.[netting-host]/",
+    showOnPhones: true, createdBy: "shatter", status: "down", lastChecked: T1, proxyUrl: portProxyUrl("port-2"),
   },
   {
     id: "port-3", label: "API (desktop only)", project: "[project-2]", nodeId: "pc-2", port: 8080, scheme: "http", path: "/",
-    showOnPhones: false, createdBy: "cli", status: "unknown", lastChecked: T0, proxyUrl: "https://port-3.ports.[netting-host]/",
+    showOnPhones: false, createdBy: "cli", status: "unknown", lastChecked: T0, proxyUrl: portProxyUrl("port-3"),
   },
 ];

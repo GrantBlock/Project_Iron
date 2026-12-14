@@ -16,6 +16,9 @@ const ICONS = {
   send: <path d="M12 19V5M6 11l6-6 6 6" />,
   person: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6" />,
   back: <path d="M15 5l-7 7 7 7" />,
+  chevron: <path d="M9 5l7 7-7 7" />,
+  reload: <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />,
+  external: <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />,
   search: (
     <>
       <circle cx="11" cy="11" r="6" />

@@ -226,7 +226,10 @@ test.describe("ActionCards and composer", () => {
     });
   }
 
-  test("composer (until H6): send is off while empty; sending opens the Frag tab and posts nothing", async ({ page, request }) => {
+  // H6 supersedes: until H6 this test expected "sending opens the Frag tab and posts nothing". Since H6 the Home
+  // composer sends to the last-used session (default: the session with the latest activity) and then opens Frag.
+  // The full H6 flows (Note, Ask, photos, offline) are in h6-frag.spec.ts.
+  test("composer (H6 supersedes): send is off while empty; sending posts to the last-used session and opens the Frag tab", async ({ page, request }) => {
     await homeReady(page);
     await expect(tid(page, "composer-send")).toBeDisabled();
     await tid(page, "composer-input").fill("Checkout looks wrong on the phone");
@@ -234,8 +237,13 @@ test.describe("ActionCards and composer", () => {
     await tid(page, "composer-send").click();
     await expect.poll(async () => (await hoardState(page)).tab).toBe("frag");
     await expect(tid(page, "screen-frag")).toBeVisible();
+    // default mode is Ask: one message to sess-1 (seeded session with the latest activity), nothing to Jolt, no note
+    await expect
+      .poll(async () => (await fakeLog(request)).filter((r) => r.method === "POST" && /\/api\/v1\/frag\/sessions\/sess-1\/messages$/.test(r.url)).length)
+      .toBe(1);
     const log = await fakeLog(request);
-    expect(log.filter((r) => r.method === "POST" && /\/api\/v1\/(frag|jolt)\//.test(r.url)), "no Frag or Jolt write before H6").toEqual([]);
+    expect(log.filter((r) => r.method === "POST" && /\/api\/v1\/jolt\//.test(r.url)), "no Jolt write from the Home composer").toEqual([]);
+    expect(log.filter((r) => r.method === "POST" && /\/api\/v1\/frag\/sessions\/[^/]+\/notes$/.test(r.url)), "Ask posts no note").toEqual([]);
   });
 
   test("composer stays above the tab bar with every section filled, and the tab bar stays in view", async ({ page, request }) => {

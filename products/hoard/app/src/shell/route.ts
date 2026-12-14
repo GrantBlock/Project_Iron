@@ -4,7 +4,14 @@
 import { TABS, type Tab } from "./tabs";
 
 export const BASE = "/hoard/";
-export type Route = { tab: Tab; settings: boolean; /** S1a: the computer shown (Home stack). */ computer?: string };
+export type Route = {
+  tab: Tab;
+  settings: boolean;
+  /** S1a: the computer shown (Home stack). */
+  computer?: string;
+  /** S3 (H6): the Frag session whose thread is open (`/hoard/frag/<id>`). */
+  session?: string;
+};
 
 export function parseRoute(pathname: string): Route {
   const rest = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : "";
@@ -17,12 +24,20 @@ export function parseRoute(pathname: string): Route {
       return { tab: "home", settings: false };
     }
   }
+  if (first === "frag" && second) {
+    try {
+      return { tab: "frag", settings: false, session: decodeURIComponent(second) };
+    } catch {
+      return { tab: "frag", settings: false };
+    }
+  }
   const tab = (TABS as readonly string[]).includes(first) ? (first as Tab) : "home";
   return { tab, settings: false };
 }
 
-export function routePath({ tab, settings, computer }: Route): string {
+export function routePath({ tab, settings, computer, session }: Route): string {
   if (settings) return `${BASE}settings`;
   if (computer) return `${BASE}computers/${encodeURIComponent(computer)}`;
+  if (tab === "frag" && session) return `${BASE}frag/${encodeURIComponent(session)}`;
   return tab === "home" ? BASE : `${BASE}${tab}`;
 }
