@@ -2,6 +2,7 @@
 import { PHONE } from "../fixtures.mjs";
 import { httpError } from "../http.mjs";
 import { nextId } from "../state.mjs";
+import { ensureFolders } from "./joltFake.mjs";
 import { publicFile, sendPage } from "./lists.mjs";
 
 const now = () => new Date().toISOString();
@@ -97,7 +98,11 @@ export const joltRoutes = [
         throw httpError(400, "bad_request", "folder and a plain name are required");
       }
       const folder = b.folder.replace(/\/+$/, "");
-      if (!state.files.some((f) => f.kind === "folder" && f.path === folder)) throw httpError(404, "not_found", "no such folder");
+      // H5: missing folders under /Shared are created (the default photo folder /Shared/Hoard/Photos/YYYY-MM is new).
+      const parts = folder.split("/").slice(1);
+      if (!(folder === "/Shared" || folder.startsWith("/Shared/")) || parts.some((x) => !x || x === "." || x === "..")) {
+        throw httpError(404, "not_found", "no such folder");
+      }
       let bytes = null;
       let mime = /\.md$/i.test(b.name) ? "text/markdown" : "text/plain";
       if (b.uploadId !== undefined) {
@@ -107,6 +112,7 @@ export const joltRoutes = [
         bytes = state.rt.uploadBytes?.[up.id] ?? Buffer.alloc(0);
         mime = up.mime;
       }
+      ensureFolders(state, folder, PHONE);
       // Never overwrite: a taken name becomes "name (2).ext".
       let name = b.name;
       for (let i = 2; state.files.some((f) => f.path === `${folder}/${name}`); i++) {

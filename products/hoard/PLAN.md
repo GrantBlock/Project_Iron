@@ -31,6 +31,7 @@ SPEC: React, Vite, zod, Vitest, Playwright and a PWA plugin. Pre-approved (A; MI
 - H3: QR decoding in tests uses the QR payload string directly; camera QR scanning uses the browser `BarcodeDetector` where present, with paste/typing of the code as the fallback (no QR library) (A).
 - H5: PDF preview uses the browser's own viewer in a frame or Open/Download (no pdf.js) (A).
 - H8: Markdown preview renderer: `marked` (MIT) with HTML escaped, or an in-house renderer; Coder picks and records it here.
+  - 2026-12-14 (Coder, H5): **in-house** (`app/src/jolt/markdown.tsx`): it builds React elements, never an HTML string, so raw HTML is always text; no dependency added. H8 reuses it for the editor's Preview.
 - 2026-12-14 (Planner, H1): `@eslint/js`, `@types/node` (lint config and Node types for the fake server).
 Any other dependency: a row in `ISSUES.md` first.
 

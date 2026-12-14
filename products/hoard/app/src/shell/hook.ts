@@ -17,6 +17,8 @@ export type HoardState = {
   /** H3: paired with Netting; the device name (null when unpaired). Never the token. */
   paired: boolean;
   deviceName: string | null;
+  /** H5: the Jolt tab's folder, segment and upload queue (ids, states, progress; never names, clip text or EXIF). */
+  jolt: { path: string; segment: "files" | "clipboard"; uploads: { id: string; state: "queued" | "uploading" | "done" | "failed"; progress: number }[] };
 };
 /** `checkConnection` is a test hook (TEST-CONTRACT H3): run the connection check now. */
 export type HoardHook = { state: () => HoardState; checkConnection: () => Promise<void> };
@@ -34,7 +36,7 @@ export function useHoardHook(state: HoardState, checkConnection: () => Promise<v
   const check = useRef(checkConnection);
   check.current = checkConnection;
   useEffect(() => {
-    const hook: HoardHook = { state: () => ({ ...latest.current, outbox: { ...latest.current.outbox } }), checkConnection: () => check.current() };
+    const hook: HoardHook = { state: () => ({ ...latest.current, outbox: { ...latest.current.outbox }, jolt: { ...latest.current.jolt, uploads: latest.current.jolt.uploads.map((u) => ({ ...u })) } }), checkConnection: () => check.current() };
     window.__hoard = hook;
     return () => {
       if (window.__hoard === hook) delete window.__hoard;
