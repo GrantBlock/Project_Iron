@@ -4,11 +4,11 @@ Updated 2026-12-14 by Irileth (Planner): **Run 1 started 09:51Z** on `burst/run`
 
 ## Run 1 session 1 — stop note (Irileth, Planner)
 
-Session 2026-12-14 09:51Z – [stop time] (Mon 3:51 AM – [stop] Central), in parallel with Distill and Hoard (tonight only). Branch `burst/run`; draft pull request [PR link] `burst/run` → `development` (Grant merges). Loop per task: Lydia (Tester, Sonnet) wrote the tests first → Hrongar (Coder, Opus 5.5) built → Farengar (Reviewer, Sonnet) reviewed → Lydia retested; one branch per task, squash-merged by the Planner. Board and numbers in `PROGRESS.md`; every review in `reviews/`, every build and retest report in `reports/`.
+Session 2026-12-14 09:51Z – 11:25Z (Mon 3:51 – 5:25 AM Central), in parallel with Distill and Hoard (tonight only). Branch `burst/run`; draft pull request [PR link] `burst/run` → `development` (Grant merges). Loop per task: Lydia (Tester, Sonnet) wrote the tests first → Hrongar (Coder, Opus 5.5) built → Farengar (Reviewer, Sonnet) reviewed → Lydia retested; one branch per task, squash-merged by the Planner. Board and numbers in `PROGRESS.md`; every review in `reviews/`, every build and retest report in `reports/`.
 
-**Result: the whole board B01–B12 is Done** (Must B01–B08, B12; Stretch B09–B11). [B13 status]
+**Result: the whole board B01–B12 is Done** (Must B01–B08, B12; Stretch B09–B11). After the board, the Planner added **B13** (`Draft (not yet approved by Grant):` polish made only of defects logged by this run's reviews and retests); it went through the same loop and is Done. The session then stopped starting tasks: everything left needs Grant's answers (below), and no further board task exists.
 
-Last full run on `burst/run` (B12 merge): Vitest 293/293, browser e2e 66/66 (twice), Electron e2e 4/4, lint and build clean, no dev token in the build output, 0 outbound calls in the Electron run. A11: Week with 500 runs renders in 332–521 ms; Month steps mean 143–169 ms. A12: browser and Electron network checks pass. A13: no `pnpm ref` harness yet; `pnpm shots` screenshots in `reports/B12/` and an eye review (ISSUES 23).
+Last full run on `burst/run` itself (after the B13 merge, Planner check): Vitest 297/297, browser e2e 76/76, Electron e2e 6/6, lint and build clean, no dev token in the build output, 0 outbound calls in the Electron run. A11: Week with 500 runs renders in 332–521 ms; Month steps mean 143–169 ms. A12: browser and Electron network checks pass. A13: no `pnpm ref` harness yet; `pnpm shots` screenshots in `reports/B12/` and an eye review (ISSUES 23).
 
 **Acceptance (SPEC) on the run branch against the fake Netting server:** A1–A9 pass, A10 (CalDAV layer) pass against the fake's CalDAV (no Radicale here, ISSUES 6), A11 pass, A12 pass (Linux; Windows firewall check in `TESTER-NOTES.md`), A13 partial (no reference harness), A14 pass (contract tests). Windows rows wait for Grant's PC.
 
@@ -21,7 +21,8 @@ Last full run on `burst/run` (B12 merge): Vitest 293/293, browser e2e 66/66 (twi
 6. **Contract additions (Draft):** integration calls `POST /api/integrations/{jolt,shatter,distill}/…` (ISSUES 4), `x-netting-now` clock header and live `hello` (ISSUES 18), Send to Distill body and "Open full log" as a large tail (ISSUES 14). Netting core needs the same.
 7. **Fonts:** Geist is not loaded (the design system pulls it from Google Fonts); ship local font files? (ISSUES 7)
 8. **Review overrule:** the fixture's GitHub links point at this public repository, as SPEC asks (ISSUES 10).
-9. **Planner-approved test changes** (each logged): B05 counts runs + predicted occurrences (ISSUES 13) and an unused variable (15); B08 a bad `ts` in the spec (19); B12 an unused import (24); B13 moves the Electron e2e fake into the test fixture.
+9. **Planner-approved test changes** (each logged): B05 counts runs + predicted occurrences (ISSUES 13) and an unused variable (15); B08 a bad `ts` in the spec (19); B12 an unused import (24); B13 moves the Electron e2e fake into the test fixture (25).
+11. **B13 follow-ups:** sticky lane headers, initials on narrow blocks (ISSUES 25). Approve B13 itself (a Planner-added Draft ticket).
 10. **Still to do for Burst:** a `pnpm ref` harness with agreed reference shots (ISSUES 23); the prototype's Week planner/Action list/Year boards are beyond SPEC's views (ISSUES 5); real Netting core endpoints, ingestion adapters, Radicale, port `[burst-port]` (O11).
 
 
@@ -88,7 +89,7 @@ Run 1 = **view-only** Burst against a Netting API contract + fake Netting server
 | O13 | Answered (Grant 2026-12-12): mauve-gray `#8F8793`, icon set in `design/app-icons/Burst/` (white-on-mauve, black-on-transparent; Draft until Grant marks it complete) |
 | O14 | After the prototype (now in `products/netting/desktop/apps/burst/`); runs from the queue, last (item 7), off hours |
 
-Run setup above is replaced by the queue rules (`docs/run-queue.md`): branch `burst/run` cut from Grant's newest session branch; Planner and Coder Opus 5.5, Tester and Reviewer Sonnet; 9:00 PM – 9:00 AM Central, no new task after 8:30 AM. The run creates `PLAN.md`, `PROGRESS.md` and `tickets/B01.md`–`B12.md` at its start.
+Run setup below is replaced by the queue rules (`docs/run-queue.md`): branch `burst/run` cut from Grant's newest session branch; Planner and Coder Opus 5.5, Tester and Reviewer Sonnet; 9:00 PM – 9:00 AM Central, no new task after 8:30 AM. The run creates `PLAN.md`, `PROGRESS.md` and `tickets/B01.md`–`B12.md` at its start.
 
 ### Run setup (filled when scheduled)
 
