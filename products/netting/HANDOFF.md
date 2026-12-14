@@ -165,12 +165,28 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 
 ## Run setup (filled when the queue starts it)
 
+- **Parked 2026-12-14 (session 1)** at the 5-hour usage limit (Opus coders stopped about 6:10 AM Central); this close-out ran at about 9:00 AM after a worker restart, so no task work after 7:00 AM. **On `netting/run`:** NT01–NT07, NT09, NT13 (748 tests, build green). **Review passed, waiting for the squash:** NT10, NT14, NT15 (their branches). **Open:** NT08 (r2 tests in, fix not started), NT11 and NT12 (tests in, partial WIP builds, unreviewed), NT16, then Run 1b V1–V9. **Resume:** squash NT10, NT14, NT15 into `netting/run` (conflicts only in `ISSUES.md`/`TEST-CONTRACT.md`: keep both, renumber), then NT08 r2, NT11, NT12, NT16. Two local stashes on the old container (an aborted NT04 squash, an unfinished NT10 squash) hold nothing that isn't on the branches.
+- **Started 2026-12-14 11:27Z (Monday 5:27 AM Central)** by Irileth (Planner), session "Netting core Run 1 — session 1", tonight in parallel with Distill and Hoard (Grant 2026-12-13); park by 7:00 AM Central. `netting/run` cut from `claude/wizardly-mccarthy-8aivw6` (5b28856) with `distill/run`, `hoard/run`, `burst/run` merged in. Tickets, `PLAN.md`, `PROGRESS.md`, `ISSUES.md`, `TESTER-NOTES.md` cut at the start.
+
 - Brief: `SPEC.md`; tickets cut at the start; board in `PROGRESS.md`; plan in `PLAN.md`.
 - Queue rules (`docs/run-queue.md`): 9:00 PM – 9:00 AM Central, no new task after 8:30 AM, park and push at a usage limit. Planner and Coder Opus 5.5, Tester and Reviewer Sonnet.
 - Branch: `netting/run`, cut from Grant's newest session branch (this one or newer). Task branches `netting/NT<nn>-<slug>` and `netting/V<n>-<slug>`. One draft pull request into `development` at the end of 1a and of 1b. Grant merges.
 - Task loop: Lydia tests first → Hrongar builds → Farengar reviews (two rounds at most) → Lydia retests; Blocked after two failed Coder cycles.
 - The run never edits another product's folder; contract suites for the apps live in `packages/netting-api/`.
 - Starting state: `products/netting/` holds `README.md`, `VOICE.md`, this file, `SPEC.md` and the `desktop/` prototype; no Netting code.
+
+### For Grant — Run 1a (A) defaults used (Grant 2026-12-13: use the defaults for now; details in `ISSUES.md`)
+
+- SQLite is Node's built-in `node:sqlite`; HTTP is Fastify 5; one pnpm workspace in `products/netting/` (ISSUES 1, 2).
+- `packages/netting-api` and `packages/netting-client` at the repo root, started from Hoard's draft; Hoard keeps its own copy until its Netting change run (3).
+- Electron is not installed or launched in the cloud; Electron build is a Windows check (4).
+- Egress is default-deny: only the Claude and OpenAI API hosts, and a `local` AI service only on loopback or the tailnet (NT15, Planner).
+- Copied third-party code keeps its own licence header (the Jolt clip filter stays Apache-2.0 inside core) (17).
+- Event backlog keeps the newest 1000 events; heartbeat 15 s; `Last-Event-ID` above the newest means "from now" (15).
+- Uploaded HTML/SVG and other active types are downloaded as attachments, never shown inline; uploads expire after 24 h; 20 open uploads per user (19–21).
+- Windows folder roots are normalised on the Agent as `/c/Users/…` before core checks them (18).
+- Desktop app: no separate launcher (D2); D5 first-run, D7 conflict window not built yet; D8 This PC and Remote are placeholders (13, 14).
+- The host `.deb` doesn't yet ship the core and speech programs; NT16 makes that a precondition of the NA1 host check.
 
 ## Grant: test after the run
 
