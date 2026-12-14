@@ -3,7 +3,7 @@
 // Test controls under /__test (no token). See CONTRACT-B02.md.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { RunEventSchema, RunStatusSchema } from "../src/model/index.ts";
+import { RunEventSchema, RunStatusSchema, expandOccurrences } from "../src/model/index.ts";
 import type { Run, RunEvent } from "../src/model/index.ts";
 import { fixture, FIXTURE_NOW } from "./fixture.ts";
 
@@ -171,7 +171,18 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
     if (path === "/api/devices") return send(res, 200, fixture.devices);
     if (path === "/api/agents") return send(res, 200, fixture.agents);
     if (path === "/api/schedules") return send(res, 200, fixture.schedules);
-    if (path === "/api/occurrences") return send(res, 200, []); // B03 fills it
+    if (path === "/api/occurrences") {
+      // Same code as the app (B03): planned occurrences of the fixture schedules in [from, to).
+      const from = q.get("from");
+      const to = q.get("to");
+      if (!from || !to || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return send(res, 400, { error: "from and to must be dates" });
+      const agent = q.get("agent");
+      const device = q.get("device");
+      const occ = expandOccurrences(fixture.schedules, { from, to }).filter(
+        (o) => (!agent || o.agentId === agent) && (!device || o.deviceId === device),
+      );
+      return send(res, 200, occ);
+    }
     if (path === "/api/conflicts") return send(res, 200, []); // B09 fills it
     if (path === "/api/runs") {
       const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
