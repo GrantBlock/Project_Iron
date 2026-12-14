@@ -11,8 +11,8 @@ import { HttpError, type Clock, type Scope } from "../identity";
 import type { PublishInput } from "../events";
 import { FilesError } from "../files/store";
 
-export const SESSION_KINDS = ["shatter", "frag"] as const; // voice is reserved for Run 1b (A)
-type Kind = (typeof SESSION_KINDS)[number];
+export const SESSION_KINDS = ["shatter", "frag"] as const; // client kinds; `voice` is core-created only (V7)
+type Kind = (typeof SESSION_KINDS)[number] | "voice";
 const ITEM_FIELDS = ["messages", "notes", "shots"] as const;
 type ItemField = (typeof ITEM_FIELDS)[number];
 const ITEM_FIELD: Record<string, ItemField> = { message: "messages", note: "notes", shot: "shots" };
@@ -237,6 +237,7 @@ export function createSessions(deps: SessionsDeps) {
     app.put<{ Params: { id: string }; Querystring: { merge?: string } }>("/api/v1/sessions/:id", { bodyLimit: ROUTE_BODY_LIMIT }, async (req, reply) => {
       const c = need(req, "sessions");
       const r = load(c.userId, req.params.id);
+      if (r.kind === "voice") throw new HttpError(403, "forbidden", "Voice session records are written by core only");
       const env = (req.body ?? {}) as { body?: unknown; scope?: unknown; changedAt?: unknown };
       if (typeof env !== "object" || Array.isArray(env)) throw bad("Invalid request");
       checkScope(env.scope);
@@ -350,5 +351,23 @@ export function createSessions(deps: SessionsDeps) {
     }
   }
 
-  return { register };
+  /** V7: core-created `voice` records (ownerApp frag, scope shared). Clients cannot create or PUT them. */
+  const voice = {
+    newId: () => `ses-${randomUUID()}`,
+    create(c: { userId: string; deviceId: string }, id: string, body: Body): { id: string; version: number } {
+      const t = now();
+      db().prepare(`INSERT INTO sessions (id, user_id, kind, owner_app, scope, owner_device, shared_id, version, created_ms, modified_ms, body, times)
+        VALUES (?, ?, 'voice', 'frag', 'shared', ?, NULL, 1, ?, ?, ?, ?)`)
+        .run(id, c.userId, c.deviceId, t, t, JSON.stringify(body), JSON.stringify({ f: {}, i: {} }));
+      emit({ user_id: c.userId, id }, "session.updated", { version: 1 });
+      return { id, version: 1 };
+    },
+    update(userId: string, id: string, body: Body): { version: number } {
+      const r = load(userId, id);
+      if (r.kind !== "voice") throw bad("Not a voice session");
+      return { version: save(r, body, JSON.parse(r.times) as Times, now()).version };
+    },
+  };
+
+  return { register, voice };
 }
