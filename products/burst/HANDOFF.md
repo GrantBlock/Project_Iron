@@ -1,6 +1,6 @@
 # Burst — Run 1 Starting Handoff (planning, not scheduled)
 
-Updated 2026-12-12 by the plan chat (Grant). **Nothing built yet. O1–O14 answered with the recommended defaults (Grant 2026-12-12), with the icon and the mauve-gray `#8F8793` (O13) sent. Board approved; ready for the run queue (item 7).** Proposed home `products/burst/` in `project_iron`; spec in `SPEC.md` (this folder). Board B01 to B12 Not started. Nothing blocked.
+Updated 2026-12-14 by Irileth (Planner): **Run 1 started 09:51Z** on `burst/run`; run files `PLAN.md`, `PROGRESS.md`, `ISSUES.md`, `TESTER-NOTES.md`, `tickets/B01–B12` created. Earlier: updated 2026-12-12 by the plan chat (Grant). **Nothing built yet. O1–O14 answered with the recommended defaults (Grant 2026-12-12), with the icon and the mauve-gray `#8F8793` (O13) sent. Board approved; ready for the run queue (item 7).** Proposed home `products/burst/` in `project_iron`; spec in `SPEC.md` (this folder). Board B01 to B12 Not started. Nothing blocked.
 
 ### Board (Draft, not yet approved by Grant)
 
@@ -73,7 +73,7 @@ Run setup above is replaced by the queue rules (`docs/run-queue.md`): branch `bu
 - Scheduled: [date, time Central] · Planner Opus 5.5, Coder Opus 5.5, Reviewer Opus 5.5, Tester Opus 5.5 (standard since 2026-12-09).
 - Branch: `burst/run-1`, cut from `development`; task branches `task/B01-*` onward; one draft pull request into `development` at the end. Grant merges.
 - Pre-run check: push access confirmed and "ready" posted on issue #2 before the run (dev plan, 2026-11-15).
-- Start (UTC): [filled by the run] · Stop starting new tasks 4 h 15 min after the start or at the first usage warning.
+- Start (UTC): 2026-12-14 09:51Z (Mon 3:51 AM Central), Burst Run 1 session 1, in parallel with Distill and Hoard (tonight only). Stop starting tasks 6:45 AM Central; park by 7:00 AM (replaces the 4 h 15 min rule) · Stop starting new tasks 4 h 15 min after the start or at the first usage warning.
 - Starting state: nothing in `products/burst/` beyond this file and `SPEC.md`; Collide shell at the current `development` head.
 - Rules: Collide SPEC "Rules of engagement" and the task loop (Coder → Reviewer → Tester, two review rounds, Blocked after two failed Coder cycles) apply unchanged, with `burst/run-1` as the integration branch.
 
