@@ -1,27 +1,50 @@
-# Burst — Run 1 Starting Handoff (planning, not scheduled)
+# Burst — Run 1 Handoff
 
 Updated 2026-12-14 by Irileth (Planner): **Run 1 started 09:51Z** on `burst/run`; run files `PLAN.md`, `PROGRESS.md`, `ISSUES.md`, `TESTER-NOTES.md`, `tickets/B01–B12` created. Earlier: updated 2026-12-12 by the plan chat (Grant). **Nothing built yet. O1–O14 answered with the recommended defaults (Grant 2026-12-12), with the icon and the mauve-gray `#8F8793` (O13) sent. Board approved; ready for the run queue (item 7).** Proposed home `products/burst/` in `project_iron`; spec in `SPEC.md` (this folder). Board B01 to B12 Not started. Nothing blocked.
 
-### Board (Draft, not yet approved by Grant)
+## Run 1 session 1 — stop note (Irileth, Planner)
+
+Session 2026-12-14 09:51Z – [stop time] (Mon 3:51 AM – [stop] Central), in parallel with Distill and Hoard (tonight only). Branch `burst/run`; draft pull request [PR link] `burst/run` → `development` (Grant merges). Loop per task: Lydia (Tester, Sonnet) wrote the tests first → Hrongar (Coder, Opus 5.5) built → Farengar (Reviewer, Sonnet) reviewed → Lydia retested; one branch per task, squash-merged by the Planner. Board and numbers in `PROGRESS.md`; every review in `reviews/`, every build and retest report in `reports/`.
+
+**Result: the whole board B01–B12 is Done** (Must B01–B08, B12; Stretch B09–B11). [B13 status]
+
+Last full run on `burst/run` (B12 merge): Vitest 293/293, browser e2e 66/66 (twice), Electron e2e 4/4, lint and build clean, no dev token in the build output, 0 outbound calls in the Electron run. A11: Week with 500 runs renders in 332–521 ms; Month steps mean 143–169 ms. A12: browser and Electron network checks pass. A13: no `pnpm ref` harness yet; `pnpm shots` screenshots in `reports/B12/` and an eye review (ISSUES 23).
+
+**Acceptance (SPEC) on the run branch against the fake Netting server:** A1–A9 pass, A10 (CalDAV layer) pass against the fake's CalDAV (no Radicale here, ISSUES 6), A11 pass, A12 pass (Linux; Windows firewall check in `TESTER-NOTES.md`), A13 partial (no reference harness), A14 pass (contract tests). Windows rows wait for Grant's PC.
+
+### For Grant (all (A) defaults stay in use until you answer; Grant 2026-12-13)
+1. **Try it on Windows 11:** `TESTER-NOTES.md` "Windows 11 checks for Grant" (start, Week times, lanes, run detail buttons, restart restores settings, Calendars toggle, live updates, GitHub links open in the browser, no outbound calls in a firewall log, the `file:` check on a packaged build).
+2. **Conflict rules (O7 details):** account window 5 h with a 180 run-minute budget, "heavy" = Iron and Claude Code runs, business-hours info also on Frag and Netting runs (ISSUES 21); `Event.busy` for "personal event marked busy" (ISSUES 9).
+3. **Hook script (O3):** Claude Code's Stop fires after every turn, so a run ends at the first turn (A). Use SessionEnd for the end instead? (B11 report, `hooks/README.md`)
+4. **Libraries (SPEC said `cron-parser` + `rrule`, `tsdav`, `ws`):** the run wrote small in-house versions instead (cron/RRULE over `Intl`, CalDAV REPORT + iCalendar parser, WebSocket in the fake), so no new dependency was added (ISSUES 11, 20; B08 report). Approve, or ask for the libraries.
+5. **Views:** predicted planned/missed blocks for schedules with no run (ISSUES 12); viewer zone fixed to Central until a setting exists; Local hides predicted blocks (ISSUES 17); Week → Day date rule, Month counts grey days (ISSUES 16); no personal events in Month (ISSUES 20); "this device" default = first device Netting lists (ISSUES 17).
+6. **Contract additions (Draft):** integration calls `POST /api/integrations/{jolt,shatter,distill}/…` (ISSUES 4), `x-netting-now` clock header and live `hello` (ISSUES 18), Send to Distill body and "Open full log" as a large tail (ISSUES 14). Netting core needs the same.
+7. **Fonts:** Geist is not loaded (the design system pulls it from Google Fonts); ship local font files? (ISSUES 7)
+8. **Review overrule:** the fixture's GitHub links point at this public repository, as SPEC asks (ISSUES 10).
+9. **Planner-approved test changes** (each logged): B05 counts runs + predicted occurrences (ISSUES 13) and an unused variable (15); B08 a bad `ts` in the spec (19); B12 an unused import (24); B13 moves the Electron e2e fake into the test fixture.
+10. **Still to do for Burst:** a `pnpm ref` harness with agreed reference shots (ISSUES 23); the prototype's Week planner/Action list/Year boards are beyond SPEC's views (ISSUES 5); real Netting core endpoints, ingestion adapters, Radicale, port `[burst-port]` (O11).
+
+
+### Board (approved 2026-12-12; status after Run 1 session 1)
 
 Run 1 = **view-only** Burst against a Netting API contract + fake Netting server (SPEC "Run 1 scope vs later"). B01–B08 are must-haves; B09–B10 are stretch; B12 always runs last.
 
 | ID | Task | Acceptance (SPEC) | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| B01 | Scaffold `products/burst/app` from the Collide shell: rename, Burst icon (draft), mauve-gray accent, Local/Shared | A1 | — | Not started |
-| B02 | API contract: zod types for Device, Agent, Schedule, Run, RunEvent, OutputRef, Conflict; fake Netting server with fixture week (all 4 agent kinds, a DST change, one overlap per conflict rule) | A14 | B01 | Not started |
-| B03 | Occurrence expansion (cron + RRULE + tz) and missed/parked rules, unit-tested on a fake clock | A2, A6 | B02 | Not started |
-| B04 | Week view: hour grid, now-line, block states, side-by-side overlap | A2 | B03 | Not started |
-| B05 | Day and Month views; Lanes by agent and by device | A2, A3 | B04 | Not started |
-| B06 | Left sidebar: mini month, filters (kind, agent, device, status, Conflicts), Local/Shared; saved in `settings.json` | A4 | B04 | Not started |
-| B07 | Run detail panel: times, schedule in words, next 5, log tail, outputs (Jolt), Open in Shatter, Send to Distill, GitHub links | A7, A8 | B04 | Not started |
-| B08 | Live status over `WS /api/live` with back-fill on reconnect | A5 | B02, B04 | Not started |
-| B09 | Conflict rules engine (shared module, for Netting core later) + badges + Conflicts list | A9 | B03, B06 | Not started |
-| B10 | Personal events layer from CalDAV (read-only), only if O4 = a | A10 | B04 | Not started |
-| B11 | Claude Code hook script (SessionStart/Stop → Netting Agent → `POST /api/run-events`), tested against the fake server, only if O3 says so | contract test | B02 | Not started |
-| B12 | Handoff: this file, perf check (A11), network check (A12), screenshot diff (A13), Windows checks in `TESTER-NOTES.md` | A11–A13 | All attempted | Not started |
+| B01 | Scaffold `products/burst/app` from the Collide shell: rename, Burst icon (draft), mauve-gray accent, Local/Shared | A1 | — | Done 2026-12-14 |
+| B02 | API contract: zod types for Device, Agent, Schedule, Run, RunEvent, OutputRef, Conflict; fake Netting server with fixture week (all 4 agent kinds, a DST change, one overlap per conflict rule) | A14 | B01 | Done 2026-12-14 |
+| B03 | Occurrence expansion (cron + RRULE + tz) and missed/parked rules, unit-tested on a fake clock | A2, A6 | B02 | Done 2026-12-14 |
+| B04 | Week view: hour grid, now-line, block states, side-by-side overlap | A2 | B03 | Done 2026-12-14 |
+| B05 | Day and Month views; Lanes by agent and by device | A2, A3 | B04 | Done 2026-12-14 |
+| B06 | Left sidebar: mini month, filters (kind, agent, device, status, Conflicts), Local/Shared; saved in `settings.json` | A4 | B04 | Done 2026-12-14 |
+| B07 | Run detail panel: times, schedule in words, next 5, log tail, outputs (Jolt), Open in Shatter, Send to Distill, GitHub links | A7, A8 | B04 | Done 2026-12-14 |
+| B08 | Live status over `WS /api/live` with back-fill on reconnect | A5 | B02, B04 | Done 2026-12-14 |
+| B09 | Conflict rules engine (shared module, for Netting core later) + badges + Conflicts list | A9 | B03, B06 | Done 2026-12-14 |
+| B10 | Personal events layer from CalDAV (read-only), only if O4 = a | A10 | B04 | Done 2026-12-14 |
+| B11 | Claude Code hook script (SessionStart/Stop → Netting Agent → `POST /api/run-events`), tested against the fake server, only if O3 says so | contract test | B02 | Done 2026-12-14 |
+| B12 | Handoff: this file, perf check (A11), network check (A12), screenshot diff (A13), Windows checks in `TESTER-NOTES.md` | A11–A13 | All attempted | Done 2026-12-14 |
 
-### For Grant
+### For Grant before Run 1 (done 2026-12-12)
 
 - **Answer O1–O14** (below). The Planner turns the answers into dated lines in `docs/agentic-dev-plan.md` and cuts `tickets/B01.md` onward.
 - **Provide:** the Burst icon files and the mauve-gray hex (the tokens you mentioned did not arrive in this chat, O13); the Burst prototype from the prototype chat (the build reference, as for Jolt, Hoard and Distill).
