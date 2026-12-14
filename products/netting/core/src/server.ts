@@ -11,6 +11,7 @@ import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { createDevices, migrateDevices } from "./devices/registry";
+import { createClips, migrateClips } from "./clips/clips";
 
 export interface CoreOptions {
   dataDir: string;
@@ -69,6 +70,7 @@ export function createCore(opts: CoreOptions): Core {
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
   devices.register(app);
+  createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -100,6 +102,7 @@ export function createCore(opts: CoreOptions): Core {
       migrate(db);
       ensureAiTables(db);
       migrateDevices(db);
+      migrateClips(db);
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();

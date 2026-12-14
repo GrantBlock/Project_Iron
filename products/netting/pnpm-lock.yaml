@@ -80,6 +80,9 @@ importers:
 
   app:
     dependencies:
+      '@netting/client':
+        specifier: workspace:*
+        version: link:../../../packages/netting-client
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -123,6 +126,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.8
         version: 11.3.8
+      '@netting/api':
+        specifier: workspace:*
+        version: link:../../../packages/netting-api
       fastify:
         specifier: ^5.4.0
         version: 5.12.9
