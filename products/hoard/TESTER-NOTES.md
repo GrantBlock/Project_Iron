@@ -28,3 +28,11 @@ Cloud: lint, build, 22 Vitest, 29 e2e pass (390x844, 360x800, fake server). Phon
 Cloud: lint, build, 202 Vitest (incl. soak and review-r1), 35 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
 - [ ] Airplane mode: add a note in Hoard (it shows as pending), then reconnect; the note is sent once and appears once on a PC (no duplicate)
 - [ ] After a session on a flaky network (walk between Wi-Fi and mobile data for a few minutes), the fail2ban log on the host shows no ban for the phone
+
+### H3 (retest, Lydia)
+Cloud: lint, build, 223 Vitest, 109 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Install and trust the Netting CA on iOS (Settings > General > About > Certificate Trust Settings) and on Android (install as CA certificate); Hoard step 2 turns green
+- [ ] Scan the dashboard QR with the phone camera (step 3); where the browser has no BarcodeDetector, typing the code works
+- [ ] Pair in 6 steps or fewer from first opening Hoard to Home showing Online
+- [ ] Revoke the phone in the dashboard; the next action in Hoard returns to Pair
+- [ ] Settings > Forget this phone asks first, then returns to Pair
