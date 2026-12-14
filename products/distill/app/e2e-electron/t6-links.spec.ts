@@ -189,7 +189,7 @@ test("[T6-4][T6-6][T6-7] index and tag counts match the files after scripted edi
     // typed in the app
     await openNote(page, LOCAL_ID, "Daily/2026-12-11.md");
     await typeAtEnd(page, "\nSee [[Nowhere again]] #fresh");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowUp"); // the caret leaves the line
     // other programs, through the real watcher: create, change, delete, move a folder's note
     c.write("plant", "Ghost note.md", "---\naliases: [Spook]\n---\n# Ghost note\n\n#ghost\n");
     c.write("shop", "Printers/Filament.md", "# Filament\n\nPLA. #shop #fresh [[Spook]] [[Nothing here]]\n");

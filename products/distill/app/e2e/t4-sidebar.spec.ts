@@ -353,6 +353,8 @@ test.describe("rename, delete, trash", () => {
       expect(was, p).toContain("[[Pump skid notes B]]");
       expect(was.replace("[[Pump skid notes B]]", "[[Pump skid notes]]"), p).toBe(p === "Index.md" ? INDEX : CONVEYOR);
     }
+    // ISSUES 48 tightening: every write of the rename went to one of the two linking notes, nothing else.
+    for (const o of (await f.ops()).filter((x) => x.op === "write")) expect([LOCAL.id + ":Index.md", LOCAL.id + ":Projects/Conveyor retrofit.md"]).toContain(`${o.library}:${o.path}`);
     expect((await sb(page)).selected).toBe("lib-local:Projects/Pump skid notes B.md");
   });
 

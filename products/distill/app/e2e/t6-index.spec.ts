@@ -137,7 +137,7 @@ test.describe("[T6-6] the index rebuilt from scratch equals the one kept up to d
     // 1. a link to nothing and a tag, typed into a note
     await openNote(page, LOCAL, "Daily/2026-12-11.md");
     await typeAtEnd(page, "\nSee [[Nowhere again]] #fresh");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowUp"); // the caret leaves the line, so its link is drawn rendered
     // 2. another program creates the note a link was waiting for
     await f.external(LOCAL, "Ghost note.md", "---\naliases: [Spook]\n---\n# Ghost note\n\nWaiting since the start. #ghost\n");
     // 3. another program edits a Shared note
@@ -150,7 +150,7 @@ test.describe("[T6-6] the index rebuilt from scratch equals the one kept up to d
     await page.keyboard.press("Control+n");
     await expect(editor(page)).toBeFocused();
     await page.keyboard.insertText("# Brand new\n\n[[Brand new two]] #fresh");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowUp"); // the caret leaves the line, so its link is drawn rendered
     await expect.poll(async () => (await f.notes(LOCAL)).concat(await f.notes(SHOP), await f.notes(SHARED)).some((p) => p.endsWith("Brand new.md")), { timeout: 5000 }).toBe(true);
     await expect.poll(async () => (await activeTab(page))?.dirty, { timeout: 5000 }).toBe(false);
 

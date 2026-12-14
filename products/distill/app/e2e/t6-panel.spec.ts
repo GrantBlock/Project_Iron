@@ -175,7 +175,7 @@ test.describe("Backlinks", () => {
     await expect(rows(page)).toHaveCount(12, { timeout: 5000 });
     await openNote(page, LOCAL, "Projects/Standup.md");
     await typeAtEnd(page, "\nAlso [[Pump skid notes#Spacing rules|gap]].");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowUp"); // the caret leaves the line
     await expect.poll(async () => (await f.text(LOCAL, "Projects/Standup.md")) ?? "", { timeout: 5000 }).toContain("[[Pump skid notes#Spacing rules|gap]]");
     await page.getByTestId("tab").filter({ hasText: "Pump skid notes" }).first().click();
     await expect(rows(page)).toHaveCount(13, { timeout: 5000 });
@@ -255,7 +255,7 @@ test.describe("Tags and Properties of the note", () => {
     expect(now).toContain("tags: [conveyor, triumph]");
     await openNote(page, LOCAL, "Index.md");
     await typeAtEnd(page, "\nShort alias: [[CR]]");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowUp"); // the caret leaves the line, so its link is drawn rendered
     await expect(editor(page).locator('[data-wikilink]:text-is("CR")')).toHaveCount(1);
     await expect(editor(page).locator('[data-wikilink][data-unresolved="true"]')).toHaveCount(1, { timeout: 5000 }); // Ghost note only
   });

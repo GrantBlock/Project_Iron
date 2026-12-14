@@ -92,7 +92,7 @@ test.describe("[T6-1] links resolve in the editor", () => {
     // From a note in a folder: the folder.
     await openNote(page, LOCAL, "Archive/Old plan.md");
     await typeAtEnd(page, " [[Brand new]]");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowUp"); // the caret leaves the line, so its link is drawn rendered
     await expect(unresolved(page)).toHaveCount(1);
     expect((await clickLink(page, "Brand new")).path).toBe("Archive/Brand new.md");
     await expect.poll(() => f.has(LOCAL, "Archive/Brand new.md")).toBe(true);
@@ -305,6 +305,7 @@ test.describe("[T6-3] renaming a note updates links in every note of its library
     const f = await boot(page);
     await ready(page);
     await f.clearOps();
+    await folderRow(page, LOCAL, "zeta").scrollIntoViewIfNeeded();
     await noteRow(page, LOCAL, PUMP).dragTo(folderRow(page, LOCAL, "zeta"));
     await expect(item(page, LOCAL, "zeta/Pump skid notes.md")).toBeVisible();
     await expect.poll(() => f.text(LOCAL, "Index.md"), { timeout: 10_000 }).toBe(indexText({ folder: "zeta" }));
@@ -363,6 +364,7 @@ test.describe("[T6-3] renaming a note updates links in every note of its library
     const f = await boot(page);
     await ready(page);
     await f.clearOps();
+    await libHeader(page, SHARED).scrollIntoViewIfNeeded();
     await noteRow(page, LOCAL, "Line 3 guides.md").dragTo(libHeader(page, SHARED));
     await page.getByTestId("confirm-dialog").getByRole("button", { name: "Share", exact: true }).click();
     await expect(item(page, SHARED, "Line 3 guides.md")).toBeVisible();
