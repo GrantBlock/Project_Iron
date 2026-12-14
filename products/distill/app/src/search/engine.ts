@@ -107,24 +107,16 @@ function dayOf(v: unknown): string | null {
 function derive(path: string, bytes: Uint8Array, text: string): Derived {
   const note = parseNote(bytes);
   const plain = text.startsWith("﻿") ? text.slice(1) : text;
-  let aliases: string[] = [];
-  let tags: string[] = [];
-  let headings: string[] = [];
-  try {
-    aliases = parseAliases(note).filter((a) => typeof a === "string");
-  } catch {
-    aliases = [];
-  }
-  try {
-    tags = [...new Set(collectTags(note).map((t) => t.toLowerCase()))];
-  } catch {
-    tags = [];
-  }
-  try {
-    headings = parseHeadings(note).map((h) => h.text);
-  } catch {
-    headings = [];
-  }
+  const safe = <T,>(fn: () => T[]): T[] => {
+    try {
+      return fn();
+    } catch {
+      return [];
+    }
+  };
+  const aliases = safe(() => parseAliases(note).filter((a) => typeof a === "string"));
+  const tags = safe(() => [...new Set(collectTags(note).map((t) => t.toLowerCase()))]);
+  const headings = safe(() => parseHeadings(note).map((h) => h.text));
   return { title: titleOf(note, path), aliases, tags, headings, day: dayOf(note.frontMatter?.updated), bodyOffset: Math.max(0, plain.length - note.body.length) };
 }
 

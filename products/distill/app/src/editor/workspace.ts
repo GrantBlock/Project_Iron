@@ -462,8 +462,11 @@ export class Workspace {
   /** Once more after layout: the first scroll of a fresh view can come before its lines are measured. */
   private scrollLater(pos: number) {
     const v = this.view;
+    const id = this.activeId;
     requestAnimationFrame(() => {
-      if (v && this.view === v && pos <= v.state.doc.length) v.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      // T7: the view may have been mounted again meanwhile (React's dev double mount): scroll the one that is there now.
+      const now = this.view;
+      if (now && (now === v || this.activeId === id) && pos <= now.state.doc.length) now.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
     });
   }
   private flushScroll(tab: Tab) {

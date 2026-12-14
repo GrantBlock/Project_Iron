@@ -12,12 +12,15 @@ import type { Platform } from "./platform/types";
 import { Sidebar } from "./sidebar/sidebar";
 import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, setIndexSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { ACCENT, report, setIndexSource, setSearchSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
 import { RightPanel } from "./shell/RightPanel";
 import { setInAppConflictWindow } from "./platform/jolt";
 import { ConflictWindow } from "./sync/ConflictWindow";
 import { SyncController } from "./sync/controller";
 import type { SyncSnapshot } from "./sync/types";
+import { QuickOpen } from "./search/QuickOpen";
+import { SearchService } from "./search/service";
+import "./search/search.css";
 
 /** How often the libraries (and so a Shared host's status) are asked again (A: an offline host shows within 10 s). */
 const LIBRARY_POLL_MS = 4000;
@@ -36,9 +39,20 @@ export function App({ platform, kind }: AppProps) {
   const ws = useMemo(() => new Workspace(platform, kind === "desktop"), [platform, kind]);
   const sb = useMemo(() => new Sidebar(platform, ws), [platform, ws]);
   const sc = useMemo(() => new SyncController(platform, ws), [platform, ws]);
+  const search = useMemo(() => {
+    const s = new SearchService(platform, ws, {
+      recent: () => sb.info().recent,
+      createTarget: () => sb.createTarget(),
+      expandLeft: () => setLeft("expanded"),
+      notice: (t) => sb.showNotice(t),
+    });
+    sb.search = s;
+    return s;
+  }, [platform, ws, sb]);
   useSyncExternalStore(ws.subscribe, ws.getVersion);
   useSyncExternalStore(sb.subscribe, sb.getVersion);
   useSyncExternalStore(sc.subscribe, sc.getVersion);
+  useSyncExternalStore(search.subscribe, search.getVersion);
   sb.sync();
   const libraries = ws.libraries;
   const active = ws.active;
@@ -56,14 +70,18 @@ export function App({ platform, kind }: AppProps) {
     const offTabs = setTabsSource(() => ws.info());
     const offSidebar = setSidebarSource(() => sb.info());
     const offIndex = setIndexSource(() => ws.index.counts());
+    const offSearch = setSearchSource(() => search.state());
+    // T7: the search index (cache, then the files); the web build has no libraries (T13).
+    if (kind === "desktop") search.start();
     const poll = kind === "desktop" ? setInterval(() => void ws.refreshLibraries(), LIBRARY_POLL_MS) : undefined;
     return () => {
       offTabs();
       offSidebar();
       offIndex();
+      offSearch();
       if (poll) clearInterval(poll);
     };
-  }, [ws, sb, kind]);
+  }, [ws, sb, kind, search]);
 
   useEffect(() => {
     // T8: the sync snapshot and the conflict window (the in-app one stands in for Jolt's, ISSUES 8).
@@ -96,7 +114,7 @@ export function App({ platform, kind }: AppProps) {
       let done = true;
       if (k === "n" && !e.shiftKey) sb.newNote();
       else if (k === "k" && !e.shiftKey) sb.quickOpen();
-      else if (k === "f" && e.shiftKey) sb.search();
+      else if (k === "f" && e.shiftKey) sb.openSearch();
       else if (k === "e" && !e.shiftKey) ws.toggleView();
       else if (e.key === "Tab") ws.cycle(e.shiftKey ? -1 : 1);
       else if (k === "t" && e.shiftKey) void ws.reopen();
@@ -147,7 +165,7 @@ export function App({ platform, kind }: AppProps) {
   const activeConflict = active ? sc.conflictOf(active.library, active.path) : null;
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state() });
 
   const setTheme = (theme: Theme) => {
     savePref("theme", theme);
@@ -172,6 +190,7 @@ export function App({ platform, kind }: AppProps) {
           {left === "expanded" && (
             <SidebarView
               sb={sb}
+              search={search}
               footer={
                 <button type="button" className="side-link" aria-haspopup="dialog" aria-expanded={appearance} onClick={() => setAppearance((a) => !a)}>
                   Appearance
@@ -240,6 +259,9 @@ export function App({ platform, kind }: AppProps) {
         <span className="grow" />
         <span>{version ? `Distill ${version}` : "Distill"}</span>
       </footer>
+      <div className={`quick-layer ${left}`}>
+        <QuickOpen search={search} />
+      </div>
       {sc.window && <ConflictWindow key={sc.window.seq} req={sc.window.req} answer={sc.window.answer} />}
       {appearance && (
         <div className="dialog" role="dialog" aria-label="Appearance">

@@ -20,6 +20,19 @@ interface Lib {
   counter: number;
 }
 
+/**
+ * T7: what the full-text index (src/search/service.ts) follows: every note's bytes as this index reads them, moves, the
+ * libraries list, a library read in full, a library gone.
+ */
+export interface IndexFeed {
+  note(library: string, path: string, bytes: Uint8Array | null): void;
+  move(library: string, from: string, to: string): void;
+  listed(libraries: LibraryView[]): void;
+  /** A library was read in full; `paths` = the notes this index now holds for it. */
+  loaded(library: string, paths: string[]): void;
+  gone(library: string): void;
+}
+
 const isNote = (p: string) => /\.md$/i.test(p) && !p.split("/").some((s) => s.startsWith(".") || /\.assets$/i.test(s));
 
 export class AppIndex {
@@ -35,7 +48,15 @@ export class AppIndex {
   private listed = false;
   private listOk = true;
 
+  /** T7: the full-text index's feed. */
+  feed: IndexFeed | null = null;
+
   constructor(private platform: Platform) {}
+
+  /** T7: every library this index holds has been read once (a first build is over). */
+  allLoaded(): boolean {
+    return this.listed && [...this.libs.values()].every((l) => l.loaded);
+  }
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -137,11 +158,24 @@ export class AppIndex {
     this.listOk = true;
     // A library that left the list is forgotten (an unreachable one keeps its index until it is back).
     const ids = new Set(libraries.map((l) => l.id));
-    for (const id of [...this.libs.keys()]) if (!ids.has(id)) this.libs.delete(id);
+    for (const id of [...this.libs.keys()])
+      if (!ids.has(id)) {
+        this.libs.delete(id);
+        this.feed?.gone(id);
+      }
     for (const id of [...this.lastOwn.keys()]) if (!ids.has(id)) this.lastOwn.delete(id);
     for (const l of libraries) {
-      if (!l.reachable) continue;
       let lib = this.libs.get(l.id);
+      if (!l.reachable) {
+        // T7: a Shared library whose host is down lists the notes of T8's cache, and `read` answers from it: read once, so a
+        // start with the host down still has them to search (the links still count only reachable libraries).
+        if (!lib && l.notes.length > 0) {
+          lib = { id: l.id, index: createLinkIndex(), loaded: false, loading: true, seq: new Map(), counter: 0 };
+          this.libs.set(l.id, lib);
+          void this.load(lib, l.notes.filter(isNote));
+        }
+        continue;
+      }
       if (!lib) {
         lib = { id: l.id, index: createLinkIndex(), loaded: false, loading: true, seq: new Map(), counter: 0 };
         this.libs.set(l.id, lib);
@@ -154,12 +188,14 @@ export class AppIndex {
       for (const p of have) if (!want.has(p)) this.set(lib, p, null);
       for (const p of want) if (!have.has(p)) void this.read(lib, p);
     }
+    this.feed?.listed(libraries);
     this.emit();
   }
   private async load(lib: Lib, paths: string[]) {
     await eachLimited(paths, READ_CONCURRENCY, (p) => this.read(lib, p));
     lib.loading = false;
     lib.loaded = true;
+    if (this.libs.get(lib.id) === lib) this.feed?.loaded(lib.id, lib.index.notes().map((n) => n.path));
     this.emit();
   }
   /** A newer update of `path` settles it now: any read still under way for it is dropped. */
@@ -178,11 +214,13 @@ export class AppIndex {
     if (lib.seq.get(path) !== mine) return;
     lib.seq.delete(path);
     lib.index.update(path, bytes);
+    if (this.libs.get(lib.id) === lib) this.feed?.note(lib.id, path, bytes);
     this.emit();
   }
   private set(lib: Lib, path: string, bytes: Uint8Array | null) {
     this.settle(lib, path);
     lib.index.update(path, bytes);
+    if (this.libs.get(lib.id) === lib) this.feed?.note(lib.id, path, bytes);
     this.emit();
   }
   touch(library: string) {
@@ -209,6 +247,7 @@ export class AppIndex {
       this.settle(a, from);
       this.settle(a, to);
       a.index.move(from, to);
+      this.feed?.move(fromLib, from, to);
       this.emit();
       return;
     }

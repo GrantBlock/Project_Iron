@@ -7,6 +7,8 @@ import type { LibraryView } from "../platform/types";
 import { visibleRows } from "../index/tags";
 import { noteStem, sidebarKey, splitSidebarKey } from "./model";
 import { GROUP_LOCAL, GROUP_SHARED, type Sidebar, type TreeItem } from "./sidebar";
+import { SearchPanel } from "../search/SearchPanel";
+import type { SearchService } from "../search/service";
 import "./sidebar.css";
 
 const badge = (l: LibraryView) => (
@@ -359,11 +361,10 @@ function TrashDialog({ sb }: { sb: Sidebar }) {
   );
 }
 
-/** T6: every tag of the reachable libraries as a tree with note counts; a click lists the notes (A until T7's Search). */
+/** T6: every tag of the reachable libraries as a tree with note counts; a click opens the Search panel with that tag (T7). */
 function TagsList({ sb }: { sb: Sidebar }) {
   const tree = sb.index.tagTree();
   const rows = visibleRows(tree, (t) => sb.isTagOpen(t));
-  const results = sb.tagFilter ? sb.index.notesWithTag(sb.tagFilter) : null;
   return (
     <div className={`side-tags${sb.tagsOpen ? " open" : ""}`}>
       <h2 className="label" data-testid="tags-heading">
@@ -378,13 +379,13 @@ function TagsList({ sb }: { sb: Sidebar }) {
       ) : (
         <div className="tag-tree" data-testid="tag-tree" role="tree" aria-label="Tags">
           {rows.map(({ node, depth }) => (
-            <div key={node.tag} className="tag-row" data-testid="tag-row" data-tag={node.tag} data-depth={depth} role="treeitem" aria-selected={sb.tagFilter === node.tag} style={{ paddingLeft: `calc(var(--space-3) * ${depth})` }}>
+            <div key={node.tag} className="tag-row" data-testid="tag-row" data-tag={node.tag} data-depth={depth} role="treeitem" aria-selected={false} style={{ paddingLeft: `calc(var(--space-3) * ${depth})` }}>
               {node.children.length > 0 ? (
                 <button type="button" className="tag-toggle" data-testid="tag-toggle" aria-expanded={sb.isTagOpen(node.tag)} aria-label={`${sb.isTagOpen(node.tag) ? "Collapse" : "Expand"} ${node.tag}`} onClick={() => sb.toggleTagOpen(node.tag)} />
               ) : (
                 <span className="tag-toggle-space" aria-hidden="true" />
               )}
-              <button type="button" className={`tag-label${sb.tagFilter === node.tag ? " active" : ""}`} data-testid="tag-label" title={`#${node.tag}`} onClick={() => sb.clickTag(node.tag)}>
+              <button type="button" className="tag-label" data-testid="tag-label" title={`#${node.tag}`} onClick={() => sb.clickTag(node.tag)}>
                 {node.name}
               </button>
               <span className="tag-count" data-testid="tag-count">
@@ -394,24 +395,14 @@ function TagsList({ sb }: { sb: Sidebar }) {
           ))}
         </div>
       )}
-      {sb.tagsOpen && results && (
-        <ul className="tag-results" data-testid="tag-results" aria-label={`Notes tagged #${sb.tagFilter}`}>
-          {results.map((r) => (
-            <li key={`${r.library}:${r.path}`}>
-              <button type="button" className="tag-result" data-testid="tag-result" data-library={r.library} data-path={r.path} title={r.path} onClick={() => sb.openNote(r.library, r.path)}>
-                {r.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
 
 /** The part of the left column under the top row; the footer buttons come from the shell (`footer`). */
-export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) {
+export function SidebarView({ sb, footer, search }: { sb: Sidebar; footer: ReactNode; search: SearchService }) {
   useSyncExternalStore(sb.subscribe, sb.getVersion);
+  useSyncExternalStore(search.subscribe, search.getVersion);
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape" && sb.escape()) {
@@ -439,7 +430,7 @@ export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) 
           <span className="grow">Quick open</span>
           <kbd>Ctrl K</kbd>
         </button>
-        <button type="button" className="side-link" onClick={() => sb.search()}>
+        <button type="button" className="side-link" aria-pressed={search.panelOpen} onClick={() => sb.toggleSearch()}>
           Search
         </button>
       </div>
@@ -453,6 +444,10 @@ export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) 
           )}
         </p>
       )}
+      {search.panelOpen ? (
+        <SearchPanel search={search} />
+      ) : (
+        <>
       <div className="side-scroll">
         <section className="side-section" data-testid="sidebar-recent">
           <h2 className="label">Recent</h2>
@@ -480,6 +475,8 @@ export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) 
         </div>
       </div>
       <TagsList sb={sb} />
+        </>
+      )}
       <div className="col-foot">
         {footer}
         <button type="button" className="side-link" aria-haspopup="dialog" onClick={() => void sb.openTrash()}>
