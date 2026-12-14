@@ -1,0 +1,472 @@
+/* Shell layout: the designengineering.ai-style mobile shell rebuilt with Hoard's tokens (design/screens/Home.dc.html).
+   Sizes of text are in rem so they follow the user's text size; widths flex and wrap so 200 % text at 360 px wide
+   never scrolls sideways. Touch targets are at least 44 px. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--surface-page);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-wrap: anywhere;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- shell frame ---- */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 540px;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  background: var(--surface-app);
+  overflow: hidden;
+}
+
+.shell__main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- MobileHeader ---- */
+
+.mobile-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 20px 4px;
+}
+
+.mobile-header__mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.mobile-header__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 2px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.status-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--status-unknown);
+}
+
+.avatar-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: none;
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+
+/* ---- screens ---- */
+
+.screen {
+  padding: 0 20px 24px;
+}
+
+.home-heading {
+  margin: 20px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Two columns (the gold hero card and a stack of two) while they fit; one column when text is large. */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  grid-auto-rows: minmax(var(--touch), auto);
+  gap: 10px 12px;
+  margin-top: 14px;
+}
+
+/* ---- ActionCard ---- */
+
+.action-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 6.75rem;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  text-align: left;
+}
+
+.action-card__top {
+  display: contents;
+}
+
+.action-card__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--accent-bright);
+}
+
+.action-card__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.action-card__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.action-card__label {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.action-card--hero {
+  grid-row: span 2;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 14.25rem;
+  padding: 18px;
+  border: none;
+  border-radius: var(--radius-l);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.action-card--hero .action-card__top {
+  display: flex;
+  justify-content: space-between;
+}
+
+.action-card--hero .action-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border-color: rgba(255, 255, 255, 0.35);
+  color: inherit;
+}
+
+.action-card__go {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.action-card--hero .action-card__eyebrow {
+  font-family: var(--font-sans);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: inherit;
+}
+
+.action-card--hero .action-card__label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: inherit; /* solid white: AA contrast on the gold (review r1) */
+}
+
+/* ---- empty states and Settings ---- */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 28px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+
+.empty-state__icon {
+  color: var(--accent-bright);
+}
+
+.empty-state__title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.empty-state__body {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  margin-top: 12px;
+  padding: 0 12px 0 6px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--accent-bright);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* ---- MobileComposer: the light island ---- */
+
+.composer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 0;
+}
+
+.composer__context {
+  padding-left: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.composer__island {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 64px;
+  padding: 8px;
+  border-radius: var(--radius-l);
+  background: var(--island);
+  color: var(--island-text);
+  box-shadow: var(--island-shadow);
+}
+
+.composer__modes {
+  flex: none;
+  display: flex;
+  padding: 3px;
+  border-radius: var(--radius-s);
+  background: var(--island-track);
+}
+
+.composer__mode {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 3px 10px 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--island-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.composer__mode[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.composer__input {
+  flex: 1 1 6rem;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 3px 4px 0;
+  border: none;
+  background: none;
+  color: var(--island-text);
+  font-size: 1rem;
+}
+
+.composer__input:focus-visible {
+  outline: none;
+}
+
+.composer__island:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.composer__input::placeholder {
+  color: #6b6b72;
+}
+
+.composer__icon-button,
+.composer__send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 14px;
+}
+
+.composer__icon-button {
+  width: var(--touch);
+  height: var(--touch);
+  background: transparent;
+  color: var(--island-muted);
+}
+
+.composer__send {
+  margin-left: auto;
+  background: var(--accent);
+  color: #fff;
+}
+
+.composer__send:disabled {
+  background: var(--island-idle);
+  cursor: default;
+}
+
+/* ---- TabBar ---- */
+
+.tab-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  min-height: 68px;
+  margin: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+}
+
+.tab-bar__tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 6px 2px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text-muted);
+  overflow: hidden;
+}
+
+.tab-bar__tab[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+
+.tab-bar__label {
+  max-width: 100%;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  overflow-wrap: normal;
+}
+
+@media (prefers-color-scheme: light) {
+  .action-card,
+  .tab-bar {
+    border-color: var(--border);
+  }
+}

@@ -1,0 +1,52 @@
+// The fake Netting server (`pnpm fake`, and Playwright's webServer). Stands in for https://[netting-host] on
+// localhost (ISSUES 3): GET /api/v1/* from the in-memory state, /__fake/* for tests, and the production build under
+// /hoard/. Listens on HOARD_FAKE_PORT (default 4318) on the loopback addresses only (127.0.0.1 and ::1), so
+// `localhost` and later `<port-id>.ports.localhost` reach it.
+import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+import { sendError } from "./http.mjs";
+import { createRouter } from "./router.mjs";
+import { routes } from "./routes/index.mjs";
+import { freshState } from "./state.mjs";
+import { createStatic } from "./static.mjs";
+
+const BASE = "/hoard/";
+
+/** Build the request handler; exported so tests or later tasks can mount it in-process. */
+export function createFake({ distDir = fileURLToPath(new URL("../dist", import.meta.url)) } = {}) {
+  const ctx = { state: freshState() };
+  const route = createRouter(routes, ctx);
+  const serveStatic = createStatic(distDir, BASE);
+  /** @type {import("node:http").RequestListener} */
+  const handler = async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://fake.invalid");
+    if (await route(req, res, url)) return;
+    if (serveStatic(req, res, url)) return;
+    if (url.pathname === "/") {
+      res.writeHead(302, { location: BASE }).end();
+      return;
+    }
+    sendError(res, 404, "not_found", `${req.method} ${url.pathname}`);
+  };
+  return { ctx, handler };
+}
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (isMain) {
+  const port = Number(process.env.HOARD_FAKE_PORT ?? 4318);
+  const { handler } = createFake();
+  let listening = 0;
+  for (const host of ["127.0.0.1", "::1"]) {
+    const server = createServer(handler);
+    server.on("error", (e) => {
+      // A box without IPv6 loopback still serves on 127.0.0.1.
+      if (host === "::1" && (e.code === "EADDRNOTAVAIL" || e.code === "EAFNOSUPPORT")) return;
+      console.error(`fake: ${host}:${port}: ${e.message}`);
+      process.exit(1);
+    });
+    server.listen(port, host, () => {
+      listening += 1;
+      if (listening === 1) console.log(`fake Netting server on http://localhost:${port} (app at ${BASE})`);
+    });
+  }
+}
