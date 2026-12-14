@@ -165,7 +165,8 @@ export default function App() {
   }, [s.paired, navigate]);
 
   // AI rule (PLAN fold-in): with no host reachable Ask is removed and the composer is on Note.
-  const askAvailable = !offline;
+  // Until the first check has answered (connection "unknown") no host is known to be reachable either (review r1).
+  const askAvailable = reachable;
   const fragMode = askAvailable ? frag.mode : "note";
   const fragTarget = targetSession(frag);
 

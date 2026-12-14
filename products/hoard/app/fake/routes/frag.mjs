@@ -136,6 +136,26 @@ const ISO = (v) => typeof v === "string" && !Number.isNaN(Date.parse(v));
 /** @type {import("../router.mjs").Route[]} */
 export const fragControlRoutes = [
   {
+    // H6 r1 (Coder): the server forgets its event log, so a resumed stream gets nothing it missed (a lost frag.done).
+    method: "POST",
+    path: "/__fake/events/forget",
+    handle: ({ state, json }) => {
+      state.rt.events.length = 0;
+      json(200, { ok: true });
+    },
+  },
+  {
+    // H6 r1 (Coder): the stored bytes of a completed upload (to check what left the phone, e.g. no GPS).
+    method: "GET",
+    path: "/__fake/uploads/:id/bytes",
+    handle: ({ state, params, res }) => {
+      const bytes = state.rt.uploadBytes?.[params.id];
+      if (!bytes) throw httpError(404, "not_found", "no completed upload with that id");
+      res.writeHead(200, { "content-type": "application/octet-stream", "content-length": bytes.length });
+      res.end(bytes);
+    },
+  },
+  {
     method: "POST",
     path: "/__fake/frag/sessions",
     handle: async ({ state, json, body }) => {

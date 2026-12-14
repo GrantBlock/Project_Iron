@@ -5,11 +5,14 @@
 // - Note: photos and text go into the outbox as one `note` item (photos upload first, then the note); it shows at
 //   once as `pending` and turns into the server's FragItem (`sent`) when the outbox confirms it. Offline it waits.
 // - Ask: photos upload through H2 uploads, then POST .../messages (idempotency key); the answer streams as frag.delta
-//   (text kept per session) and lands once as an item at frag.done.
+//   (text kept per answer item id, so two answers in one session never mix) and lands once as an item.
+// - A stream ends at `frag.done`, or when a re-read of its thread (every SSE (re)open) already holds the answer: the
+//   server's item replaces the partial text, so a lost `frag.done` never leaves a stuck or doubled answer (review r1).
+// - A failed note (refused by Netting) or Ask shows why, with Retry and Remove (review r1 nits).
 // - Last-used session: the thread open now, or the last opened or sent to (kv `frag/last`); none yet = the session
 //   with the latest activity once the list is loaded.
-import { FragItem, FragThread, type FragSession } from "@hoard/netting-api";
-import { forgetUpload, isTransient, uploadFile, type Client, type NotePayload, type Settled, type StreamState } from "@hoard/netting-client";
+import { FragItem, FragThread, type FragSession, type SseEvent } from "@hoard/netting-api";
+import { forgetUpload, isTransient, uploadFile, type Client, type NotePayload, type Settled, type StreamState, type UploadInput } from "@hoard/netting-client";
 import { appStorage, getClient } from "../client";
 import { session as pairing } from "../pairing/session";
 import type { PreparedPhoto } from "./photos";
@@ -29,7 +32,11 @@ export type LocalItem = {
   fromDevice: string;
   createdAt: string;
   state: "pending" | "failed";
+  /** Why it was not sent (failed only). */
+  error?: string;
 };
+/** An answer streaming now: its session and the text so far. Keyed by the answer's item id. */
+export type Stream = { sessionId: string; text: string };
 export type Thread = { session: FragSession | null; items: FragItem[]; asOf: number; fromCache: boolean; missing: boolean; loaded: boolean };
 export type FragData = {
   sessions: FragSession[] | null;
@@ -38,8 +45,8 @@ export type FragData = {
   locals: LocalItem[];
   /** Server ids of items this phone wrote (shown `sent`). */
   sent: Record<string, true>;
-  /** Answers streaming now, per session. */
-  streams: Record<string, { itemId: string; text: string }>;
+  /** Answers streaming now, by answer item id. */
+  streams: Record<string, Stream>;
   lastUsed: string | null;
   open: string | null;
   mode: FragMode;
@@ -89,33 +96,88 @@ export function mergeItems(items: FragItem[], add: FragItem[]): FragItem[] {
   return byTime([...m.values()]);
 }
 
-/** Session activity follows an item that landed in it. */
-function touchSession(sessionId: string, at: string) {
-  if (!data.sessions) return;
-  const s = data.sessions.find((x) => x.id === sessionId);
-  if (!s || s.updatedAt >= at) return;
-  set({ sessions: upsertSession(data.sessions, { ...s, updatedAt: at }) });
+/** Append a delta to its answer's stream (a new item id starts a new stream). */
+export function applyDelta(streams: Record<string, Stream>, d: { sessionId: string; itemId: string; delta: string }): Record<string, Stream> {
+  return { ...streams, [d.itemId]: { sessionId: d.sessionId, text: (streams[d.itemId]?.text ?? "") + d.delta } };
+}
+
+/** Drop the streams whose answer is now a real item (frag.done, or a re-read thread that holds it). */
+export function finishStreams(streams: Record<string, Stream>, itemIds: Iterable<string>): Record<string, Stream> {
+  let out = streams;
+  for (const id of itemIds) {
+    if (!(id in out)) continue;
+    if (out === streams) out = { ...streams };
+    delete out[id];
+  }
+  return out;
+}
+
+/** The streams of one session, oldest first. */
+export const streamsOf = (streams: Record<string, Stream>, sessionId: string) =>
+  Object.entries(streams)
+    .filter(([, x]) => x.sessionId === sessionId)
+    .map(([itemId, x]) => ({ itemId, text: x.text }));
+
+function touched(sessions: FragSession[] | null, sessionId: string, at: string): FragSession[] | null {
+  const s = sessions?.find((x) => x.id === sessionId);
+  if (!sessions || !s || s.updatedAt >= at) return sessions;
+  return upsertSession(sessions, { ...s, updatedAt: at });
+}
+
+function withItem(d: FragData, item: FragItem): Partial<FragData> {
+  const t = d.threads[item.sessionId];
+  return {
+    threads: t ? { ...d.threads, [item.sessionId]: { ...t, items: mergeItems(t.items, [item]) } } : d.threads,
+    sessions: touched(d.sessions, item.sessionId, item.createdAt),
+  };
+}
+
+/** What one Frag event changes (pure; unit-tested). */
+export function reduceEvent(d: FragData, e: SseEvent): Partial<FragData> | null {
+  switch (e.type) {
+    case "frag.session.updated":
+      return d.sessions ? { sessions: upsertSession(d.sessions, e.data) } : null;
+    case "frag.note.added": {
+      const patch = withItem(d, e.data);
+      // This phone's own pending note, back over SSE before the outbox confirmed it: show it once.
+      const mine = d.locals.find((l) => l.kind === "note" && l.state === "pending" && l.sessionId === e.data.sessionId && l.body === e.data.body && l.photos.length === e.data.attachments.length);
+      if (mine) return { ...patch, locals: d.locals.filter((l) => l !== mine), sent: { ...d.sent, [e.data.id]: true } };
+      return patch;
+    }
+    case "frag.delta":
+      return { streams: applyDelta(d.streams, e.data) };
+    case "frag.done":
+      return { ...withItem(d, e.data), streams: finishStreams(d.streams, [e.data.id]) };
+    default:
+      return null;
+  }
 }
 
 // ---- running state ----
 
 type Run = { client: Client; stop: () => void; threadSeq: Record<string, number> };
 let run: Run | null = null;
+/** Photos of Asks that failed (memory only), for Retry. */
+const askPhotos = new Map<string, UploadInput[]>();
 
 const deviceLabel = () => pairing.get().deviceName ?? "this phone";
 
-function addToThread(item: FragItem) {
-  const t = data.threads[item.sessionId];
-  if (!t) return;
-  set({ threads: { ...data.threads, [item.sessionId]: { ...t, items: mergeItems(t.items, [item]) } } });
-  if (!t.fromCache) void run?.client.cache.putJson(threadKey(item.sessionId), { session: t.session, items: mergeItems(t.items, [item]) }).catch(() => undefined);
+function cacheThread(sessionId: string) {
+  const t = data.threads[sessionId];
+  if (!t || t.fromCache || !t.loaded || !run) return;
+  void run.client.cache.putJson(threadKey(sessionId), { session: t.session, items: t.items }).catch(() => undefined);
 }
 
 /** A local item became the server's item. */
 function confirm(key: string, item: FragItem) {
-  set({ locals: data.locals.filter((l) => l.key !== key), sent: { ...data.sent, [item.id]: true } });
-  addToThread(item);
-  touchSession(item.sessionId, item.createdAt);
+  set({ locals: data.locals.filter((l) => l.key !== key), sent: { ...data.sent, [item.id]: true }, ...withItem(data, item) });
+  cacheThread(item.sessionId);
+}
+
+const failLocal = (key: string, error: string) => set({ locals: data.locals.map((l) => (l.key === key ? { ...l, state: "failed", error } : l)) });
+
+export function noteRefusal(code: string, photos: number): string {
+  return `Not sent: Netting refused ${photos ? "this note or one of its photos" : "this note"} (${code}). Nothing was posted.`;
 }
 
 function onSettled(s: Settled) {
@@ -126,7 +188,7 @@ function onSettled(s: Settled) {
     if (parsed.success) confirm(key, parsed.data);
     else set({ locals: data.locals.filter((l) => l.key !== key) });
   } else {
-    set({ locals: data.locals.map((l) => (l.key === key ? { ...l, state: "failed" } : l)) });
+    failLocal(key, noteRefusal(s.rejected.code, (s.item.payload as NotePayload).photos?.length ?? 0));
   }
 }
 
@@ -138,35 +200,15 @@ export function startFrag(client: Client = getClient()): () => void {
   const offEvents = client.events.subscribe(
     (e) => {
       if (run !== r) return;
-      switch (e.type) {
-        case "frag.session.updated":
-          if (data.sessions) set({ sessions: upsertSession(data.sessions, e.data) });
-          return;
-        case "frag.note.added":
-          addToThread(e.data);
-          touchSession(e.data.sessionId, e.data.createdAt);
-          return;
-        case "frag.delta": {
-          const cur = data.streams[e.data.sessionId];
-          const text = cur && cur.itemId === e.data.itemId ? cur.text + e.data.delta : e.data.delta;
-          set({ streams: { ...data.streams, [e.data.sessionId]: { itemId: e.data.itemId, text } } });
-          return;
-        }
-        case "frag.done": {
-          const streams = { ...data.streams };
-          if (streams[e.data.sessionId]?.itemId === e.data.id) delete streams[e.data.sessionId];
-          set({ streams });
-          addToThread(e.data);
-          touchSession(e.data.sessionId, e.data.createdAt);
-          return;
-        }
-        default:
-          return;
-      }
+      const patch = reduceEvent(data, e);
+      if (!patch) return;
+      set(patch);
+      if (e.type === "frag.note.added" || e.type === "frag.done") cacheThread(e.data.sessionId);
     },
     {
       onState: (s: StreamState) => {
-        // A (re)opened stream may have missed events: re-read what is shown.
+        // A (re)opened stream may have missed events (frag.done included): re-read what is shown, and every
+        // session with an answer still streaming, so the server's answer replaces a partial one.
         if (s === "open" && run === r) refreshAll();
       },
     },
@@ -193,11 +235,12 @@ export function stopFrag() {
   const r = run;
   run = null;
   r.stop();
+  askPhotos.clear();
   data = { ...EMPTY, open: data.open };
   for (const fn of [...listeners]) fn();
 }
 
-/** Notes still in the outbox (from before a reload) show as pending again. */
+/** Notes still in the outbox (from before a reload) show as pending (or failed) again. */
 async function restoreQueued(r: Run) {
   const queued = await r.client.outbox.list().catch(() => []);
   if (run !== r) return;
@@ -206,15 +249,17 @@ async function restoreQueued(r: Run) {
   for (const it of queued) {
     if (it.kind !== "note" || have.has(it.idempotencyKey)) continue;
     const p = it.payload as NotePayload;
+    const photos = p.photos ?? [];
     add.push({
       key: it.idempotencyKey,
       sessionId: p.sessionId,
       kind: "note",
       body: p.body,
-      photos: (p.photos ?? []).map((x) => x.name),
+      photos: photos.map((x) => x.name),
       fromDevice: deviceLabel(),
       createdAt: new Date(it.createdAt).toISOString(),
       state: it.state === "rejected" ? "failed" : "pending",
+      ...(it.state === "rejected" ? { error: noteRefusal(it.rejected?.code ?? "refused", photos.length) } : {}),
     });
   }
   if (add.length) set({ locals: [...add, ...data.locals] });
@@ -222,7 +267,9 @@ async function restoreQueued(r: Run) {
 
 function refreshAll() {
   void refreshSessions();
-  if (data.open) void loadThread(data.open);
+  const ids = new Set(Object.values(data.streams).map((x) => x.sessionId));
+  if (data.open) ids.add(data.open);
+  for (const id of ids) void loadThread(id);
 }
 
 /** Re-read the session list (the cached copy when Netting does not answer). */
@@ -239,7 +286,7 @@ export async function refreshSessions(): Promise<void> {
   }
 }
 
-/** Load a thread (Netting first, the cache when it does not answer). */
+/** Load a thread (Netting first, the cache when it does not answer). Answers it holds end their streams. */
 export async function loadThread(id: string): Promise<void> {
   const r = run;
   if (!r) return;
@@ -250,10 +297,12 @@ export async function loadThread(id: string): Promise<void> {
     const t = await r.client.request({ path: `/frag/sessions/${encodeURIComponent(id)}`, schema: FragThread, retries: 1 });
     if (!current()) return;
     const items = mergeItems(data.threads[id]?.items ?? [], t.items);
-    const entry = await r.client.cache.putJson(threadKey(id), { session: t.session, items: t.items }).catch(() => null);
-    if (!current()) return;
-    set({ threads: { ...data.threads, [id]: { session: t.session, items, asOf: entry?.asOf ?? Date.now(), fromCache: false, missing: false, loaded: true } } });
-    if (data.sessions) set({ sessions: upsertSession(data.sessions, t.session) });
+    set({
+      threads: { ...data.threads, [id]: { session: t.session, items, asOf: Date.now(), fromCache: false, missing: false, loaded: true } },
+      streams: finishStreams(data.streams, t.items.map((i) => i.id)),
+      ...(data.sessions ? { sessions: upsertSession(data.sessions, t.session) } : {}),
+    });
+    cacheThread(id);
   } catch (e) {
     if (!current()) return;
     if (isTransient(e)) {
@@ -297,33 +346,21 @@ export function hostBack() {
   refreshAll();
 }
 
-/** Send from a composer (thread or Home): a Note through the outbox, or an Ask straight to Netting. */
-export async function send(sessionId: string, mode: FragMode, text: string, prepared: PreparedPhoto[]): Promise<void> {
-  const r = run;
-  if (!r) return;
-  remember(sessionId);
-  const body = text.trim();
-  const key = r.client.core.newKey();
-  const local: LocalItem = {
-    key,
-    sessionId,
-    kind: mode === "note" ? "note" : "message",
-    body,
-    photos: prepared.map((p) => p.input.name),
-    fromDevice: deviceLabel(),
-    createdAt: new Date().toISOString(),
-    state: "pending",
-  };
-  set({ locals: [...data.locals, local] });
-  const fail = () => run === r && set({ locals: data.locals.map((l) => (l.key === key ? { ...l, state: "failed" } : l)) });
+const codeOf = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? "error");
+
+/** Ask: photos up first, then the message; the answer streams over SSE. */
+async function sendAsk(r: Run, local: LocalItem, photos: UploadInput[]) {
+  const { key, sessionId, body } = local;
+  const uploadIds: string[] = [];
   try {
-    const photos = prepared.map((p) => p.input);
-    if (mode === "note") {
-      await r.client.outbox.enqueue("note", { sessionId, body, photos }, { idempotencyKey: key });
-      return;
-    }
-    const uploadIds: string[] = [];
     for (const [i, p] of photos.entries()) uploadIds.push((await uploadFile(r.client, p, { key: `${key}:p${i}` })).uploadId);
+  } catch {
+    if (run !== r) return;
+    askPhotos.set(key, photos);
+    failLocal(key, "Not sent: a photo could not be uploaded. Nothing was posted.");
+    return;
+  }
+  try {
     const item = await r.client.request({
       method: "POST",
       path: `/frag/sessions/${encodeURIComponent(sessionId)}/messages`,
@@ -333,7 +370,73 @@ export async function send(sessionId: string, mode: FragMode, text: string, prep
     });
     for (let i = 0; i < photos.length; i++) void forgetUpload(r.client.storage, `${key}:p${i}`).catch(() => undefined);
     if (run === r) confirm(key, item);
-  } catch {
-    fail();
+  } catch (e) {
+    if (run !== r) return;
+    askPhotos.set(key, photos);
+    failLocal(key, isTransient(e) ? "Not sent: Netting did not answer." : `Not sent: Netting refused the message (${codeOf(e)}).`);
   }
+}
+
+/** Send from a composer (thread or Home): a Note through the outbox, or an Ask straight to Netting. */
+export async function send(sessionId: string, mode: FragMode, text: string, prepared: PreparedPhoto[]): Promise<void> {
+  const r = run;
+  if (!r) return;
+  remember(sessionId);
+  const photos = prepared.map((p) => p.input);
+  const local: LocalItem = {
+    key: r.client.core.newKey(),
+    sessionId,
+    kind: mode === "note" ? "note" : "message",
+    body: text.trim(),
+    photos: photos.map((p) => p.name),
+    fromDevice: deviceLabel(),
+    createdAt: new Date().toISOString(),
+    state: "pending",
+  };
+  set({ locals: [...data.locals, local] });
+  await dispatch(r, local, photos);
+}
+
+async function dispatch(r: Run, local: LocalItem, photos: UploadInput[]) {
+  if (local.kind === "message") return sendAsk(r, local, photos);
+  try {
+    await r.client.outbox.enqueue("note", { sessionId: local.sessionId, body: local.body, photos }, { idempotencyKey: local.key });
+  } catch {
+    if (run === r) failLocal(local.key, "Not sent: this phone could not save the note.");
+  }
+}
+
+/** The photos of a failed item, and remove it from wherever it waits (the outbox for notes). */
+async function takeFailed(r: Run, l: LocalItem): Promise<UploadInput[] | null> {
+  if (l.kind === "message") {
+    const photos = askPhotos.get(l.key) ?? [];
+    askPhotos.delete(l.key);
+    return photos;
+  }
+  const queued = (await r.client.outbox.list().catch(() => [])).find((it) => it.idempotencyKey === l.key);
+  if (!queued) return l.photos.length ? null : [];
+  await r.client.outbox.discard(queued.id).catch(() => false);
+  return (queued.payload as NotePayload).photos ?? [];
+}
+
+/** Send a failed note or Ask again (a new idempotency key: the old one may be tied to a refused upload). */
+export async function retry(key: string): Promise<void> {
+  const r = run;
+  const l = data.locals.find((x) => x.key === key && x.state === "failed");
+  if (!r || !l) return;
+  const photos = await takeFailed(r, l);
+  if (run !== r) return;
+  if (photos === null) return failLocal(key, "Not sent: its photos are no longer on this phone. Remove it and add them again.");
+  const next: LocalItem = { ...l, key: r.client.core.newKey(), state: "pending", error: undefined, createdAt: new Date().toISOString() };
+  set({ locals: [...data.locals.filter((x) => x.key !== key), next] });
+  await dispatch(r, next, photos);
+}
+
+/** Remove a failed note or Ask (nothing was posted). */
+export async function removeFailed(key: string): Promise<void> {
+  const r = run;
+  const l = data.locals.find((x) => x.key === key && x.state === "failed");
+  if (!r || !l) return;
+  await takeFailed(r, l);
+  if (run === r) set({ locals: data.locals.filter((x) => x.key !== key) });
 }

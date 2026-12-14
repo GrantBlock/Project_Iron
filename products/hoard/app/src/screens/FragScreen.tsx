@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { FragItem } from "@hoard/netting-api";
 import { Icon } from "../components/Icon";
-import { closeThread, fragStore, openThread, type FragData, type LocalItem } from "../frag/store";
+import { closeThread, fragStore, openThread, removeFailed, retry, streamsOf, type FragData, type LocalItem } from "../frag/store";
+import { Markdown } from "../jolt/markdown";
 import { asOfTime, whenText } from "../home/format";
 
 export type FragProps = {
@@ -64,7 +65,18 @@ function SessionList({ d, open, offline }: { d: FragData; open: (id: string) => 
   );
 }
 
-type Row = { key: string; kind: FragItem["kind"]; body: string; who: string; state?: "pending" | "sent" | "failed"; id?: string; attachments: { id?: string; name: string }[] };
+type Row = {
+  key: string;
+  kind: FragItem["kind"];
+  body: string;
+  who: string;
+  state?: "pending" | "sent" | "failed";
+  id?: string;
+  attachments: { id?: string; name: string }[];
+  /** Local items: the outbox/idempotency key (Retry, Remove) and why it failed. */
+  localKey?: string;
+  error?: string;
+};
 
 function who(kind: FragItem["kind"], from: string) {
   if (kind === "note") return `Note · from ${from}`;
@@ -80,7 +92,7 @@ function rows(d: FragData, id: string, deviceName: string | null): Row[] {
   });
   const local: Row[] = d.locals
     .filter((l: LocalItem) => l.sessionId === id)
-    .map((l) => ({ key: `local-${l.key}`, kind: l.kind, body: l.body, who: who(l.kind, l.fromDevice), state: l.state, attachments: l.photos.map((name) => ({ name })) }));
+    .map((l) => ({ key: `local-${l.key}`, localKey: l.key, error: l.error, kind: l.kind, body: l.body, who: who(l.kind, l.fromDevice), state: l.state, attachments: l.photos.map((name) => ({ name })) }));
   return [...server, ...local];
 }
 
@@ -89,13 +101,14 @@ function FragThread({ id, d, onBack, offline, deviceName }: { id: string; d: Fra
   const title = d.sessions?.find((s) => s.id === id)?.title ?? thread?.session?.title ?? "";
   const summary = thread?.session?.summary ?? d.sessions?.find((s) => s.id === id)?.summary;
   const list = rows(d, id, deviceName);
-  const stream = d.streams[id];
+  const streams = streamsOf(d.streams, id);
+  const streamLen = streams.reduce((n, x) => n + x.text.length, 0);
   const ref = useRef<HTMLDivElement>(null);
   // Opens at the newest item, and follows new items and the streaming answer.
   useLayoutEffect(() => {
     const main = ref.current?.closest(".shell__main");
     if (main) main.scrollTop = main.scrollHeight;
-  }, [list.length, stream?.text.length, id]);
+  }, [list.length, streamLen, streams.length, id]);
   const meta = thread?.fromCache || offline ? `Saved on this phone · as of ${asOfTime(thread?.asOf ?? null)}` : null;
   return (
     <div className="frag-thread" data-testid="frag-thread" ref={ref}>
@@ -138,19 +151,39 @@ function FragThread({ id, d, onBack, offline, deviceName }: { id: string; d: Fra
                 ))}
               </span>
             ) : null}
-            {r.body ? <div className="frag-item__body">{r.body}</div> : null}
+            {r.body ? (
+              <div className="frag-item__body frag-item__body--md">
+                <Markdown source={r.body} />
+              </div>
+            ) : null}
+            {r.state === "failed" && r.localKey ? (
+              <div className="frag-item__failed" role="alert">
+                <span data-testid="frag-item-error">{r.error ?? "Not sent."}</span>
+                <span className="frag-item__actions">
+                  <button type="button" className="frag-item__action" data-testid="frag-item-retry" onClick={() => void retry(r.localKey!)}>
+                    Retry
+                  </button>
+                  <button type="button" className="frag-item__action" data-testid="frag-item-remove" onClick={() => void removeFailed(r.localKey!)}>
+                    Remove
+                  </button>
+                </span>
+              </div>
+            ) : null}
           </li>
         ))}
-        {stream ? (
-          <li className="frag-item frag-item--answer" data-testid="frag-streaming" aria-live="polite">
+        {streams.map((x) => (
+          <li key={`stream-${x.itemId}`} className="frag-item frag-item--answer" data-testid="frag-streaming" data-item-id={x.itemId}>
             <span className="frag-item__who">Frag</span>
-            <div className="frag-item__body" data-testid="frag-streaming-text">
-              {stream.text}
+            <div className="frag-item__body" data-testid="frag-streaming-text" aria-live="off">
+              {x.text}
             </div>
           </li>
-        ) : null}
+        ))}
       </ol>
-      {thread && thread.loaded && list.length === 0 && !stream ? <p className="home-empty">Nothing in this session yet.</p> : null}
+      <p className="visually-hidden" role="status">
+        {streams.length ? "Frag is answering" : ""}
+      </p>
+      {thread && thread.loaded && list.length === 0 && !streams.length ? <p className="home-empty">Nothing in this session yet.</p> : null}
     </div>
   );
 }

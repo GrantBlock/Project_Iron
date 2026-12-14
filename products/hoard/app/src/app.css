@@ -1398,3 +1398,58 @@ a {
   color: var(--status-down);
   font-size: 0.8125rem;
 }
+
+.frag-item__body--md {
+  white-space: normal;
+}
+
+.frag-item__body--md > :first-child {
+  margin-top: 0;
+}
+
+.frag-item__body--md > :last-child {
+  margin-bottom: 0;
+}
+
+.frag-item__body--md pre {
+  overflow-x: auto;
+  max-width: 100%;
+  white-space: pre;
+}
+
+.frag-item__body--md h1,
+.frag-item__body--md h2,
+.frag-item__body--md h3 {
+  font-size: 1.0625rem;
+  margin: 0.4em 0;
+}
+
+.frag-item__failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(300px, 100%);
+  color: var(--status-down);
+  font-size: 0.8125rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.frag-item__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.frag-item__action {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 2px 12px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
