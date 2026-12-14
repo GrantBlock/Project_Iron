@@ -36,3 +36,10 @@ Cloud: lint, build, 223 Vitest, 109 e2e (1 skipped by design) pass against the f
 - [ ] Pair in 6 steps or fewer from first opening Hoard to Home showing Online
 - [ ] Revoke the phone in the dashboard; the next action in Hoard returns to Pair
 - [ ] Settings > Forget this phone asks first, then returns to Pair
+
+### H7 (retest, Lydia)
+Cloud: lint, build, 236 Vitest, 153 e2e (1 skipped by design) pass against the fake server; 2 failures are the known `h3r1-coder` hardcoded port 4318 (fixed on H5). Phone checks for Grant:
+- [ ] A dev server on a PC marked "Show on phones" in Shatter shows in Hoard Ports within 5 s and opens full screen in Hoard, and the same URL loads in Shatter
+- [ ] Live reload works on the phone (edit a file on the PC; the page in Hoard reloads, including over its WebSocket)
+- [ ] A frame-refusing app (X-Frame-Options DENY) shows the refused card and Open in browser opens it in the phone browser
+- [ ] Stop the dev server: the port's dot turns red in Hoard
