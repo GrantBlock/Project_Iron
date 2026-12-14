@@ -159,12 +159,12 @@ def register(app: FastAPI, voice: VoiceSessions):
         s, e = _find(sid)
         if e:
             return e
-        return {"sessionId": s.id, "mode": s.pipeline.mode, "state": "ended" if s.ended else "live",
+        return {"sessionId": s.id, "mode": s.pipeline.mode, "state": ("dropped" if s.pipeline.dropped else "ended") if s.ended else "live",
                 "currentIssueId": None, "answered": [], "deferred": []}
 
     @app.get("/voice/sessions/{sid}/audio")
     async def audio(sid: str):
-        """V7 (A): the finished Opus recording of an ended session, for core only (loopback). Served once, then deleted."""
+        """V7 (A): the Opus recording of an ended or dropped (partial) session, for core only (loopback). Served once, then deleted."""
         s, e = _find(sid)
         if e:
             return e

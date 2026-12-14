@@ -23,10 +23,15 @@ class Pipeline:
         self._reader: asyncio.Task | None = None
         self._reply: asyncio.Task | None = None
         self._ended = False
+        self._dropped = False  # V7 r2: the transport went away without /end
 
     @property
     def ended(self) -> bool:
         return self._ended
+
+    @property
+    def dropped(self) -> bool:
+        return self._dropped
 
     # --- lifecycle -------------------------------------------------------------------------------
     async def start(self):
@@ -72,6 +77,7 @@ class Pipeline:
                     await self._on_mark(ev.get("mark"))
         finally:
             if not self._ended:
+                self._dropped = True  # V7 r2: no /end came first; the partial recording stays on the transport
                 self._reader = None
                 await self.end()
 

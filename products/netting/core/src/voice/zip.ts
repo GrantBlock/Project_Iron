@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // V7: a minimal zip writer for the Frag `.jolt` (deflate via node:zlib, no dependency). Stands in for
 // `@netting/jolt-format`, which is not resolvable from core yet (swap later, see reports/V7-build.md).
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 const TABLE = (() => {
   const t = new Uint32Array(256);
@@ -48,4 +48,25 @@ export function zip(entries: Array<{ name: string; data: Buffer }>, at: number):
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
   end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
   return Buffer.concat([...local, cd, end]);
+}
+
+/** V7 r2: reads back the entries of a zip this writer made (stored and deflate), e.g. earlier audio legs of a `.jolt`. */
+export function unzip(buf: Buffer): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  let end = -1;
+  for (let i = buf.length - 22; i >= 0; i--) if (buf.readUInt32LE(i) === 0x06054b50) { end = i; break; }
+  if (end < 0) throw new Error("not a zip");
+  const n = buf.readUInt16LE(end + 10);
+  let p = buf.readUInt32LE(end + 16);
+  for (let k = 0; k < n; k++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("bad central directory");
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20);
+    const nlen = buf.readUInt16LE(p + 28), elen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nlen).toString("utf8");
+    const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
+    const data = buf.subarray(start, start + csize);
+    out.set(name, method === 0 ? Buffer.from(data) : inflateRawSync(data));
+    p += 46 + nlen + elen + clen;
+  }
+  return out;
 }

@@ -97,14 +97,14 @@ describe("V7 resume after a dropped call", () => {
     expect(tr).toContain("Merge today"); expect(tr).toContain("Which licence?");   // the transcript spans both calls
   });
 
-  it("the audio of both calls ends up in assets/ (A: audio.opus plus audio-2.opus, or one joined file); none is lost", async () => {
+  it("the audio of both calls ends up in assets/ (A: audio-1.opus and audio-2.opus); none is lost", async () => {
     const s = await dropped();
     const sid = await s.start({ resumeFrom: s.id });
     await s.turnOn(sid)("");
     await s.end(sid);
     const { files } = await readJoltAt(s.e, s.m.token, JOLT);
     const audio = [...files.keys()].filter((k) => k.startsWith("assets/") && k.endsWith(".opus"));
-    expect(audio).toContain("assets/audio.opus");
+    expect(audio).toContain("assets/audio-1.opus"); expect(audio).toContain("assets/audio-2.opus");   // V7 r2: two legs, two assets
     expect(s.e.speech.audioCalls.length).toBeGreaterThanOrEqual(1);
   });
 

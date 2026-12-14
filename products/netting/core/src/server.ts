@@ -27,7 +27,7 @@ import { registerVoiceIssues } from "./voice/issuesRoute";
 import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
 import { createSpeech } from "./voice/speech";
 import { createTranscribe } from "./voice/transcribe";
-import { createVoiceSessions } from "./voice/sessions";
+import { createVoiceSessions, ensureVoiceTables } from "./voice/sessions";
 
 export interface CoreOptions {
   dataDir: string;
@@ -147,7 +147,7 @@ export function createCore(opts: CoreOptions): Core {
   createSpeech({ speech, timeoutMs: opts.speechTimeoutMs }).register(app);
   const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs, maxBytes: opts.speechMaxBytes });
   transcribe.register(app);
-  createVoiceSessions({ speech, files, ai: aiRouter, clock, records: sessionStore.voice }).register(app);
+  createVoiceSessions({ speech, files, ai: aiRouter, clock, records: sessionStore.voice, db: getDb }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -186,6 +186,7 @@ export function createCore(opts: CoreOptions): Core {
       migratePorts(db);
       ensureAiTables(db);
       ensureSessionTables(db);
+      ensureVoiceTables(db);
       migrateSchedules(db);
       files.start();
       schedules.start();
