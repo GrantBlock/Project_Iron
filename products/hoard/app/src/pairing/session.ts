@@ -36,9 +36,11 @@ export type Session = {
   justPaired: boolean;
   /** Netting answered 403: "This phone isn't allowed to do that" (review r1, A). The connection state is kept. */
   forbiddenNotice: boolean;
+  /** The last GET /health answer (H4: Home's Netting health line); kept while Netting is not answering. */
+  health: Health | null;
 };
 
-let state: Session = { loaded: false, paired: false, deviceName: null, origin: null, connection: "unknown", lastOkAt: null, revokedNotice: false, justPaired: false, forbiddenNotice: false };
+let state: Session = { loaded: false, paired: false, deviceName: null, origin: null, connection: "unknown", lastOkAt: null, revokedNotice: false, justPaired: false, forbiddenNotice: false, health: null };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<Session>) {
@@ -93,7 +95,7 @@ export function loadSession(): Promise<void> {
 
 // ---- connection check ----
 
-type Probe = { connection: Connection; ok: boolean; forbidden?: boolean };
+type Probe = { connection: Connection; ok: boolean; forbidden?: boolean; health?: Health };
 
 const isForbidden = (e: unknown) => isNettingError(e) && e.status === 403;
 
@@ -105,13 +107,14 @@ function classify(e: unknown): Connection {
 }
 
 async function probe(c: Client): Promise<Probe> {
+  let h: Health | undefined;
   try {
-    const h = await c.request({ path: "/health", schema: Health, retries: 0 });
+    h = await c.request({ path: "/health", schema: Health, retries: 0 });
     await c.request({ path: "/me", schema: Device, retries: 0 });
-    return { connection: h.path === "relayed" ? "relayed" : "online", ok: true };
+    return { connection: h.path === "relayed" ? "relayed" : "online", ok: true, health: h };
   } catch (e) {
     // A 403 is not "Netting not answering": keep the state, tell the user (never retried, never wipes).
-    if (isForbidden(e)) return { connection: state.connection, ok: true, forbidden: true };
+    if (isForbidden(e)) return { connection: state.connection, ok: true, forbidden: true, health: h };
     return { connection: classify(e), ok: false };
   }
 }
@@ -127,7 +130,12 @@ export function checkConnection(): Promise<void> {
     if (wiping) await wiping.catch(() => undefined); // a 401 fired `revoked` during the probe: let the wipe finish
     if (!state.paired) return;
     if (r.connection === "revoked") return wipe("revoked");
-    set({ connection: r.connection, ...(r.ok ? { lastOkAt: Date.now() } : {}), ...(r.forbidden ? { forbiddenNotice: true } : {}) });
+    set({
+      connection: r.connection,
+      ...(r.ok ? { lastOkAt: Date.now() } : {}),
+      ...(r.forbidden ? { forbiddenNotice: true } : {}),
+      ...(r.health ? { health: r.health } : {}),
+    });
   };
   checking = checking.then(run, run);
   return checking;
@@ -250,6 +258,7 @@ export function wipe(reason: "revoked" | "forget"): Promise<void> {
       forbiddenNotice: false,
       deviceName: null,
       origin: null,
+      health: null,
       connection: reason === "revoked" ? "revoked" : "unknown",
       revokedNotice: reason === "revoked",
     });

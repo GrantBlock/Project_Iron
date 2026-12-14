@@ -132,6 +132,9 @@ export const FileChanged = z.object({ id: Id, path: z.string(), etag: z.string()
 export const FileSaved = z.object({ id: Id, etag: z.string() });
 export const FileCreate = z.object({ folder: z.string(), name: z.string().min(1), uploadId: Id.optional(), body: z.string().optional() });
 export const ClipCreate = z.object({ type: z.literal("text"), body: z.string() });
+/** GET /jolt/clips/{id} (A, H5 review r1): the full text of a clip, for Copy. A masked clip is refused (403). */
+export const ClipText = z.object({ id: Id, body: z.string() });
+export type ClipText = z.infer<typeof ClipText>;
 export const NoteCreate = z.object({ body: z.string(), uploadIds: z.array(Id).optional() });
 export const MessageCreate = NoteCreate;
 export const FragThread = z.object({ session: FragSession, items: z.array(FragItem) });
@@ -144,6 +147,18 @@ export const PortOpened = z.object({ proxyUrl: z.string(), expiresAt: Timestamp 
 export const FragDelta = z.object({ sessionId: Id, itemId: Id, delta: z.string() });
 export const PortStatusChange = z.object({ id: Id, status: PortStatus, lastChecked: Timestamp });
 export const PortRemoved = z.object({ id: Id });
+
+/** GET /jolt/shared query (H4 adds `recent`, A): `path` lists one folder, `q` searches below it, `recent=N` returns
+ *  the N newest files of the whole tree (folders excluded), newest first by `modifiedAt`, as one page. */
+export const SHARED_RECENT_MAX = 50;
+export const SharedQuery = z.object({
+  path: z.string().optional(),
+  q: z.string().optional(),
+  recent: z.coerce.number().int().min(1).max(SHARED_RECENT_MAX).optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+export type SharedQuery = z.infer<typeof SharedQuery>;
 
 // ---- Server-sent events (`GET /events`) ----
 

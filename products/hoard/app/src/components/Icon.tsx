@@ -19,6 +19,23 @@ const ICONS = {
   chevron: <path d="M9 5l7 7-7 7" />,
   reload: <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />,
   external: <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="M20 20l-4.5-4.5" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  doc: <path d="M6 3h8l4 4v14H6zM14 3v4h4" />,
+  image: (
+    <>
+      <path d="M4 5h16v14H4z" />
+      <path d="M4 16l5-5 4 4 3-3 4 4" />
+    </>
+  ),
+  download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
+  share: <path d="M12 15V4M8 8l4-4 4 4M6 12v8h12v-8" />,
+  copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

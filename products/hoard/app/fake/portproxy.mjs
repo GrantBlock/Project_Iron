@@ -4,7 +4,7 @@
 // - App "test": GET / (HTML), GET /app.js (opens ws://<host>/ws), and a WebSocket echo on /ws (`echo:<text>`).
 // - App "refuse": GET / with X-Frame-Options DENY and CSP frame-ancestors 'none'.
 // - The Hoard origin (http://localhost:<port> of this server) may read the framing headers (CORS, credentials):
-//   Hoard probes them to tell a refusing app (ISSUES 18, A). No other origin gets CORS.
+//   Hoard probes them to tell a refusing app (ISSUES 20, A). No other origin gets CORS.
 // - Every request and upgrade is logged for GET /__fake/port-log (headers lower-case, as received).
 // The WebSocket is a minimal RFC 6455 server on Node's `upgrade` event: text frames, ping/pong and close, no
 // extensions, no fragmented messages (the test app sends short text only).

@@ -86,7 +86,7 @@ test.describe("step 3 origin", () => {
     const m = await mintCode(request);
     await toStep3(page);
     await tid(page, "pair-code-input").fill(m.payload);
-    await expect(tid(page, "pair-origin")).toContainText("localhost:4318");
+    await expect(tid(page, "pair-origin")).toContainText(`localhost:${process.env.HOARD_FAKE_PORT ?? 4318}`);
     expect((await fakeLog(request)).filter((r) => r.url.startsWith("/api/v1/devices/pair"))).toEqual([]);
   });
 

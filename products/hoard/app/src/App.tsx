@@ -8,12 +8,16 @@ import { MobileComposer } from "./components/MobileComposer";
 import { MobileHeader } from "./components/MobileHeader";
 import { TabBar } from "./components/TabBar";
 import { checkConnection, dismissForbidden, endPairedPause, loadSession, PAIRED_PAUSE_MS, session } from "./pairing/session";
+import { homeStore, markStale, refreshNodes, refreshRecent, startHome } from "./home/store";
+import { ComputerScreen } from "./screens/ComputerScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { portsStore, startPorts } from "./ports/store";
-import { FragScreen, JoltScreen } from "./screens/PlaceholderScreens";
+import { FragScreen } from "./screens/PlaceholderScreens";
 import { PortScreen, type PortViewStatus } from "./screens/PortScreen";
 import { PortsScreen, type PortsNotice } from "./screens/PortsScreen";
+import { JoltScreen } from "./screens/jolt/JoltScreen";
+import { jolt, joltHookState, resetJolt } from "./jolt/store";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { useHoardHook } from "./shell/hook";
 import { parseRoute, routePath, type Route } from "./shell/route";
@@ -44,6 +48,12 @@ function useOutboxCounts() {
   return counts;
 }
 
+/** Marks history entries this page load pushed: `history.state` survives a reload, so an entry from before it (or
+ *  from another site) must not be taken for one of ours (review r1). */
+const PAGE_LOAD = Math.random().toString(36).slice(2);
+/** Back goes to the previous entry only when this page load pushed the current one. */
+const canGoBack = () => window.history.state?.hoardLoad === PAGE_LOAD;
+
 function useRoute() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   useEffect(() => {
@@ -54,11 +64,26 @@ function useRoute() {
   /** Tab switches replace the entry (tabs are not history); opening Settings pushes one, so Back closes it. */
   const navigate = useCallback((next: Route, push = false) => {
     const path = routePath(next);
-    if (push) window.history.pushState({ hoard: path }, "", path);
+    if (push) window.history.pushState({ hoard: path, hoardLoad: PAGE_LOAD }, "", path);
     else if (path !== window.location.pathname) window.history.replaceState(null, "", path);
     setRoute(next);
   }, []);
   return [route, navigate] as const;
+}
+
+/** The browser's own network flag (false = no network at all). */
+function useBrowserOnline() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
 }
 
 /** Keeps the connection fresh while paired: a timer while visible, and the browser's online / visibility events. */
@@ -89,6 +114,13 @@ function usePorts(paired: boolean) {
   useEffect(() => (paired ? startPorts(getClient()) : undefined), [paired, gen]);
   return useSyncExternalStore(portsStore.subscribe, portsStore.get);
 }
+
+const PORT_NOTICE_TEXT: Record<NonNullable<PortsNotice> | "none", string | null> = {
+  none: null,
+  offline: "You're offline. Connect to Netting to open a port.",
+  "open-failed": "Netting couldn't open that port. Try again.",
+  "unsafe-url": "Netting answered with an address that isn't this port's own, so Hoard won't open it.",
+};
 
 type PortView = { id: string; label: string; proxyUrl: string | null; status: PortViewStatus };
 const isOnline = (c: string) => c === "online" || c === "relayed";
@@ -181,11 +213,28 @@ export default function App() {
   const portView = usePortView(s.connection, s.paired);
   const { setNotice } = portView;
   useEffect(() => setNotice(null), [route.tab, setNotice]);
+  useSyncExternalStore(jolt.subscribe, jolt.get); // re-render so __hoard.state().jolt stays current
 
   useEffect(() => {
     void loadSession();
   }, []);
   useConnectionWatch(s.paired);
+  const browserOnline = useBrowserOnline();
+  const home = useSyncExternalStore(homeStore.subscribe, homeStore.get);
+  // H4: Home's data loads and listens while paired (a new pairing or a wipe starts it over).
+  useEffect(() => (s.paired ? startHome() : undefined), [s.paired]);
+  const offline = !browserOnline || s.connection === "server-down" || s.connection === "no-tailnet";
+  const reachable = browserOnline && (s.connection === "online" || s.connection === "relayed");
+  useEffect(() => {
+    if (!s.paired) return;
+    if (offline) markStale();
+    else if (reachable) {
+      // Netting answers (again): confirm what is shown.
+      void refreshNodes();
+      void refreshRecent();
+    }
+  }, [s.paired, offline, reachable]);
+  const nodeCached = offline || !home.live;
   useEffect(() => {
     if (!s.justPaired) return;
     const t = window.setTimeout(endPairedPause, PAIRED_PAUSE_MS);
@@ -194,7 +243,10 @@ export default function App() {
   // Forget or revoke: the next pairing starts on Home, not on the screen the phone was on.
   const wasPaired = useRef(false);
   useEffect(() => {
-    if (wasPaired.current && !s.paired) navigate({ tab: "home", settings: false });
+    if (wasPaired.current && !s.paired) {
+      resetJolt();
+      navigate({ tab: "home", settings: false });
+    }
     wasPaired.current = s.paired;
   }, [s.paired, navigate]);
 
@@ -208,6 +260,8 @@ export default function App() {
       outbox,
       paired: s.paired,
       deviceName: s.deviceName,
+      jolt: joltHookState(),
+      nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
       ports: ports.ports.map((p) => ({ id: p.id, status: p.status })),
       portView: portView.view ? { id: portView.view.id, status: portView.view.status } : null,
     },
@@ -215,9 +269,12 @@ export default function App() {
   );
 
   const goTab = useCallback((tab: Tab) => navigate({ tab, settings: false }), [navigate]);
+  const openComputer = (id: string) => navigate({ tab: "home", settings: false, computer: id }, true);
+  // Back to Home; a deep link or a reload on /hoard/computers/<id> has nothing of ours to go back to, so replace it.
+  const closeComputer = () => (canGoBack() ? window.history.back() : goTab("home"));
   const openSettings = () => navigate({ tab: route.tab, settings: true }, true);
   // Back to where Settings was opened from; a deep link to /hoard/settings has nothing to go back to, so go Home.
-  const closeSettings = () => (window.history.state?.hoard ? window.history.back() : goTab(route.tab));
+  const closeSettings = () => (canGoBack() ? window.history.back() : goTab(route.tab));
 
   if (!s.loaded) return <div className="shell" data-theme={theme} />;
 
@@ -265,8 +322,18 @@ export default function App() {
             themeChoice={choice}
             setTheme={setChoice}
           />
+        ) : route.computer ? (
+          <ComputerScreen
+            id={route.computer}
+            offline={offline}
+            onBack={closeComputer}
+            ports={ports.ports.filter((p) => p.nodeId === route.computer)}
+            portsStale={ports.fromCache}
+            portNotice={PORT_NOTICE_TEXT[portView.notice ?? "none"]}
+            onOpenPort={portView.open}
+          />
         ) : route.tab === "home" ? (
-          <HomeScreen go={goTab} />
+          <HomeScreen go={goTab} openComputer={openComputer} offline={offline} health={s.health} />
         ) : route.tab === "jolt" ? (
           <JoltScreen />
         ) : route.tab === "frag" ? (
@@ -275,7 +342,7 @@ export default function App() {
           <PortsScreen ports={ports.ports} nodeNames={ports.nodeNames} loaded={ports.loaded} stale={ports.fromCache} asOf={ports.asOf} notice={portView.notice} onOpen={portView.open} />
         )}
       </main>
-      {route.tab === "home" && !route.settings ? <MobileComposer /> : null}
+      {route.tab === "home" && !route.settings && !route.computer ? <MobileComposer onSend={() => goTab("frag")} /> : null}
       <TabBar active={route.settings ? null : route.tab} onSelect={goTab} />
     </div>
   );

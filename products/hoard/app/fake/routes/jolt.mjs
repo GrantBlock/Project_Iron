@@ -2,9 +2,14 @@
 import { PHONE } from "../fixtures.mjs";
 import { httpError } from "../http.mjs";
 import { nextId } from "../state.mjs";
+import { ensureFolders } from "./joltFake.mjs";
 import { publicFile, sendPage } from "./lists.mjs";
 
+/** Largest `recent` the fake accepts (matches SharedQuery in netting-api). */
+const RECENT_MAX = 50;
 const now = () => new Date().toISOString();
+/** A clip as the list sends it: the fake-only full `body` stays behind (GET /jolt/clips/{id} sends it). */
+const publicClip = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== "body"));
 const parentOf = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
 const findFile = (state, id) => {
   const f = state.files.find((x) => x.id === id);
@@ -21,6 +26,15 @@ export const joltRoutes = [
     method: "GET",
     path: "/api/v1/jolt/shared",
     handle: (a) => {
+      // H4: ?recent=N -> the N newest files of the whole tree (folders excluded), newest first by modifiedAt.
+      const recent = a.url.searchParams.get("recent");
+      if (recent !== null) {
+        const n = Number(recent);
+        if (!Number.isInteger(n) || n < 1 || n > RECENT_MAX) throw httpError(400, "bad_request", `recent must be 1..${RECENT_MAX}`);
+        const files = a.state.files.filter((f) => f.kind === "file").sort((x, y) => y.modifiedAt.localeCompare(x.modifiedAt));
+        sendPage(a, files.slice(0, n).map(publicFile));
+        return;
+      }
       const path = (a.url.searchParams.get("path") || "/Shared").replace(/\/+$/, "") || "/";
       const q = (a.url.searchParams.get("q") ?? "").trim().toLowerCase();
       const list = q
@@ -37,7 +51,16 @@ export const joltRoutes = [
       const f = findFile(state, params.id);
       if (f.kind !== "file") throw httpError(400, "not_a_file", "that is a folder");
       const body = f.bytes ?? Buffer.from(f.content ?? "", "utf8");
-      const base = { "content-type": f.mime, etag: `"${f.etag}"`, "accept-ranges": "bytes", "cache-control": "no-store" };
+      const base = {
+        "content-type": f.mime,
+        etag: `"${f.etag}"`,
+        "accept-ranges": "bytes",
+        "cache-control": "no-store",
+        // H5 review r1: a file is never sniffed or run as a page if its URL is opened directly.
+        "x-content-type-options": "nosniff",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        "content-security-policy": "sandbox",
+      };
       const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
       if (m && (m[1] || m[2])) {
         const start = m[1] ? Number(m[1]) : Math.max(0, body.length - Number(m[2]));
@@ -97,7 +120,11 @@ export const joltRoutes = [
         throw httpError(400, "bad_request", "folder and a plain name are required");
       }
       const folder = b.folder.replace(/\/+$/, "");
-      if (!state.files.some((f) => f.kind === "folder" && f.path === folder)) throw httpError(404, "not_found", "no such folder");
+      // H5: missing folders under /Shared are created (the default photo folder /Shared/Hoard/Photos/YYYY-MM is new).
+      const parts = folder.split("/").slice(1);
+      if (!(folder === "/Shared" || folder.startsWith("/Shared/")) || parts.some((x) => !x || x === "." || x === "..")) {
+        throw httpError(404, "not_found", "no such folder");
+      }
       let bytes = null;
       let mime = /\.md$/i.test(b.name) ? "text/markdown" : "text/plain";
       if (b.uploadId !== undefined) {
@@ -107,6 +134,7 @@ export const joltRoutes = [
         bytes = state.rt.uploadBytes?.[up.id] ?? Buffer.alloc(0);
         mime = up.mime;
       }
+      ensureFolders(state, folder, PHONE);
       // Never overwrite: a taken name becomes "name (2).ext".
       let name = b.name;
       for (let i = 2; state.files.some((f) => f.path === `${folder}/${name}`); i++) {
@@ -136,7 +164,17 @@ export const joltRoutes = [
     handle: (a) => {
       const scope = a.url.searchParams.get("scope");
       if (scope && scope !== "shared") throw httpError(400, "bad_request", "scope must be shared");
-      sendPage(a, [...a.state.clips].sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+      sendPage(a, [...a.state.clips].sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map(publicClip));
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/jolt/clips/:id",
+    handle: ({ state, params, json }) => {
+      const c = state.clips.find((x) => x.id === params.id);
+      if (!c) throw httpError(404, "not_found", "no such clip");
+      if (c.masked) throw httpError(403, "masked", "a masked clip's text is never sent");
+      json(200, { id: c.id, body: c.body ?? c.preview });
     },
   },
   {
@@ -154,11 +192,13 @@ export const joltRoutes = [
         pinned: false,
         masked: false,
         preview: b.body.slice(0, 200),
+        body: b.body,
       };
       state.clips.push(clip);
       effect("clip", clip.id, b.body);
-      emit("clip.added", clip);
-      json(201, clip);
+      const pub = publicClip(clip);
+      emit("clip.added", pub);
+      json(201, pub);
     },
   },
 ];

@@ -26,6 +26,10 @@ export function createFake({ distDir = fileURLToPath(new URL("../dist", import.m
   const serveStatic = createStatic(distDir, BASE);
   /** @type {import("node:http").RequestListener} */
   const handler = async (req, res) => {
+    // One request per connection (H5): Chromium silently re-sends a request whose *reused* keep-alive socket closes
+    // before any answer, so a /__fake/drop would be seen twice by the network and once by the client. Closing after
+    // each answer makes every drop reach the client's own retry logic exactly once.
+    res.shouldKeepAlive = false;
     // H7: `<port-id>.ports.localhost` is the port proxy, before everything else.
     const portId = portIdOfHost(req.headers.host);
     if (portId) return handlePort(ctx, req, res, portId);

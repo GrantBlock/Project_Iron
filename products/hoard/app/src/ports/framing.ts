@@ -1,6 +1,6 @@
 // H7 S4a: does a port's app refuse to be framed by Hoard? A browser hides a refused frame from the parent (Chromium
 // fires `load` on its error page and sends the parent no violation event), so the load timeout alone cannot tell
-// (ISSUES 18, A). Hoard therefore also reads the port's framing headers with one HEAD request to the proxy URL; that
+// (ISSUES 20, A). Hoard therefore also reads the port's framing headers with one HEAD request to the proxy URL; that
 // needs the proxy to expose them to the Hoard origin (CORS with credentials; the fake does, Netting's proxy would).
 // Without that the probe answers "unknown" and the load timeout and the frame's own message are the only signals.
 

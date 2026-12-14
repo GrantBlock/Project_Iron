@@ -8,6 +8,8 @@
 //   POST /__fake/pairing-code { ttlS?, code? } -> { code, payload, expiresAt }   a single-use code (default 10 min)
 //   POST /__fake/connection { state }                      online | relayed | no-tailnet | server-down | ca-untrusted
 //   GET  /__fake/log | /__fake/auth | /__fake/effects | /__fake/uploads/{id}
+//   POST /__fake/node { id, name?, os?, online?, path?, lastSeen?, apps? }   upsert a computer, broadcast node.status (H4)
+//   POST /__fake/recent { files: [{ name, modifiedAt?, mime?, size? }] }   add files under /Shared (H4)
 //   POST /__fake/events { type, data } -> { id }           POST /__fake/events/drop    POST /__fake/events/config { overlap? }
 //   POST /__fake/ports { id, label, project, nodeId?, status?, app?, showOnPhones? } -> MobilePort   (H7, as Shatter)
 //   POST /__fake/ports/status { id, status }   POST /__fake/ports/remove { id }   GET /__fake/port-log
@@ -15,13 +17,18 @@
 import { armFault } from "../faults.mjs";
 import { portProxyUrl } from "../fixtures.mjs";
 import { httpError } from "../http.mjs";
-import { freshState, patchState } from "../state.mjs";
+import { freshState, nextId, patchState } from "../state.mjs";
 import { appendEvent, closeStreams } from "./events.mjs";
 import { uploadView } from "./uploads.mjs";
 
 const CONNECTION = new Set(["online", "relayed", "no-tailnet", "server-down", "ca-untrusted"]);
 const DEFAULT_TTL_S = 600;
 const WHEN = new Set(["before", "mid-body", "after-apply"]);
+/** ISO-8601 date-time with Z or an offset (what NodeStatus.lastSeen accepts). */
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const PATHS = new Set(["direct", "relayed"]);
+const MIME = { md: "text/markdown", txt: "text/plain", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", heic: "image/heic", pdf: "application/pdf", json: "application/json" };
+const mimeOf = (name) => MIME[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "application/octet-stream";
 const timesOf = (b) => (b.times === undefined ? 1 : b.times);
 const PORT_STATUS = new Set(["up", "down", "unknown"]);
 const PORT_APPS = new Set(["test", "refuse"]);
@@ -180,6 +187,60 @@ export const controlRoutes = [
       const view = uploadView(state, params.id);
       if (!view) throw httpError(404, "not_found", "no such upload");
       json(200, view);
+    },
+  },
+  {
+    method: "POST",
+    path: "/__fake/node",
+    handle: async ({ state, json, body }) => {
+      const b = (await body()) ?? {};
+      if (typeof b.id !== "string" || !b.id) throw httpError(400, "bad_request", "id is required");
+      if (b.path !== undefined && !PATHS.has(b.path)) throw httpError(400, "bad_request", "path must be direct or relayed");
+      for (const k of ["name", "os"]) if (b[k] !== undefined && (typeof b[k] !== "string" || !b[k])) throw httpError(400, "bad_request", `${k} must be a non-empty string`);
+      if (b.online !== undefined && typeof b.online !== "boolean") throw httpError(400, "bad_request", "online must be true or false");
+      if (b.lastSeen !== undefined && b.lastSeen !== null && !(typeof b.lastSeen === "string" && ISO.test(b.lastSeen) && !Number.isNaN(Date.parse(b.lastSeen)))) {
+        throw httpError(400, "bad_request", "lastSeen must be an ISO date-time or null");
+      }
+      if (b.apps !== undefined && !(Array.isArray(b.apps) && b.apps.every((a) => typeof a?.app === "string" && typeof a.running === "boolean" && typeof a.version === "string"))) {
+        throw httpError(400, "bad_request", "apps must be [{ app, running, version }]");
+      }
+      let node = state.nodes.find((n) => n.id === b.id);
+      if (!node) {
+        node = { id: b.id, name: b.id, os: "windows", online: false, lastSeen: null, path: "direct", apps: [] };
+        state.nodes.push(node);
+      }
+      for (const k of ["name", "os", "path"]) if (typeof b[k] === "string") node[k] = b[k];
+      if (typeof b.online === "boolean") node.online = b.online;
+      if (b.lastSeen === null || typeof b.lastSeen === "string") node.lastSeen = b.lastSeen;
+      if (Array.isArray(b.apps)) node.apps = b.apps.map((a) => ({ app: String(a.app), running: !!a.running, version: String(a.version) }));
+      appendEvent(state, "node.status", { ...node, apps: node.apps.map((a) => ({ ...a })) });
+      json(200, { ok: true });
+    },
+  },
+  {
+    method: "POST",
+    path: "/__fake/recent",
+    handle: async ({ state, json, body }) => {
+      const b = (await body()) ?? {};
+      if (!Array.isArray(b.files)) throw httpError(400, "bad_request", "files must be a list");
+      for (const f of b.files) {
+        if (typeof f?.name !== "string" || !f.name || f.name.includes("/")) throw httpError(400, "bad_request", "each file needs a plain name");
+        const newest = Math.max(0, ...state.files.map((x) => Date.parse(x.modifiedAt) || 0));
+        const modifiedAt = typeof f.modifiedAt === "string" ? new Date(f.modifiedAt).toISOString() : new Date(Math.max(Date.now(), newest + 1000)).toISOString();
+        state.files.push({
+          id: nextId(state, "file"),
+          path: `/Shared/${f.name}`,
+          name: f.name,
+          kind: "file",
+          mime: typeof f.mime === "string" ? f.mime : mimeOf(f.name),
+          size: Number.isInteger(f.size) && f.size >= 0 ? f.size : 0,
+          modifiedAt,
+          modifiedBy: "[pc-1]",
+          etag: nextId(state, "etag-r"),
+          content: "",
+        });
+      }
+      json(200, { ok: true });
     },
   },
   {
