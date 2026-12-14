@@ -2,12 +2,13 @@
 // V4: /api/v1/voice/sessions (scope `voice`, per user). The speech service owns the live WebRTC session and pipeline;
 // core checks the caller, the file and the body, then relays SDP and mode to the speech adapter only. No audio passes core.
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { DatabaseSync } from "node:sqlite";
 import { HttpError } from "../identity";
 import type { SpeechAdapter } from "../adapters/speech";
 import { checkPath } from "../files/paths";
 import { createTalkthrough, type Talkthrough } from "./agent";
 import { extractIssues, type IssueEntry } from "./issues";
-import { newChain, writeRecord, type Chain, type RecordFiles, type RecordStore } from "./record";
+import { chainFrom, chainJson, newChain, writeRecord, type Chain, type RecordFiles, type RecordStore } from "./record";
 
 export const VOICE_MODES = new Set(["call", "push_to_talk"]);
 
@@ -33,6 +34,18 @@ export interface VoiceSessionDeps {
   clock?: { now(): number };
   /** V7: the NT08 store's core-only `voice` records. */
   records?: RecordStore;
+  /** V7 r2: core's SQLite, where the talk-through state lives (survives a restart). */
+  db?: () => DatabaseSync;
+}
+
+/** V7 r2: one row per call (snapshot with answers, deferred, order, PendingWrites) and one per talk-through chain (no audio). */
+export function ensureVoiceTables(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS voice_calls (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, device_id TEXT NOT NULL, path TEXT NOT NULL, mode TEXT NOT NULL,
+      ended INTEGER NOT NULL, recorded INTEGER NOT NULL, resumed_by TEXT, chain_id TEXT NOT NULL, leg INTEGER NOT NULL, snapshot TEXT);
+    CREATE TABLE IF NOT EXISTS voice_chains (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, data TEXT NOT NULL);
+  `);
 }
 
 export const MAX_TURN_CHARS = 2000; // (A)
@@ -41,6 +54,8 @@ interface Session {
   id: string; userId: string; deviceId: string; path: string; mode: string; ended: boolean; agent?: Talkthrough; busy?: Promise<unknown>;
   /** V7: the talk-through this call belongs to, the issues it walks, the dropped call's snapshot, whether this call is recorded. */
   chain: Chain; issues?: IssueEntry[]; snapshot?: unknown; recorded?: Promise<void>; resumedBy?: string;
+  /** V7 r2: this call's number in the chain (1 = first call). */
+  leg: number; done?: boolean;
 }
 
 const unavailable = () => new HttpError(503, "speech_unavailable", "The speech service is not available");
@@ -48,7 +63,40 @@ const isObj = (b: unknown): b is Record<string, unknown> => !!b && typeof b === 
 
 export function createVoiceSessions(deps: VoiceSessionDeps) {
   const sessions = new Map<string, Session>();
+  const chains = new Map<string, Chain>();
   const sp = deps.speech;
+
+  /** V7 r2: writes the call and its chain to SQLite (on create, every turn, flush, end, record and resume). */
+  function persist(s: Session) {
+    const db = deps.db?.();
+    if (!db) return;
+    const snap = s.agent ? s.agent.snapshot() : s.snapshot;
+    db.prepare(`INSERT OR REPLACE INTO voice_calls (id, user_id, device_id, path, mode, ended, recorded, resumed_by, chain_id, leg, snapshot)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(s.id, s.userId, s.deviceId, s.path, s.mode, s.ended ? 1 : 0, s.done ? 1 : 0,
+      s.resumedBy ?? null, s.chain.id, s.leg, snap === undefined ? null : JSON.stringify(snap));
+    db.prepare("INSERT OR REPLACE INTO voice_chains (id, user_id, data) VALUES (?, ?, ?)").run(s.chain.id, s.userId, chainJson(s.chain));
+  }
+  /** V7 r2: a call from memory, or from SQLite after a restart. */
+  function find(id: string): Session | undefined {
+    const m = sessions.get(id);
+    if (m) return m;
+    let db: DatabaseSync | undefined;
+    try { db = deps.db?.(); } catch { return undefined; }
+    if (!db) return undefined;
+    const r = db.prepare("SELECT * FROM voice_calls WHERE id = ?").get(id) as Record<string, any> | undefined;
+    if (!r) return undefined;
+    let chain = chains.get(r.chain_id);
+    if (!chain) {
+      const c = db.prepare("SELECT data FROM voice_chains WHERE id = ?").get(r.chain_id) as { data: string } | undefined;
+      chain = c ? chainFrom(r.chain_id, c.data) : { ...newChain(), id: r.chain_id };
+      chains.set(chain.id, chain);
+    }
+    const s: Session = { id: r.id, userId: r.user_id, deviceId: r.device_id, path: r.path, mode: r.mode, ended: !!r.ended, chain, leg: r.leg,
+      ...(r.snapshot ? { snapshot: JSON.parse(r.snapshot) } : {}), ...(r.resumed_by ? { resumedBy: r.resumed_by } : {}) };
+    if (r.recorded) { s.done = true; s.recorded = Promise.resolve(); }
+    sessions.set(s.id, s);
+    return s;
+  }
 
   function need(req: FastifyRequest) {
     const a = req.auth;
@@ -59,7 +107,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
 
   function own(req: FastifyRequest<{ Params: { id: string } }>): Session {
     const a = need(req);
-    const s = sessions.get(req.params.id);
+    const s = find(req.params.id);
     if (!s || s.userId !== a.user.id) throw new HttpError(404, "not_found", "Voice session not found");
     return s;
   }
@@ -110,7 +158,9 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
       await (s.busy ?? Promise.resolve()).catch(() => {});
       const files = deps.files, records = deps.records;
       if (!files.writeByPath || !records) return;
-      try { if (sp.voiceAudio) s.chain.audio.push(Buffer.from(await sp.voiceAudio(s.id))); } catch { /* recorded without audio */ }
+      try {
+        if (sp.voiceAudio) { s.chain.audio.set(s.leg, Buffer.from(await sp.voiceAudio(s.id))); s.chain.audioLegs.push(s.leg); }
+      } catch { /* recorded without audio */ }
       try {
         let issues = s.issues;
         if (!issues) {
@@ -120,10 +170,12 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         const snap = (s.agent?.snapshot() ?? s.snapshot ?? {}) as { answers?: Array<[number, { answer: string; note?: string }]>; deferred?: number[] };
         const who = { userId: s.userId, deviceId: s.deviceId };
         await writeRecord({
-          who, issuesPath: s.path, issues, chain: s.chain, now: clock.now(), files: { writeByPath: files.writeByPath }, records,
+          who, issuesPath: s.path, issues, chain: s.chain, now: clock.now(), files: { writeByPath: files.writeByPath, readByPath: (u, p) => files.readByPath(u, p) }, records,
           view: { answers: snap.answers ?? [], deferred: snap.deferred ?? [] },
         });
       } catch { /* (A) the record is best effort; the call has ended either way */ }
+      s.done = true;
+      try { persist(s); } catch { /* best effort */ }
     })();
     return s.recorded;
   }
@@ -150,22 +202,27 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         let prev: Session | undefined;
         if (b.resumeFrom !== undefined) {
           if (typeof b.resumeFrom !== "string") throw new HttpError(400, "bad_request", "resumeFrom must be a voice session id");
-          prev = sessions.get(b.resumeFrom);
+          prev = find(b.resumeFrom);
           if (!prev || prev.userId !== a.user.id) throw new HttpError(404, "not_found", "Voice session not found");
           const st = prev.ended || prev.resumedBy ? undefined : await relay(sp.voiceState && (() => sp.voiceState!(prev!.id)));
           if (!isObj(st) || st.state !== "dropped") throw new HttpError(409, "not_resumable", "Only a dropped call can be resumed");
           if (prev.path !== path) throw new HttpError(400, "bad_path", "A resume must use the dropped session's file");
         }
         const r = await relay(sp.voiceCreate && (() => sp.voiceCreate!({ mode, path, userId: a.user.id })));
-        if (!isObj(r) || typeof r.sessionId !== "string" || !r.sessionId || sessions.has(r.sessionId)) throw unavailable();
-        const next: Session = { id: r.sessionId, userId: a.user.id, deviceId: a.device.id, path, mode, ended: false, chain: prev?.chain ?? newChain() };
+        if (!isObj(r) || typeof r.sessionId !== "string" || !r.sessionId || find(r.sessionId)) throw unavailable();
+        const chain = prev?.chain ?? newChain();
+        chains.set(chain.id, chain);
+        const next: Session = { id: r.sessionId, userId: a.user.id, deviceId: a.device.id, path, mode, ended: false, chain, leg: ++chain.calls };
         if (prev) {
           prev.resumedBy = next.id;
           await (prev.busy ?? Promise.resolve()).catch(() => {});
-          next.snapshot = prev.agent?.snapshot();
+          next.snapshot = prev.agent?.snapshot() ?? prev.snapshot;
+          sessions.set(r.sessionId, next);
+          persist(next); persist(prev);
           await record(prev); // the dropped call is recorded; the resumed call's end updates the same record
         }
         sessions.set(r.sessionId, next);
+        persist(next);
         return reply.code(201).send({ sessionId: r.sessionId, webrtcOffer: r.webrtcOffer });
       });
 
@@ -209,6 +266,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
           for (const r of out.replies) s.chain.transcript.push(`**Agent:** ${r}`);
           const at = new Date(clock.now()).toISOString();
           for (const n of agent.state().answered) if (!s.chain.confirmedAt.has(Number(n))) s.chain.confirmedAt.set(Number(n), at);
+          persist(s); // V7 r2: every confirmed answer and state change is in SQLite
           return { replies: out.replies, state: agent.state() };
         });
         s.busy = run;
@@ -228,6 +286,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
           await relay(sp.voiceEnd && (() => sp.voiceEnd!(s.id)));
           s.ended = true;
         }
+        persist(s);
         await record(s);
         return reply.code(204).send();
       });
@@ -236,6 +295,12 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         const s = own(req);
         const st = await relay(sp.voiceState && (() => sp.voiceState!(s.id)));
         const o: Record<string, unknown> = isObj(st) ? { ...st } : {};
+        const snap = s.snapshot as { answers?: Array<[number, unknown]>; deferred?: number[] } | undefined;
+        if (!s.agent && snap && Array.isArray(snap.answers)) { // V7 r2: after a restart, what the stored snapshot kept
+          const ans = new Set(snap.answers.map(([n]) => n));
+          o.answered = [...ans].map(String);
+          o.deferred = (snap.deferred ?? []).filter((n) => !ans.has(n)).map(String);
+        }
         if (s.agent) { const a = s.agent.state(); o.currentIssueId = a.currentIssueId; o.answered = a.answered; o.deferred = a.deferred; }
         // r2 B1 (A): unwritten PendingWrites, without the answer text.
         const pending = s.agent ? s.agent.pending().filter((p) => !p.written).map(({ text: _t, ...p }) => p) : [];

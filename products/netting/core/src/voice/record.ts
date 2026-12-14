@@ -3,25 +3,44 @@
 // On end core packs one `.jolt` (ownerApp frag) into the user's Shared store and keeps one NT08 `voice` record.
 // The audio comes from the speech adapter over loopback and goes only into `assets/` of that `.jolt`.
 import { randomUUID } from "node:crypto";
-import { zip } from "./zip";
+import { unzip, zip } from "./zip";
 import type { IssueEntry } from "./issues";
 
 /** What one talk-through keeps across calls (a resumed call shares it with the dropped one). */
 export interface Chain {
+  id: string;
   manifestId: string;
+  /** V7 r2: calls (legs) so far, legs whose audio is in the `.jolt`; audio bytes stay in memory or in the `.jolt` only. */
+  calls: number;
+  audioLegs: number[];
   fragId?: string;
   joltPath?: string;
   createdMs?: number;
   version: number;
   transcript: string[];
-  audio: Buffer[];
+  audio: Map<number, Buffer>;
   confirmedAt: Map<number, string>;
 }
-export const newChain = (): Chain => ({ manifestId: randomUUID(), version: 0, transcript: [], audio: [], confirmedAt: new Map() });
+export const newChain = (): Chain => ({ id: randomUUID(), manifestId: randomUUID(), calls: 0, audioLegs: [], version: 0, transcript: [], audio: new Map(), confirmedAt: new Map() });
+
+/** V7 r2: the persisted part of a chain (no audio). */
+export const chainJson = (c: Chain) => JSON.stringify({
+  manifestId: c.manifestId, fragId: c.fragId ?? null, joltPath: c.joltPath ?? null, createdMs: c.createdMs ?? null, calls: c.calls,
+  audioLegs: c.audioLegs, version: c.version, transcript: c.transcript, confirmedAt: [...c.confirmedAt.entries()],
+});
+export function chainFrom(id: string, text: string): Chain {
+  const j = JSON.parse(text) as Record<string, any>;
+  return {
+    id, manifestId: j.manifestId, calls: j.calls ?? 0, audioLegs: j.audioLegs ?? [], version: j.version ?? 0, transcript: j.transcript ?? [],
+    audio: new Map(), confirmedAt: new Map(j.confirmedAt ?? []),
+    ...(j.fragId ? { fragId: j.fragId } : {}), ...(j.joltPath ? { joltPath: j.joltPath } : {}), ...(j.createdMs != null ? { createdMs: j.createdMs } : {}),
+  };
+}
+const audioName = (c: Chain, leg: number) => (c.calls <= 1 ? "assets/audio.opus" : `assets/audio-${leg}.opus`);
 
 export interface AgentView { answers: Array<[number, { answer: string; note?: string }]>; deferred: number[] }
 
-export interface RecordFiles { writeByPath(c: { userId: string; deviceId: string }, path: string, data: Buffer, sourceApp: string): { id: string; version: number } }
+export interface RecordFiles { readByPath?(userId: string, path: string): { kind: "folder" } | { kind: "file"; bytes: Buffer } | undefined; writeByPath(c: { userId: string; deviceId: string }, path: string, data: Buffer, sourceApp: string): { id: string; version: number } }
 export interface RecordStore {
   newId(): string;
   create(c: { userId: string; deviceId: string }, id: string, body: Record<string, unknown>): { id: string; version: number };
@@ -63,7 +82,16 @@ export async function writeRecord(o: {
   const transcript = `# Transcript\n\n${chain.transcript.join("\n\n")}\n`;
   const summary = summaryText(list);
   const title = `Talk-through: ${o.issuesPath.slice(o.issuesPath.lastIndexOf("/") + 1)}`;
-  const audio = chain.audio.map((data, k) => ({ name: k === 0 ? "assets/audio.opus" : `assets/audio-${k + 1}.opus`, data }));
+  let old: Map<string, Buffer> | undefined;
+  const fromJolt = (leg: number) => {
+    if (!old) { try { const f = o.files.readByPath?.(o.who.userId, chain.joltPath!); old = f?.kind === "file" ? unzip(f.bytes) : new Map(); } catch { old = new Map(); } }
+    return old.get(`assets/audio-${leg}.opus`) ?? (leg === 1 ? old.get("assets/audio.opus") : undefined);
+  };
+  const audio: Array<{ name: string; data: Buffer }> = [];
+  for (const leg of [...new Set(chain.audioLegs)].sort((a, b) => a - b)) {
+    const data = chain.audio.get(leg) ?? fromJolt(leg); // after a core restart the earlier legs come back from the `.jolt`
+    if (data) audio.push({ name: audioName(chain, leg), data });
+  }
   const content = [
     { name: "content/transcript.md", data: Buffer.from(transcript, "utf8"), mime: "text/markdown" },
     { name: "content/summary.md", data: Buffer.from(summary, "utf8"), mime: "text/markdown" },

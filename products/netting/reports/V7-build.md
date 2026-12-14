@@ -22,3 +22,11 @@ Session record to Frag storage, resume. Branch `netting/V7-session-record` (Lydi
 - Zip writer swap to `@netting/jolt-format`: ISSUES 55.
 
 **Results:** `pnpm test` 1800 passed (101 files), `pnpm build` green, `pnpm test:speech` 278 passed.
+
+## r2 (review r1 CHANGES: B1, B2)
+
+- **B1:** talk-through state is in core's SQLite (`voice_calls`: call, flags, leg, agent snapshot with answers, deferred, order, PendingWrites; `voice_chains`: record id, `.jolt` path, version, transcript, confirmedAt, audio legs; no audio). Written on create, every turn, end, record and resume. After a restart, calls load from SQLite, `resumeFrom` works, and the new agent starts from the stored snapshot and flushes PendingWrites once. Earlier audio legs are read back from the existing `.jolt` (core zip reader `unzip` in `voice/zip.ts`).
+- **B2:** the speech pipeline marks `dropped` when the transport disconnects without `/end` (it closes the transport and keeps the partial recording). A clean `/end` stays `ended`. `/audio` serves dropped and ended calls once (409 only while live). Core fetches each leg's audio once. One call gives `assets/audio.opus`; two legs give `assets/audio-1.opus` and `assets/audio-2.opus`. A failed fetch leaves only the other leg.
+- Merged `origin/netting/run` (V6 squash; code identical, kept ours).
+
+**Results:** `pnpm test` 1806 passed (102 files), `pnpm build` green, `pnpm test:speech` 283 passed.
