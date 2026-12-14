@@ -7,6 +7,10 @@
 - `agent/src/metrics.ts`: nvidia-smi CSV -> GPUs (MiB -> bytes); any failure -> `[]`.
 - `agent/src/clips.ts` + `agent/src/clipFilter.ts` (`clip-filter/` is an attributed Apache-2.0 copy of `products/jolt/clip-filter`): Windows flags -> `osFlags`, denylist, secret patterns, size limit; 10 unpinned (5-15), 250 MiB cap, oldest evicted; content in memory only.
 - `ws` moved to agent `dependencies`.
+- Merge of `netting/run`: core conflicts resolved (NT04 + NT05 r2 + NT09), core suite 113/113. Assumptions: `ISSUES.md` row 17.
+
+## r2 (review r1: B1-B3, N1-N3)
+**Result:** agent 69/71, full suite 719/721, `pnpm build` green. The 2 failures are test defects (ISSUES row 19); Lydia's tests not edited.
 - Merge of `netting/run`: core conflicts resolved (NT04 + NT05 r2 + NT09), core suite 113/113. Assumptions: `ISSUES.md` row 23 (renumbered at merge).
 
 ## r2 (review r1: B1-B3, N1-N3)
