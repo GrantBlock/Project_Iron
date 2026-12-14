@@ -44,6 +44,7 @@ const TABLE: Array<[string, string[]]> = [
   ["/jolt/files/{}/thumb", ["get"]],
   ["/jolt/files", ["post"]],
   ["/jolt/clips", ["get", "post"]],
+  ["/jolt/clips/{id}", ["get"]], // Planner, ISSUES 18
   ["/frag/sessions", ["get"]],
   ["/frag/sessions/{}", ["get"]],
   ["/frag/sessions/{}/notes", ["post"]],
