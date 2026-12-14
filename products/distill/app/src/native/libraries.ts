@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Libraries kept in per-device settings (<userData>/libraries.json, ISSUES 7). Main process; fs passed in.
+// Libraries kept in per-device settings (<userData>/libraries.json, ISSUES 7). Main process; fs passed in. T14 adds `rename`.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
@@ -10,6 +10,8 @@ export interface LibrariesApi {
   add(input: { name: string; root: string; scope: "local" | "shared" }): Promise<Library>;
   remove(id: string): Promise<void>;
   list(): Promise<Library[]>;
+  /** T14: a new display name (trimmed, 1 to 80 characters); per device: only libraries.json changes (A). */
+  rename(id: string, name: string): Promise<Library>;
 }
 export class LibraryError extends Error {
   code: "not-found" | "duplicate" | "invalid";
@@ -76,6 +78,16 @@ export function createLibraries(deps: LibrariesDeps): LibrariesApi {
     },
     async list() {
       return load();
+    },
+    async rename(id, name) {
+      const n = typeof name === "string" ? name.trim() : "";
+      if (n.length < 1 || n.length > 80) throw new LibraryError("invalid");
+      const libs = load();
+      const i = libs.findIndex((l) => l.id === id);
+      if (i < 0) throw new LibraryError("not-found");
+      const next = { ...libs[i], name: n };
+      save(libs.map((l, j) => (j === i ? next : l)));
+      return next;
     },
   };
 }

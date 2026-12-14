@@ -5,7 +5,8 @@
 // its input before the store sees it. Replies are { ok: true, value } or { ok: false, error: "<code>: <detail>" }.
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from "electron";
 import { z } from "zod";
-import { createLibraries, type Library } from "./libraries";
+import { createLibraries, LibraryError, type Library } from "./libraries";
+import { createSettingsStore, type CredentialStore } from "../settings/store";
 import { createLocalStore } from "../store/local";
 import { createSharedStore } from "../store/shared";
 import { transferNote } from "../store/transfer";
@@ -37,13 +38,34 @@ export interface IpcDeps {
   syncIntervalMs?: number;
   /** T8 test hook: awaited at each drain step, never caught (electron/main.cjs's killDrain). */
   onDrainStep?(step: DrainStep): void | Promise<void>;
+  /**
+   * T14: the OS credential store for the Claude key (test/T14-CONTRACT.md "The credential bridge"); null = this computer has none
+   * (a key is then refused). electron/main.cjs passes Electron safeStorage, or the tests' fake file store.
+   */
+  credentials?: CredentialStore | null;
+  /** T14: the OS folder dialog for Settings › Libraries (Electron `dialog.showOpenDialog`); absent = null. */
+  pickFolder?(sender: WebContents): Promise<string | null>;
 }
+
+// T14 re-exports for electron/main.cjs (it loads this bundle only).
+export { createFileCredentials, createSafeStorageCredentials } from "../settings/credentials";
 
 const MAX_NOTES = 5000;
 const lib = z.string().min(1).max(200);
 const relPath = z.string().max(4096);
 const bytes = z.instanceof(Uint8Array);
 const subId = z.string().min(1).max(100);
+/** T14: a library error in words (the page shows them). */
+const LIBRARY_WORDS: Record<LibraryError["code"], string> = {
+  "not-found": "that folder or library does not exist",
+  duplicate: "that folder is already a library",
+  invalid: "enter a folder and a name (1 to 80 characters)",
+};
+/** T14: `distill:settings:save`'s one argument, strict; the key itself is checked by the store (never echoed). */
+const saveArg = z
+  .object({ settings: z.unknown().refine((v) => v !== undefined), claudeKey: z.union([z.string().max(65536), z.null()]).optional() })
+  .strict();
+const libraryAddArg = z.object({ name: z.string().max(200), root: z.string().min(1).max(4096), scope: z.enum(["local", "shared"]) }).strict();
 
 export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   const { fs, ipcMain } = deps;
@@ -127,6 +149,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   };
 
   const errorText = (e: unknown, detail: string): string => {
+    if (e instanceof LibraryError) return `${e.code}: ${e.message === e.code ? LIBRARY_WORDS[e.code] : e.message}`;
     if (e instanceof StoreError) return `${e.code}: ${e.message === e.code ? detail : e.message}`;
     if (e instanceof z.ZodError) return "invalid: bad arguments";
     return `invalid: ${e instanceof Error ? e.message : String(e)}`;
@@ -253,6 +276,20 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   });
   handle("distill:sync:conflict", z.tuple([lib, relPath]), ([l, p]) => sync.conflict(l, p));
   handle("distill:sync:resolve", z.tuple([lib, relPath, conflictResolution]), ([l, p, r]) => sync.resolve(l, p, r));
+
+  // T14: settings (test/T14-CONTRACT.md). A validation failure of a Save is a value ({ ok: false, errors }), not a channel error; no
+  // reply and no error text ever carries the key. Libraries change at once through the T3 API and are not part of a Save (A).
+  const settings = createSettingsStore({ fs, settingsDir: deps.settingsDir, credentials: deps.credentials ?? null });
+  handle("distill:settings:load", z.tuple([]), () => settings.load());
+  handle("distill:settings:save", z.tuple([saveArg]), ([a]) => settings.save(a as never));
+  handle("distill:libraries:list", z.tuple([]), () => libraries.list());
+  handle("distill:libraries:add", z.tuple([libraryAddArg]), ([a]) => libraries.add(a));
+  handle("distill:libraries:remove", z.tuple([lib]), async ([id]) => {
+    await libraries.remove(id);
+    return null;
+  });
+  handle("distill:libraries:rename", z.tuple([lib, z.string().max(200)]), ([id, name]) => libraries.rename(id, name));
+  handle("distill:libraries:pick", z.tuple([]), async (_a, event) => (deps.pickFolder ? deps.pickFolder(event.sender) : null));
 
   // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
   // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a
