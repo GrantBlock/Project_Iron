@@ -1,0 +1,87 @@
+# Hoard — Tester notes (checks agents can't do)
+
+Lydia (Tester). Phones: `[grant-iphone]`, `[grant-android]` until Grant fills them in (OPEN-12). Cloud runs cover 390×844 and 360×800 in Playwright against the fake Netting server.
+
+## Phone checks for Grant (SPEC "Morning handoff")
+- [ ] Tailscale app on the phone connects to Grant's Headscale with the dashboard QR code
+- [ ] The Netting CA installs and is trusted; Hoard shows Online
+- [ ] Pair, then Revoke from the dashboard → Hoard returns to Pair
+- [ ] A Frag note with an iPhone (HEIC) and an Android (JPEG) photo shows in Frag on a PC; location removed; Ask gets an answer
+- [ ] A photo uploaded to Jolt opens in Collide's Recent on a PC
+- [ ] Edit a `.md` on the phone, save, open it on a PC; edit both at once and check the conflict copy
+- [ ] A dev server on a PC, marked "Show on phones" in Shatter, opens full screen in Hoard and in Shatter; live reload works on the phone
+- [ ] Jolt Shared: open a PDF and a photo; copy a clip and paste it in a phone app
+- [ ] Airplane mode: app opens on cache; a queued note sends once when back online
+- [ ] Mobile data through the DERP relay: Home shows "relayed"
+- [ ] fail2ban log on the host shows no ban for the phone after these checks
+
+## Per-task notes
+(added by each task's report)
+
+### H1 (retest, Lydia)
+Cloud: lint, build, 22 Vitest, 29 e2e pass (390x844, 360x800, fake server). Phone checks for Grant:
+- [ ] Install to home screen (iOS Share, Android Install): the icon on the home screen is the gold Hoard icon, and it opens full screen at `/hoard/`
+- [ ] Theme follows the system: switch the phone between Dark and Light; Hoard follows (dark is the default)
+- [ ] Text size 200% (iOS Larger Text / Android font size at maximum): no sideways scrolling, nothing cut off, tab bar still tappable
+
+### H2 (retest, Lydia)
+Cloud: lint, build, 202 Vitest (incl. soak and review-r1), 35 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Airplane mode: add a note in Hoard (it shows as pending), then reconnect; the note is sent once and appears once on a PC (no duplicate)
+- [ ] After a session on a flaky network (walk between Wi-Fi and mobile data for a few minutes), the fail2ban log on the host shows no ban for the phone
+
+### H3 (retest, Lydia)
+Cloud: lint, build, 223 Vitest, 109 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Install and trust the Netting CA on iOS (Settings > General > About > Certificate Trust Settings) and on Android (install as CA certificate); Hoard step 2 turns green
+- [ ] Scan the dashboard QR with the phone camera (step 3); where the browser has no BarcodeDetector, typing the code works
+- [ ] Pair in 6 steps or fewer from first opening Hoard to Home showing Online
+- [ ] Revoke the phone in the dashboard; the next action in Hoard returns to Pair
+- [ ] Settings > Forget this phone asks first, then returns to Pair
+
+### H4 (retest, Lydia)
+Cloud: lint, build, 245 Vitest, 169 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Turn a PC off: Home shows it offline (grey) within 5 s while the app is open; turn it on and it goes gold again
+- [ ] On mobile data (DERP relay): the computer shows amber "relayed"
+- [ ] Airplane mode, then open Hoard: Home shows the cached computers with "Offline · as of [time]"
+- [ ] Tap a computer: detail shows status, last seen, direct or relayed, and its apps with versions
+
+### H5 (retest, Lydia)
+Cloud: lint, build, 251 Vitest, 209 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Upload an iPhone (HEIC) photo in Jolt: the row shows "Location not removed (HEIC)" (the location is kept, ISSUES 19)
+- [ ] Upload an Android (JPEG) photo: open it on the PC and check it has no location (date, camera and orientation remain)
+- [ ] The uploaded photo shows in Collide's Recent on a PC within 10 s and opens there
+- [ ] Jolt Files: open a PDF and a photo in 2 taps or fewer; the PDF opens in the viewer or by Open/Download
+- [ ] Clipboard: copy a clip from a PC and paste it in a phone app; a masked clip shows only "Masked clip"
+- [ ] Share out a file and a photo from the preview to another phone app
+
+### H6 (retest, Lydia)
+Cloud: lint, build, 296 Vitest, 160 e2e (H6, H4, shell, allowlist; none skipped) pass against the fake server. Phone checks for Grant:
+- [ ] A Frag note with an iPhone (HEIC) photo and an Android (JPEG) photo shows in that session on a PC, labelled "from [phone name]", within 5 s
+- [ ] Ask in a session gets an answer that streams in on the phone
+- [ ] Airplane mode: Ask is hidden and Note stays; write a note (it shows pending), reconnect; it is sent once and appears once on a PC
+
+### H7 (retest, Lydia)
+Cloud: lint, build, 236 Vitest, 153 e2e (1 skipped by design) pass against the fake server; 2 failures are the known `h3r1-coder` hardcoded port 4318 (fixed on H5). Phone checks for Grant:
+- [ ] A dev server on a PC marked "Show on phones" in Shatter shows in Hoard Ports within 5 s and opens full screen in Hoard, and the same URL loads in Shatter
+- [ ] Live reload works on the phone (edit a file on the PC; the page in Hoard reloads, including over its WebSocket)
+- [ ] A frame-refusing app (X-Frame-Options DENY) shows the refused card and Open in browser opens it in the phone browser
+- [ ] Stop the dev server: the port's dot turns red in Hoard
+
+### H8 (retest, Lydia)
+Cloud: lint, build, 288 Vitest, 106 e2e on the H8/H5/shell files (Hrongar's full run: 311 passed, 1 skipped) pass against the fake server. Phone checks for Grant:
+- [ ] Edit a `.md` on the phone and save; open it on a PC within 5 s: it shows the new text
+- [ ] Edit the same `.md` on the phone and a PC at once, save both: a `name (phone conflict).md` copy exists next to it and both texts are kept
+- [ ] Airplane mode: edit a `.md` and save (it shows "Waiting to send"), reconnect: one save lands, no duplicate
+- [ ] Close the app in the middle of an edit and reopen it: the text is back with "Restored unsaved changes" (Discard works)
+
+### H9 (retest, Lydia)
+Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 skipped) against the fake server. Phone checks for Grant:
+- [ ] Send a clip from the phone (Jolt, Clipboard, Send a clip), then paste it on a PC: the text arrives once and Recent on the phone shows it tagged "this phone"
+- [ ] Airplane mode: send a clip (it shows queued), reconnect; it arrives once on the PC, no duplicate
+- [ ] Decide: 64 KB limit counts characters, not bytes (CJK/emoji can reach about 192 KB); measure bytes instead?
+
+### H13 (retest, Lydia)
+Cloud: lint, build, 293 Vitest, 15 H13 e2e plus 78 shell/home/allowlist e2e pass (full e2e 367 passed, 1 skipped) against the fake server with a fake Distill build. Phone and iPad checks for Grant, once Distill's web build is on Netting:
+- [ ] Phone: Home, "Notes in Distill" opens Distill full screen (no tab bar); Back returns to Home
+- [ ] iPad: the same, using the full screen; Back returns to Home
+- [ ] Before the build is on Netting: the card shows "Distill isn't installed on Netting yet"
+- [ ] Decide (ISSUES 40): accept same-origin Distill, or give it its own origin. Note: `allow=""` will block the microphone for Distill audio until revisited
