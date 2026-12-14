@@ -18,9 +18,11 @@ const plainImportMetaUrl: Plugin = {
 
 export default defineConfig({
   plugins: [react(), plainImportMetaUrl],
+  // B11: the hook's tests live beside the hook in ../hooks (outside this folder).
+  server: { fs: { allow: [".."] } },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.ts", "fake/**/*.test.ts", "../hooks/**/*.test.ts"],
     css: false,
   },
 });

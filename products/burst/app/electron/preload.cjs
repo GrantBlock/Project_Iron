@@ -13,4 +13,5 @@ async function call(channel, ...args) {
 
 contextBridge.exposeInMainWorld("burst", {
   info: () => call("burst:info"),
+  config: () => call("burst:config"),
 });

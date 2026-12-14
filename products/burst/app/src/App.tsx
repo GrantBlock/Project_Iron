@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Burst window frame (B01), after products/netting/desktop/apps/burst/Main.dc.html: the header / tab bar (mark,
 // name, Today, previous / next, Day | Week | Month, Lanes Off | Agent | Device), the left sidebar (Local | Shared), the
-// planner canvas and the right sidebar (Run detail). Behaviour: collapse and the switches only; content comes in B03+.
+// planner canvas and the right sidebar (Run detail). B04: Today ‹ › move the week, the canvas shows the Week view.
 import { useSyncExternalStore } from "react";
 import { BurstMark } from "./ds";
 import type { ColumnState, Lanes, Scope, Store, View } from "./shell/store";
+import { addDays, localOf, mondayOf, weekLabel } from "./data/time";
+import { WeekView } from "./views/WeekView";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "day", label: "Day" },
@@ -53,9 +55,10 @@ export function App({ store }: { store: Store }) {
           <span>Burst</span>
         </div>
         <div className="nav">
-          <button type="button" className="ctl">Today</button>
-          <button type="button" className="ctl icon" aria-label="Previous">‹</button>
-          <button type="button" className="ctl icon" aria-label="Next">›</button>
+          <button type="button" className="ctl" data-testid="today" onClick={() => store.set({ week: mondayOf(localOf(Date.parse(store.get().now)).date) })}>Today</button>
+          <button type="button" className="ctl icon" data-testid="prev" aria-label="Previous week" onClick={() => store.set({ week: addDays(store.get().week, -7) })}>‹</button>
+          <button type="button" className="ctl icon" data-testid="next" aria-label="Next week" onClick={() => store.set({ week: addDays(store.get().week, 7) })}>›</button>
+          <span className="range" data-testid="range">{weekLabel(s.week)}</span>
         </div>
         <div className="grow" />
         <Switch label="View" items={VIEWS} value={s.view} onChange={(view) => store.set({ view })} testPrefix="view" />
@@ -74,7 +77,7 @@ export function App({ store }: { store: Store }) {
           </div>
         </aside>
         <main className="col view" data-col="view" aria-label="Planner">
-          <p className="empty-view">No runs loaded</p>
+          {s.view === "week" ? <WeekView s={s} store={store} /> : <p className="empty-view">This view is not built yet</p>}
         </main>
         <aside className={`col right ${right}`} data-col="right" aria-label="Right sidebar">
           <div className="col-top">
