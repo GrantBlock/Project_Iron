@@ -23,6 +23,7 @@ import { registerDav } from "./schedules/dav";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
 import { assertAiEndpoint } from "./egress";
 import { createFirstRun } from "./firstRun";
+import { registerVoiceIssues } from "./voice/issuesRoute";
 import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
 import { createSpeech } from "./voice/speech";
 import { createTranscribe } from "./voice/transcribe";
@@ -128,6 +129,7 @@ export function createCore(opts: CoreOptions): Core {
   });
   files.register(app);
   createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter }).register(app);
+  registerVoiceIssues(app, { files, ai: aiRouter });
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
   const schedules = createSchedules({ db: getDb, clock, publish: (e) => events.publish(e) });
   schedules.register(app);

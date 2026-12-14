@@ -1,0 +1,18 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "Issue 1",
+      "question": "Do we extend the irrigation line?",
+      "options": [],
+      "line": 7
+    },
+    {
+      "n": 2,
+      "label": "Issue 2",
+      "question": "Is the pump rated for two zones?",
+      "options": [],
+      "line": 8
+    }
+  ]
+}
