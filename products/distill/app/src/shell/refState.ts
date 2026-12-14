@@ -38,7 +38,14 @@ export interface DistillState {
   statusBar: string;
   /** T9: which integration backends answer, and how many clip cards the Clipboard section lists (src/integrations/controller.ts). */
   integrations: IntegrationsState;
+  /**
+   * T10: which AI service the page would send to ("legacy" = a bridge with no `ai` member, the old shell), whether the active note's
+   * request is running, and how many AI notes the active note has (src/ai/controller.ts).
+   */
+  ai: AiState;
 }
+
+export interface AiState { mode: "core" | "claude" | "none" | "legacy"; busy: boolean; entries: number }
 
 export interface IntegrationsState { agent: boolean; host: boolean; clips: number }
 
@@ -89,7 +96,16 @@ const copy = (s: DistillState): DistillState => ({
   search: { ...s.search, filters: { ...s.search.filters } },
   settings: JSON.parse(JSON.stringify(s.settings)) as SettingsState,
   integrations: { agent: s.integrations.agent, host: s.integrations.host, clips: s.integrations.clips },
+  ai: { mode: s.ai.mode, busy: s.ai.busy, entries: s.ai.entries },
 });
+let aiSource: (() => AiState) | null = null;
+/** T10: read live (a status answer or a finished request shows before React re-renders). */
+export function setAiSource(fn: () => AiState): () => void {
+  aiSource = fn;
+  return () => {
+    if (aiSource === fn) aiSource = null;
+  };
+}
 let integrationsSource: (() => IntegrationsState) | null = null;
 /** T9: read live (a status answer shows before React re-renders). */
 export function setIntegrationsSource(fn: () => IntegrationsState): () => void {
@@ -153,7 +169,8 @@ export function snapshot(): DistillState | null {
   const withIndex = indexSource ? { ...withSidebar, index: indexSource() } : withSidebar;
   const withSearch = searchSource ? { ...withIndex, search: searchSource() } : withIndex;
   const withShell = shellSource ? { ...withSearch, ...shellSource() } : withSearch;
-  return copy(integrationsSource ? { ...withShell, integrations: integrationsSource() } : withShell);
+  const withIntegrations = integrationsSource ? { ...withShell, integrations: integrationsSource() } : withShell;
+  return copy(aiSource ? { ...withIntegrations, ai: aiSource() } : withIntegrations);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

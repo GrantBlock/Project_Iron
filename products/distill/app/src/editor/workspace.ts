@@ -1232,6 +1232,36 @@ export class Workspace {
     }
     return !!text;
   }
+  /**
+   * T10: insert `text` as a block of its own at the tab's cursor (Insert into note): a newline first when the cursor is not at the
+   * start of a line, one after the text. It goes through the editor like typing, so the normal autosave saves it. Focus returns to
+   * the editor when the tab is the active one.
+   */
+  insertBlock(tabId: string, text: string): boolean {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return false;
+    const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+    const pos = state.selection.main.head;
+    const insert = (pos === state.doc.lineAt(pos).from ? "" : "\n") + text + "\n";
+    this.dispatchTo(tab, { changes: { from: pos, insert }, selection: EditorSelection.cursor(pos + insert.length), userEvent: "input" });
+    if (this.activeId === tab.id) this.focusEditor();
+    return true;
+  }
+  /** T10: the active tab's selected text (the main selection), "" when there is none. */
+  selectedText(tabId: string): string {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return "";
+    const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+    const sel = state.selection.main;
+    return sel.empty ? "" : state.sliceDoc(sel.from, sel.to);
+  }
+  /** T10: the tab's note text after the front matter as the file would hold it (the editor's text, with the note's line ends). */
+  bodyText(tabId: string): string {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return "";
+    const text = this.view && this.activeId === tab.id ? this.view.state.doc.toString() : tab.text;
+    return toFileText(text, tab.eol);
+  }
   /** Save bytes into the tab's `<note>.assets/` (the note is saved first if it never was, as T5); the names used, in order. */
   async saveAssets(tab: Tab, items: { bytes: Uint8Array; pick: (taken: Set<string>) => string }[]): Promise<string[]> {
     if (!items.length) return [];
