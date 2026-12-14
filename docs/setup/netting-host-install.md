@@ -1,6 +1,6 @@
 # Netting host install: the Boxx on Linux (base layer)
 
-2026-12-12 · Irileth (Planner) with Grant. **Status: Draft v1.** This installs the **host base layer** that Netting core will run on later. Netting core, the Netting Agent and the speech service are not built yet. They are installed in the Netting core run (end of this file).
+2026-12-12 · Irileth (Planner) with Grant. **Status: Draft v1, conflicts with the built installer (flagged 2026-12-14).** `products/netting/SPEC.md` §7.1 and `products/netting/install/GUIDE.md` (Netting Run 1a, NT14) use md RAID 1 + LUKS + ext4 (not ZFS), Headscale's own Let's Encrypt on the LAN address (not Caddy), and the CA built into core (not step-ca); the `netting-host` `.deb` expects that layout. Until Grant decides, follow SPEC §7.1 / GUIDE.md for disks, Headscale, CA and fail2ban; steps 1–9 here (firmware, OS, NVIDIA before TPM, clevis) still apply. This installs the **host base layer** that Netting core will run on later. Netting core, the Netting Agent and the speech service are not built yet. They are installed in the Netting core run (end of this file).
 
 How to use this file: do the steps in order at the Boxx's keyboard (SSH from step 6 on). Each step ends with a **Check**. Don't go to the next step until the check passes. Commands are run as your admin user with `sudo` unless the step says otherwise.
 
