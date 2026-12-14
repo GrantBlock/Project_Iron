@@ -19,6 +19,7 @@ Installed by `src/main.tsx` (`src/shell/store.ts`) in every build, browser and E
 | `date` | `"YYYY-MM-DD"` (Central): the Day shown, or the Month's anchor date (B05); in Week, the date Day would open is computed on switching | the date of `now` |
 | `blocks` | `{ [status]: count }` of the merged blocks of the shown view, by `data-status`: the week (Week, B04), the day (Day), the whole month grid (Month) (B05); continuations past midnight are not counted; `{}` until loaded | `{}` |
 | `selectedRunId` | the clicked block's `data-run-id`, or `null` (B04) | `null` |
+| `live` | `"connected"` \| `"reconnecting"`: the live channel `WS /api/live` (B08); `null` before it starts (no Netting, or before the first load) | `null` |
 | `thisDeviceId` | the device id that counts as "this device" for Local (B06) | `?thisDevice=`, else `BURST_THIS_DEVICE` (Electron dev) / `VITE_BURST_THIS_DEVICE` (browser), else the first device Netting lists (`""` before load) |
 | `filters` | `{ hiddenAgents: string[], solo: string \| null, hiddenKinds: string[], hiddenDevices: string[], hiddenStatuses: string[] }` (B06) | all empty, `solo: null` |
 
@@ -28,7 +29,9 @@ Views (B05): Day = one `day-col` (`data-date`), 24 `hour-row`s, `now-line` on th
 
 Blocks (B04): `data-testid="block"` with `data-run-id` (run id, or `occ:<scheduleId>@<plannedStart>` for an occurrence with no run), `data-status`, `data-agent` (agent id). Built from `/api/runs` and `/api/occurrences` of the week's Central window by `src/data/blocks.ts` (`mergeAll` = B03's `mergeRuns` plus the runs no occurrence predicts). The view and the hook read the same `weekBlocks(state)`.
 
-Data source (B04): browser dev/e2e: `VITE_BURST_FAKE_URL` (set by `playwright.config.ts`), token `test-token` (dev builds only). Electron: `window.burst.config()` → `{ nettingUrl, token }` from the main process; dev (not packaged) `BURST_NETTING_URL` (loopback http only) or `http://127.0.0.1:4317`, token `test-token`; packaged: none yet. The page's CSP `connect-src` is `'self'` plus that one origin.
+Data source (B04): browser dev/e2e: `VITE_BURST_FAKE_URL` (set by `playwright.config.ts`), token `test-token` (dev builds only). Electron: `window.burst.config()` → `{ nettingUrl, token }` from the main process; dev (not packaged) `BURST_NETTING_URL` (loopback http only) or `http://127.0.0.1:4317`, token `test-token`; packaged: none yet. The page's CSP `connect-src` is `'self'` plus that one origin and its `ws://` form (B08, dev only: packaged has no origin).
+
+Live (B08): after the first successful week load the app opens `WS /api/live?token=` (`src/data/live.ts`, started by `src/data/sync.ts`) with `since` = the server clock of that load (`x-netting-now` header on `/api` answers; the fake sends its clock). Each changed run (live message, or `GET /api/runs?since=` back-fill on every reconnect) replaces the run in the loaded data (`upsertRun`), so blocks change `data-status` with no reload; a `running` block without `endedAt` reaches at least the now-line and grows as the clock ticks (30 s, unless `?now=` pins it). Backoff 0.5 s doubling to 10 s.
 
 Env vars: `BURST_E2E=1` (test mode; no main-process hook in B01), `BURST_DEV_URL` (loopback http dev server only; ignored when packaged).
 

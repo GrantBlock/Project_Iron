@@ -30,6 +30,8 @@ export interface ShellState {
   nowPinned: boolean;
   selectedRunId: string | null;
   data: DataState;
+  /** B08: the live channel; null until it starts (no Netting, or before the first load). */
+  live: "connected" | "reconnecting" | null;
   /** B06: the sidebar filters. */
   filters: Filters;
   /** B06: the device that counts as "this device" (Local scope); "" = the first device Netting lists (A). */
@@ -69,6 +71,7 @@ export const defaultState = (theme: ThemeLook = "light", now: string = new Date(
   nowPinned,
   selectedRunId: null,
   data: emptyData(),
+  live: null,
   filters: defaultFilters(),
   thisDeviceId: "",
 });
@@ -175,6 +178,8 @@ export interface BurstHookState {
   date: string;
   blocks: Record<string, number>;
   selectedRunId: string | null;
+  /** B08: "connected" | "reconnecting", null before the live channel starts. */
+  live: "connected" | "reconnecting" | null;
   thisDeviceId: string;
   filters: Filters;
 }
@@ -194,6 +199,7 @@ export function snapshot(s: ShellState): BurstHookState {
     date: s.date,
     blocks: countByStatus(viewBlocks(s)),
     selectedRunId: s.selectedRunId,
+    live: s.live,
     thisDeviceId: thisDevice(s),
     filters: {
       hiddenAgents: [...s.filters.hiddenAgents],

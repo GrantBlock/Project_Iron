@@ -36,7 +36,7 @@ describe("registerIpc", () => {
     expect(nettingOrigin("https://example.invalid", false)).toBeNull();
     expect(nettingOrigin("http://10.0.0.2:4317", false)).toBeNull();
     expect(nettingOrigin("http://127.0.0.1:4317", true)).toBeNull();
-    expect(contentSecurityPolicy("http://127.0.0.1:4317")).toContain("connect-src 'self' http://127.0.0.1:4317;");
+    expect(contentSecurityPolicy("http://127.0.0.1:4317")).toContain("connect-src 'self' http://127.0.0.1:4317 ws://127.0.0.1:4317;");
     expect(contentSecurityPolicy(null)).toContain("connect-src 'self';");
     expect(contentSecurityPolicy(null)).toContain("default-src 'self'");
   });
