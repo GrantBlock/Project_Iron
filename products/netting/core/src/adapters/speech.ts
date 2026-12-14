@@ -21,6 +21,21 @@ export interface SpeechAdapter {
   submit?(a: { name: string; bytes: Buffer; language?: string }): Promise<{ id: string }>;
   /** V2: reads a speech job. Rejects when the job is unknown or the service is down. */
   job?(id: string): Promise<SpeechJobState>;
+  /** V4 (A): starts a live voice session on the speech service; it returns the WebRTC offer for the client. */
+  voiceCreate?(a: { mode: string; path: string; userId: string }): Promise<{ sessionId: string; webrtcOffer: unknown }>;
+  voiceAnswer?(id: string, answer: unknown): Promise<void>;
+  voiceMode?(id: string, mode: string): Promise<void>;
+  voiceEnd?(id: string): Promise<void>;
+  voiceState?(id: string): Promise<VoiceSessionState>;
+}
+
+/** V4 (A): what the speech service reports about a live session. */
+export interface VoiceSessionState {
+  state: "live" | "ended";
+  mode?: string;
+  currentIssueId?: string | null;
+  answered?: string[];
+  deferred?: string[];
 }
 
 export const SPEECH_DOWN: SpeechStatus = { stt: null, tts: null, vad: null, agent: false, gpu: null };
@@ -31,6 +46,11 @@ export function noopSpeech(): SpeechAdapter {
     async status() { return { ...SPEECH_DOWN }; },
     async submit() { throw new Error("no speech service configured"); },
     async job() { throw new Error("no speech service configured"); },
+    async voiceCreate() { throw new Error("no speech service configured"); },
+    async voiceAnswer() { throw new Error("no speech service configured"); },
+    async voiceMode() { throw new Error("no speech service configured"); },
+    async voiceEnd() { throw new Error("no speech service configured"); },
+    async voiceState() { throw new Error("no speech service configured"); },
   };
 }
 
@@ -39,6 +59,12 @@ function isLoopbackHost(hostname: string): boolean {
   if (h === "localhost" || h === "[::1]" || h === "::1") return true;
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
   return !!m && Number(m[1]) === 127 && [m[2], m[3], m[4]].every((x) => Number(x) <= 255);
+}
+
+const SID = /^[A-Za-z0-9_-]{1,64}$/; // speech ids are uuids
+function sid(id: string): string {
+  if (!SID.test(id)) throw new Error("bad voice session id");
+  return id;
 }
 
 /** HTTP client for the speech service. Refuses any base URL that is not http(s) on loopback (no audio leaves the host). */
@@ -72,5 +98,29 @@ export function httpSpeech(baseUrl: string): SpeechAdapter {
       if (!res.ok) throw new Error(`speech service answered ${res.status}`);
       return (await res.json()) as SpeechJobState;
     },
+    // V4 r2 (A): core-to-speech wire format, loopback only: create { kind, path, mode }, answer { sdp } (TEST-CONTRACT V4 r2).
+    async voiceCreate(a) {
+      const b = (await voiceCall("POST", "", { kind: "talkthrough", path: a.path, mode: a.mode })) as { sessionId?: unknown; webrtcOffer?: unknown };
+      if (typeof b?.sessionId !== "string" || !SID.test(b.sessionId)) throw new Error("speech service gave no session id");
+      return { sessionId: b.sessionId, webrtcOffer: b.webrtcOffer };
+    },
+    async voiceAnswer(id, answer) {
+      // Public API (V8 `WebrtcAnswer`, A): { type: "answer", sdp }; the speech service takes { sdp } only.
+      const sdp = answer && typeof answer === "object" ? (answer as { sdp?: unknown }).sdp : undefined;
+      if (typeof sdp !== "string" || !sdp) throw new Error("bad webrtc answer");
+      await voiceCall("POST", `/${sid(id)}/answer`, { sdp });
+    },
+    async voiceMode(id, mode) { await voiceCall("POST", `/${sid(id)}/mode`, { mode }); },
+    async voiceEnd(id) { await voiceCall("POST", `/${sid(id)}/end`, {}); },
+    async voiceState(id) { return (await voiceCall("GET", `/${sid(id)}`)) as VoiceSessionState; },
   };
+
+  async function voiceCall(method: string, sub: string, body?: unknown): Promise<unknown> {
+    const res = await fetch(`${base}/voice/sessions${sub}`, {
+      method, redirect: "error",
+      ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    if (!res.ok) throw new Error(`speech service answered ${res.status}`);
+    return res.status === 204 ? undefined : await res.json();
+  }
 }

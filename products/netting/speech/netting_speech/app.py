@@ -18,6 +18,7 @@ from .adapters.tts import MAX_TEXT_CHARS, VOICE
 from .config import SpeechConfig
 from .gpu_queue import TTS
 from .jobs import JobQueue, fmt_of
+from .voice import VoiceSessions, register as register_voice
 
 MAX_AUDIO = 500_000_000  # (A) 500 MB per job, checked before conversion (core uses the same cap)
 _LANG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?")
@@ -84,15 +85,17 @@ def _media_file(root: Path, rel) -> Optional[Path]:
     return p
 
 
-def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
+def create_app(config: Optional[SpeechConfig] = None, *, voice: Optional[dict] = None) -> FastAPI:
     cfg = config if config is not None else SpeechConfig()
     jobs = JobQueue(cfg)
+    sessions = VoiceSessions(voice)  # V4 r2: /voice/sessions; omitted `voice` = real SmallWebRTC, built lazily
 
     @asynccontextmanager
     async def lifespan(_app):
         try:
             yield
         finally:
+            await sessions.end_all()
             jobs.stop()
             if getattr(cfg, "owns_queue", False):
                 cfg.queue.close()
@@ -202,4 +205,5 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
         app.state.tts_ms = (app.state.tts_ms + [ms])[-100:]
         return Response(data, media_type="audio/wav", headers={"Server-Timing": f"tts;dur={ms:.1f}"})
 
+    register_voice(app, sessions)
     return app

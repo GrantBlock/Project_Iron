@@ -205,6 +205,7 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 - NT08: append-only violations are 409 `append_only`; items 64 KiB, session body 5 MB; no inline images (images go through `/files`) (31).
 - NT11: the one-time VNC password is returned once to the requesting client (`vncPassword` in `POST /remote/sessions`), never logged or stored in plain; all remote and port targets are tailnet-only (37–40). Alternative: core does the VNC login itself.
 - V5: an issue's short `label` is the file's own id (Q3, O2, N12, #4) when present, else "Issue N"; the full text is `question` (Planner A, reviewer's suggestion).
+- V4: the speech service calls core's AI router with its own `ai`-scope device token, created at host setup (install step to add, A); real WebRTC (Pipecat SmallWebRTC) is a host check.
 - V3: the one fixed voice is Kokoro "af_heart" (A).
 - NT12: core reuses Burst's own occurrence and conflict modules read-only by relative path; occurrence queries are capped at 62 days and 5000 items (33–36).
 
