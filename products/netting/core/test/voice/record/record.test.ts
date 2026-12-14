@@ -78,21 +78,22 @@ describe("V7 .jolt written on session end", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
-  it("summary.md: AI text when the AI works (action voice.summary (A), transcript and issues only, no audio), deterministic when it does not", async () => {
+  it("summary.md is built deterministically from the session (answered, deferred, decisions, counts; no AI call), and /ai/actions still lists exactly the 8 SPEC actions", async () => {
     const s = await ended();
     const ai = s.e.ai as FakeAi;
     const sum = (await readJoltAt(s.e, s.m.token, JOLT)).files.get("content/summary.md")!.toString("utf8");
-    expect(sum).toContain("alpha beta gamma");
-    const call = ai.calls.find((c) => c.action === "voice.summary");
-    expect(call).toBeTruthy();
-    expect(JSON.stringify(call)).not.toContain(AUDIO.toString("latin1"));
+    expect(sum).toMatch(/answered/i); expect(sum).toMatch(/deferred/i);
+    expect(sum).toContain("Issue 2");
+    expect(sum).toContain("Issue 1"); expect(sum).toContain("Issue 3");
+    expect(ai.calls.find((c) => c.action === "voice.summary")).toBeUndefined();
+    expect(JSON.stringify(ai.calls)).not.toContain(AUDIO.toString("latin1"));
 
-    const e2 = await env({ ai: Object.assign(new FakeAi(), { run() { throw new Error("ai down"); } }) });
-    const s2 = await setup({ e: e2 });
-    await walkTo(s2.turn); await s2.turn("defer");
-    expect((await s2.end()).status).toBe(204);
-    const sum2 = (await readJoltAt(e2, s2.m.token, JOLT)).files.get("content/summary.md")!.toString("utf8");
-    expect(sum2).toMatch(/answered/i); expect(sum2).toMatch(/deferred/i); expect(sum2).toContain("Issue 2");
+    const r = await s.e.call("GET", "/ai/actions", { token: s.e.adminToken });
+    expect(r.status).toBe(200);
+    const items: any[] = Array.isArray(r.body) ? r.body : r.body.items;
+    const names = items.map((x) => (typeof x === "string" ? x : x.action ?? x.name)).sort();
+    expect(names).toHaveLength(8);
+    expect(names).not.toContain("voice.summary");
   });
 
   it("a session with nothing answered still records: every issue open, empty decisions", async () => {
