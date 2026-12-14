@@ -175,7 +175,7 @@ export class AiController {
   }
   private async reload(key: string, library: string, path: string) {
     const seq = ++this.loadSeq;
-    let text: string | null = null;
+    let text: string | null;
     try {
       text = (await this.readNotes(library, path))?.text ?? null;
     } catch {
