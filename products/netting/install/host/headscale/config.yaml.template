@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Netting Headscale config template (SPEC 6, 7.1 step 5). Copy to /etc/headscale/config.yaml
+# and replace the [bracketed] placeholders. Check field names against the installed Headscale version (A).
+# No key material here: keys come from /etc/netting/secrets by systemd LoadCredential.
+server_url: https://[headscale-url]
+listen_addr: "[lan-ip]:443"
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 127.0.0.1:50443
+grpc_allow_insecure: false
+
+tls_letsencrypt_hostname: "[headscale-url]"
+tls_letsencrypt_cache_dir: /var/lib/headscale/cache
+tls_letsencrypt_challenge_type: TLS-ALPN-01
+
+noise:
+  private_key_path: /run/credentials/headscale.service/noise_private.key
+
+prefixes:
+  v4: 100.64.0.0/10
+  allocation: sequential
+
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: netting
+    region_name: Netting embedded DERP
+    stun_listen_addr: "0.0.0.0:3478"
+    private_key_path: /run/credentials/headscale.service/derp_server_private.key
+    automatically_add_embedded_derp_region: true
+  urls: []
+  paths: []
+  auto_update_enabled: false
+
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+
+policy:
+  mode: file
+  path: /etc/netting/headscale-acl.json
+
+dns:
+  magic_dns: true
+  base_domain: "[tailnet-domain]"
+  nameservers:
+    global: []
+
+log:
+  level: info
+  format: text

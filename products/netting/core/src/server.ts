@@ -16,6 +16,7 @@ import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
 import { assertAiEndpoint } from "./egress";
+import { createFirstRun } from "./firstRun";
 
 export interface CoreOptions {
   dataDir: string;
@@ -41,6 +42,10 @@ export interface CoreOptions {
   logger?: LoggerOption;
   /** NA12 (A): hosts outbound adapters may call. `loadConfig` always sets it (default-deny); when set, an AI `endpoint` outside it is refused (`local`: loopback or 100.64.0.0/10 only). */
   egressAllowlist?: string[];
+  /** D5 first-run page: GET /setup to loopback peers only (default false). */
+  firstRun?: boolean;
+  /** First-run completion marker (default /var/lib/netting/setup-done). */
+  setupMarkerPath?: string;
 }
 
 export interface Core {
@@ -53,6 +58,8 @@ export interface Core {
   maintenance: { run(): Promise<void> };
   /** NT15: brute-force map size (bounded). */
   stats(): { bruteForceEntries: number };
+  /** Ends first-run: writes the setup marker; /setup is 404 from then on. */
+  completeSetup(): Promise<void>;
 }
 
 export function isLoopback(host: string): boolean {
@@ -88,6 +95,8 @@ export function createCore(opts: CoreOptions): Core {
     ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) })
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
+  const firstRun = createFirstRun({ enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath });
+  firstRun.register(app);
   devices.register(app);
   const files = createFiles({
     db: getDb, clock, dataDir: opts.dataDir, disk: opts.adapters?.disk ?? localDisk(opts.dataDir),
@@ -122,6 +131,7 @@ export function createCore(opts: CoreOptions): Core {
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
     maintenance: files.maintenance,
     stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
+    completeSetup: () => firstRun.complete(),
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));

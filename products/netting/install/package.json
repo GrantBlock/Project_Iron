@@ -1,0 +1,9 @@
+{
+  "name": "@netting/install",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": { "build": "tsc --noEmit -p tsconfig.json" },
+  "devDependencies": { "@types/node": "^22.15.0", "typescript": "^5.8.3", "vitest": "^3.2.4" }
+}
