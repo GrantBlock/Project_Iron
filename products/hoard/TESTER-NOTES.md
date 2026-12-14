@@ -36,3 +36,11 @@ Cloud: lint, build, 223 Vitest, 109 e2e (1 skipped by design) pass against the f
 - [ ] Pair in 6 steps or fewer from first opening Hoard to Home showing Online
 - [ ] Revoke the phone in the dashboard; the next action in Hoard returns to Pair
 - [ ] Settings > Forget this phone asks first, then returns to Pair
+
+### H4 (retest, Lydia)
+Cloud: lint, build, 245 Vitest, 169 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Turn a PC off: Home shows it offline (grey) within 5 s while the app is open; turn it on and it goes gold again
+- [ ] On mobile data (DERP relay): the computer shows amber "relayed"
+- [ ] Airplane mode, then open Hoard: Home shows the cached computers with "Offline · as of [time]"
+- [ ] Tap a computer: detail shows status, last seen, direct or relayed, and its apps with versions
+

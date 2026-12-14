@@ -178,3 +178,36 @@ The H3 tests are the definition of done. Do not edit them; ask for a change in `
 
 ## Viewports
 Every e2e test runs at 390x844 and 360x800 (the two Playwright projects).
+
+---
+
+# H4 test contract (Lydia -> Hrongar)
+
+The H4 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Choices the ticket left open are marked **(decided)**; Grant or the Planner can overrule them in `ISSUES.md`. Tests: `e2e/h4-home.spec.ts`; helpers `e2e/helpers/home.ts`. Spec wins over the board (ISSUES 9); the board's "Scatter" and "History" strips are "Computers" and "Recent in Shared". Every e2e test runs at 390x844 and 360x800.
+
+## Home (S1) `data-testid`
+- Order top to bottom (H1 order kept): header, `home-heading`, `action-card` x3, `computers-strip`, `netting-health`, `recent-list`, `composer`, `tab-bar`. `composer` and `tab-bar` stay in the viewport (the content between scrolls). Nothing makes the page scroll sideways (also at `html { font-size: 200% }`); the strip may scroll inside itself.
+- `computers-strip` holds one `computer-chip-<id>` per node from `GET /nodes` (min height 44px, a button or link). Each chip contains the node name, a status line, and `computer-dot`. `data-state`: `online` (online and path direct, gold), `relayed` (online and path relayed, amber), `offline` (not online, whatever its path, grey). The three dots have different computed colours. Status line text contains online, relayed or offline. The strip is live: SSE `node.status` updates a chip, or adds one for a new id, and the chip is right within **5 s** of the fake change (the tests measure it).
+- `netting-health` (from `GET /health`, on mount and after `checkConnection()`): `health-version` (contains `version`), `health-disk` (disk free as a size, 53687091200 bytes shows `50 GB` or `50 GiB`, one decimal allowed), `health-relay` (contains `direct` or `relayed` from `path`).
+- `recent-list` holds at most 5 `recent-item`, newest first by `modifiedAt`, files only (no folders), each showing the file name; loaded with `GET /api/v1/jolt/shared?recent=5` (A) and refreshed whenever Home is opened.
+- `home-offline-banner`: shown on Home while `connection` is `server-down` or `no-tailnet` or the browser has no network; text `Offline · as of <time>` (U+00B7, `H:MM`, locale clock) where time is the `asOf` of the cached nodes. Absent when online. It is in addition to the shell's `connection-banner`.
+- **(decided) Cached chips:** while the banner is shown, nodes come from the cache, every chip is `data-state="offline"` with `data-cached="true"` and the status line contains `as of <time>` (Netting cannot confirm anything; the board draws them grey). When Netting answers again the chips go live and lose `data-cached`. A cache miss shows the strip empty, not an error.
+- ActionCards (H1 testids): card 1 sets tab `frag`, card 2 `jolt` (until H5, then S2c), card 3 `ports`; the tab bar follows (`aria-current`).
+- Composer (until H6): `composer-input` (text field), `composer-send` (disabled while the draft is blank). Sending opens the Frag tab (`tab: "frag"`) and sends **nothing** (no `POST` to `/frag/*` or `/jolt/*`). The mode switch and the "To session" line stay as H1.
+
+## Computer detail (S1a)
+- A chip opens `screen-computer`, route `/hoard/computers/<id>` (A; reload and deep link stay on it; the active tab stays Home). `computer-back` returns to Home.
+- `computer-name`; `computer-status` (`data-state` as the chip, text online, relayed or offline); `computer-last-seen` (a time, or "never" for `lastSeen: null`); `computer-path` (text contains `direct` or `relayed`); `computer-apps` with one `computer-app-<app>` per entry of `apps` (text: app name and `version`; `data-running="true|false"`); `computer-ports` visible with a placeholder (links to S4a once H7 exists; nothing on it is tested yet).
+- Live: an open detail follows `node.status` within 5 s. Offline open: the detail draws from the cache and its text contains `as of`.
+
+## `window.__hoard.state()`
+Adds `nodes: [{ id, online, path }]` (`path`: `direct` | `relayed`), one per computer the Home currently shows, empty until loaded; keeps showing the cached nodes offline.
+
+## Fake controls (new; all JSON POST, not logged, cleared by `/__fake/reset`; the Coder builds them in `app/fake/`)
+- `POST /__fake/node { id, name?, os?, online?, path?, lastSeen?, apps? }` -> `{ ok: true }`. Upserts the node (an unknown `id` creates it with defaults: name = id, os `windows`, offline, path `direct`, `lastSeen` null, no apps; unspecified fields of an existing node are kept; `lastSeen: null` is honoured) and **broadcasts `node.status`** with the full NodeStatus to open streams. `GET /nodes` and `GET /nodes/:id` reflect it.
+- `POST /__fake/recent { files: [{ name, modifiedAt?, mime?, size? }] }` -> `{ ok: true }`. Adds files under `/Shared` (ids invented; `modifiedAt` ISO, default newer than every existing file; `mime` default from the name). `GET /jolt/shared?recent=N` (new) returns the N newest **files** in the whole tree (folders excluded), newest first by `modifiedAt`, same page shape.
+- Existing and used: `/__fake/state` (`{ health: { version, diskFreeBytes } }`), `/__fake/connection`, `/__fake/reset`, `/__fake/log`.
+- Seeds unchanged: `pc-1` online direct with apps shatter, jolt, frag (0.1.0); `pc-2` offline, path `relayed`.
+
+## Tests (counts at hand-over)
+`e2e/h4-home.spec.ts`: 30 tests per project (strip, health, recent, offline open, cards and composer, detail, layout).
