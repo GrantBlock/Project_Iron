@@ -14,6 +14,8 @@ import { createDevices, migrateDevices } from "./devices/registry";
 import { createClips, migrateClips } from "./clips/clips";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
+import { createSchedules, migrateSchedules } from "./schedules/store";
+import { registerDav } from "./schedules/dav";
 
 export interface CoreOptions {
   dataDir: string;
@@ -33,6 +35,8 @@ export interface CoreOptions {
   eventRetention?: { maxEvents?: number };
   /** NT06: each user's Shared quota in bytes (default 50 GiB (A)). */
   defaultQuotaBytes?: number;
+  /** NT12: Radicale base URL behind /dav/ (A); without it /dav/ answers 501. */
+  radicaleUrl?: string;
 }
 
 export interface Core {
@@ -42,7 +46,9 @@ export interface Core {
   /** In-process publisher for the event feed (SPEC 3.2). */
   events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
   /** NT06: purges expired Trash with the injected clock (an hourly timer calls it too). */
-  maintenance: { run(): Promise<void> };
+  maintenance: { run(): Promise<unknown> };
+  /** NT12: in-process seeding of run agents and schedules. */
+  schedules: { seed(input: { runAgents?: readonly object[]; schedules?: readonly object[] }): Promise<void> };
 }
 
 export function isLoopback(host: string): boolean {
@@ -82,6 +88,9 @@ export function createCore(opts: CoreOptions): Core {
   });
   files.register(app);
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
+  const schedules = createSchedules({ db: getDb, clock, publish: (e) => events.publish(e) });
+  schedules.register(app);
+  registerDav(app, { radicaleUrl: opts.radicaleUrl, authenticate: (req) => identity.authenticate(req) });
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -107,7 +116,8 @@ export function createCore(opts: CoreOptions): Core {
   return {
     app,
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
-    maintenance: files.maintenance,
+    maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
+    schedules: { seed: (i) => schedules.seed(i) },
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
@@ -115,7 +125,9 @@ export function createCore(opts: CoreOptions): Core {
       migrateDevices(db);
       migrateClips(db);
       ensureAiTables(db);
+      migrateSchedules(db);
       files.start();
+      schedules.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();
@@ -125,6 +137,7 @@ export function createCore(opts: CoreOptions): Core {
     },
     async close() {
       files.stop();
+      schedules.stop();
       await app.close();
       db?.close();
       db = undefined;

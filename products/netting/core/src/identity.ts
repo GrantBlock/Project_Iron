@@ -309,5 +309,5 @@ export function createIdentity(deps: IdentityDeps) {
     });
   }
 
-  return { register, bootstrap };
+  return { register, bootstrap, authenticate };
 }
