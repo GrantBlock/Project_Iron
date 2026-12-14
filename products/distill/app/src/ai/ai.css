@@ -6,15 +6,22 @@
 :root {
   --dm-w: 320px; --dm-row-pad: 7px; --dm-label-track: .08em;
   --ai-card-pad: 10px; --ai-text-fs: 12.5px; --ai-note-pad: 10px;
+  --ai-muted: var(--t3); --ai-pop-shadow: var(--shadow);
+}
+/* Aura draws no shadows and mixes its muted text from the ground; the popover still floats (A, as the design), and the small labels take
+   the Collide muted ink, since the Aura ink is the same near-black on every ground. */
+:root[data-app-theme="aura"] {
+  --ai-muted: var(--ink-500);
+  --ai-pop-shadow: 0 var(--space-2) var(--space-6) color-mix(in srgb, var(--aura-ink) 18%, transparent);
 }
 .editor-area .distill-menu {
   position: absolute; top: var(--toolbar-h); right: var(--space-3); z-index: 8; width: var(--dm-w); box-sizing: border-box;
   display: flex; flex-direction: column; padding: var(--space-1-5); gap: 0;
-  background: var(--raised); border: var(--space-px) solid var(--line-2); border-radius: var(--radius-sm); box-shadow: var(--shadow);
+  background: var(--raised); border: var(--space-px) solid var(--line-2); border-radius: var(--radius-sm); box-shadow: var(--ai-pop-shadow);
 }
 .dm-label {
   padding: var(--space-1-5) var(--space-2) var(--space-1); font-size: var(--fs-micro); font-weight: var(--fw-semibold);
-  letter-spacing: var(--dm-label-track); color: var(--t3);
+  letter-spacing: var(--dm-label-track); color: var(--ai-muted);
 }
 .dm-label + .dm-item { margin-top: 0; }
 .dm-item + .dm-label { margin-top: var(--space-1-5); border-top: var(--space-px) solid var(--line); }
@@ -28,7 +35,7 @@
 .dm-hint { color: var(--t4); font-size: var(--fs-xs); margin-left: var(--space-1); }
 .dm-service {
   margin-top: var(--space-1-5); padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs);
-  background: var(--bg); color: var(--t3); font-size: var(--fs-micro); line-height: var(--lh-snug);
+  background: var(--panel); color: var(--t2); font-size: var(--fs-micro); line-height: var(--lh-snug);
 }
 .dm-hint-line { margin-top: var(--space-1-5); padding: var(--space-1-5) var(--space-2); color: var(--t3); font-size: var(--fs-micro); line-height: var(--lh-snug); }
 
@@ -39,12 +46,12 @@
 
 /* ---- AI notes ---- */
 .ai-notes { display: flex; flex-direction: column; gap: var(--space-2); }
-.ai-manual-note { padding: var(--ai-note-pad); border-radius: var(--radius-sm); background: var(--sunk); color: var(--t2); font-size: var(--fs-xs); line-height: var(--lh-snug); }
+.ai-manual-note { padding: var(--ai-note-pad); border-radius: var(--radius-sm); background: var(--bg); color: var(--t2); font-size: var(--fs-xs); line-height: var(--lh-snug); }
 .ai-busy { color: var(--t3); font-size: var(--fs-xs); }
 .ai-error { padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .ai-notes-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .ai-entry { padding: var(--ai-card-pad); border: var(--space-px) solid var(--line-2); border-radius: var(--radius-sm); background: var(--raised); min-width: 0; }
-.ai-entry-head { display: flex; align-items: center; gap: var(--space-1); font-size: var(--fs-micro); line-height: var(--lh-snug); color: var(--t3); white-space: nowrap; min-width: 0; }
+.ai-entry-head { display: flex; align-items: center; gap: var(--space-1); font-size: var(--fs-micro); line-height: var(--lh-snug); color: var(--ai-muted); white-space: nowrap; min-width: 0; }
 .ai-spark { flex: none; color: var(--accent); }
 .ai-entry-action { font-weight: var(--fw-semibold); color: var(--t1); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-entry-meta { flex: none; margin-left: auto; }
