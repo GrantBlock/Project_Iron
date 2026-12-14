@@ -10,7 +10,7 @@ from netting_speech.install import ChecksumError, ModelSpec, download
 
 
 def spec(name="stt", data=b"synthetic-weights-1", url=None, filename=None):
-    return ModelSpec(name=name, url=url or f"https://models.invalid/{name}.bin", sha256=hashlib.sha256(data).hexdigest(), filename=filename or f"{name}.bin")
+    return ModelSpec(name=name, url=url or f"https://models.invalid/{name}.bin", sha256=hashlib.sha256(data).hexdigest(), filename=filename if filename is not None else f"{name}.bin")
 
 
 class Fetcher:

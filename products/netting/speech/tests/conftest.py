@@ -51,7 +51,7 @@ def no_outbound_network(monkeypatch):
     real_gai = socket.getaddrinfo
 
     def gai(host, *a, **k):
-        if host not in (None, "localhost", "127.0.0.1", "::1") and not _is_loopback((host,)):
+        if host not in (None, "localhost", "127.0.0.1", "::1", socket.gethostname()) and not _is_loopback((host,)):
             blocked.append(("dns", host))
             raise OSError(f"DNS blocked in tests: {host!r}")
         return real_gai(host, *a, **k)
