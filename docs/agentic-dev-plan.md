@@ -499,3 +499,4 @@ Do not create the role files, labels or scheduled tasks until I approve them. Lo
 - [stated] 2026-12-14: Shatter: Night 2 (A) decisions approved; Run 2 list on hold; when it runs, S5 (clipboard to Jolt) is in Run 2 and S8 adds the `ultravnc.ini` path Settings field; D15 dropped from Shatter (Hoard takes phone access) (Grant).
 - [stated] 2026-12-14: The report is called "Sprint summary"; two sprint summaries per night, one per 5-hour run window; no phone notification. Agent Chat must accept the new line 1 (ticket in `docs/morning-report.md`) (Grant).
 - [stated] 2026-12-14: Jolt's flame icon set in `design/app-icons/Jolt/` is final (Grant sent the same pack in chat; byte-identical) (Grant).
+- [stated] 2026-12-14: Frag will use agents from Scramble; the default agent is Frag with the Frag logo; all characters (Thud, Batter, Quiver) are excluded from default builds, so no character picker (Frag ticket T15, replaces T14; Shatter Run 2 S7 to revisit) (Grant).

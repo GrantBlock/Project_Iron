@@ -1,5 +1,7 @@
 # T14 — One Frag mark in the chat header (Grant 2026-12-14, ISSUES 22)
 
+**Superseded by T15 (Grant 2026-12-14):** default builds have no characters and no picker, so one mark follows from T15. Do not build T14 separately.
+
 **Level:** Must (next run, small) · **Branch:** `frag/T14-one-mark` · **Depends on:** T10.
 
 ## Build

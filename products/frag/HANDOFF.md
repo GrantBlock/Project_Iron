@@ -33,10 +33,11 @@
 
 ## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
 
-- **Thud's profile (ISSUES 1, 6):** `Agent_Profile_Setup.md` will be kept in another app, not in this repo; Thud stays `[placeholder]` until it is supplied (which app: asked).
+- **Thud's profile (ISSUES 1, 6):** `Agent_Profile_Setup.md` will be kept in another app, not in this repo. Characters are excluded from default builds (below), so it is not needed for Frag's next run.
 - **Netting host address and Frag's host PC:** left for the Netting host check.
 - **Test screenshots:** none supplied; Grant tests with the app himself.
 - **History labels (ISSUES 7):** switch to `User:` / `Assistant:` (next-run ticket T13).
-- **Two Frag marks (ISSUES 22):** show one mark only (next-run ticket T14).
+- **Two Frag marks (ISSUES 22):** show one mark only (ticket T14, superseded by T15).
+- **Agents and characters (Grant, chat 2026-12-14):** Frag will use agents from **Scramble**. Default agent **Frag** with the Frag logo; **all characters (Thud, Batter, Quiver) excluded from default builds**, so no character picker (next-run ticket T15). Thud's profile no longer blocks anything.
 - **Everything else (rows 2–23 not listed here) and the Planner-accepted test edits (T6, T9):** approved.
 - **Still open:** rules reminder placement (ISSUES 8; the agent's question was cut off before Grant's "Yeah"); thread owner, shared ids and capture names (ISSUES 10, 13, 18; Grant: "all goes on to Netting", meaning asked).

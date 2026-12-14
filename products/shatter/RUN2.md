@@ -42,6 +42,7 @@ Sources for every row: `START.md` (D10, D15, D17, D34, R14, "Run 2 adds"), `prod
 - **S5 (clipboard to Jolt):** run it in Run 2, not after Netting core.
 - **S8 (UltraVNC):** add the Settings field for the `ultravnc.ini` path; Grant still provides the file or its path.
 - **D15:** dropped from Shatter; Hoard takes over phone access.
+- **Effect of a Frag decision (Grant 2026-12-14):** default builds have no Frag characters and no picker (Frag T15), so **S7 (character picker in Shatter) is likely void**; confirm with Grant when the list comes off hold.
 
 ## Questions for Grant
 
