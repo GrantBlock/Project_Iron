@@ -498,4 +498,4 @@ Do not create the role files, labels or scheduled tasks until I approve them. Lo
 - [stated] 2026-12-14: Frag: history labels become `User:` / `Assistant:` (ticket T13); one Frag mark in the chat header (ticket T14); Thud's profile file is kept in another app; Netting host address and host PC wait for the Netting host check; no test screenshots, Grant tests with the app; other Run 1 (A) rows and Planner-accepted test edits approved (Grant).
 - [stated] 2026-12-14: Shatter: Night 2 (A) decisions approved; Run 2 list on hold; when it runs, S5 (clipboard to Jolt) is in Run 2 and S8 adds the `ultravnc.ini` path Settings field; D15 dropped from Shatter (Hoard takes phone access) (Grant).
 - [stated] 2026-12-14: The report is called "Sprint summary"; two sprint summaries per night, one per 5-hour run window; no phone notification. Agent Chat must accept the new line 1 (ticket in `docs/morning-report.md`) (Grant).
-
+- [stated] 2026-12-14: Jolt's flame icon set in `design/app-icons/Jolt/` is final (Grant sent the same pack in chat; byte-identical) (Grant).

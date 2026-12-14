@@ -79,7 +79,7 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 ## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
 
 - **Demo installer folder (ISSUES 26):** separate "Jolt Demo" user-data folder (next-run ticket T12).
-- **Flame icons:** open (Grant asked what they are; explained in chat).
+- **Flame icons:** final. Grant sent `Jolt_icon_pack.zip` in chat (2026-12-14); it is byte-identical to `design/app-icons/Jolt/` (white-on-flame and black-on-transparent), so the set is used as is and is no longer Draft.
 - **Picker:** Grant will redline it, but asked what the picker is; open until he confirms after the explanation in chat.
 
 ## Next step
