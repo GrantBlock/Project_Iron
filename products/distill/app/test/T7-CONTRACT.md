@@ -146,3 +146,26 @@ Every set of notes of the generated library, and every count of "pump", comes fr
 9. Quick open: 20 rows, `Enter` = sidebar click, `Ctrl+Enter` = always a new tab; Create note at once in the selected folder (T4's rule), no dialog.
 10. Offline Shared results are flagged `offline` (the tree's flag), also from the T8 cache after a restart.
 11. Not tested: the worker itself (A in the ticket: a test cannot tell a worker from the main thread except by a long build blocking the page, which is not asserted), `[[link]]` queries, phrase queries, typo tolerance, search of attachments, Ask across notes, phone layout (T13), the palette on a collapsed sidebar, Quick open over an unreachable Shared library that was never indexed.
+
+## Round 2 (Lydia, tests first; Planner approved the scope, review r1 should-fix 1, 3, 4, 5)
+Nothing above changes. New files and tests: `e2e/t4-sidebar.spec.ts` and `e2e-electron/t4-sidebar.spec.ts` (5), `test/t7-cache-round2.test.ts` (4), `e2e-electron/t7-round2.spec.ts` (3 and 1).
+
+**5. T4 rule 6 (guards, green now).** `sidebar.selected` persists per device. Browser: "the selected note is remembered per device …", "the selected folder is remembered per device …" (click, `page.reload()`, `selected` unchanged and the row `aria-selected`). Electron: "the selected note and the selected folder are remembered across a restart". Checked: with `this.mem.selected = null` put back in the `Sidebar` constructor (a throwaway edit, reverted) all three fail.
+
+**3. Notes of an unreachable Local library (red now).** A Local library whose folder is missing or unreadable (`state().libraries[].reachable === false`) keeps its notes in the index (as now) and:
+- a `result-group` of such a note has `data-unreachable="true"` and holds an `unreachable-flag` with the text `unreachable`; groups of reachable notes have neither; it is **not** `offline-flag` (that stays for a Shared host that is down, and the two never appear together on a Local note) (A: names and text);
+- a Quick open `quick-row` of such a note holds the same `unreachable-flag` (A);
+- a click on its `result-title` or a `result-line`, or `Enter` on it as the active result, opens **no tab** and shows a `search-notice` inside `search-panel` that names the library and matches `/not reachable/i` (the Sidebar's `unreachableText` wording; A: test id); in Quick open `Enter` shows a `quick-notice` with the same text and opens no tab (A: test id);
+- once the folder is back (restart) there is no flag and the note opens.
+Tests: `e2e-electron/t7-round2.spec.ts` "[T7-r2-3] …" (two). Not tested: a notice's timeout, the same for Shared (T8 already flags it).
+
+**1. Start-up with 5,000 notes and the tree visible (red now).** `e2e-electron/t7-round2.spec.ts` "[T7-r2-1] …": 5,000 notes on disk (`gen5000`), the tree shown (no panel), observed from the moment the tree is there while the index is still below 5,000; a 10 ms timer in the page records the longest gap; for 45 s, one key press every ~150 ms goes into Quick open (the box focused), each timed from `keydown` to two animation frames after the box holds the change. Asserts, (A) all three thresholds:
+- **worst gap ≤ 500 ms** (Farengar r1: panel-open build 181 ms worst; tree visible before the fix 0.8 to 2.3 s);
+- **worst keypress-to-render ≤ 300 ms** (r1: typing 56 to 108 ms with the panel open; before the fix about 1,000 to 1,400 ms here);
+- more than 20 presses answered in the 45 s (the page was not frozen);
+- then the index **completes** (5,000 notes, up to 800 s; the budget is the responsiveness, not the build time), `source` is `files`, and a title-needle search finds its `titleNeedleCount` notes.
+Today the first assertion that is reached fails with a worst keypress of about 1.0 to 1.4 s. The cache/restart path is not part of this test.
+
+**4. Cache saves (red now).** `test/t7-cache-round2.test.ts`, main-process `distill:search-cache:save` / `:load`:
+- two or three `save` calls made without waiting for each other, the first the biggest: the **last one asked is the text on disk** (five rounds with a 48 MB first text, and a three-save case); all resolve `ok`, no `.index-*.tmp` left, the folder holds `index.json` only; a failed save (not a string) does not stop later saves (guard, green now);
+- a leftover `.index-<pid>-<n>.tmp` (a crash between write and rename): `load` never answers it (no `index.json`: `null`; with one: the `index.json` text), and **`load` removes every `.index-*.tmp`** in the folder (A: removal at load, the review's suggestion; "ignored" alone would not pass); other files in the folder stay; a later `save` then `load` answers that save.

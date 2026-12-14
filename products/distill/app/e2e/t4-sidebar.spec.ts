@@ -662,6 +662,29 @@ test.describe("Recent and Pinned", () => {
     await expect.poll(async () => (await state(page)).tabs.map((t) => t.path)).toContain("Daily/2026-12-10.md");
   });
 
+  // T7 round 2 (Lydia, review r1 should-fix 5): T4 rule 6 says "selected" persists per device, and nothing enforced it (T7 moved the line that restores it).
+  test("the selected note is remembered per device: after a reload sidebar.selected is the same note and its row is selected", async ({ page }) => {
+    await boot(page);
+    await noteRow(page, LOCAL.id, "Index.md").click();
+    expect((await sb(page)).selected).toBe("lib-local:Index.md");
+    await page.reload();
+    await page.waitForFunction(() => typeof (window as unknown as Hooked).__distill?.state === "function");
+    await expect(noteRow(page, LOCAL.id, "Index.md")).toBeVisible();
+    expect((await sb(page)).selected).toBe("lib-local:Index.md");
+    await expect(item(page, LOCAL.id, "Index.md")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("the selected folder is remembered per device: after a reload sidebar.selected is the same folder", async ({ page }) => {
+    await boot(page);
+    await folderRow(page, SHARED.id, "Specs").click();
+    expect((await sb(page)).selected).toBe("lib-shared:Specs");
+    await page.reload();
+    await page.waitForFunction(() => typeof (window as unknown as Hooked).__distill?.state === "function");
+    await expect(item(page, SHARED.id, "Specs")).toBeVisible();
+    expect((await sb(page)).selected).toBe("lib-shared:Specs");
+    await expect(item(page, SHARED.id, "Specs")).toHaveAttribute("aria-selected", "true");
+  });
+
   test("a note opened by a link or created from the sidebar is in Recent", async ({ page }) => {
     await boot(page);
     await followLink(page, { lib: LOCAL.id, path: "Index.md" }, "Line 3 guides");

@@ -376,3 +376,22 @@ test("changes made by other programs show up in the tree; collapse state, Pinned
     await expect(item(c.page, LOCAL.id, "Projects/Pump skid notes.md")).toHaveCount(0);
   });
 });
+
+// T7 round 2 (Lydia, review r1 should-fix 5): T4 rule 6, "selected" persists per device across a real restart (a guard: nothing enforced it).
+test("the selected note and the selected folder are remembered across a restart", async () => {
+  await withApp({ host: false }, async (c) => {
+    await noteRow(c.page, LOCAL.id, "Index.md").click();
+    expect((await state(c.page)).sidebar.selected).toBe("lib-local:Index.md");
+    await c.restart();
+    await expect(noteRow(c.page, LOCAL.id, "Index.md")).toBeVisible();
+    expect((await state(c.page)).sidebar.selected).toBe("lib-local:Index.md");
+    await expect(item(c.page, LOCAL.id, "Index.md")).toHaveAttribute("aria-selected", "true");
+
+    await item(c.page, LOCAL.id, "Projects").getByTestId("folder-row").click();
+    expect((await state(c.page)).sidebar.selected).toBe("lib-local:Projects");
+    await c.restart();
+    await expect(item(c.page, LOCAL.id, "Projects")).toBeVisible();
+    expect((await state(c.page)).sidebar.selected).toBe("lib-local:Projects");
+    await expect(item(c.page, LOCAL.id, "Projects")).toHaveAttribute("aria-selected", "true");
+  });
+});
