@@ -180,14 +180,16 @@ export const joltRoutes = [
   {
     method: "POST",
     path: "/api/v1/jolt/clips",
-    handle: async ({ state, json, body, effect, emit }) => {
+    handle: async ({ state, json, body, effect, emit, device }) => {
       const b = (await body()) ?? {};
       if (b.type !== "text" || typeof b.body !== "string") throw httpError(400, "bad_request", "type text and a body are required");
+      // H9: tagged with the calling device's name (the name chosen at pairing), like Netting would.
+      const from = state.devices.find((d) => d.id === device)?.name ?? PHONE;
       const clip = {
         id: nextId(state, "clip"),
         type: "text",
-        origin: PHONE,
-        sourcePC: PHONE,
+        origin: from,
+        sourcePC: from,
         createdAt: now(),
         pinned: false,
         masked: false,
