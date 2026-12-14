@@ -68,6 +68,8 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   /** null until the first probe answered. */
   let online: boolean | null = null;
   let draining = false;
+  /** Conflicts the running drain found (published when it ends). */
+  const unpublished = new Set<string>();
   let drainAgain = false;
   let hasShared = false;
   let steps = 0;
@@ -149,11 +151,16 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   const stateName = (): SyncStateName => {
     if (!deps.hasHost || !hasShared) return "no-host";
     if (online === false) return "offline";
-    if (conflicts.size) return "conflict";
+    if (published().length) return "conflict";
     if (draining || online === null) return "syncing";
     return "online";
   };
-  const snapshot = (): SyncSnapshot => ({ state: stateName(), queued: queuedCount, conflicts: [...conflicts.values()].map((c) => ({ ...c })) });
+  /**
+   * The conflicts the page sees. One found by a drain is shown once that drain has ended (A), so a snapshot never says
+   * "conflict" while other queued writes of the same drain are still waiting to be sent.
+   */
+  const published = (): ConflictInfo[] => [...conflicts.entries()].filter(([k]) => !unpublished.has(k)).map(([, c]) => c);
+  const snapshot = (): SyncSnapshot => ({ state: stateName(), queued: queuedCount, conflicts: published().map((c) => ({ ...c })) });
   const emit = () => {
     if (closed) return;
     const s = snapshot();
@@ -335,6 +342,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
             await queue.remove(w.id);
           } else {
             if (current) cachePut(at.lib.id, at.rel, current.bytes, current.rev, current.pc);
+            if (!conflicts.has(keyOf(at.lib.id, at.rel))) unpublished.add(keyOf(at.lib.id, at.rel));
             recordConflict(at.lib, at.rel, w.baseRev, current?.rev ?? r.serverRev, current?.pc ?? r.pc);
           }
         }
@@ -342,6 +350,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       }
     } finally {
       draining = false;
+      unpublished.clear();
       await recount().catch(() => undefined);
       emit();
       if (drainAgain && !closed) void drain();
