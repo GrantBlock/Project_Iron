@@ -1,0 +1,25 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "Issue 1",
+      "question": "Hose length — 15 m or 30 m?",
+      "options": [],
+      "line": 3
+    },
+    {
+      "n": 2,
+      "label": "Issue 2",
+      "question": "Tap type — Brass or plastic?",
+      "options": [],
+      "line": 4
+    },
+    {
+      "n": 3,
+      "label": "Issue 3",
+      "question": "Budget cap?",
+      "options": [],
+      "line": 5
+    }
+  ]
+}

@@ -14,6 +14,8 @@ export interface LinkOptions {
   heartbeat: () => Promise<unknown>;
   command: (name: string, args: unknown) => Promise<{ ok: true; data: unknown } | { ok: false; error: { code: string; message: string } }>;
   onRevoked: () => void;
+  /** NT11: the open link closed (VNC servers stop). */
+  onClose?: () => void;
   log: (line: string) => void;
 }
 
@@ -89,6 +91,7 @@ export class AgentLink {
     });
     ws.on("message", (raw) => { void this.onMessage(raw.toString()); });
     ws.on("error", fail);
+    ws.on("close", () => { try { this.o.onClose?.(); } catch { /* */ } });
     ws.on("close", fail);
   }
 
