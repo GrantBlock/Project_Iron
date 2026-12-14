@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Occurrence, Run, Schedule } from "../model";
 import { buildBlocks, countByStatus, layoutSideBySide, mergeAll, type Block } from "./blocks";
-import { createClient, ApiError } from "./client";
+import { createClient, ApiError, logLines } from "./client";
 import { resolveConfig } from "./config";
 import { addDays, isDate, localOf, mondayOf, weekLabel, windowOf } from "./time";
 import { parseStart } from "../shell/url";
@@ -100,5 +100,14 @@ describe("config and client", () => {
     expect(runs.map((r) => r.id)).toEqual(["r"]);
     expect(calls[0]).toEqual({ url: "http://127.0.0.1:4317/api/runs?from=2026-12-14T06%3A00%3A00.000Z&to=2026-12-21T06%3A00%3A00.000Z", auth: "Bearer test-token" });
     await expect(c.devices()).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("logLines (B07 review r1)", () => {
+  it("drops only the empty tail a final newline leaves, and CRs", () => {
+    expect(logLines("a\nb\n")).toEqual(["a", "b"]);
+    expect(logLines("a\r\n\r\nb")).toEqual(["a", "", "b"]);
+    expect(logLines("a\n\n")).toEqual(["a", ""]);
+    expect(logLines("")).toEqual([]);
   });
 });
