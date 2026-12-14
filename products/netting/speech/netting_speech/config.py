@@ -2,6 +2,7 @@
 """Service config and the loopback-only host check."""
 import ipaddress
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 
@@ -12,6 +13,9 @@ class SpeechConfig:
     vad: Any = None
     gpu: Any = None
     agent: bool = False  # the talk-through agent is V6 (A)
+    convert: Any = None  # V2: default FfmpegConvert()
+    jobs_dir: Any = "./jobs"  # V2 (A): one small JSON file per job
+    media_dir: Any = "./media"  # V2 (A): root for the `path` form of POST /jobs
 
     def __post_init__(self):
         from .adapters.gpu import NvidiaSmiGpu
@@ -26,6 +30,11 @@ class SpeechConfig:
             self.vad = SileroVad()
         if self.gpu is None:
             self.gpu = NvidiaSmiGpu()
+        if self.convert is None:
+            from .adapters.convert import FfmpegConvert
+            self.convert = FfmpegConvert()
+        self.jobs_dir = Path(self.jobs_dir)
+        self.media_dir = Path(self.media_dir)
 
 
 def validate_host(host: str) -> str:
