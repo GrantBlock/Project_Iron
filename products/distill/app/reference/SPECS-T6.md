@@ -14,7 +14,7 @@ Same harness as `SPECS.md` (T1): `specs/t6-right-panel.spec.ts` runs on the desi
 | `outline-list` | the box that holds the outline entries | the container of the `outline-item`s | the div after OUTLINE |
 | `backlinks-list` | the box that holds the backlink entries | the container of the `backlink-item`s | the div after BACKLINKS |
 | `raw-yaml` (design) / `prop-raw` (app) | the raw front matter block | the Properties textarea `prop-raw` | the FILE `pre` |
-`col-right` exists since T1. The spec finds the raw block through the fixture's `rawYaml()` (design: `raw-yaml`, app: `prop-raw`), so the app needs no second id on it.
+`col-right` exists since T1. The spec finds the raw block through the fixture's `rawYaml()` (design: `raw-yaml`, app: `prop-raw`), so the app needs no second id on it. The fixture does also wait for a visible `raw-yaml` test id on both targets (a readiness check); the app satisfies it with a `div data-testid="raw-yaml"` around the `prop-raw` textarea (Hrongar, ISSUES 50, accepted by Lydia). The measurements still use `prop-raw`.
 
 ## Specs
 | Spec | Checks |
