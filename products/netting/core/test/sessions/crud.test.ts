@@ -207,7 +207,7 @@ describe("PUT /sessions/{id} with If-Match - versions", () => {
     const s = await createOk(env, m.token);
     const b: any = fragBody(); b.messages = b.messages.slice(1);
     const r = await putSession(env, m.token, s.id, 1, { body: b });
-    expect(r.status).toBe(400);
+    expect(r.status).toBe(409);
     expect(r.body.code).toBe("append_only");
     expect((await getSession(env, m.token, s.id)).body.version).toBe(1);
   });
