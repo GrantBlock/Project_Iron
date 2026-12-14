@@ -10,6 +10,9 @@ import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
 import { localDisk, type DiskAdapter } from "./adapters/disk";
 import { createFiles } from "./files/store";
+import { createDevices, migrateDevices } from "./devices/registry";
+import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
+import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 
 export interface CoreOptions {
   dataDir: string;
@@ -19,7 +22,9 @@ export interface CoreOptions {
   testHook?: boolean;
   /** With testHook: create an admin user and bootstrap device; GET /__netting/bootstrap returns its token. */
   bootstrapAdmin?: boolean;
-  adapters?: { headscale?: HeadscaleAdapter; disk?: DiskAdapter };
+  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter };
+  /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
+  aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
   /** SSE heartbeat interval (default 15000, capped at 25000). */
   sseHeartbeatMs?: number;
@@ -55,13 +60,21 @@ export function createCore(opts: CoreOptions): Core {
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
-  const events = createEvents({ db: getDb, clock, heartbeatMs: opts.sseHeartbeatMs, maxEvents: opts.eventRetention?.maxEvents });
+  const headscale = opts.adapters?.headscale ?? noopHeadscale();
+  const events = createEvents({
+    db: getDb, clock, heartbeatMs: opts.sseHeartbeatMs, maxEvents: opts.eventRetention?.maxEvents,
+    onWatch: (nodeId, who) => devices.watch(nodeId, who),
+  });
+  const devices = createDevices({ db: getDb, clock, headscale, publish: (e) => events.publish(e) });
   const identity = createIdentity({
-    db: getDb, clock, headscale: opts.adapters?.headscale ?? noopHeadscale(),
-    onRevoke: (deviceId) => events.closeDevice(deviceId),
+    db: getDb, clock, headscale,
+    onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
   });
   identity.register(app);
+  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
+    .register(app, { testHook: opts.testHook === true });
   events.register(app);
+  devices.register(app);
   const files = createFiles({
     db: getDb, clock, dataDir: opts.dataDir, disk: opts.adapters?.disk ?? localDisk(opts.dataDir),
     quotaBytes: opts.defaultQuotaBytes, publish: (e) => events.publish(e),
@@ -97,6 +110,8 @@ export function createCore(opts: CoreOptions): Core {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
+      migrateDevices(db);
+      ensureAiTables(db);
       files.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
