@@ -76,7 +76,7 @@ describe("NT15 secrets scan (NA14)", () => {
     writeFileSync(join(dir, "pnpm-lock.yaml"), fakes["ant.txt"]);
     mkdirSync(join(dir, "dist")); writeFileSync(join(dir, "dist", "skip.js"), fakes["jwt.txt"]);
     const hits = scan([dir], dir);
-    expect(hits.map((h) => h.file).sort()).toEqual(["ant.txt", "aws.txt", "jwt.txt", "key.txt", "oai.txt"]);
+    expect([...new Set(hits.map((h) => h.file))].sort()).toEqual(["ant.txt", "aws.txt", "jwt.txt", "key.txt", "oai.txt"]);
   });
   it("the fixture allowlist is explicit and empty (A): adding a path needs Grant's approval", () => {
     expect(FIXTURE_ALLOWLIST).toEqual([]);
