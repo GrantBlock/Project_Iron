@@ -412,6 +412,18 @@ Tests: `packages/netting-api/test/voice.test.ts` (+ `voiceFixtures.ts`), `packag
 - `VOICE-CLIENT.md` "Errors" must state, in these phrases (case-insensitive, backticks ignored): "401 and 403 are never retried"; "503 `speech_unavailable` is retried with backoff"; and "3 times" (the default).
 - Scripted client at default `retries: 3`: a 503 `speech_unavailable` on create is attempted 4 times (1 + 3 retries) with growing backoff gaps, then thrown as `NettingError` with no marks sent; a 503 followed by success resolves; 401 and 403 are attempted once and thrown.
 - Currently red until the doc is extended (the client tests should already pass).
+## V3 (Lydia, tests first; Hrongar implements, never edits these tests)
+
+Text-to-speech (VOICE V3, PLAN "Run 1b"). Tests: `speech/tests/test_tts.py`. Fakes only; no model, GPU, audio file or network (the V1 autouse guard applies). Run: `pnpm test:speech`.
+
+- **Adapter (A):** `netting_speech.adapters.tts` exports `VOICE` (the one fixed voice id, a non-empty string), `MAX_TEXT_CHARS = 2000`, and `synthesize(text, voice=None) -> (pcm16 bytes, sample_rate)` (mono, little-endian 16-bit, even length) and `stream(text)` yielding `bytes` chunks (>= 2 for a sentence; the concatenation equals `synthesize` output). `voice` of `None` or `VOICE` is accepted, anything else raises `ValueError`. `FakeTts(available=True, delay_s=0.0)` returns deterministic tones: same text gives the same bytes, different text a different length or content; `delay_s` sleeps before the first chunk/result. `KokoroTts` has the same two methods (loading is real-host only).
+- **`POST /tts { text, voice? }` (A: wav chosen for tests; Opus is a later option):** 200 `audio/wav`, mono 16-bit, the adapter's rate, frames equal to `synthesize` output. 400: missing, non-string, empty or whitespace-only `text`, invalid JSON, any `voice` other than `VOICE`. 413: `text` longer than 2000 characters (exactly 2000 passes). 405 for GET. Model missing (`model_id()` is `None`) gives 503 (A). An adapter exception gives 500 with no internal text, and the next call recovers.
+- **Internal only (A):** TTS is used by V4 inside the speech service. There is no `/api/v1/tts` in core (tests expect 404 on the speech service for that path), and `/status` keeps its five keys.
+- **Latency budget as a metric:** with a fake that sleeps 50 ms, the first stream chunk arrives in 40-300 ms and a whole `POST /tts` in under 300 ms. The real check (a test sentence under 300 ms on the host GPU, (A)) goes to `TESTER-NOTES.md`.
+- **One GPU queue (A):** `netting_speech.gpu_queue` exports `GpuQueue()`, `TTS`, `BATCH` (priorities), `submit(priority, fn) -> concurrent.futures.Future`, `close()`. One job runs at a time; a running job is never preempted; queued `TTS` jobs run before queued `BATCH` (transcription) jobs; FIFO within a priority; a job's exception lands on its future and the queue keeps working. `SpeechConfig(queue=None)` defaults to a new `GpuQueue`; `POST /tts` submits at `TTS` priority through `config.queue` (V2's batch transcription must use the same queue at `BATCH`).
+- **No audio leaves the host:** `POST /tts` makes no connection (the autouse guard fails the test otherwise).
+- **Not tested here:** real Kokoro loading and audio quality, the real-GPU latency, Opus output, streaming over HTTP (V4).
+- **Currently red until built:** everything (no `VOICE`, `MAX_TEXT_CHARS`, `stream`, `gpu_queue`, `/tts`).
 
 ## V2 (Lydia, tests first; Hrongar implements, never edits these tests)
 
@@ -448,6 +460,18 @@ Tests: `speech/tests/test_jobs_r2.py`, `core/test/voice/transcribe-r2.test.ts`. 
 - **N2 modes:** `jobs_dir` is 0700 and every file in it 0600 after a job.
 - **Currently red until built:** all of the above except the existing-argv format checks that already pass by chance.
 
+## V4 (Lydia, tests first; Hrongar implements, never edits these tests)
+
+Live pipeline (VOICE V4, SPEC 2.7). Tests: `speech/tests/test_pipeline.py` (+ test-owned doubles in `speech/tests/pipeline_fakes.py`) and `core/test/voice/sessions.test.ts`. Fakes only: virtual clock, fake models, in-memory transport; no audio file, no network (V1 guard applies), no Pipecat or WebRTC in the cloud. Run: `pnpm test:speech`, `pnpm test`. Test extra now includes `anyio` (async tests use the anyio pytest plugin, no pytest-asyncio).
+
+- **Adapter (A):** `netting_speech.adapters.tts` exports `VOICE` (the one fixed voice id, a non-empty string), `MAX_TEXT_CHARS = 2000`, and `synthesize(text, voice=None) -> (pcm16 bytes, sample_rate)` (mono, little-endian 16-bit, even length) and `stream(text)` yielding `bytes` chunks (>= 2 for a sentence; the concatenation equals `synthesize` output). `voice` of `None` or `VOICE` is accepted, anything else raises `ValueError`. `FakeTts(available=True, delay_s=0.0)` returns deterministic tones: same text gives the same bytes, different text a different length or content; `delay_s` sleeps before the first chunk/result. `KokoroTts` has the same two methods (loading is real-host only).
+- **`POST /tts { text, voice? }` (A: wav chosen for tests; Opus is a later option):** 200 `audio/wav`, mono 16-bit, the adapter's rate, frames equal to `synthesize` output. 400: missing, non-string, empty or whitespace-only `text`, invalid JSON, any `voice` other than `VOICE`. 413: `text` longer than 2000 characters (exactly 2000 passes). 405 for GET. Model missing (`model_id()` is `None`) gives 503 (A). An adapter exception gives 500 with no internal text, and the next call recovers.
+- **Internal only (A):** TTS is used by V4 inside the speech service. There is no `/api/v1/tts` in core (tests expect 404 on the speech service for that path), and `/status` keeps its five keys.
+- **Latency budget as a metric:** with a fake that sleeps 50 ms, the first stream chunk arrives in 40-300 ms and a whole `POST /tts` in under 300 ms. The real check (a test sentence under 300 ms on the host GPU, (A)) goes to `TESTER-NOTES.md`.
+- **One GPU queue (A):** `netting_speech.gpu_queue` exports `GpuQueue()`, `TTS`, `BATCH` (priorities), `submit(priority, fn) -> concurrent.futures.Future`, `close()`. One job runs at a time; a running job is never preempted; queued `TTS` jobs run before queued `BATCH` (transcription) jobs; FIFO within a priority; a job's exception lands on its future and the queue keeps working. `SpeechConfig(queue=None)` defaults to a new `GpuQueue`; `POST /tts` submits at `TTS` priority through `config.queue` (V2's batch transcription must use the same queue at `BATCH`).
+- **No audio leaves the host:** `POST /tts` makes no connection (the autouse guard fails the test otherwise).
+- **Not tested here:** real Kokoro loading and audio quality, the real-GPU latency, Opus output, streaming over HTTP (V4).
+- **Currently red until built:** everything (no `VOICE`, `MAX_TEXT_CHARS`, `stream`, `gpu_queue`, `/tts`).
 ## V4 (Lydia, tests first; Hrongar implements, never edits these tests)
 
 Live pipeline (VOICE V4, SPEC 2.7). Tests: `speech/tests/test_pipeline.py` (+ test-owned doubles in `speech/tests/pipeline_fakes.py`) and `core/test/voice/sessions.test.ts`. Fakes only: virtual clock, fake models, in-memory transport; no audio file, no network (V1 guard applies), no Pipecat or WebRTC in the cloud. Run: `pnpm test:speech`, `pnpm test`. Test extra now includes `anyio` (async tests use the anyio pytest plugin, no pytest-asyncio).
