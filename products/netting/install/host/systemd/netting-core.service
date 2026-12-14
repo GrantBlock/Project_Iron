@@ -3,8 +3,8 @@
 [Unit]
 Description=Netting core
 Documentation=file:///usr/share/doc/netting-host
-Wants=network-online.target
-After=network-online.target tailscaled.service headscale.service
+Wants=network-online.target netting-headscale-key.service
+After=network-online.target tailscaled.service headscale.service netting-headscale-key.service
 
 [Service]
 Type=simple
@@ -15,9 +15,11 @@ LoadCredential=ca.key:/etc/netting/secrets/ca.key
 LoadCredential=session-signing.key:/etc/netting/secrets/session-signing.key
 LoadCredential=headscale-api.key:/etc/netting/secrets/headscale-api.key
 ExecStartPre=/bin/sh -c 'test -n "$NETTING_TAILNET_IP"'
-ExecStart=/usr/bin/node /usr/lib/netting/core/main.js --data-dir /srv/netting --bind 127.0.0.1:443 --bind ${NETTING_TAILNET_IP}:443
+ExecStart=/usr/lib/netting/netting-core-start --data-dir /srv/netting --bind 127.0.0.1:443 --bind ${NETTING_TAILNET_IP}:443
 WorkingDirectory=/srv/netting
 ReadWritePaths=/srv/netting
+StateDirectory=netting
+StateDirectoryMode=0750
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true

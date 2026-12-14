@@ -21,6 +21,9 @@ interface FileSpec { dest: string; src: string; mode: number }
 const HOST_FILES: FileSpec[] = [
   { dest: "lib/systemd/system/netting-core.service", src: "host/systemd/netting-core.service", mode: 0o644 },
   { dest: "lib/systemd/system/netting-speech.service", src: "host/systemd/netting-speech.service", mode: 0o644 },
+  { dest: "lib/systemd/system/netting-headscale-key.service", src: "host/systemd/netting-headscale-key.service", mode: 0o644 },
+  { dest: "usr/lib/netting/netting-core-start", src: "host/bin/netting-core-start", mode: 0o755 },
+  { dest: "usr/lib/netting/netting-headscale-key", src: "host/bin/netting-headscale-key", mode: 0o755 },
   { dest: "etc/systemd/system/radicale.service", src: "host/systemd/radicale.service", mode: 0o644 },
   { dest: "etc/systemd/system/headscale.service.d/override.conf", src: "host/systemd/headscale.service.d/override.conf", mode: 0o644 },
   { dest: "etc/netting/headscale-acl.json", src: "host/headscale/acl.json", mode: 0o644 },

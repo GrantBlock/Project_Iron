@@ -8,9 +8,10 @@ import { CORE_VERSION } from "./version";
 import { createIdentity, type Clock } from "./identity";
 import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
+import { createDevices, migrateDevices } from "./devices/registry";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
-import { registerFirstRun } from "./firstRun";
+import { createFirstRun } from "./firstRun";
 
 export interface CoreOptions {
   dataDir: string;
@@ -30,6 +31,8 @@ export interface CoreOptions {
   eventRetention?: { maxEvents?: number };
   /** D5 first-run page: GET /setup to loopback peers only (default false). */
   firstRun?: boolean;
+  /** First-run completion marker (default /var/lib/netting/setup-done). */
+  setupMarkerPath?: string;
 }
 
 export interface Core {
@@ -38,6 +41,8 @@ export interface Core {
   close(): Promise<void>;
   /** In-process publisher for the event feed (SPEC 3.2). */
   events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
+  /** Ends first-run: writes the setup marker; /setup is 404 from then on. */
+  completeSetup(): Promise<void>;
 }
 
 export function isLoopback(host: string): boolean {
@@ -56,16 +61,23 @@ export function createCore(opts: CoreOptions): Core {
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
-  const events = createEvents({ db: getDb, clock, heartbeatMs: opts.sseHeartbeatMs, maxEvents: opts.eventRetention?.maxEvents });
+  const headscale = opts.adapters?.headscale ?? noopHeadscale();
+  const events = createEvents({
+    db: getDb, clock, heartbeatMs: opts.sseHeartbeatMs, maxEvents: opts.eventRetention?.maxEvents,
+    onWatch: (nodeId, who) => devices.watch(nodeId, who),
+  });
+  const devices = createDevices({ db: getDb, clock, headscale, publish: (e) => events.publish(e) });
   const identity = createIdentity({
-    db: getDb, clock, headscale: opts.adapters?.headscale ?? noopHeadscale(),
-    onRevoke: (deviceId) => events.closeDevice(deviceId),
+    db: getDb, clock, headscale,
+    onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
   });
   identity.register(app);
   createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
-  if (opts.firstRun === true) registerFirstRun(app);
+  const firstRun = createFirstRun({ enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath });
+  firstRun.register(app);
+  devices.register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -91,10 +103,12 @@ export function createCore(opts: CoreOptions): Core {
   return {
     app,
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
+    completeSetup: () => firstRun.complete(),
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
+      migrateDevices(db);
       ensureAiTables(db);
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });

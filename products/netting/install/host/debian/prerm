@@ -5,8 +5,8 @@ set -e
 
 case "$1" in
   remove|deconfigure)
-    systemctl stop netting-core.service netting-speech.service || true
-    systemctl disable netting-core.service netting-speech.service || true
+    systemctl stop netting-core.service netting-speech.service netting-headscale-key.service radicale.service || true
+    systemctl disable netting-core.service netting-speech.service netting-headscale-key.service radicale.service || true
     ;;
   upgrade|failed-upgrade)
     ;;
