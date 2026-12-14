@@ -10,7 +10,8 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build -c vite.electron.config.ts",
+    "build": "tsc --noEmit && vite build && vite build -c vite.electron.config.ts && node scripts/check-no-dev-token.mjs",
+    "check:no-dev-token": "node scripts/check-no-dev-token.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint . && cd .. && eslint -c app/eslint.config.js hooks",

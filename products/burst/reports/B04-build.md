@@ -33,3 +33,11 @@ ISSUES row 12 (A). Row 13: CONTRACT-B05 assumes `/api/occurrences` is `[]`, whic
 ## Questions for Grant
 1. Should schedules with no run show predicted `planned`/`missed` blocks in Week (as now), or only real runs?
 2. Viewer time zone: keep Central for everyone until Settings, or follow the computer's zone?
+
+## Round 2 (Hrongar, 2026-12-14)
+- Merged `origin/burst/run` (B01–B03 + B11). Conflicts resolved to burst/run for the fake, model, hooks, PLAN, eslint/vitest config and B03 report; re-applied B04's `export` of `localParts`/`zonedToUtc` in `occurrences.ts`. ISSUES: burst/run's rows kept (highest 11); B04 rows 12 and 13 keep their numbers, so no references changed.
+- Must-fix 1: `src/data/config.ts` `DEV_TOKEN` is `import.meta.env.DEV ? "test-token" : ""`, so Vite drops the literal from production builds. `electron/main.cjs` has no literal: the dev token comes from `BURST_NETTING_TOKEN` only when not packaged (no token, no Netting config). `src/native/ipc.ts` comment no longer names the token. New `scripts/check-no-dev-token.mjs` (`pnpm check:no-dev-token`) greps `dist/` and `dist-electron/` and is the last step of `pnpm build`; verified it fails on a planted file.
+- Nits: status colours are app tokens `--status-steel`, `--status-signal`, `--on-status` in `:root` (one place); the stray `#FFFFFF` and fallback hexes in the Week view rules are gone.
+- (A) Not fixed in this round, per the Planner: a block crossing local midnight is clipped with no continuation on the next day (for B05); on DST-change days block heights after the change are off by one hour (24 equal rows vs elapsed minutes).
+- (A) Electron dev against the fake now needs `BURST_NETTING_TOKEN=test-token` set by hand.
+- Checks: `pnpm test` 141 passed (13 files); `pnpm lint` clean; `pnpm build` ok incl. check-no-dev-token (5 files); `pnpm e2e` 19 passed (BURST_FAKE_PORT=4327 BURST_APP_PORT=1427); `xvfb-run -a pnpm e2e:electron` 1 passed. Lydia's tests untouched.
