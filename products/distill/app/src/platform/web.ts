@@ -54,6 +54,7 @@ export const web: Platform = {
     jolt: { pick: async () => notOnWeb("Jolt"), reveal: async () => notOnWeb("Jolt") },
     apps: { open: async () => notOnWeb("Send to Collide") },
     clips: async () => notOnWeb("Jolt clips"),
+    listClips: async () => notOnWeb("Jolt clips"),
     frag: { sessions: async () => notOnWeb("Frag"), session: async () => notOnWeb("Frag") },
   },
 };

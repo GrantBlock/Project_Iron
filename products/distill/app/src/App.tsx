@@ -12,7 +12,7 @@ import type { LibraryView, Platform } from "./platform/types";
 import { Sidebar } from "./sidebar/sidebar";
 import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, setIndexSource, setSearchSource, setShellSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { ACCENT, report, setIndexSource, setIntegrationsSource, setSearchSource, setShellSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
 import { statusBarItems, statusBarText, syncPillText, type StatusBarInput } from "./shell/statusBar";
 import { applyEditorLook } from "./settings/apply";
 import { SettingsController, type InitialSettings } from "./settings/controller";
@@ -26,6 +26,8 @@ import type { SyncSnapshot } from "./sync/types";
 import { QuickOpen } from "./search/QuickOpen";
 import { SearchService } from "./search/service";
 import "./search/search.css";
+import { Integrations } from "./integrations/controller";
+import { FragDialog } from "./integrations/FragDialog";
 
 /** How often the libraries (and so a Shared host's status) are asked again (A: an offline host shows within 10 s). */
 const LIBRARY_POLL_MS = 4000;
@@ -75,6 +77,9 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
     sb.search = s;
     return s;
   }, [platform, ws, sb]);
+  // T9: Jolt, Collide and Frag; status asked at start and every 4 s (desktop entry only: the web build has none).
+  const ig = useMemo(() => new Integrations(platform, ws), [platform, ws]);
+  useSyncExternalStore(ig.subscribe, ig.getVersion);
   useSyncExternalStore(ws.subscribe, ws.getVersion);
   useSyncExternalStore(sb.subscribe, sb.getVersion);
   useSyncExternalStore(sc.subscribe, sc.getVersion);
@@ -122,6 +127,19 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
       ws.conflictCheck = null;
     };
   }, [kind, ws, sc]);
+
+  useEffect(() => {
+    ig.host = { createTarget: () => sb.createTarget(), sidebarNotice: (t) => sb.showNotice(t), showRight: () => setRight("expanded") };
+    sb.integrations = { agent: () => ig.status.agent, reveal: (l, p) => void ig.reveal(l, p) };
+    const off = setIntegrationsSource(() => ig.state());
+    if (kind === "desktop") ig.start();
+    return () => {
+      ig.stop();
+      off();
+      sb.integrations = null;
+      ig.host = null;
+    };
+  }, [ig, sb, kind]);
 
   useEffect(() => {
     // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
@@ -219,7 +237,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   setShellSource(() => ({ settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) }));
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()), integrations: ig.state() });
 
   const setTheme = (theme: Theme) => {
     // Review r1 must-fix 1: while the settings are read-only the theme changes for this session only (no Save, no mirror).
@@ -324,7 +342,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
           )}
           <div className="view-body" hidden={settingsOpen && st.available}>
             {active ? (
-              <EditorArea ws={ws} tab={active} />
+              <EditorArea ws={ws} tab={active} ig={ig} />
             ) : (
               <p className="empty-view" data-testid="empty-view">
                 No note open · Ctrl+N
@@ -339,7 +357,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
               {right === "expanded" ? "»" : "«"}
             </button>
           </div>
-          <RightPanel ws={ws} sb={sb} />
+          <RightPanel ws={ws} sb={sb} ig={ig} />
         </aside>
       </div>
       <footer className="status" data-testid="status-bar">
@@ -354,6 +372,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
       <div className={`quick-layer ${left}`}>
         <QuickOpen search={search} />
       </div>
+      {ig.frag && <FragDialog key={ig.frag.seq} ig={ig} platform={platform} state={ig.frag} />}
       {sc.window && <ConflictWindow key={sc.window.seq} req={sc.window.req} answer={sc.window.answer} />}
       {appearance && (
         <div className="dialog" role="dialog" aria-label="Appearance">

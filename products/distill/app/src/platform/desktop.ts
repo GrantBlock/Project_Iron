@@ -131,10 +131,14 @@ const fromBase64 = (b64: string): Uint8Array => {
   return out;
 };
 const clipList = z.array(z.unknown());
-function toClips(reply: unknown): Clip[] {
+function toClips(reply: unknown): { clips: Clip[]; hidden: number } {
   const out: Clip[] = [];
+  let hidden = 0;
   for (const raw of clipList.parse(reply)) {
-    if (isFlagged(raw)) continue;
+    if (isFlagged(raw)) {
+      hidden++;
+      continue;
+    }
     const c = hostClip.parse(raw);
     const clip: Clip = { id: c.id, kind: c.kind, app: c.app, device: c.device, createdAt: c.createdAt };
     if (c.text !== undefined) clip.text = c.text;
@@ -142,7 +146,7 @@ function toClips(reply: unknown): Clip[] {
     if (c.kind === "image") clip.bytes = fromBase64(c.dataBase64!);
     out.push(clip);
   }
-  return out;
+  return { clips: out, hidden };
 }
 function toSession(reply: unknown): FragSession {
   const s = hostFragSession.parse(reply);
@@ -302,7 +306,8 @@ export const desktop: Platform = {
         await integrationsOf().apps.open({ app: "collide", library, path });
       },
     },
-    clips: async (limit = 50) => toClips(await integrationsOf().clips(clipLimit.parse(limit))),
+    clips: async (limit = 50) => toClips(await integrationsOf().clips(clipLimit.parse(limit))).clips,
+    listClips: async (limit = 50) => toClips(await integrationsOf().clips(clipLimit.parse(limit))),
     frag: {
       sessions: async () => z.array(fragSessionInfo).parse(await integrationsOf().frag.sessions()).map((s) => ({ ...s })),
       session: async (id) => toSession(await integrationsOf().frag.session(fragId.parse(id))),

@@ -103,6 +103,8 @@ export class Sidebar {
   drag: { library: string; path: string } | null = null;
   private pressed: { library: string; path: string; x: number; y: number } | null = null;
   dropTarget: string | null = null;
+  /** T9: Reveal in Jolt through the Netting Agent (src/integrations/controller.ts); null = no integrations (the notice of T4). */
+  integrations: { agent(): boolean; reveal(library: string, path: string): void } | null = null;
 
   /**
    * Review r1 should-fix 2: with `attachFirst` (the shell) nothing is listed until attach() runs from an effect, so an instance React
@@ -608,7 +610,8 @@ export class Sidebar {
   menuItems(t: MenuTarget): string[] {
     if (t.kind === "library") return ["New note", "New folder"];
     const pin = this.mem.pinned.includes(sidebarKey(t.library, t.path)) ? "Unpin" : "Pin";
-    if (t.kind === "folder") return ["New note", "New folder", pin];
+    // T9 (A): a folder offers Reveal in Jolt only while the Netting Agent answers; a note always does (T4's list).
+    if (t.kind === "folder") return this.integrations?.agent() ? ["New note", "New folder", pin, "Reveal in Jolt"] : ["New note", "New folder", pin];
     const l = this.library(t.library);
     return ["New note", "Rename", "Delete", pin, l?.scope === "shared" ? "Make local" : "Share", "Reveal in Jolt"];
   }
@@ -647,7 +650,8 @@ export class Sidebar {
         break;
       }
       case "Reveal in Jolt":
-        this.showNotice("Reveal in Jolt arrives with T9: Jolt is not connected yet.");
+        if (this.integrations) this.integrations.reveal(t.library, t.path);
+        else this.showNotice("Reveal in Jolt needs the Netting Agent, which is not running on this PC.");
         break;
     }
   }

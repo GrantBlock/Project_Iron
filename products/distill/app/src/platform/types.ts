@@ -127,6 +127,8 @@ export interface PlatformIntegrations {
   apps: { open(req: { app: "collide"; library: string; path: string }): Promise<void> };
   /** Default limit 50; flagged secrets dropped here as well (A). */
   clips(limit?: number): Promise<Clip[]>;
+  /** The same as `clips`, with how many flagged clips this page dropped itself (the panel's `clips-hidden-note`, A). */
+  listClips(limit?: number): Promise<{ clips: Clip[]; hidden: number }>;
   frag: { sessions(): Promise<FragSessionInfo[]>; session(id: string): Promise<FragSession> };
 }
 

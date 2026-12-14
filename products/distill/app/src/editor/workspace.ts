@@ -1203,6 +1203,63 @@ export class Workspace {
     }
   }
 
+  // ---- T9: inserts from Jolt, the clips and Frag ------------------------------------------------------------------
+  /**
+   * Insert text that `produce` makes asynchronously at the tab's cursor as it is now (a selection is replaced), mapped through any
+   * typing meanwhile; the cursor ends after it and the editor has the focus. `produce` answering null or "" inserts nothing. A
+   * rejection inserts nothing and is passed on.
+   */
+  async insertLater(tabId: string, produce: (tab: Tab) => Promise<string | null>): Promise<boolean> {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return false;
+    const sel = (this.view && this.activeId === tab.id ? this.view.state : tab.state).selection.main;
+    const a = ++this.pendingSeq;
+    const b = ++this.pendingSeq;
+    this.dispatchTo(tab, { effects: [addPending.of({ key: a, pos: sel.from }), addPending.of({ key: b, pos: sel.to })] });
+    let text: string | null = null;
+    try {
+      text = await produce(tab);
+    } finally {
+      const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+      const from = state.field(pendingField).get(a);
+      const to = state.field(pendingField).get(b);
+      const drop = [dropPending.of(a), dropPending.of(b)];
+      if (this.tabs.includes(tab) && text && from !== undefined && to !== undefined) {
+        const end = Math.max(from, to);
+        this.dispatchTo(tab, { changes: { from, to: end, insert: text }, selection: EditorSelection.cursor(from + text.length), effects: drop });
+      } else if (this.tabs.includes(tab)) this.dispatchTo(tab, { effects: drop });
+      if (this.activeId === tab.id) this.focusEditor();
+    }
+    return !!text;
+  }
+  /** Save bytes into the tab's `<note>.assets/` (the note is saved first if it never was, as T5); the names used, in order. */
+  async saveAssets(tab: Tab, items: { bytes: Uint8Array; pick: (taken: Set<string>) => string }[]): Promise<string[]> {
+    if (!items.length) return [];
+    if (!tab.path) {
+      try {
+        await tab.autosave.flush();
+      } catch (e) {
+        throw new Error(`the note is not saved yet (${errText(e)})`, { cause: e });
+      }
+    }
+    if (!tab.path || !tab.library) throw new Error("Type a title first: the note is not saved yet");
+    const library = tab.library;
+    const folder = assetsFolderOf(tab.path);
+    let listed: string[];
+    try {
+      listed = (await this.platform.store.list(library, folder)).map((x) => x.name);
+    } catch {
+      listed = [];
+    }
+    const names: string[] = [];
+    for (const it of items) {
+      const name = await this.createAsset(library, folder, listed, it.pick, it.bytes);
+      listed.push(name);
+      names.push(name);
+    }
+    return names;
+  }
+
   /** Create `<folder>/<name>` with a name nobody else is creating now; a name taken on disk moves to the next one. */
   private async createAsset(library: string, folder: string, listed: string[], pick: (taken: Set<string>) => string, bytes: Uint8Array): Promise<string> {
     const prefix = `${library}\n${folder}/`;
