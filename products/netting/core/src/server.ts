@@ -16,6 +16,9 @@ import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { createSchedules, migrateSchedules } from "./schedules/store";
 import { registerDav } from "./schedules/dav";
+import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
+import { assertAiEndpoint } from "./egress";
+import { createFirstRun } from "./firstRun";
 
 export interface CoreOptions {
   dataDir: string;
@@ -37,6 +40,16 @@ export interface CoreOptions {
   defaultQuotaBytes?: number;
   /** NT12: Radicale base URL behind /dav/ (A); without it /dav/ answers 501. */
   radicaleUrl?: string;
+  /** Host header names served (no port; exact, case-insensitive). Anything else is 421. Default: host plus localhost (A). */
+  allowedHosts?: string[];
+  /** Fastify logger (default off). Authorization is redacted; bodies and query strings are never logged. */
+  logger?: LoggerOption;
+  /** NA12 (A): hosts outbound adapters may call. `loadConfig` always sets it (default-deny); when set, an AI `endpoint` outside it is refused (`local`: loopback or 100.64.0.0/10 only). */
+  egressAllowlist?: string[];
+  /** D5 first-run page: GET /setup to loopback peers only (default false). */
+  firstRun?: boolean;
+  /** First-run completion marker (default /var/lib/netting/setup-done). */
+  setupMarkerPath?: string;
 }
 
 export interface Core {
@@ -49,6 +62,10 @@ export interface Core {
   maintenance: { run(): Promise<unknown> };
   /** NT12: in-process seeding of run agents and schedules. */
   schedules: { seed(input: { runAgents?: readonly object[]; schedules?: readonly object[] }): Promise<void> };
+  /** NT15: brute-force map size (bounded). */
+  stats(): { bruteForceEntries: number };
+  /** Ends first-run: writes the setup marker; /setup is 404 from then on. */
+  completeSetup(): Promise<void>;
 }
 
 export function isLoopback(host: string): boolean {
@@ -58,12 +75,14 @@ export function isLoopback(host: string): boolean {
 export function createCore(opts: CoreOptions): Core {
   const host = opts.host ?? "127.0.0.1";
   const port = opts.port ?? 0;
+  assertNotWildcard(host);
   if (opts.testHook === true && !isLoopback(host)) {
     throw new Error("testHook is only allowed when core binds a loopback address");
   }
   const clock: Clock = opts.clock ?? { now: () => Date.now() };
   const started = Date.now();
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: fastifyLogger(opts.logger), bodyLimit: BODY_LIMIT, trustProxy: false });
+  registerHostGuard(app, opts.allowedHosts ?? [host, "localhost", ...(isLoopback(host) && host !== "127.0.0.1" ? ["127.0.0.1"] : [])]);
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
@@ -78,9 +97,12 @@ export function createCore(opts: CoreOptions): Core {
     onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
   });
   identity.register(app);
-  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
+  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}),
+    ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) })
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
+  const firstRun = createFirstRun({ enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath });
+  firstRun.register(app);
   devices.register(app);
   const files = createFiles({
     db: getDb, clock, dataDir: opts.dataDir, disk: opts.adapters?.disk ?? localDisk(opts.dataDir),
@@ -118,6 +140,8 @@ export function createCore(opts: CoreOptions): Core {
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
     maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
     schedules: { seed: (i) => schedules.seed(i) },
+    stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
+    completeSetup: () => firstRun.complete(),
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
