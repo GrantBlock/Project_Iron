@@ -852,6 +852,33 @@ a {
   line-height: 1.45;
   color: var(--text-muted);
 }
+.dialog__error {
+  margin: 0 0 12px;
+  color: var(--status-down);
+  font-weight: 600;
+}
+.forbidden-notice {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 6px 20px 2px;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--radius-s);
+  border-left: 3px solid var(--status-relayed);
+  background: var(--surface-raised);
+  font-size: 0.875rem;
+}
+.forbidden-notice button {
+  min-height: var(--touch);
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--accent-bright);
+  font-weight: 600;
+}
 .dialog__actions {
   display: flex;
   flex-wrap: wrap;

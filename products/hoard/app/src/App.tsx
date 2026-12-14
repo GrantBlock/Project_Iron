@@ -5,7 +5,7 @@ import { ConnectionBanner } from "./components/ConnectionBanner";
 import { MobileComposer } from "./components/MobileComposer";
 import { MobileHeader } from "./components/MobileHeader";
 import { TabBar } from "./components/TabBar";
-import { checkConnection, endPairedPause, loadSession, PAIRED_PAUSE_MS, session } from "./pairing/session";
+import { checkConnection, dismissForbidden, endPairedPause, loadSession, PAIRED_PAUSE_MS, session } from "./pairing/session";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { FragScreen, JoltScreen, PortsScreen } from "./screens/PlaceholderScreens";
@@ -146,6 +146,14 @@ export default function App() {
     <div className="shell" data-theme={theme}>
       <MobileHeader connection={s.connection} onSettings={openSettings} />
       <ConnectionBanner connection={s.connection} lastOkAt={s.lastOkAt} />
+      {s.forbiddenNotice ? (
+        <div className="forbidden-notice" data-testid="forbidden-notice" role="status">
+          <span>This phone isn't allowed to do that. Check its scopes on the Netting dashboard.</span>
+          <button type="button" onClick={dismissForbidden}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <main className="shell__main">
         {route.settings ? (
           <SettingsScreen

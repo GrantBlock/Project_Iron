@@ -1,6 +1,7 @@
 // S5 Settings, minimal (H3): server and device name, Forget this phone (asks first), cache size and Clear, theme,
 // About and licenses (AGPLv3 + commercial, (A) until OPEN-10 is decided). The photo-metadata rule row is H5's.
 import { useCallback, useEffect, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon } from "../components/Icon";
 import { cacheBytes, clearCache, formatBytes, wipe } from "../pairing/session";
 import type { ThemeChoice } from "../shell/useTheme";
@@ -27,6 +28,8 @@ export function SettingsScreen({
   const [bytes, setBytes] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [about, setAbout] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
+  const [forgetError, setForgetError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
     cacheBytes().then(setBytes, () => setBytes(0));
@@ -115,25 +118,28 @@ export function SettingsScreen({
       </div>
 
       {confirming ? (
-        <div className="dialog-backdrop">
-          <div className="dialog" data-testid="forget-dialog" role="alertdialog" aria-modal="true" aria-labelledby="forget-title" aria-describedby="forget-body">
-            <h2 id="forget-title" className="dialog__title">
-              Forget this phone?
-            </h2>
-            <p id="forget-body" className="dialog__body">
-              Hoard deletes its device token, cached files and any notes not sent yet from this phone. You will need a new pairing code
-              to use it again.
-            </p>
-            <div className="dialog__actions">
-              <button type="button" className="settings__button" data-testid="forget-cancel" onClick={() => setConfirming(false)}>
-                Cancel
-              </button>
-              <button type="button" className="settings__button settings__button--danger" data-testid="forget-confirm" onClick={() => void wipe("forget")}>
-                Forget
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          id="forget"
+          title="Forget this phone?"
+          confirmLabel="Forget"
+          busy={forgetting}
+          error={forgetError}
+          onCancel={() => {
+            setConfirming(false);
+            setForgetError(null);
+          }}
+          onConfirm={() => {
+            setForgetting(true);
+            setForgetError(null);
+            wipe("forget").catch(() => {
+              setForgetting(false);
+              setForgetError("Hoard could not delete the device token, so this phone is still paired. Try again.");
+            });
+          }}
+        >
+          Hoard deletes its device token, cached files and any notes not sent yet from this phone. You will need a new pairing
+          code to use it again.
+        </ConfirmDialog>
       ) : null}
     </section>
   );

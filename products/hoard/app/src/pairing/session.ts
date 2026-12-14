@@ -10,7 +10,7 @@
 //   (the next check is the retry).
 import { Device, DEVICE_NAME_MAX, Health, PairResponse } from "@hoard/netting-api";
 import { isTransient, NettingError, type Client } from "@hoard/netting-client";
-import { appStorage, getClient, onClientChange, pointClient } from "../client";
+import { appStorage, baseStorage, getClient, onClientChange, pointClient, retireClient, withOneOffClient } from "../client";
 import type { Connection } from "../shell/hook";
 import { parsePairPayload } from "./payload";
 
@@ -34,9 +34,11 @@ export type Session = {
   revokedNotice: boolean;
   /** Just paired on this screen: S0 stays a moment with every step done, then Home opens. */
   justPaired: boolean;
+  /** Netting answered 403: "This phone isn't allowed to do that" (review r1, A). The connection state is kept. */
+  forbiddenNotice: boolean;
 };
 
-let state: Session = { loaded: false, paired: false, deviceName: null, origin: null, connection: "unknown", lastOkAt: null, revokedNotice: false, justPaired: false };
+let state: Session = { loaded: false, paired: false, deviceName: null, origin: null, connection: "unknown", lastOkAt: null, revokedNotice: false, justPaired: false, forbiddenNotice: false };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<Session>) {
@@ -81,6 +83,8 @@ export function loadSession(): Promise<void> {
       set({ loaded: true, paired: true, deviceName: typeof name === "string" ? name : null, origin });
       void checkConnection();
     } else {
+      // No pairing: anything left from an earlier one (a wipe that could not finish) goes now.
+      await clearAll().catch(() => undefined);
       set({ loaded: true });
     }
   })();
@@ -89,7 +93,9 @@ export function loadSession(): Promise<void> {
 
 // ---- connection check ----
 
-type Probe = { connection: Connection; ok: boolean };
+type Probe = { connection: Connection; ok: boolean; forbidden?: boolean };
+
+const isForbidden = (e: unknown) => isNettingError(e) && e.status === 403;
 
 function classify(e: unknown): Connection {
   if (!isNettingError(e)) return "no-tailnet";
@@ -104,6 +110,8 @@ async function probe(c: Client): Promise<Probe> {
     await c.request({ path: "/me", schema: Device, retries: 0 });
     return { connection: h.path === "relayed" ? "relayed" : "online", ok: true };
   } catch (e) {
+    // A 403 is not "Netting not answering": keep the state, tell the user (never retried, never wipes).
+    if (isForbidden(e)) return { connection: state.connection, ok: true, forbidden: true };
     return { connection: classify(e), ok: false };
   }
 }
@@ -116,10 +124,10 @@ export function checkConnection(): Promise<void> {
   const run = async () => {
     if (!state.paired) return;
     const r = await probe(getClient());
-    if (wiping) await wiping; // a 401 fired `revoked` during the probe: finish the wipe before resolving
+    if (wiping) await wiping.catch(() => undefined); // a 401 fired `revoked` during the probe: let the wipe finish
     if (!state.paired) return;
     if (r.connection === "revoked") return wipe("revoked");
-    set({ connection: r.connection, ...(r.ok ? { lastOkAt: Date.now() } : {}) });
+    set({ connection: r.connection, ...(r.ok ? { lastOkAt: Date.now() } : {}), ...(r.forbidden ? { forbiddenNotice: true } : {}) });
   };
   checking = checking.then(run, run);
   return checking;
@@ -151,9 +159,11 @@ export type Pending = { origin: string; token: string; serverName: string };
 export async function redeemCode(text: string, name: string): Promise<{ ok: true; pending: Pending } | { ok: false; why: PairFailure }> {
   const p = parsePairPayload(text);
   if (!p) return { ok: false, why: "payload" };
-  const c = pointClient(p.origin, null);
   try {
-    const r = await c.request({ method: "POST", path: "/devices/pair", body: { code: p.code, name }, schema: PairResponse, retries: 0, auth: false });
+    // A one-off client: the app's client moves to this origin only once the pairing is finished (review r1).
+    const r = await withOneOffClient(p.origin, (c) =>
+      c.request({ method: "POST", path: "/devices/pair", body: { code: p.code, name }, schema: PairResponse, retries: 0, auth: false }),
+    );
     return { ok: true, pending: { origin: p.origin, token: r.token, serverName: r.device.name } };
   } catch (e) {
     if (!isNettingError(e)) return { ok: false, why: "network" };
@@ -187,6 +197,8 @@ async function renameOnServer(c: Client, name: string, current: string): Promise
   }
 }
 
+export const dismissForbidden = () => set({ forbiddenNotice: false });
+
 /** How long S0 shows "Paired" before Home opens. */
 export const PAIRED_PAUSE_MS = 1200;
 export const endPairedPause = () => set({ justPaired: false });
@@ -195,21 +207,52 @@ export const endPairedPause = () => set({ justPaired: false });
 
 let wiping: Promise<void> | null = null;
 
-/** Delete every kv entry and reset the client; S0 shows. `revoked`: the server refused the token. */
+const WIPE_TRIES = 3;
+
+/** Delete a key and read it back; retried, throws when it is still there. */
+async function removeConfirmed(key: string): Promise<void> {
+  const raw = baseStorage();
+  let last: unknown = null;
+  for (let i = 0; i < WIPE_TRIES; i++) {
+    try {
+      await raw.delete(key);
+      if ((await raw.get(key)) === undefined) return;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last ?? new Error("The device token could not be deleted.");
+}
+
+async function clearAll(): Promise<void> {
+  const raw = baseStorage();
+  for (const k of await raw.keys()) await raw.delete(k);
+}
+
+/** Forget this phone or react to a revoke (review r1, must-fix 1 and 2):
+ *  1. delete the token and confirm it is gone (else Forget fails and the phone stays paired);
+ *  2. retire the client: its storage view closes, so a request or flush still running cannot write again;
+ *  3. delete every other kv entry (what cannot be deleted now goes at the next start, see loadSession);
+ *  4. show S0. A revoke shows S0 even when step 1 fails: the server refuses that token anyway. */
 export function wipe(reason: "revoked" | "forget"): Promise<void> {
   wiping ??= (async () => {
-    const c = getClient();
-    c.outbox.stop();
-    c.setToken(null);
-    const s = appStorage();
     try {
-      await c.cache.wipe();
-      for (const k of await s.keys()) await s.delete(k);
-    } finally {
-      await c.outbox.list().catch(() => undefined); // re-reads the (now empty) queue, so the counts go to 0
-      // S0 shows only once nothing is left on the phone.
-      set({ paired: false, justPaired: false, deviceName: null, origin: null, connection: reason === "revoked" ? "revoked" : "unknown", revokedNotice: reason === "revoked" });
+      await removeConfirmed(K_TOKEN);
+    } catch (e) {
+      if (reason === "forget") throw e;
     }
+    const fresh = retireClient();
+    await clearAll().catch(() => undefined);
+    await fresh.outbox.list().catch(() => undefined);
+    set({
+      paired: false,
+      justPaired: false,
+      forbiddenNotice: false,
+      deviceName: null,
+      origin: null,
+      connection: reason === "revoked" ? "revoked" : "unknown",
+      revokedNotice: reason === "revoked",
+    });
   })().finally(() => {
     wiping = null;
   });

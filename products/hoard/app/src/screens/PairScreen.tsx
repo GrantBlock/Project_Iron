@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { HoardMark } from "../components/HoardMark";
 import { StatusDot } from "../components/StatusDot";
+import { parsePairPayload } from "../pairing/payload";
 import { finishPairing, redeemCode, suggestedName, trustCheck, type PairFailure, type Pending } from "../pairing/session";
 import type { Connection } from "../shell/hook";
 
@@ -82,7 +83,7 @@ export function PairScreen({ connection, revokedNotice, server }: { connection: 
           return;
         }
         const suggested = name.trim() || suggestedName();
-        const r = await redeemCode(code, suggested);
+        const r = await redeemCode(code, suggested).catch(() => ({ ok: false as const, why: "network" as const }));
         if (!live.current) return;
         if (!r.ok) {
           setError(FAILURE[r.why]);
@@ -161,6 +162,7 @@ export function PairScreen({ connection, revokedNotice, server }: { connection: 
                       autoComplete="off"
                       spellCheck={false}
                     />
+                    <PayloadServer text={code} />
                     {barcodeDetector() && !scanning ? (
                       <button type="button" className="pair-link" onClick={() => setScanning(true)}>
                         Scan with the camera
@@ -202,6 +204,20 @@ export function PairScreen({ connection, revokedNotice, server }: { connection: 
         <div className="pair__fine">No Google, Apple or Microsoft account</div>
       </div>
     </div>
+  );
+}
+
+/** Step 3 shows which server the code belongs to before anything is sent (review r1). */
+function PayloadServer({ text }: { text: string }) {
+  if (!text.trim()) return null;
+  const p = parsePairPayload(text);
+  if (!p) return null;
+  const host = p.origin.replace(/^https?:\/\//, ""); // validated: host[:port] only
+  return (
+    <p className="pair-step__detail" data-testid="pair-origin">
+      Pairs with <strong>{host}</strong>
+      {p.origin.startsWith("http://") ? " (local test server, not encrypted)" : ""}
+    </p>
   );
 }
 
