@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Burst shell (B01): app tokens per theme, copied from the Distill shell (Light and Dark), and the empty window
+   frame of the design (products/netting/desktop/apps/burst/Main.dc.html): header / tab bar, left sidebar, planner canvas,
+   right sidebar. <html data-app-theme="light|dark"> is set by theme.ts. Colours come only from tokens; the mark takes
+   currentColor and is never themed by hand. */
+
+/* ---------- App tokens. Bare :root = Light. ---------- */
+:root {
+  /* The mauve-gray accent (B01): the same in every theme. */
+  --accent: #8F8793; --on-accent: #FFFFFF; --accent-soft: color-mix(in srgb, #8F8793 16%, transparent);
+  --bg: #F3F2EF; --side: #ECEBE7; --panel: #FAFAF8; --raised: #FFFFFF; --hover: #E6E5E2; --sunk: #E6E5E2;
+  --line: rgba(9,9,11,.08); --line-2: rgba(9,9,11,.15);
+  --t1: #09090B; --t2: #26262E; --t3: #4B4B55; --t4: #6D6D77;
+  --font-ui: 'Geist', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --label-case: uppercase; --label-track: .14em; --label-size: 10.5px; --label-weight: 500;
+  --title-weight: 600; --title-track: -.02em;
+  --r-btn: 6px; --fs-brand: 15px; --border-w: 1px;
+  --header-h: 44px; --col-left-w: 280px; --col-right-w: 300px; --col-strip-w: 44px; --mark: 22px;
+  color-scheme: light;
+}
+:root[data-app-theme="dark"] {
+  --bg: var(--ink-950); --side: var(--ink-900); --panel: var(--ink-850); --raised: var(--ink-800); --hover: var(--ink-750); --sunk: var(--ink-900);
+  --line: rgba(255,255,255,.06); --line-2: rgba(255,255,255,.10);
+  --t1: var(--ink-50); --t2: var(--ink-200); --t3: var(--ink-300); --t4: var(--ink-400);
+  color-scheme: dark;
+}
+
+/* ---------- Base ---------- */
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45 var(--font-ui); overflow: hidden; }
+.app, .app * { box-sizing: border-box; }
+:where(.app) :where(button) { font: inherit; color: inherit; cursor: pointer; }
+.app :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.grow { flex: 1; }
+
+/* ---------- Window frame ---------- */
+.app { height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+.top { flex: none; height: var(--header-h); display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; border-bottom: var(--border-w) solid var(--line); background: var(--side); min-width: 0; }
+.brand { font-size: var(--fs-brand); display: flex; align-items: center; gap: 8px; font-weight: var(--title-weight); letter-spacing: var(--title-track); color: var(--t1); }
+.brand svg { width: var(--mark); height: var(--mark); flex: none; }
+.nav { display: flex; align-items: center; gap: 4px; margin-left: 12px; }
+.ctl { border: var(--border-w) solid var(--line-2); background: var(--raised); border-radius: var(--r-btn); padding: 4px 10px; color: var(--t2); }
+.ctl:hover { background: var(--hover); }
+.ctl.icon { padding: 4px 8px; }
+.seg { display: inline-flex; border: var(--border-w) solid var(--line-2); border-radius: var(--r-btn); overflow: hidden; background: var(--raised); }
+.seg-btn { border: 0; background: none; padding: 4px 10px; color: var(--t2); }
+.seg-btn + .seg-btn { border-left: var(--border-w) solid var(--line-2); }
+.seg-btn:hover { background: var(--hover); }
+.seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.cols { flex: 1; display: flex; min-height: 0; min-width: 0; }
+.col { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.col.left { flex: none; width: var(--col-left-w); background: var(--side); border-right: var(--border-w) solid var(--line); }
+.col.right { flex: none; width: var(--col-right-w); background: var(--side); border-left: var(--border-w) solid var(--line); }
+.col.collapsed { width: var(--col-strip-w); }
+.col.view { flex: 1; min-width: 0; display: flex; background: var(--panel); }
+.col.right .col-top { justify-content: flex-start; }
+.col-top { display: flex; align-items: center; gap: 6px; padding: 8px; }
+.col.collapsed .col-body { display: none; }
+.col-body { flex: 1; overflow: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.label { margin: 10px 0 2px; font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-track); text-transform: var(--label-case); color: var(--t3); }
+.empty-line { margin: 0; color: var(--t4); font-size: var(--fs-xs, 12px); }
+.empty-view { margin: auto; color: var(--t4); }
