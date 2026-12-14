@@ -16,11 +16,11 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
-    // B11 hook script: plain Node ESM, no bundler (linted from products/burst, see the "lint" script).
-    files: ["hooks/**/*.mjs"],
+    // B11 hook script and build checks (scripts/): plain Node ESM, no bundler (linted from products/burst, see the "lint" script).
+    files: ["hooks/**/*.mjs", "scripts/**/*.mjs"],
     languageOptions: {
       sourceType: "module",
-      globals: { process: "readonly", fetch: "readonly", AbortSignal: "readonly", setTimeout: "readonly", URL: "readonly" },
+      globals: { process: "readonly", fetch: "readonly", AbortSignal: "readonly", setTimeout: "readonly", URL: "readonly", console: "readonly" },
     },
   },
   {
