@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Merge the beds or keep them apart",
+      "label": "O6",
       "question": "Merge the beds or keep them apart",
       "options": [
         "Merge",
@@ -13,7 +13,7 @@
     },
     {
       "n": 2,
-      "label": "Sprinkler timer?",
+      "label": "O7",
       "question": "Sprinkler timer?",
       "options": [],
       "line": 5

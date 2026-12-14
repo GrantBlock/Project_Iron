@@ -2,21 +2,21 @@
   "issues": [
     {
       "n": 1,
-      "label": "Should the bees be moved?",
+      "label": "Question 1",
       "question": "Should the bees be moved?",
       "options": [],
       "line": 1
     },
     {
       "n": 2,
-      "label": "Need a permit?",
+      "label": "Question 2",
       "question": "Need a permit?",
       "options": [],
       "line": 4
     },
     {
       "n": 3,
-      "label": "Hive inspection frequency",
+      "label": "Question 3",
       "question": "Hive inspection frequency",
       "options": [],
       "line": 7

@@ -2,14 +2,14 @@
   "issues": [
     {
       "n": 1,
-      "label": "Which fence height do we use?",
+      "label": "Issue 1",
       "question": "Which fence height do we use?",
       "options": [],
       "line": 3
     },
     {
       "n": 2,
-      "label": "Is the post spacing right?",
+      "label": "Issue 2",
       "question": "Is the post spacing right?",
       "options": [],
       "line": 4

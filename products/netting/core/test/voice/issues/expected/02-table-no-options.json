@@ -2,14 +2,14 @@
   "issues": [
     {
       "n": 1,
-      "label": "Compost bin location",
+      "label": "G1",
       "question": "Compost bin location",
       "options": [],
       "line": 5
     },
     {
       "n": 2,
-      "label": "Shed roof repair",
+      "label": "G2",
       "question": "Shed roof repair",
       "options": [],
       "line": 6

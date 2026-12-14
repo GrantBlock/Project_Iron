@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Merge the two greenhouse plans?",
+      "label": "Issue 1",
       "question": "Merge the two greenhouse plans?",
       "options": [
         "Merge",
@@ -13,7 +13,7 @@
     },
     {
       "n": 2,
-      "label": "Order glass panels now?",
+      "label": "Issue 2",
       "question": "Order glass panels now?",
       "options": [
         "Yes",

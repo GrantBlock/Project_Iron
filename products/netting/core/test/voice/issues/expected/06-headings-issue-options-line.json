@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Trellis material",
+      "label": "Issue 1",
       "question": "Trellis material",
       "options": [
         "Cedar",
@@ -17,7 +17,7 @@
     },
     {
       "n": 2,
-      "label": "Gate latch style",
+      "label": "Issue 2",
       "question": "Gate latch style",
       "options": [
         "Thumb latch",

@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Use hyphens in names?",
+      "label": "Issue 1",
       "question": "Use hyphens in names?",
       "options": [
         "Yes",
@@ -12,7 +12,7 @@
     },
     {
       "n": 2,
-      "label": "Keep tags short?",
+      "label": "Issue 2",
       "question": "Keep tags short?",
       "options": [
         "Yes",

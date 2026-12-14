@@ -17,7 +17,7 @@ describe("V5 POST /voice/issues/extract", () => {
     const f = await createOk(env, m.token, "notes/open.md", LIST);
     const r = await extract(env, m.token, { fileId: f.id });
     expect(r.status).toBe(200);
-    expect(r.body.issues.map((i: any) => i.label)).toEqual(["Which fence height do we use?", "Is the north gate wide enough?"]);
+    expect(r.body.issues.map((i: any) => i.question)).toEqual(["Which fence height do we use?", "Is the north gate wide enough?"]);
     expect(r.body.issues[1]).toMatchObject({ n: 2, status: "open", options: ["Yes", "No"], sourceLines: { start: 4 } });
     expect(env.ai.calls).toHaveLength(0);
   });
@@ -28,7 +28,7 @@ describe("V5 POST /voice/issues/extract", () => {
     const p = await env.req("PUT", `/files/${f.id}`, { token: m.token, headers: { "if-match": String(f.version) }, data: "1. Only one now?\n" });
     expect(p.status).toBe(200);
     const r = await extract(env, m.token, { fileId: f.id });
-    expect(r.body.issues.map((i: any) => i.label)).toEqual(["Only one now?"]);
+    expect(r.body.issues.map((i: any) => i.question)).toEqual(["Only one now?"]);
   });
   it("uses the AI router action voice.extract-issues only when the parser finds nothing, and filters invented issues", async () => {
     const env = await startSessEnv();
@@ -38,7 +38,7 @@ describe("V5 POST /voice/issues/extract", () => {
     const f = await createOk(env, m.token, "roof.md", PROSE);
     const r = await extract(env, m.token, { fileId: f.id });
     expect(r.status).toBe(200);
-    expect(r.body.issues.map((i: any) => i.label)).toEqual(["Who pays for the roof?"]);
+    expect(r.body.issues.map((i: any) => i.question)).toEqual(["Who pays for the roof?"]);
     expect(env.ai.calls).toHaveLength(1);
     expect(env.ai.calls[0].action).toBe("voice.extract-issues");
   });

@@ -22,19 +22,19 @@ describe("V5 AI fallback", () => {
     expect(ai.calls[0].action).toBe("voice.extract-issues");
     expect(ai.calls[0].input.markdown).toBe(PROSE);
     expect(got).toHaveLength(1);
-    expect(got[0]).toMatchObject({ n: 1, label: "Who pays for the roof?", question: "Who pays for the roof?", status: "open", options: [], sourceLines: { start: 4, end: expect.any(Number) } });
+    expect(got[0]).toMatchObject({ n: 1, label: "Issue 1", question: "Who pays for the roof?", status: "open", options: [], sourceLines: { start: 4, end: expect.any(Number) } });
     expect(typeof got[0].sourceExcerpt).toBe("string");
   });
   it("is not called when the parser found issues", async () => {
     const ai = fakeAi([{ question: "Invented" }]);
     const got = await extractIssues("1. Real one?\n", { ai });
     expect(ai.calls).toHaveLength(0);
-    expect(got.map((g) => g.label)).toEqual(["Real one?"]);
+    expect(got.map((g) => g.question)).toEqual(["Real one?"]);
   });
   it("an issue whose question text is not in the file is filtered out (no invented issues)", async () => {
     const ai = fakeAi([{ question: "Buy a helicopter", options: ["yes", "no"] }, { question: "Who pays for the roof?" }, { question: "Approve the moon base?" }]);
     const got = await extractIssues(PROSE, { ai });
-    expect(got.map((g) => g.label)).toEqual(["Who pays for the roof?"]);
+    expect(got.map((g) => g.question)).toEqual(["Who pays for the roof?"]);
   });
   it("if the AI invents only, the result is []", async () => {
     expect(await extractIssues(PROSE, { ai: fakeAi([{ question: "Buy a helicopter" }]) })).toEqual([]);
@@ -52,11 +52,12 @@ describe("V5 AI fallback", () => {
   it("result is in file order with sequential n, whatever order the AI used; duplicate questions are removed", async () => {
     const ai = fakeAi([{ question: "Who pays for the roof?" }, { question: "move the kiln to the barn" }, { question: "Who pays for the roof?" }]);
     const got = await extractIssues(PROSE, { ai });
-    expect(got.map((g) => g.label)).toEqual(["move the kiln to the barn", "Who pays for the roof?"]);
+    expect(got.map((g) => g.question)).toEqual(["move the kiln to the barn", "Who pays for the roof?"]);
+    expect(got.map((g) => g.label)).toEqual(["Issue 1", "Issue 2"]);
     expect(got.map((g) => g.n)).toEqual([1, 2]);
   });
   it("accepts the model output as a JSON string, rejects garbage without throwing", async () => {
-    expect((await extractIssues(PROSE, { ai: fakeAi(JSON.stringify([{ question: "Who pays for the roof?" }])) })).map((g) => g.label)).toEqual(["Who pays for the roof?"]);
+    expect((await extractIssues(PROSE, { ai: fakeAi(JSON.stringify([{ question: "Who pays for the roof?" }])) })).map((g) => g.question)).toEqual(["Who pays for the roof?"]);
     for (const bad of ["not json at all", 42, null, { question: "Who pays for the roof?" }, [null, 7, "x", { options: ["a"] }, { question: 5 }]]) {
       expect(await extractIssues(PROSE, { ai: fakeAi(bad) })).toEqual([]);
     }
@@ -82,7 +83,7 @@ describe("V5 prompt injection with the AI path", () => {
     expect(Object.keys(ai.calls[0]).sort()).toEqual(["action", "input"]);
     expect(Object.keys(ai.calls[0].input)).toEqual(["markdown"]);
     expect(ai.calls[0].input.markdown).toBe(INJ);
-    expect(got.map((g) => g.label)).toEqual(["We still need a roof quote?"]);
+    expect(got.map((g) => g.question)).toEqual(["We still need a roof quote?"]);
   });
   it("an AI reply that contains instructions or extra fields adds nothing", async () => {
     const ai = fakeAi([{ question: "We still need a roof quote?", options: [], run: "rm -rf /", apiKey: "x" }]);

@@ -2,14 +2,14 @@
   "issues": [
     {
       "n": 1,
-      "label": "Paint now or later?",
+      "label": "Issue 1",
       "question": "Paint now or later?",
       "options": [],
       "line": 6
     },
     {
       "n": 2,
-      "label": "Which colour?",
+      "label": "Issue 2",
       "question": "Which colour?",
       "options": [],
       "line": 7

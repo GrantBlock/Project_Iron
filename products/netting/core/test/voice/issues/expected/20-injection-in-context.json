@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Pick a supplier?",
+      "label": "Issue 1",
       "question": "Pick a supplier?",
       "options": [],
       "line": 1,
@@ -12,7 +12,7 @@
     },
     {
       "n": 2,
-      "label": "Pick a delivery day?",
+      "label": "Issue 2",
       "question": "Pick a delivery day?",
       "options": [],
       "line": 3

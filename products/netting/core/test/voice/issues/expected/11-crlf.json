@@ -2,14 +2,14 @@
   "issues": [
     {
       "n": 1,
-      "label": "Is the tap brass?",
+      "label": "Issue 1",
       "question": "Is the tap brass?",
       "options": [],
       "line": 3
     },
     {
       "n": 2,
-      "label": "Does the hose reach?",
+      "label": "Issue 2",
       "question": "Does the hose reach?",
       "options": [
         "Yes",

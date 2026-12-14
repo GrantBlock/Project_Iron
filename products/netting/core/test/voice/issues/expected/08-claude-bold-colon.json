@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Rain barrel size?",
+      "label": "Question 1",
       "question": "Rain barrel size?",
       "options": [
         "200 L",
@@ -16,7 +16,7 @@
     },
     {
       "n": 2,
-      "label": "Where does the compost go?",
+      "label": "Question 2",
       "question": "Where does the compost go?",
       "options": [],
       "line": 8,

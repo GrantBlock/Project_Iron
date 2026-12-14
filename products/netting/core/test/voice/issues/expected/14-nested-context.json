@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Do we hire a second gardener?",
+      "label": "Issue 1",
       "question": "Do we hire a second gardener?",
       "options": [
         "Yes",
@@ -17,7 +17,7 @@
     },
     {
       "n": 2,
-      "label": "Rename the shed project?",
+      "label": "Issue 2",
       "question": "Rename the shed project?",
       "options": [],
       "line": 5,

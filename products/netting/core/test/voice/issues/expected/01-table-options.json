@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Should seedlings share one tray?",
+      "label": "#1",
       "question": "Should seedlings share one tray?",
       "options": [
         "Yes",
@@ -13,7 +13,7 @@
     },
     {
       "n": 2,
-      "label": "Which watering schedule?",
+      "label": "#2",
       "question": "Which watering schedule?",
       "options": [
         "Daily",
@@ -23,7 +23,7 @@
     },
     {
       "n": 3,
-      "label": "Label the pots?",
+      "label": "#3",
       "question": "Label the pots?",
       "options": [
         "Yes",

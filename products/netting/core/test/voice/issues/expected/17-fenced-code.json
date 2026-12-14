@@ -2,7 +2,7 @@
   "issues": [
     {
       "n": 1,
-      "label": "Real question here?",
+      "label": "Issue 1",
       "question": "Real question here?",
       "options": [],
       "line": 8
