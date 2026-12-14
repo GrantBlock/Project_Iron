@@ -4,14 +4,14 @@
 :root {
   --status-gap: var(--space-4); --status-track: .03em;
   --pill-dot: 7px; --pill-gap: 6px; --pill-r: 12px; --pill-pad-x: 10px;
-  /* The design's Synced pill: a light slate ground with dark slate text (TabBar.dc.html #DDE8E6 / #2F4545). */
-  --pill-synced-ground: color-mix(in srgb, var(--distill-accent) 20%, white);
-  --pill-synced-ink: color-mix(in srgb, var(--distill-accent) 55%, black);
+  /* The design's Synced pill: a light slate ground with dark slate text (TabBar.dc.html values, as app tokens). */
+  --pill-synced-ground: #DDE8E6;
+  --pill-synced-ink: #2F4545;
   /* The design's scope badge colour (#3F5858), a darker slate than the accent. */
-  --status-scope-ink: color-mix(in srgb, var(--distill-accent) 70%, black);
+  --status-scope-ink: #3F5858;
   --settings-w: 760px;
 }
-:root[data-app-theme="dark"] { --status-scope-ink: color-mix(in srgb, var(--distill-accent) 45%, white); }
+:root[data-app-theme="dark"] { --status-scope-ink: #A9BDBD; }
 
 /* ---------- Status bar ---------- */
 .app > .status { height: var(--status-h); gap: var(--status-gap); padding: 0 var(--space-3); font: var(--fw-medium) var(--fs-micro)/1 var(--font-mono); letter-spacing: var(--status-track); color: var(--t2); border-top: var(--space-px) solid var(--line-2); white-space: nowrap; overflow: hidden; }

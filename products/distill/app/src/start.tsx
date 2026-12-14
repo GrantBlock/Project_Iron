@@ -11,7 +11,7 @@ import "./editor/editor.css";
 import "./sync/sync.css";
 import "./settings/settings.css";
 import { App } from "./App";
-import type { Platform } from "./platform/types";
+import type { LibraryView, Platform } from "./platform/types";
 import { applyEditorLook } from "./settings/apply";
 import type { InitialSettings } from "./settings/controller";
 import { applyTheme, loadPrefs, savePref } from "./shell/prefs";
@@ -33,11 +33,24 @@ async function loadSettings(platform: Platform): Promise<InitialSettings> {
   }
 }
 
+/** T14: the libraries are asked for together with the settings, so the first state() already lists them (null = not known yet). */
+async function loadLibraries(platform: Platform): Promise<LibraryView[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), SETTINGS_WAIT_MS)));
+    return await Promise.race([platform.libraries(), timeout]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function start(platform: Platform, kind: "desktop" | "web"): void {
   // The theme goes on <html> before the first paint (the T1 prefs; then the settings file when the bridge has one).
   const prefs = loadPrefs();
   applyTheme(prefs.theme, prefs.aura);
-  void loadSettings(platform).then((initial) => {
+  void Promise.all([loadSettings(platform), kind === "desktop" ? loadLibraries(platform) : Promise.resolve(null)]).then(([initial, libraries]) => {
     if (initial && initial !== "failed") {
       const t = initial.settings.theme;
       applyTheme(t.mode, t.aura);
@@ -48,7 +61,7 @@ export function start(platform: Platform, kind: "desktop" | "web"): void {
     }
     ReactDOM.createRoot(document.getElementById("root")!).render(
       <React.StrictMode>
-        <App platform={platform} kind={kind} initialSettings={initial} />
+        <App platform={platform} kind={kind} initialSettings={initial} initialLibraries={libraries} />
       </React.StrictMode>,
     );
     installHook();

@@ -8,7 +8,7 @@ import { EditorArea } from "./editor/EditorArea";
 import { wordCount } from "./editor/stats";
 import { TabStrip } from "./editor/TabStrip";
 import { Workspace } from "./editor/workspace";
-import type { Platform } from "./platform/types";
+import type { LibraryView, Platform } from "./platform/types";
 import { Sidebar } from "./sidebar/sidebar";
 import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
@@ -34,9 +34,11 @@ export interface AppProps {
   kind: "desktop" | "web";
   /** T14: what start.tsx read before the first paint (null = the bridge has no settings). */
   initialSettings?: InitialSettings;
+  /** T14: the libraries read at start (null = not known yet); the 4 s poll keeps them current as before. */
+  initialLibraries?: LibraryView[] | null;
 }
 
-export function App({ platform, kind, initialSettings = null }: AppProps) {
+export function App({ platform, kind, initialSettings = null, initialLibraries = null }: AppProps) {
   const [prefs, setPrefs] = useState<Prefs>(() => (initialSettings && initialSettings !== "failed" ? { theme: initialSettings.settings.theme.mode, aura: initialSettings.settings.theme.aura } : loadPrefs()));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearanceStatus, setAppearanceStatus] = useState<string | null>(null);
@@ -44,7 +46,12 @@ export function App({ platform, kind, initialSettings = null }: AppProps) {
   const [right, setRight] = useState<ColumnState>("expanded");
   const [appearance, setAppearance] = useState(false);
   const [version, setVersion] = useState("");
-  const ws = useMemo(() => new Workspace(platform, kind === "desktop"), [platform, kind]);
+  const ws = useMemo(() => {
+    const w = new Workspace(platform, kind === "desktop");
+    if (initialLibraries && kind === "desktop") w.libraries = initialLibraries;
+    return w;
+    // initialLibraries is only the first value; later lists come from refreshLibraries.
+  }, [platform, kind]);
   // T14: the settings (per device); the workspace takes the editor settings and the default scope from the saved ones.
   const st = useMemo(() => {
     const c = new SettingsController(platform, initialSettings, loadPrefs());
