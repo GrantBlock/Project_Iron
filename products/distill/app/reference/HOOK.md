@@ -27,6 +27,12 @@ Read-only hooks for the acceptance tests and the reference harness. They change 
 
 | `sync` | `{ state, queued, conflicts }` | T8: the main process's sync snapshot (`src/sync/types.ts` `SyncSnapshot`): `state` `"no-host" \| "online" \| "syncing" \| "offline" \| "conflict"` (no Shared library or no host; else the host cannot be reached; else an open conflict; else a drain or the first probe under way; else online), `queued` = queued writes not held by a conflict, `conflicts` = `{ library, path, mineRev, theirsRev, theirsPC, detectedAt }[]`. Without a `sync` member in the bridge (web build, the browser tests' other fake bridges): `{ state: syncState, queued: 0, conflicts: [] }` |
 
+| `settings` | `{ defaultScope, netting: { host, paired }, claudeConnection: { enabled, keySet }, editor, pen, theme }` | T14 (`src/settings/controller.ts`, read live): the saved settings of this device without `version`; `netting.paired` is always `false` (pairing is a stub); `keySet` only says whether a Claude key is in the OS credential store; never a secret. Without a `settings` member in the bridge: the defaults, with the theme from the T1 prefs, `keySet: false` |
+| `settingsNotice` | `string \| null` | T14: the notice of the settings load (a bad `settings.json` was moved to `settings.bad.json`, `-2`, `-3` …) until it is dismissed; else `null` |
+| `statusBar` | `string` | T14 (`src/shell/statusBar.ts` `statusBarText`, read live): the status bar's items joined by `" · "`: scope badge, `<library>/<path>` (or "Not saved yet" / "No note open"), a save error, `Saved HH:MM`, `N words`, and `Syncing…` / `Offline, n queued` while syncing or offline; the right-hand `Distill <version>` is not in it |
+
+T14: `theme` and `aura` follow the saved settings when the bridge has `settings` (the file is the source; `localStorage` `distill.theme` / `distill.aura` stay as a mirror). The `sync-pill` has `data-state` (the snapshot's `state`), a first child `sync-pill-dot`, and is a `<button>` while in `conflict` (it opens the first conflict).
+
 T8: `tabs[i].conflict` is `true` (and only then present) while that tab's note has an open sync conflict.
 
 `syncState` (T4): `"no-host"` with no Shared library or none with a host, `"online"` when a Shared library is online, else `"offline"` (also for "sign in again").
@@ -52,8 +58,11 @@ T7 adds `searchCache: { load, save }` over `distill:search-cache:load` (answers 
 
 The main process keeps `<userData>/cache/<libraryId>/<library-relative path>` (bytes as on the host) with `<userData>/cache/<libraryId>.json` (revisions, last writer, base texts) and `<userData>/queue/<id>.json` (one `QueuedWrite` per file).
 
+T14 adds `settings: { load, save }` over `distill:settings:load` () and `distill:settings:save` (`{ settings, claudeKey? }`, strict; a key is a string to set it or `null` to remove it, absent keeps it), and `libraryAdmin: { list, add, remove, rename, pick }` over `distill:libraries:list`, `:add` (`{ name, root, scope }`, strict), `:remove` (id), `:rename` (id, name) and `:pick` (the OS folder dialog), sender-checked and zod-checked as the others. A refused Save is a value `{ ok: false, errors: [{ field, message }] }`. `<userData>/settings.json` holds exactly the settings (`src/settings/schema.ts`, strict); the Claude key goes only to the OS credential store (`registerIpc`'s `credentials`: Electron `safeStorage`, encrypted blobs in `<userData>/credentials.bin`); no reply, log line or file in plain text ever carries it, and `platform` refuses a reply with an unknown field.
+
 ## Environment variables (main process, unpackaged only)
 - `DISTILL_E2E=1`: the main-process hook above.
 - `DISTILL_DEV_URL=http://localhost:1420/`: load the shell from the Vite dev server (loopback http only).
 - T4, with `DISTILL_E2E=1` only: `DISTILL_NETTING_URL` (loopback, e.g. the fake Netting server's `http://127.0.0.1:<port>/v1`) and `DISTILL_NETTING_TOKEN` give Shared libraries their host. Without them every Shared library is `no-host`. The token stays in the main process's memory.
 - T8, with `DISTILL_E2E=1` only: `DISTILL_PC_NAME` (letters, digits, space, `.`, `_`, `-`; at most 64): this PC's device name for the run, sent as `X-Distill-PC` on every request. Otherwise the OS host name.
+- T14, with `DISTILL_E2E=1` only: `DISTILL_FAKE_CREDENTIALS_FILE` (an absolute path, outside userData): the fake OS credential store of the Electron tests, a JSON object `{ "<account>": "<secret>" }` (created on the first set, an account removed on delete) used in place of `safeStorage`. Accounts: `claude-api-key`; `netting-device-token` is reserved for the real pairing. No new `__distillMain` key.
