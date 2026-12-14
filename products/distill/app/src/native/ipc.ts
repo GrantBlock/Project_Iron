@@ -13,6 +13,7 @@ import { transferNote } from "../store/transfer";
 import { StoreError, type Store, type Watcher } from "../store/types";
 import { createSyncEngine, type DrainStep, type SyncEngine } from "../sync/engine";
 import { conflictResolution, type SyncSnapshot } from "../sync/types";
+import { IntegrationError, registerIntegrations } from "./integrations";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
@@ -32,6 +33,11 @@ export interface IpcDeps {
    * the environment only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the token is never written anywhere.
    */
   netting?: { url: string; token: string } | null;
+  /**
+   * T9 (A): the Netting Agent on this PC (Jolt's picker and reveal, Collide's open), or null. Run 1 takes it from DISTILL_AGENT_URL /
+   * DISTILL_AGENT_TOKEN only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the real Agent at 127.0.0.1:3800 replaces it later.
+   */
+  agent?: { url: string; token: string } | null;
   /** T8: this PC's name (header X-Distill-PC on every request); default the OS host name. */
   pcName?: string;
   /** T8: how often the host is probed and the queue drained (A: 2000 ms). */
@@ -190,6 +196,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   };
 
   const errorText = (e: unknown, detail: string): string => {
+    if (e instanceof IntegrationError) return `${e.code}: ${e.message}`;
     if (e instanceof LibraryError) return `${e.code}: ${e.message === e.code ? LIBRARY_WORDS[e.code] : e.message}`;
     if (e instanceof StoreError) return `${e.code}: ${e.message === e.code ? detail : e.message}`;
     if (e instanceof z.ZodError) return "invalid: bad arguments";
@@ -331,6 +338,9 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   });
   handle("distill:libraries:rename", z.tuple([lib, z.string().max(200)]), ([id, name]) => libraries.rename(id, name));
   handle("distill:libraries:pick", z.tuple([]), async (_a, event) => (deps.pickFolder ? deps.pickFolder(event.sender) : null));
+
+  // T9: Jolt, Collide and Frag (test/T9-CONTRACT.md "The main process"), sender-checked like every other channel.
+  registerIntegrations({ handle, libraries: () => libraries.list(), netting: deps.netting ?? null, agent: deps.agent ?? null, pcName });
 
   // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
   // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a

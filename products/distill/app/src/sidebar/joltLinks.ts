@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Jolt links (O4, T4 contract "Behaviour" 8, A): a Markdown link whose target is `jolt://local/<path>` (a file on this
 // PC only) or `jolt://shared/<path>`. A Shared note that links a Local Jolt file cannot show it on other PCs, so the app
-// warns once when such a link is made and marks every such link in the editor. T9 may change the format.
+// warns once when such a link is made and marks every such link in the editor. T9 writes these links (src/integrations/model.ts `joltLink`).
 
 export interface JoltLink {
   target: string;
@@ -12,7 +12,8 @@ export interface JoltLink {
   to: number;
 }
 
-const LINK = /\[([^\]\n]*)\]\((jolt:\/\/(local|shared)\/[^)\s]*)\)/g;
+// T9: a label may hold escaped brackets (`\[`, `\]`), as `joltLink` writes a file name that has them.
+const LINK = /\[((?:\\.|[^\]\\\n])*)\]\((jolt:\/\/(local|shared)\/[^)\s]*)\)/g;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /** Ranges of code in `text` (fenced blocks and inline code spans), where a link is only text. */
@@ -46,7 +47,7 @@ export function findJoltLinks(text: string): JoltLink[] {
     const from = m.index;
     const to = from + m[0].length;
     if (code.some(([a, b]) => from < b && to > a)) continue;
-    out.push({ target: m[2], scope: m[3] as "local" | "shared", label: m[1], from, to });
+    out.push({ target: m[2], scope: m[3] as "local" | "shared", label: m[1].replace(/\\(.)/g, "$1"), from, to });
   }
   return out;
 }

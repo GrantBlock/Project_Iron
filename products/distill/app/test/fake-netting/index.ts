@@ -30,7 +30,45 @@ export interface FakeNetting {
   clearWrites(): void;
   /** T8: the device name of the last writer of `path` (header `X-Distill-PC`, or `opts.pc` of an external write); null if unknown. */
   lastPC(path: string): string | null;
+  /** T9 (additive): the clips `GET /jolt/clips` lists, newest first as given. */
+  setClips(clips: FakeClip[]): void;
+  /** T9 (additive): true = the host drops clips flagged `secret` itself (the real host does, SPEC "Integrations"); false (default) = it lists them anyway, flagged, so a test can prove that Distill drops them too (defence in depth, A). */
+  setHostFiltersSecrets(on: boolean): void;
+  /** T9 (additive): the Frag sessions `GET /frag/sessions` and `GET /frag/sessions/{id}` serve. */
+  setFragSessions(sessions: FakeFragSession[]): void;
+  /** T9 (additive): every request to `/jolt/clips`, `/frag/sessions` and `/frag/sessions/{id}`, oldest first. Not cleared by `stop`. */
+  coreRequests(): CoreRequest[];
+  clearCoreRequests(): void;
 }
+
+/** T9 (Lydia): a clip as the fake core's `GET /jolt/clips` lists it (test/T9-CONTRACT.md "Fake core routes"). `secret: true` = Jolt flagged it. */
+export interface FakeClip {
+  id: string;
+  kind: "text" | "markdown" | "code" | "image";
+  /** Text of a text, markdown or code clip; the caption of an image clip. */
+  text?: string;
+  /** An image clip's type and bytes (base64). */
+  mime?: string;
+  dataBase64?: string;
+  /** Which app copied it and on which device (invented names). */
+  app: string;
+  device: string;
+  /** ISO time. */
+  createdAt: string;
+  secret?: true;
+}
+/** T9 (Lydia): a Frag session as `GET /frag/sessions/{id}` returns it (the list returns the same without `summary` and with `shots` as a count). */
+export interface FakeFragSession {
+  id: string;
+  title: string;
+  startedAt: string;
+  endedAt?: string;
+  device: string;
+  summary: string;
+  shots: { id: string; name: string; mime: string; dataBase64: string }[];
+}
+/** T9 (Lydia): one request to a T9 core route. */
+export interface CoreRequest { method: string; route: string; query: string; auth: boolean }
 
 /** T8 (Lydia): one write-type request as the host saw it. `at` is Date.now() when the host handled it. */
 export interface HostWrite {
@@ -67,6 +105,10 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   let hang = false;
   let delayMs = 0;
   const hung = new Set<ServerResponse>();
+  let clips: FakeClip[] = [];
+  let hostFilters = false;
+  let frag: FakeFragSession[] = [];
+  const coreLog: CoreRequest[] = [];
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
 
@@ -141,6 +183,20 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       });
     };
 
+    if ((route === "/jolt/clips" || route === "/frag/sessions" || route.startsWith("/frag/sessions/")) && method === "GET") {
+      coreLog.push({ method, route, query: u.search.replace(/^\?/, ""), auth: true });
+      if (route === "/jolt/clips") {
+        const n = Number(u.searchParams.get("limit") ?? "50");
+        const list = (hostFilters ? clips.filter((c) => !c.secret) : clips).slice(0, Number.isFinite(n) && n > 0 ? n : 50);
+        return json(res, 200, { clips: list });
+      }
+      if (route === "/frag/sessions") {
+        return json(res, 200, { sessions: frag.map((s) => ({ id: s.id, title: s.title, startedAt: s.startedAt, ...(s.endedAt ? { endedAt: s.endedAt } : {}), device: s.device, shots: s.shots.length })) });
+      }
+      const id = decodeURIComponent(route.slice("/frag/sessions/".length));
+      const found = frag.find((s) => s.id === id);
+      return found ? json(res, 200, found) : json(res, 404, { error: "not found" });
+    }
     if (route === "/changes" && method === "GET") {
       const paths = u.searchParams.get("paths") ?? "";
       const sinceRaw = u.searchParams.get("since");
@@ -326,6 +382,17 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
     externalWrite: (path, content, opts) => put(clean(path), toBytes(content), undefined, opts?.pc),
     writes: () => writeLog.map((w) => ({ ...w })),
     clearWrites: () => void writeLog.splice(0),
+    setClips(list) {
+      clips = JSON.parse(JSON.stringify(list)) as FakeClip[];
+    },
+    setHostFiltersSecrets(on) {
+      hostFilters = on;
+    },
+    setFragSessions(list) {
+      frag = JSON.parse(JSON.stringify(list)) as FakeFragSession[];
+    },
+    coreRequests: () => coreLog.map((r) => ({ ...r })),
+    clearCoreRequests: () => void coreLog.splice(0),
     lastPC: (path) => files.get(clean(path))?.pc ?? null,
     externalDelete(path) {
       const p = clean(path);

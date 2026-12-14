@@ -36,7 +36,11 @@ export interface DistillState {
   settingsNotice: string | null;
   /** T14: the status bar's items joined by " · " (src/shell/statusBar.ts). */
   statusBar: string;
+  /** T9: which integration backends answer, and how many clip cards the Clipboard section lists (src/integrations/controller.ts). */
+  integrations: IntegrationsState;
 }
+
+export interface IntegrationsState { agent: boolean; host: boolean; clips: number }
 
 export interface SearchState {
   query: string;
@@ -84,7 +88,16 @@ const copy = (s: DistillState): DistillState => ({
   sync: { state: s.sync.state, queued: s.sync.queued, conflicts: s.sync.conflicts.map((c) => ({ ...c })) },
   search: { ...s.search, filters: { ...s.search.filters } },
   settings: JSON.parse(JSON.stringify(s.settings)) as SettingsState,
+  integrations: { agent: s.integrations.agent, host: s.integrations.host, clips: s.integrations.clips },
 });
+let integrationsSource: (() => IntegrationsState) | null = null;
+/** T9: read live (a status answer shows before React re-renders). */
+export function setIntegrationsSource(fn: () => IntegrationsState): () => void {
+  integrationsSource = fn;
+  return () => {
+    if (integrationsSource === fn) integrationsSource = null;
+  };
+}
 /** T14: the settings, the notice and the status bar line are read live too (a save's result shows before React re-renders). */
 type ShellSource = () => Pick<DistillState, "settings" | "settingsNotice" | "statusBar">;
 let shellSource: ShellSource | null = null;
@@ -139,7 +152,8 @@ export function snapshot(): DistillState | null {
   const withSidebar = sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs;
   const withIndex = indexSource ? { ...withSidebar, index: indexSource() } : withSidebar;
   const withSearch = searchSource ? { ...withIndex, search: searchSource() } : withIndex;
-  return copy(shellSource ? { ...withSearch, ...shellSource() } : withSearch);
+  const withShell = shellSource ? { ...withSearch, ...shellSource() } : withSearch;
+  return copy(integrationsSource ? { ...withShell, integrations: integrationsSource() } : withShell);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

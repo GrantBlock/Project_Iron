@@ -6,6 +6,8 @@ import type { Tab, Workspace } from "../editor/workspace";
 import { bodyLineOffset, FRONT_MATTER_REFUSAL, frontMatterBroken } from "../editor/workspace";
 import { collectTags, parseHeadings } from "../model";
 import type { Sidebar } from "../sidebar/sidebar";
+import type { Integrations } from "../integrations/controller";
+import { ClipsSection } from "../integrations/ClipsSection";
 import "./rightPanel.css";
 
 type SectionId = "outline" | "backlinks" | "tags-properties" | "ai-notes";
@@ -42,7 +44,7 @@ const listText = (v: unknown): string => (Array.isArray(v) ? v.filter((x) => typ
 const listOf = (s: string): string[] => s.split(",").map((x) => x.trim()).filter(Boolean);
 const plain = (v: unknown): string => (v instanceof Date ? v.toISOString() : v === undefined || v === null ? "" : String(v));
 
-export function RightPanel({ ws, sb }: { ws: Workspace; sb: Sidebar }) {
+export function RightPanel({ ws, sb, ig }: { ws: Workspace; sb: Sidebar; ig?: Integrations }) {
   const [open, setOpen] = useState(loadSections);
   const tab = ws.active;
   const toggle = (id: SectionId) => {
@@ -81,6 +83,7 @@ export function RightPanel({ ws, sb }: { ws: Workspace; sb: Sidebar }) {
           </section>
         );
       })}
+      {ig && <ClipsSection ws={ws} ig={ig} />}
     </div>
   );
 }

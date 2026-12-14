@@ -4,20 +4,23 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { insertLink, linePrefix, wrap } from "./commands";
 import type { Tab, Workspace } from "./workspace";
+import { NEEDS_AGENT_TEXT, NEEDS_HOST_TEXT, type Integrations } from "../integrations/controller";
 
 interface Props {
   ws: Workspace;
   tab: Tab;
+  /** T9: Insert file, Insert clip, Insert from Frag and Send to Collide (absent: the four stay disabled). */
+  ig?: Integrations;
 }
 
 /** A toolbar button: a mousedown never takes the focus or the selection out of the editor. */
-function Btn({ label, children, onClick, disabled, pressed }: { label: string; children: ReactNode; onClick?: () => void; disabled?: boolean; pressed?: boolean }) {
+function Btn({ label, children, onClick, disabled, pressed, reason }: { label: string; children: ReactNode; onClick?: () => void; disabled?: boolean; pressed?: boolean; reason?: string }) {
   return (
     <button
       type="button"
       className="tool"
       aria-label={label}
-      title={disabled ? `${label} (not available yet)` : label}
+      title={disabled ? (reason ?? `${label} (not available yet)`) : label}
       disabled={disabled}
       aria-pressed={pressed}
       onMouseDown={(e) => e.preventDefault()}
@@ -28,7 +31,7 @@ function Btn({ label, children, onClick, disabled, pressed }: { label: string; c
   );
 }
 
-export function EditorArea({ ws, tab }: Props) {
+export function EditorArea({ ws, tab, ig }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => ws.mount(host.current!), [ws]);
@@ -42,6 +45,12 @@ export function EditorArea({ ws, tab }: Props) {
     const ev = view();
     if (ev) fn(ev);
   });
+
+  // T9 (A): a button whose backend is missing is disabled, not hidden, and its title says why.
+  const agent = !!ig?.status.agent;
+  const hostOn = !!ig?.status.host;
+  const noFile = !tab.path;
+  const sendReason = !agent ? `Send to Collide ${NEEDS_AGENT_TEXT}` : noFile ? "Send to Collide: save the note first, it has no file yet" : undefined;
 
   return (
     <div className="editor-area">
@@ -67,11 +76,14 @@ export function EditorArea({ ws, tab }: Props) {
         <Btn label="Insert image" onClick={() => file.current?.click()}>
           Img
         </Btn>
+        <Btn label="Insert file" disabled={!agent} reason={`Insert file ${NEEDS_AGENT_TEXT}`} onClick={() => ig && void ig.insertFile(tab)}>
+          File
+        </Btn>
         <span className="tool-sep" aria-hidden="true" />
-        <Btn label="Insert clip" disabled>
+        <Btn label="Insert clip" disabled={!hostOn} reason={`Insert clip ${NEEDS_HOST_TEXT}`} onClick={() => ig?.showClips()}>
           Clip
         </Btn>
-        <Btn label="Insert from Frag" disabled>
+        <Btn label="Insert from Frag" disabled={!hostOn} reason={`Insert from Frag ${NEEDS_HOST_TEXT}`} onClick={() => ig?.openFrag(tab)}>
           Frag
         </Btn>
         <Btn label="Draw with pen" disabled>
@@ -81,6 +93,9 @@ export function EditorArea({ ws, tab }: Props) {
           Mic
         </Btn>
         <span className="grow" />
+        <Btn label="Send to Collide" disabled={!!sendReason} reason={sendReason} onClick={() => ig && void ig.sendNote(tab)}>
+          Send ↗
+        </Btn>
         <Btn label="Source view" pressed={tab.view === "source"} onClick={run(() => ws.toggleView(tab.id))}>
           Source
         </Btn>
@@ -116,8 +131,8 @@ export function EditorArea({ ws, tab }: Props) {
         </div>
       )}
       {ws.joltWarning?.tabId === tab.id && (
-        <div className="banner notice" data-testid="jolt-warning" role="alert">
-          <span>This links a Jolt file that is only on this PC: it will not open on other PCs, for anyone who opens this Shared note.</span>
+        <div className="banner jolt-warning" data-testid="jolt-warning" role="alert">
+          <span>This links a Local Jolt file, only on this PC: other PCs will not be able to open it from this Shared note.</span>
           <span className="grow" />
           <button type="button" className="ctl" onMouseDown={(e) => e.preventDefault()} onClick={() => ws.dismissJoltWarning()}>
             Got it

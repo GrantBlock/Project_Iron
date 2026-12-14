@@ -104,6 +104,20 @@ contextBridge.exposeInMainWorld("distill", {
     rename: (id, name) => call("distill:libraries:rename", id, name),
     pick: () => call("distill:libraries:pick"),
   },
+  // T9: Jolt and Collide through the Netting Agent, clips and Frag through the Netting core (main process); no token or disk path here.
+  integrations: {
+    status: () => call("distill:integrations:status"),
+    jolt: {
+      pick: (req) => call("distill:integrations:jolt-pick", req),
+      reveal: (req) => call("distill:integrations:jolt-reveal", req),
+    },
+    apps: { open: (req) => call("distill:integrations:apps-open", req) },
+    clips: (limit) => call("distill:integrations:clips", limit),
+    frag: {
+      sessions: () => call("distill:integrations:frag-sessions"),
+      session: (id) => call("distill:integrations:frag-session", id),
+    },
+  },
   onFlush: (fn) => {
     if (typeof fn !== "function") throw new Error("invalid: onFlush needs a function");
     flushHandler = fn;

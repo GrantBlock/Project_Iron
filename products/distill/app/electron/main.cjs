@@ -74,6 +74,25 @@ function nettingFromEnv() {
 }
 
 /**
+ * Tests only (T9, A): the Netting Agent from DISTILL_AGENT_URL (loopback http(s) …/api/v1) and DISTILL_AGENT_TOKEN, read only when
+ * not packaged and DISTILL_E2E=1, like DISTILL_NETTING_URL. Otherwise there is no Agent in Run 1 (the real one at 127.0.0.1:3800
+ * comes later), and Insert file, Send to Collide and Reveal in Jolt say so. The token stays in memory.
+ */
+function agentFromEnv() {
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1") return null;
+  const raw = process.env.DISTILL_AGENT_URL;
+  const token = process.env.DISTILL_AGENT_TOKEN;
+  if (!raw || !token) return null;
+  try {
+    const u = new URL(raw);
+    if (!["http:", "https:"].includes(u.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return { url: u.href.replace(/\/$/, ""), token };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * T14: the OS credential store for the Claude key. Tests only (unpackaged, DISTILL_E2E=1, and DISTILL_FAKE_CREDENTIALS_FILE an
  * absolute path): the fake file store of test/T14-CONTRACT.md. Otherwise Electron safeStorage (Planner (A)); where the OS gives no real
  * encryption (no keychain, or Linux's "basic_text" fallback) a key is refused.
@@ -261,7 +280,7 @@ app.whenReady().then(() => {
   }
   protocol.handle(SCHEME, serveDist);
   const userData = app.getPath("userData");
-  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
+  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), agent: agentFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
   createMainWindow();
 });
 
