@@ -1,5 +1,7 @@
 # Scramble icon brief
 
+**Superseded 2026-12-13:** Grant supplied his own set: white speckle sine wave with spindles at the peak and trough on moss `#748464`, in `design/app-icons/Scramble/`, tokens rev 4. Status Draft until Grant marks it complete. The chevron brief below is kept for the record.
+
 2026-12-13 · Grant. Read by the icon chat from `kit/new-app`, together with `design/app-icons/App_Icon_Design_Tokens.md` (branch `distill/run`). Where this brief and the tokens file disagree, the tokens file wins.
 
 **Note for the icon chat:** the tokens file in the repo is still rev 3 (six apps). Hoard (`#9A7420`) and Burst (`#8F8793`) have icon sets in `design/app-icons/` but are not in the tokens file yet. Rev 4 adds Hoard, Burst and Scramble together.
