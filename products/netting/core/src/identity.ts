@@ -330,5 +330,5 @@ export function createIdentity(deps: IdentityDeps) {
     });
   }
 
-  return { register, bootstrap, bruteForceEntries: () => fails.size };
+  return { register, bootstrap, authenticate, bruteForceEntries: () => fails.size };
 }

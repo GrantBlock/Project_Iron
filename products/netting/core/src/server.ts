@@ -15,6 +15,8 @@ import { createClips, migrateClips } from "./clips/clips";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { createSessions, ensureSessionTables } from "./sessions/store";
+import { createSchedules, migrateSchedules } from "./schedules/store";
+import { registerDav } from "./schedules/dav";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
 import { assertAiEndpoint } from "./egress";
 import { createFirstRun } from "./firstRun";
@@ -37,6 +39,8 @@ export interface CoreOptions {
   eventRetention?: { maxEvents?: number };
   /** NT06: each user's Shared quota in bytes (default 50 GiB (A)). */
   defaultQuotaBytes?: number;
+  /** NT12: Radicale base URL behind /dav/ (A); without it /dav/ answers 501. */
+  radicaleUrl?: string;
   /** Host header names served (no port; exact, case-insensitive). Anything else is 421. Default: host plus localhost (A). */
   allowedHosts?: string[];
   /** Fastify logger (default off). Authorization is redacted; bodies and query strings are never logged. */
@@ -56,7 +60,9 @@ export interface Core {
   /** In-process publisher for the event feed (SPEC 3.2). */
   events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
   /** NT06: purges expired Trash with the injected clock (an hourly timer calls it too). */
-  maintenance: { run(): Promise<void> };
+  maintenance: { run(): Promise<unknown> };
+  /** NT12: in-process seeding of run agents and schedules. */
+  schedules: { seed(input: { runAgents?: readonly object[]; schedules?: readonly object[] }): Promise<void> };
   /** NT15: brute-force map size (bounded). */
   stats(): { bruteForceEntries: number };
   /** Ends first-run: writes the setup marker; /setup is 404 from then on. */
@@ -106,6 +112,9 @@ export function createCore(opts: CoreOptions): Core {
   files.register(app);
   createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter }).register(app);
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
+  const schedules = createSchedules({ db: getDb, clock, publish: (e) => events.publish(e) });
+  schedules.register(app);
+  registerDav(app, { radicaleUrl: opts.radicaleUrl, authenticate: (req) => identity.authenticate(req) });
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -131,7 +140,8 @@ export function createCore(opts: CoreOptions): Core {
   return {
     app,
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
-    maintenance: files.maintenance,
+    maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
+    schedules: { seed: (i) => schedules.seed(i) },
     stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
     completeSetup: () => firstRun.complete(),
     async listen() {
@@ -142,7 +152,9 @@ export function createCore(opts: CoreOptions): Core {
       migrateClips(db);
       ensureAiTables(db);
       ensureSessionTables(db);
+      migrateSchedules(db);
       files.start();
+      schedules.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();
@@ -152,6 +164,7 @@ export function createCore(opts: CoreOptions): Core {
     },
     async close() {
       files.stop();
+      schedules.stop();
       await app.close();
       db?.close();
       db = undefined;
