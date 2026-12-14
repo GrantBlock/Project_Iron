@@ -2,7 +2,7 @@
 // Thin wrapper over node:sqlite so a later swap is one file (PLAN.md, SQLite (A)).
 import { DatabaseSync } from "node:sqlite";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export function openDb(file: string): DatabaseSync {
   return new DatabaseSync(file);
@@ -28,6 +28,12 @@ export function migrate(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS pairing_codes (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL,
       code_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, used_at TEXT);
+  `);
+  // v3 (NT05): event feed backlog. AUTOINCREMENT keeps ids monotonic across deletes and restarts.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, user_id TEXT NOT NULL, body TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS events_user_id ON events (user_id, id);
   `);
   db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version' AND CAST(value AS INTEGER) < ?").run(String(SCHEMA_VERSION), SCHEMA_VERSION);
 }
