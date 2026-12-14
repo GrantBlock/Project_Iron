@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     projects: [
       "core",
+      "install",
       "agent",
       "app",
       "../../packages/netting-api",

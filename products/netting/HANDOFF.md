@@ -1,6 +1,6 @@
 # Netting — Run 1 Starting Handoff (planning, ready for the queue)
 
-Updated 2026-12-12 by the plan chat (Grant). **Nothing built.** Brief: `SPEC.md` (this folder). **Grant answered every conflict (C1–C28) and open decision (N1–N26) with "use defaults"** *(Grant 2026-12-12)*; the answers are in `SPEC.md` §9. **Board approved** with those answers. Queue slot: `docs/run-queue.md` item 6, unchanged *(Grant 2026-12-12: do not change the queue order)*. The run cuts `tickets/NT01.md`–`NT16.md` and `V1.md`–`V9.md`, `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
+Updated 2026-12-14 by Irileth (Planner): **Run 1a built** (NT01–NT16, see "Run 1a result" below). Earlier: 2026-12-12 by the plan chat (Grant). Brief: `SPEC.md` (this folder). **Grant answered every conflict (C1–C28) and open decision (N1–N26) with "use defaults"** *(Grant 2026-12-12)*; the answers are in `SPEC.md` §9. **Board approved** with those answers. Queue slot: `docs/run-queue.md` item 6, unchanged *(Grant 2026-12-12: do not change the queue order)*. The run cuts `tickets/NT01.md`–`NT16.md` and `V1.md`–`V9.md`, `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
 
 ## Goal
 
@@ -163,9 +163,24 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 - **Netting icon:** still Draft (`design/app-icons/Netting/`); the run uses it as is.
 - **After your feedback on the built apps:** the Planner adds the `SPEC.md` §10 changes to each app's next run, with your feedback first.
 
+## Run 1a result (2026-12-14, NT16)
+
+- **Board:** NT01–NT15 Done, NT16 this handoff; Must and Stretch (NT08, NT11, NT12) all built. Every task: Lydia's tests first → Hrongar's build → Farengar's review (NT05, NT06, NT08, NT10, NT11, NT12, NT14, NT15 took 2 rounds) → Lydia's retest; squash-merged into `netting/run`. Details per task in `PROGRESS.md`, `reports/`, `reviews/`.
+- **Tests:** 1267 passing + 16 `it.todo` (later-task placeholders), `pnpm build` green in `products/netting/`. One unnamed flake seen once (ISSUES 32).
+- **PRs:** #21 (merged, to NT10), #22 (draft, NT08 onward).
+- **Session 1 timeline:** started 5:27 AM Central; parked at the 5-hour usage limit about 6:10 AM; worker restart; resumed about 9:00 AM (Grant: daytime run approved today); NT08, NT11, NT12, NT14, NT15, NT16 finished in the daytime run.
+- **Acceptance (NA1–NA16):** all cloud-testable parts pass against fakes; the real-hardware checks are in `TESTER-NOTES.md` (each mapped to NA#). **NA1 precondition:** the host `.deb` does not yet ship the core and speech programs or core's `--bind`/`--data-dir` flags — first item of the next run.
+- **Not in 1a:** Run 1b voice V1–V9 (starts next, `VOICE.md`), Electron packaging (not installed in the cloud), real Windows build via resedit (spec only), D2 launcher, D5 first-run UI in the app, D7 conflict window.
+
+### Next run (Planner, Draft (not yet approved by Grant))
+
+1. Ship core and speech in the host `.deb` with `--bind`/`--data-dir` (NA1 precondition).
+2. Run 1b V1–V9.
+3. Follow-ups from the reviews (`TESTER-NOTES.md` "Known follow-ups", ISSUES rows marked Open).
+
 ## Run setup (filled when the queue starts it)
 
-- **Parked 2026-12-14 (session 1)** at the 5-hour usage limit (Opus coders stopped about 6:10 AM Central); this close-out ran at about 9:00 AM after a worker restart, so no task work after 7:00 AM. **On `netting/run`:** NT01–NT07, NT09, NT13 (748 tests, build green). **Review passed, waiting for the squash:** NT10, NT14, NT15 (their branches). **Open:** NT08 (r2 tests in, fix not started), NT11 and NT12 (tests in, partial WIP builds, unreviewed), NT16, then Run 1b V1–V9. **Resume:** squash NT10, NT14, NT15 into `netting/run` (conflicts only in `ISSUES.md`/`TEST-CONTRACT.md`: keep both, renumber), then NT08 r2, NT11, NT12, NT16. Two local stashes on the old container (an aborted NT04 squash, an unfinished NT10 squash) hold nothing that isn't on the branches.
+- **Parked 2026-12-14 (session 1; superseded — resumed ~9:00 AM, Run 1a finished, see "Run 1a result")** at the 5-hour usage limit (Opus coders stopped about 6:10 AM Central); this close-out ran at about 9:00 AM after a worker restart, so no task work after 7:00 AM. **On `netting/run`:** NT01–NT07, NT09, NT13 (748 tests, build green). **Review passed, waiting for the squash:** NT10, NT14, NT15 (their branches). **Open:** NT08 (r2 tests in, fix not started), NT11 and NT12 (tests in, partial WIP builds, unreviewed), NT16, then Run 1b V1–V9. **Resume:** squash NT10, NT14, NT15 into `netting/run` (conflicts only in `ISSUES.md`/`TEST-CONTRACT.md`: keep both, renumber), then NT08 r2, NT11, NT12, NT16. Two local stashes on the old container (an aborted NT04 squash, an unfinished NT10 squash) hold nothing that isn't on the branches.
 - **Started 2026-12-14 11:27Z (Monday 5:27 AM Central)** by Irileth (Planner), session "Netting core Run 1 — session 1", tonight in parallel with Distill and Hoard (Grant 2026-12-13); park by 7:00 AM Central. `netting/run` cut from `claude/wizardly-mccarthy-8aivw6` (5b28856) with `distill/run`, `hoard/run`, `burst/run` merged in. Tickets, `PLAN.md`, `PROGRESS.md`, `ISSUES.md`, `TESTER-NOTES.md` cut at the start.
 
 - Brief: `SPEC.md`; tickets cut at the start; board in `PROGRESS.md`; plan in `PLAN.md`.
@@ -187,6 +202,11 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 - Windows folder roots are normalised on the Agent as `/c/Users/…` before core checks them (18).
 - Desktop app: no separate launcher (D2); D5 first-run, D7 conflict window not built yet; D8 This PC and Remote are placeholders (13, 14).
 - The host `.deb` doesn't yet ship the core and speech programs; NT16 makes that a precondition of the NA1 host check.
+- NT08: append-only violations are 409 `append_only`; items 64 KiB, session body 5 MB; no inline images (images go through `/files`) (31).
+- NT11: the one-time VNC password is returned once to the requesting client (`vncPassword` in `POST /remote/sessions`), never logged or stored in plain; all remote and port targets are tailnet-only (37–40). Alternative: core does the VNC login itself.
+- V5: an issue's short `label` is the file's own id (Q3, O2, N12, #4) when present, else "Issue N"; the full text is `question` (Planner A, reviewer's suggestion).
+- V3: the one fixed voice is Kokoro "af_heart" (A).
+- NT12: core reuses Burst's own occurrence and conflict modules read-only by relative path; occurrence queries are capped at 62 days and 5000 items (33–36).
 
 ## Grant: test after the run
 

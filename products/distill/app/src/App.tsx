@@ -5,14 +5,19 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DistillMark } from "./ds";
 import { EditorArea } from "./editor/EditorArea";
-import { formatWordCount, savedLabel, wordCount } from "./editor/stats";
+import { wordCount } from "./editor/stats";
 import { TabStrip } from "./editor/TabStrip";
 import { Workspace } from "./editor/workspace";
-import type { Platform } from "./platform/types";
+import type { LibraryView, Platform } from "./platform/types";
 import { Sidebar } from "./sidebar/sidebar";
 import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, setIndexSource, setSearchSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { ACCENT, report, setIndexSource, setSearchSource, setShellSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { statusBarItems, statusBarText, syncPillText, type StatusBarInput } from "./shell/statusBar";
+import { applyEditorLook } from "./settings/apply";
+import { SettingsController, type InitialSettings } from "./settings/controller";
+import type { Settings } from "./settings/schema";
+import { SettingsView } from "./settings/SettingsView";
 import { RightPanel } from "./shell/RightPanel";
 import { setInAppConflictWindow } from "./platform/jolt";
 import { ConflictWindow } from "./sync/ConflictWindow";
@@ -28,16 +33,37 @@ const LIBRARY_POLL_MS = 4000;
 export interface AppProps {
   platform: Platform;
   kind: "desktop" | "web";
+  /** T14: what start.tsx read before the first paint (null = the bridge has no settings). */
+  initialSettings?: InitialSettings;
+  /** T14: the libraries read at start (null = not known yet); the 4 s poll keeps them current as before. */
+  initialLibraries?: LibraryView[] | null;
 }
 
-export function App({ platform, kind }: AppProps) {
-  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+export function App({ platform, kind, initialSettings = null, initialLibraries = null }: AppProps) {
+  const [prefs, setPrefs] = useState<Prefs>(() => (initialSettings && initialSettings !== "failed" ? { theme: initialSettings.settings.theme.mode, aura: initialSettings.settings.theme.aura } : loadPrefs()));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appearanceStatus, setAppearanceStatus] = useState<string | null>(null);
   const [left, setLeft] = useState<ColumnState>("expanded");
   const [right, setRight] = useState<ColumnState>("expanded");
   const [appearance, setAppearance] = useState(false);
   const [version, setVersion] = useState("");
-  const ws = useMemo(() => new Workspace(platform, kind === "desktop"), [platform, kind]);
-  const sb = useMemo(() => new Sidebar(platform, ws), [platform, ws]);
+  const ws = useMemo(() => {
+    const w = new Workspace(platform, kind === "desktop");
+    if (initialLibraries && kind === "desktop") w.libraries = initialLibraries;
+    return w;
+    // initialLibraries is only the first value; later lists come from refreshLibraries.
+  }, [platform, kind]);
+  // T14: the settings (per device); the workspace takes the editor settings and the default scope from the saved ones.
+  const st = useMemo(() => {
+    const c = new SettingsController(platform, initialSettings, loadPrefs());
+    if (c.available) {
+      ws.setEditorSettings(c.saved.editor);
+      ws.defaultScope = c.saved.defaultScope;
+    }
+    return c;
+  }, [platform, ws]);
+  const sb = useMemo(() => new Sidebar(platform, ws, { attachFirst: true }), [platform, ws]);
+  useEffect(() => sb.attach(), [sb]);
   const sc = useMemo(() => new SyncController(platform, ws), [platform, ws]);
   const search = useMemo(() => {
     const s = new SearchService(platform, ws, {
@@ -53,6 +79,7 @@ export function App({ platform, kind }: AppProps) {
   useSyncExternalStore(sb.subscribe, sb.getVersion);
   useSyncExternalStore(sc.subscribe, sc.getVersion);
   useSyncExternalStore(search.subscribe, search.getVersion);
+  useSyncExternalStore(st.subscribe, st.getVersion);
   sb.sync();
   const libraries = ws.libraries;
   const active = ws.active;
@@ -112,7 +139,10 @@ export function App({ platform, kind }: AppProps) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       let done = true;
-      if (k === "n" && !e.shiftKey) sb.newNote();
+      if (e.key === "," && !e.shiftKey) {
+        if (st.available) setSettingsOpen(true);
+        else done = false;
+      } else if (k === "n" && !e.shiftKey) sb.newNote();
       else if (k === "k" && !e.shiftKey) sb.quickOpen();
       else if (k === "f" && e.shiftKey) sb.openSearch();
       else if (k === "e" && !e.shiftKey) ws.toggleView();
@@ -126,7 +156,31 @@ export function App({ platform, kind }: AppProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ws, sb]);
+  }, [ws, sb, st]);
+
+  useEffect(() => {
+    // T14: an accepted Save applies the returned settings: the look, the editor, the default scope; localStorage mirrors the theme.
+    // Review r1 must-fix 1: so does a later load that read the real file after a start that could not (read-only lifted).
+    const apply = (s: Settings) => {
+      savePref("theme", s.theme.mode);
+      savePref("aura", s.theme.aura);
+      setPrefs({ theme: s.theme.mode, aura: s.theme.aura });
+      applyEditorLook(s.editor);
+      ws.setEditorSettings(s.editor);
+      ws.defaultScope = s.defaultScope;
+    };
+    st.onSaved = apply;
+    st.onLoaded = (s) => {
+      apply(s);
+      setAppearanceStatus(null);
+    };
+    st.start();
+    return () => {
+      st.stop();
+      st.onSaved = null;
+      st.onLoaded = null;
+    };
+  }, [st, ws]);
 
   useLayoutEffect(() => {
     applyTheme(prefs.theme, prefs.aura, document.documentElement, prefersDark());
@@ -140,36 +194,52 @@ export function App({ platform, kind }: AppProps) {
   const syncState: SyncState = snap ? (snap.state === "no-host" ? "no-host" : snap.state === "offline" ? "offline" : "online") : fromLibs;
   const sync: SyncSnapshot = snap ?? { state: syncState, queued: 0, conflicts: [] };
   const signIn = shared.some((l) => l.status === "unauthorized");
-  const pillState = snap ? snap.state : syncState;
-  const pill = snap
-    ? snap.state === "no-host"
-      ? "No Netting host"
-      : snap.state === "online"
-        ? "Synced"
-        : snap.state === "syncing"
-          ? "Syncing"
-          : snap.state === "conflict"
-            ? `Conflict · ${snap.conflicts.length}`
-            : signIn
-              ? "Sign in again"
-              : snap.queued > 0
-                ? `Offline, ${snap.queued} queued`
-                : "Offline"
-    : syncState === "no-host"
-      ? "No Netting host"
-      : syncState === "online"
-        ? "Synced"
-        : signIn
-          ? "Sign in again"
-          : "Offline";
+  const pillState = sync.state;
+  const pill = syncPillText(sync, { signIn });
+  const firstConflict = sync.state === "conflict" ? sync.conflicts[0] : undefined;
   const activeConflict = active ? sc.conflictOf(active.library, active.path) : null;
 
+  // T14: the status bar's input, read live for state().statusBar (a save's "Saved HH:MM" shows before React re-renders).
+  const statusInput = (): StatusBarInput => {
+    const a = ws.active;
+    const l = a ? ws.libraries.find((x) => x.id === a.library) : undefined;
+    const s = sc.snapshot ?? sync;
+    return {
+      // Review r1 nit 4: no badge for a note whose library is not in the list (removed, or not known yet), rather than LOCAL.
+      scope: a?.path && l ? l.scope : null,
+      libraryName: l?.name ?? null,
+      path: a?.path ?? null,
+      savedAt: a ? ws.lastSavedAt : null,
+      words: a ? wordCount(a.text) : null,
+      error: a?.error ?? null,
+      sync: s,
+    };
+  };
+  const statusItems = statusBarItems(statusInput());
+  setShellSource(() => ({ settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) }));
+
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state() });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) });
 
   const setTheme = (theme: Theme) => {
+    // Review r1 must-fix 1: while the settings are read-only the theme changes for this session only (no Save, no mirror).
+    if (st.available && st.readOnly) {
+      setPrefs((p) => ({ ...p, theme }));
+      setAppearanceStatus("For this session only: settings could not be read, so the theme is not saved.");
+      return;
+    }
     savePref("theme", theme);
     setPrefs((p) => ({ ...p, theme }));
+    // T14: with a settings bridge the Appearance dialog saves the theme in the settings too (theme only, key kept).
+    if (!st.available) return;
+    setAppearanceStatus(null);
+    const next = { ...st.saved, theme: { ...st.saved.theme, mode: theme } };
+    st.save({ settings: next }).then(
+      (r) => {
+        if (!r.ok) setAppearanceStatus(`The theme was not saved: ${r.errors.map((e) => e.message).join(" ")}`);
+      },
+      (e: unknown) => setAppearanceStatus(`The theme was not saved: ${e instanceof Error ? e.message : String(e)}`),
+    );
   };
   const toggle = (c: ColumnState): ColumnState => (c === "expanded" ? "collapsed" : "expanded");
 
@@ -192,9 +262,16 @@ export function App({ platform, kind }: AppProps) {
               sb={sb}
               search={search}
               footer={
-                <button type="button" className="side-link" aria-haspopup="dialog" aria-expanded={appearance} onClick={() => setAppearance((a) => !a)}>
-                  Appearance
-                </button>
+                <>
+                  <button type="button" className="side-link" aria-haspopup="dialog" aria-expanded={appearance} onClick={() => setAppearance((a) => !a)}>
+                    Appearance
+                  </button>
+                  {st.available && (
+                    <button type="button" className="side-link" data-testid="open-settings" aria-pressed={settingsOpen} onClick={() => setSettingsOpen(true)}>
+                      Settings
+                    </button>
+                  )}
+                </>
               }
             />
           )}
@@ -208,9 +285,17 @@ export function App({ platform, kind }: AppProps) {
                 if (t?.library && t.path) sc.reopen(t.library, t.path);
               }}
             />
-            <span className={`pill ${pillState}`} data-testid="sync-pill">
-              {pill}
-            </span>
+            {firstConflict ? (
+              <button type="button" className={`pill ${pillState}`} data-testid="sync-pill" data-state={pillState} title="Open the first conflict" onClick={() => sc.reopen(firstConflict.library, firstConflict.path)}>
+                <span className="pill-dot" data-testid="sync-pill-dot" aria-hidden="true" />
+                {pill}
+              </button>
+            ) : (
+              <span className={`pill ${pillState}`} data-testid="sync-pill" data-state={pillState}>
+                <span className="pill-dot" data-testid="sync-pill-dot" aria-hidden="true" />
+                {pill}
+              </span>
+            )}
           </div>
           {activeConflict && active?.library && active.path && (
             <div className="conflict-banner" data-testid="conflict-banner" role="alert">
@@ -228,13 +313,25 @@ export function App({ platform, kind }: AppProps) {
               {sc.notice}
             </div>
           )}
-          {active ? (
-            <EditorArea ws={ws} tab={active} />
-          ) : (
-            <p className="empty-view" data-testid="empty-view">
-              No note open · Ctrl+N
-            </p>
+          {st.notice && (
+            <div className="settings-notice" data-testid="settings-notice" role="status">
+              <span>{st.notice}</span>
+              <span className="grow" />
+              <button type="button" className="ctl" data-testid="settings-notice-dismiss" onClick={() => st.dismissNotice()}>
+                Dismiss
+              </button>
+            </div>
           )}
+          <div className="view-body" hidden={settingsOpen && st.available}>
+            {active ? (
+              <EditorArea ws={ws} tab={active} />
+            ) : (
+              <p className="empty-view" data-testid="empty-view">
+                No note open · Ctrl+N
+              </p>
+            )}
+          </div>
+          {settingsOpen && st.available && <SettingsView ctl={st} platform={platform} onClose={() => setSettingsOpen(false)} onLibrariesChanged={() => void ws.refreshLibraries()} />}
         </main>
         <aside className={`col right ${right}`} data-col="right" data-testid="col-right">
           <div className="col-top">
@@ -246,16 +343,11 @@ export function App({ platform, kind }: AppProps) {
         </aside>
       </div>
       <footer className="status" data-testid="status-bar">
-        {active ? (
-          <>
-            <span>{active.path ? `${(libraries.find((l) => l.id === active.library)?.scope ?? "local").toUpperCase()} · ${active.path}` : "Not saved yet"}</span>
-            {active.error && <span className="status-error">{active.error}</span>}
-            {ws.lastSavedAt && <span>{savedLabel(new Date(ws.lastSavedAt))}</span>}
-            <span>{formatWordCount(wordCount(active.text))}</span>
-          </>
-        ) : (
-          <span>No note open</span>
-        )}
+        {statusItems.map((it) => (
+          <span key={it.id} className={it.id === "statusbar-error" ? "status-error" : it.id} data-testid={it.id === "statusbar-error" ? undefined : it.id}>
+            {it.text}
+          </span>
+        ))}
         <span className="grow" />
         <span>{version ? `Distill ${version}` : "Distill"}</span>
       </footer>
@@ -273,6 +365,11 @@ export function App({ platform, kind }: AppProps) {
               </button>
             ))}
           </div>
+          {appearanceStatus && (
+            <span className="appearance-status" role="status">
+              {appearanceStatus}
+            </span>
+          )}
           <button type="button" className="ctl" onClick={() => setAppearance(false)}>
             Close
           </button>

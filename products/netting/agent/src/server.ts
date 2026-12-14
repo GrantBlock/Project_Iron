@@ -2,6 +2,7 @@
 // Netting Agent (NT10): local API on 127.0.0.1 only, enrolment, credentials, app tokens, forwarding to core with the
 // device token, agent link with heartbeats, clip capture and filter. Tokens live only in the credentials adapter;
 // dataDir holds the device id, app-token hashes and filter settings, never a token or clip content.
+import { createVnc, processVnc, selectVncServer, type VncAdapter } from "./vnc/index";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
@@ -40,6 +41,8 @@ export interface OsAdapter {
   trustCaRoot(pem: string): Promise<void>;
   approveApp(app: string): Promise<boolean>;
   tailscalePath(): Promise<"direct" | "relayed" | undefined>;
+  /** NT11: the PC's tailnet address (VNC binds it only). */
+  tailnetAddress?(): Promise<string | undefined>;
 }
 
 export interface AgentOptions {
@@ -48,7 +51,7 @@ export interface AgentOptions {
   coreTimeoutMs?: number;
   dataDir?: string;
   log?: (line: string) => void;
-  adapters?: { credentials?: CredentialsAdapter; metrics?: MetricsAdapter; clipboard?: ClipboardAdapter; os?: OsAdapter };
+  adapters?: { credentials?: CredentialsAdapter; metrics?: MetricsAdapter; clipboard?: ClipboardAdapter; os?: OsAdapter; vnc?: VncAdapter };
   heartbeatMs?: number;
   reconnect?: { baseMs: number; maxMs: number };
   maxUnpinned?: number;
@@ -57,6 +60,8 @@ export interface AgentOptions {
   filterSettings?: FilterSettings;
   /** Default on. */
   clipCapture?: boolean;
+  /** NT11: VNC on request (default off (A)). */
+  allowVnc?: boolean;
 }
 
 export interface Agent {
@@ -134,6 +139,7 @@ export function createAgent(opts: AgentOptions): Agent {
   const metrics = opts.adapters?.metrics ?? noMetrics;
   const clipboard = opts.adapters?.clipboard ?? noClipboard;
   const os = opts.adapters?.os ?? defaultOs();
+  const vnc = createVnc({ allowed: opts.allowVnc === true, adapter: opts.adapters?.vnc ?? (opts.allowVnc === true ? processVnc(selectVncServer({ platform: os.platform, sessionType: process.env.XDG_SESSION_TYPE })) : undefined), tailnetAddress: async () => os.tailnetAddress?.(), log: (l) => log(l) });
   const coreUrl = opts.coreUrl.replace(/\/$/, "");
   const capture = opts.clipCapture !== false;
   const limits = {
@@ -189,15 +195,18 @@ export function createAgent(opts: AgentOptions): Agent {
     reconnect: opts.reconnect ?? { baseMs: 1000, maxMs: 60000 },
     log,
     onRevoked: setRevoked,
+    onClose: () => void vnc.stopAll(),
     heartbeat: async () => {
       const path = await os.tailscalePath().catch(() => undefined);
       return {
         type: "heartbeat", report: await collectReport(), ...(path ? { path } : {}),
-        agentVersion: AGENT_VERSION, capabilities: capture ? ["clip-capture"] : [],
+        agentVersion: AGENT_VERSION, capabilities: [...(capture ? ["clip-capture"] : []), ...(vnc.capable() ? ["vnc"] : [])],
       };
     },
     command: async (name, args) => {
       const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+      const v = await vnc.command(name, a);
+      if (v) return v;
       if (name === "clips.list") return { ok: true, data: { items: clips.list().map((c) => meta(c, false)) } };
       if (name === "clips.pull") {
         const c = typeof a.clipId === "string" ? clips.get(a.clipId) : undefined;

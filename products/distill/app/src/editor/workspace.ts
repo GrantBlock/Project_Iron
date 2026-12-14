@@ -87,6 +87,11 @@ export interface TabInfo { id: string; path: string | null; title: string; dirty
 
 const tabId = Facet.define<string, string>({ combine: (v) => v[0] ?? "" });
 const viewMode = new Compartment();
+/** T14: the editor's spellcheck attribute follows the setting, in every open tab. */
+const spellMode = new Compartment();
+const spellAttr = (on: boolean) => EditorView.contentAttributes.of({ spellcheck: on ? "true" : "false" });
+/** T14: the editor settings the workspace applies itself (font size and line width are CSS on <html>, src/settings/apply.ts). */
+export interface WorkspaceEditorSettings { sourceByDefault: boolean; spellcheck: boolean }
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const codeOf = (e: unknown) => errText(e).split(":")[0];
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -184,6 +189,22 @@ export class Workspace {
    * tab so the host's 409 makes the conflict. Local notes and bridges without sync keep T5's banner (contract rule 9).
    */
   syncOn = false;
+  /** T14: Source by default (new tabs) and spell check (every tab), from the saved settings. */
+  editorSettings: WorkspaceEditorSettings = { sourceByDefault: false, spellcheck: true };
+  /** T14: where a new note goes with nothing selected (Settings › Default scope). */
+  defaultScope: "local" | "shared" = "shared";
+  /** T14: apply the saved editor settings: spell check at once in every open tab, Source by default for tabs opened after. */
+  setEditorSettings(e: WorkspaceEditorSettings) {
+    const spellChanged = e.spellcheck !== this.editorSettings.spellcheck;
+    this.editorSettings = { sourceByDefault: e.sourceByDefault, spellcheck: e.spellcheck };
+    if (!spellChanged) return;
+    const effects = spellMode.reconfigure(spellAttr(e.spellcheck));
+    for (const tab of this.tabs) {
+      if (this.view && this.activeId === tab.id && this.view.state.facet(tabId) === tab.id) this.view.dispatch({ effects });
+      else tab.state = tab.state.update({ effects }).state;
+    }
+    this.emit();
+  }
   /** T8: does a note have an open sync conflict (the controller answers). */
   conflictCheck: ((library: string | null, path: string | null) => boolean) | null = null;
   private syncShared(library: string | null) {
@@ -282,6 +303,10 @@ export class Workspace {
     else this.showNotice("info", `Changes made by other programs are not seen in ${this.libraries.find((l) => l.id === library)?.name ?? library}: ${err.message}`);
   }
   private defaultLibrary(): string | null {
+    if (this.defaultScope === "local") {
+      const local = this.libraries.find((l) => l.reachable && l.scope === "local");
+      if (local) return local.id;
+    }
     return this.libraries.find((l) => l.reachable && l.scope === "shared")?.id ?? this.libraries.find((l) => l.reachable && l.scope === "local")?.id ?? null;
   }
   isShared(library: string | null): boolean {
@@ -336,7 +361,7 @@ export class Workspace {
       rev: init.rev,
       note,
       text,
-      view: init.view ?? "live",
+      view: init.view ?? (this.editorSettings.sourceByDefault ? "source" : "live"),
       conflict: false,
       declined: new Set<string>(),
       renameAsk: null,
@@ -374,7 +399,8 @@ export class Workspace {
         return idx ? completeLink(idx, typed, this.fromPath(tab)) : [];
       }),
       keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
-      EditorView.contentAttributes.of({ "data-testid": "editor", "aria-label": "Note text", spellcheck: "true" }),
+      EditorView.contentAttributes.of({ "data-testid": "editor", "aria-label": "Note text" }),
+      spellMode.of(spellAttr(this.editorSettings.spellcheck)),
       viewMode.of(tab.view === "live" ? livePreview : sourceView),
       joltMarkerMode.of(joltMarkers(this.isShared(tab.library))),
       EditorView.updateListener.of((u) => {

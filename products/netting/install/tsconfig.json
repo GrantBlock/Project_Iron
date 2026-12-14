@@ -1,0 +1,1 @@
+{ "extends": "../tsconfig.base.json", "compilerOptions": { "types": ["node"], "paths": { "zod": ["../core/node_modules/zod"] } }, "include": ["src", "test", "vitest.config.ts"] }

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netting-speech"
+version = "0.1.0"
+description = "Netting core speech service (loopback only): STT, TTS, VAD and GPU status."
+license = "AGPL-3.0-only"
+requires-python = ">=3.11"
+dependencies = ["fastapi", "uvicorn"]
+
+[project.optional-dependencies]
+test = ["pytest", "httpx"]
+
+[tool.setuptools]
+packages = ["netting_speech", "netting_speech.adapters"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

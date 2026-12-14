@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# netting-agent postrm. Package files are removed by dpkg. Per-user data (token in libsecret,
+# the Agent's data folder) belongs to each user; the Agent's own "Remove this PC" clears it.
+set -e
+
+case "$1" in
+  remove|purge|upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+    ;;
+  *)
+    echo "postrm called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

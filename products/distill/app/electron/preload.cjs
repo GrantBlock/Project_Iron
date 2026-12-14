@@ -92,6 +92,18 @@ contextBridge.exposeInMainWorld("distill", {
     load: () => call("distill:search-cache:load"),
     save: (text) => call("distill:search-cache:save", text),
   },
+  // T14: per-device settings and Settings › Libraries. A key goes out only inside `settings.save`; nothing sends one back.
+  settings: {
+    load: () => call("distill:settings:load"),
+    save: (input) => call("distill:settings:save", input),
+  },
+  libraryAdmin: {
+    list: () => call("distill:libraries:list"),
+    add: (input) => call("distill:libraries:add", input),
+    remove: (id) => call("distill:libraries:remove", id),
+    rename: (id, name) => call("distill:libraries:rename", id, name),
+    pick: () => call("distill:libraries:pick"),
+  },
   onFlush: (fn) => {
     if (typeof fn !== "function") throw new Error("invalid: onFlush needs a function");
     flushHandler = fn;

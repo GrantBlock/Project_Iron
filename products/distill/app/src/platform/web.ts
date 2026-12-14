@@ -38,4 +38,15 @@ export const web: Platform = {
     load: async () => notOnWeb("The search cache"),
     save: async () => notOnWeb("The search cache"),
   },
+  settings: {
+    load: async () => null,
+    save: async () => notOnWeb("Settings"),
+  },
+  libraryAdmin: {
+    list: async () => notOnWeb("Library settings"),
+    add: async () => notOnWeb("Library settings"),
+    remove: async () => notOnWeb("Library settings"),
+    rename: async () => notOnWeb("Library settings"),
+    pick: async () => notOnWeb("Library settings"),
+  },
 };
