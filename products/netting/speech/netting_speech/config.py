@@ -16,6 +16,7 @@ class SpeechConfig:
     convert: Any = None  # V2: default FfmpegConvert()
     jobs_dir: Any = "./jobs"  # V2 (A): one small JSON file per job
     media_dir: Any = "./media"  # V2 (A): root for the `path` form of POST /jobs
+    queue: Any = None  # V3: the one GpuQueue (TTS before BATCH); default a new one, closed with the app
 
     def __post_init__(self):
         from .adapters.gpu import NvidiaSmiGpu
@@ -33,6 +34,10 @@ class SpeechConfig:
         if self.convert is None:
             from .adapters.convert import FfmpegConvert
             self.convert = FfmpegConvert()
+        self.owns_queue = self.queue is None
+        if self.queue is None:
+            from .gpu_queue import GpuQueue
+            self.queue = GpuQueue()
         self.jobs_dir = Path(self.jobs_dir)
         self.media_dir = Path(self.media_dir)
 

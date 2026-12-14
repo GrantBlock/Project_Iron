@@ -1,21 +1,39 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""FastAPI app: GET /status read live from the adapters on every call; V2 transcription jobs (POST /jobs, GET /jobs[/{id}])."""
+"""FastAPI app: GET /status read live from the adapters on every call; V2 transcription jobs (POST /jobs, GET /jobs[/{id}]); V3 POST /tts (wav)."""
+import asyncio
+import io
 import json
+import logging
 import re
+import time
+import wave
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
+from .adapters.tts import MAX_TEXT_CHARS, VOICE
 from .config import SpeechConfig
+from .gpu_queue import TTS
 from .jobs import JobQueue, fmt_of
 
 MAX_AUDIO = 2 * 1024 ** 3  # (A) 2 GiB per job
 _LANG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?")
 
 PARTS = ("stt", "tts", "vad", "gpu")
+log = logging.getLogger("netting_speech")
+
+
+def _wav(pcm: bytes, rate: int) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return buf.getvalue()
 
 
 def _model(adapter) -> Optional[str]:
@@ -76,6 +94,8 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
             yield
         finally:
             jobs.stop()
+            if getattr(cfg, "owns_queue", False):
+                cfg.queue.close()
             for name in PARTS:
                 close = getattr(getattr(cfg, name), "close", None)
                 if callable(close):
@@ -85,6 +105,7 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
                         pass
 
     app = FastAPI(title="netting-speech", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.tts_ms = []  # V3 latency metric: render times of recent POST /tts calls (ms, last 100)
 
     @app.get("/status")
     def status() -> dict:
@@ -139,5 +160,34 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
     def get_job(job_id: str):
         j = jobs.get(job_id)
         return j if j is not None else _err(404, "not_found", "Job not found")
+
+    @app.post("/tts")
+    async def tts(request: Request):
+        """Internal (V4 uses it inside this service): { text, voice? } -> audio/wav, rendered on the GPU queue at TTS priority."""
+        try:
+            body = json.loads(await request.body())
+        except ValueError:
+            return _err(400, "bad_request", "Body is not JSON")
+        if not isinstance(body, dict):
+            return _err(400, "bad_request", "Body must be an object")
+        text, voice = body.get("text"), body.get("voice")
+        if not isinstance(text, str) or not text.strip():
+            return _err(400, "bad_text", "text is required")
+        if len(text) > MAX_TEXT_CHARS:
+            return _err(413, "too_long", f"text is longer than {MAX_TEXT_CHARS} characters")
+        if voice is not None and voice != VOICE:
+            return _err(400, "bad_voice", "Unknown voice")
+        if _model(cfg.tts) is None:
+            return _err(503, "tts_unavailable", "No text-to-speech model is installed")
+        start = time.perf_counter()
+        try:
+            pcm, rate = await asyncio.wrap_future(cfg.queue.submit(TTS, lambda: cfg.tts.synthesize(text, voice)))
+            data = _wav(pcm, int(rate))
+        except Exception:
+            log.warning("tts render failed")
+            return _err(500, "tts_failed", "Text-to-speech failed")
+        ms = (time.perf_counter() - start) * 1000
+        app.state.tts_ms = (app.state.tts_ms + [ms])[-100:]
+        return Response(data, media_type="audio/wav", headers={"Server-Timing": f"tts;dur={ms:.1f}"})
 
     return app
