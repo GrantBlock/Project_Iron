@@ -77,4 +77,4 @@ Branch `hoard/H6-frag`, with `origin/hoard/run` (H5) merged in. The ticket is `t
   - `app.css` is hoard/run's file plus H6's additions.
   - `PlaceholderScreens.tsx` is removed, since nothing imports it.
 - Not done: nit 5 (another device with this phone's name also shows `sent`).
-- Results: lint and build pass. `pnpm test`: 296 passed. The e2e results are below.
+- Results: lint and build pass. `pnpm test`: 296 passed. Full `pnpm e2e` (port 4318, after the H7 merge): **397 passed, 1 skipped** (ref, by design), 0 failed. That includes all H6 acceptance tests and the 16 r1 regression tests.
