@@ -3,6 +3,7 @@
 //   GET  /__fake/files -> { files: [...] }  ·  GET /__fake/files/:id -> { ...file, base64 }
 //   POST /__fake/archive { path, mime, entries: [{ name, mime, text? | base64? }] } -> { id }   .jolt / .zip
 //   POST /__fake/clips { replace?, clips: [{ text, pinned?, masked?, sourcePC, sourceApp, createdAt? }] }
+//   POST /__fake/file-edit { path | id, text } -> { id, etag }   a PC saves a file: same id, new etag, file.changed (H8)
 import { createHash } from "node:crypto";
 import { httpError } from "../http.mjs";
 import { nextId } from "../state.mjs";
@@ -60,7 +61,7 @@ export function putFile(state, path, mime, bytes) {
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const view = (f) => {
   const bytes = f.kind === "file" ? (f.bytes ?? Buffer.from(f.content ?? "", "utf8")) : null;
-  return { id: f.id, path: f.path, name: f.name, kind: f.kind, mime: f.mime, size: bytes ? bytes.length : 0, sha256: bytes ? sha(bytes) : null, bytes };
+  return { id: f.id, path: f.path, name: f.name, kind: f.kind, mime: f.mime, size: bytes ? bytes.length : 0, sha256: bytes ? sha(bytes) : null, etag: f.etag, modifiedBy: f.modifiedBy, bytes };
 };
 
 /** @type {import("../router.mjs").Route[]} */
@@ -88,6 +89,24 @@ export const joltFakeRoutes = [
       if (!f) throw httpError(404, "not_found", "no such file");
       const v = view(f);
       json(200, { ...v, bytes: undefined, base64: v.bytes ? v.bytes.toString("base64") : "" });
+    },
+  },
+  {
+    method: "POST",
+    path: "/__fake/file-edit",
+    handle: async ({ state, json, body }) => {
+      const b = (await body()) ?? {};
+      if (typeof b.text !== "string") throw httpError(400, "bad_request", "text is required");
+      const f = state.files.find((x) => x.kind === "file" && (typeof b.id === "string" ? x.id === b.id : x.path === b.path));
+      if (!f) throw httpError(404, "not_found", "no such file");
+      f.content = b.text;
+      delete f.bytes;
+      f.size = Buffer.byteLength(b.text);
+      f.etag = nextId(state, "etag-r");
+      f.modifiedAt = now();
+      f.modifiedBy = "[pc-1]";
+      appendEvent(state, "file.changed", { id: f.id, path: f.path, etag: f.etag });
+      json(200, { id: f.id, etag: f.etag });
     },
   },
   {

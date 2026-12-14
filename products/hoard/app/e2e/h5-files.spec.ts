@@ -109,9 +109,9 @@ test("layout: segmented control and rows are touch size, no horizontal scroll", 
   await expect(tid(page, "tab-bar")).toBeInViewport();
 });
 
-test("New .md is present but disabled until H8", async ({ page }) => {
+test("New .md is present and enabled (H8 supersedes: it was disabled until H8)", async ({ page }) => {
   await expect(tid(page, "jolt-new-md")).toBeVisible();
-  await expect(tid(page, "jolt-new-md")).toBeDisabled();
+  await expect(tid(page, "jolt-new-md")).toBeEnabled();
 });
 
 test("there is no rename, move or delete anywhere in Files", async ({ page }) => {

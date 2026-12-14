@@ -24,7 +24,7 @@ The H1 tests (`test/`, `e2e/`) are the definition of done. Do not edit them; ask
 - `mobile-header` containing `hoard-mark`, the text HOARD, `status-dot`, `avatar-button`.
 - `tab-bar` containing `tab-home`, `tab-jolt`, `tab-frag`, `tab-ports`: text exactly Home / Jolt / Frag / Ports (any case); equal widths (within 2px), each >= 44px high; the active one has `aria-current="page"`, the others not.
 - `screen-home|jolt|frag|ports`: the visible screen of the active tab. `empty-state` visible on Jolt, Frag, Ports.
-- Home: `home-heading` (text "WHAT ARE WE TESTING TODAY?", any case, whitespace-normalised); `action-card` x3 in order: "Ask Frag about a session", "Photo to Jolt", "Open a port" (each >= 44px high). `home-heading` is absent from other tabs.
+- Home: `home-heading` (text "WHAT ARE WE TESTING TODAY?", any case, whitespace-normalised); `action-card` x3 in order (**H13 supersedes: x4, the 4th is "Notes in Distill"**): "Ask Frag about a session", "Photo to Jolt", "Open a port" (each >= 44px high). `home-heading` is absent from other tabs.
 - `composer` (light island): visible, in the viewport, above `tab-bar`, below the last card. `tab-bar` always in the viewport.
 - DOM order top to bottom on Home: header, heading, cards, composer, tab bar.
 
@@ -186,7 +186,7 @@ Every e2e test runs at 390x844 and 360x800 (the two Playwright projects).
 The H4 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Choices the ticket left open are marked **(decided)**; Grant or the Planner can overrule them in `ISSUES.md`. Tests: `e2e/h4-home.spec.ts`; helpers `e2e/helpers/home.ts`. Spec wins over the board (ISSUES 9); the board's "Scatter" and "History" strips are "Computers" and "Recent in Shared". Every e2e test runs at 390x844 and 360x800.
 
 ## Home (S1) `data-testid`
-- Order top to bottom (H1 order kept): header, `home-heading`, `action-card` x3, `computers-strip`, `netting-health`, `recent-list`, `composer`, `tab-bar`. `composer` and `tab-bar` stay in the viewport (the content between scrolls). Nothing makes the page scroll sideways (also at `html { font-size: 200% }`); the strip may scroll inside itself.
+- Order top to bottom (H1 order kept): header, `home-heading`, `action-card` x3 (**H13 supersedes: x4**), `computers-strip`, `netting-health`, `recent-list`, `composer`, `tab-bar`. `composer` and `tab-bar` stay in the viewport (the content between scrolls). Nothing makes the page scroll sideways (also at `html { font-size: 200% }`); the strip may scroll inside itself.
 - `computers-strip` holds one `computer-chip-<id>` per node from `GET /nodes` (min height 44px, a button or link). Each chip contains the node name, a status line, and `computer-dot`. `data-state`: `online` (online and path direct, gold), `relayed` (online and path relayed, amber), `offline` (not online, whatever its path, grey). The three dots have different computed colours. Status line text contains online, relayed or offline. The strip is live: SSE `node.status` updates a chip, or adds one for a new id, and the chip is right within **5 s** of the fake change (the tests measure it).
 - `netting-health` (from `GET /health`, on mount and after `checkConnection()`): `health-version` (contains `version`), `health-disk` (disk free as a size, 53687091200 bytes shows `50 GB` or `50 GiB`, one decimal allowed), `health-relay` (contains `direct` or `relayed` from `path`).
 - `recent-list` holds at most 5 `recent-item`, newest first by `modifiedAt`, files only (no folders), each showing the file name; loaded with `GET /api/v1/jolt/shared?recent=5` (A) and refreshed whenever Home is opened.
@@ -225,9 +225,9 @@ Paths are full Shared paths starting `/Shared`. The Jolt tab opens on Files at `
 `{ path: string /* "/Shared/..." of the folder shown; inside an archive: "<archive path>" */, segment: "files" | "clipboard", uploads: { id: string, state: "queued" | "uploading" | "done" | "failed", progress: number /* 0..100 */ }[] }`. Present from the start (`path: "/Shared"`, `segment: "files"`, `uploads: []`) once paired. No file names, clip text, tokens or EXIF in it. Masked clip text must not appear anywhere in it.
 
 ## data-testid
-- **S2:** `screen-jolt`; `jolt-segment-files`, `jolt-segment-clipboard` (`role=tab`, `aria-selected`); `jolt-breadcrumb` containing `breadcrumb-segment` buttons with `data-path` (one per path part, "Shared" first); `jolt-search` (input, filters the current folder, sends `GET /jolt/shared?path=<folder>&q=<text>`); `jolt-upload-button` (opens S2c), `jolt-new-md` (visible, **disabled until H8**); `empty-state` when a folder or search has no rows.
+- **S2:** `screen-jolt`; `jolt-segment-files`, `jolt-segment-clipboard` (`role=tab`, `aria-selected`); `jolt-breadcrumb` containing `breadcrumb-segment` buttons with `data-path` (one per path part, "Shared" first); `jolt-search` (input, filters the current folder, sends `GET /jolt/shared?path=<folder>&q=<text>`); `jolt-upload-button` (opens S2c), `jolt-new-md` (visible; was disabled until H8, **H8 supersedes: enabled**); `empty-state` when a folder or search has no rows.
 - **File row:** `file-row` with `data-name`, `data-path`, `data-kind` = `folder` | `file` | `archive` (`.jolt` and `.zip` names), and `file-kind` inside it (text: DIR for folders; the extension in capitals otherwise: MD, PNG, PDF, TXT, JPG). One tap on a folder or archive row opens it (`state.jolt.path` changes, breadcrumb shows it); one tap on a file row opens `screen-preview`. So any file is **2 taps or fewer** from the folder it is in (archive: archive, entry). Folders first, then files by name.
-- **S2a `screen-preview`:** `preview-title` (the file name), `preview-back`, `preview-download`, `preview-share`, and exactly one view by type: `preview-image` (an `<img>` with a `blob:` or `data:` src), `preview-pdf` (an `iframe`/`embed`/`object` whose `src`/`data` is a `blob:` URL), or `preview-pdf-fallback` (a block with an Open link/button and the visible `preview-download`) where the browser cannot show PDFs, `preview-markdown`, `preview-text`. Files are fetched with `Authorization: Bearer`; no token in any URL. `preview-edit`: only on `.md`, visible and **disabled until H8**. `preview-collide-note`: only on images, text mentions "Collide" and a PC/desktop ("Open in Collide on a PC").
+- **S2a `screen-preview`:** `preview-title` (the file name), `preview-back`, `preview-download`, `preview-share`, and exactly one view by type: `preview-image` (an `<img>` with a `blob:` or `data:` src), `preview-pdf` (an `iframe`/`embed`/`object` whose `src`/`data` is a `blob:` URL), or `preview-pdf-fallback` (a block with an Open link/button and the visible `preview-download`) where the browser cannot show PDFs, `preview-markdown`, `preview-text`. Files are fetched with `Authorization: Bearer`; no token in any URL. `preview-edit`: only on `.md`, visible; was disabled until H8, **H8 supersedes: enabled**, opens S2b. `preview-collide-note`: only on images, text mentions "Collide" and a PC/desktop ("Open in Collide on a PC").
 - **Markdown (decided):** rendered headings, bold, lists, links, code; **raw HTML is shown as literal text** (never an element): `<img onerror>`, `<script>`, handlers and `javascript:` links must not become elements or run; `window.__pwned` stays undefined and no dialog opens. Text view uses `textContent` (a `<b>` stays text).
 - **Download:** `preview-download` triggers a browser download (`download` event) with `suggestedFilename` = the file name and the exact bytes. **Share:** `preview-share` calls `navigator.share({ files: [File named like the file] , ... })` when `navigator.share` exists (the test stubs `share` and `canShare`), else behaves as Download.
 - **Clipboard:** `clip-group-pinned`, `clip-group-recent` (each contains its `clip-row`s); `clip-row` with `data-id`, `data-masked="true|false"`; inside: `clip-source` (text has the source PC and app: "[pc-1] · Terminal"), `clip-text` (tap = copy), `clip-copy` (button, >= 44x44). Copy = `navigator.clipboard.writeText(clip.preview)` **(decided: the full text of a text clip is its `preview`; fixtures stay under 200 characters)**. Masked: the row shows "Masked clip" and the source, **never** `preview` (not in text, attributes, `title`, `aria-*`, console, `__hoard.state()`); `clip-copy` is `disabled` and tapping the row writes nothing.
@@ -313,6 +313,32 @@ The H7 tests are the definition of done. Do not edit them; ask for a change in `
 ## Allowlist
 Hoard's requests (page, frame, service worker) go only to the fake origin and `http://<id>.ports.localhost:<HOARD_FAKE_PORT>`; checked in `h7-ports.spec.ts` "network allowlist" (rule: `isAllowedOrigin` in `e2e/helpers/ports.ts`). The H1 `allowlist.spec.ts` is unchanged.
 
+# H8 test contract (Lydia -> Hrongar)
+
+The H8 tests are the definition of done; do not edit them, ask in `ISSUES.md`. Test: `e2e/h8-markdown.spec.ts` (helpers `e2e/helpers/jolt.ts`, "H8 helpers"), both phone sizes. Design: `design/screens/Markdown.dc.html` (tweaks Out of date, Simulate conflict). **H8 supersedes** the H5 lines that say `preview-edit` and `jolt-new-md` are disabled: both are enabled now (the two H5 tests were changed for that, by Lydia, and say so).
+
+## data-testid (S2b)
+- `screen-md-editor` (a screen of its own, like `screen-preview`; `tab-bar` need not show); `md-title` (file name); `md-back` (from an opened file: back to its `screen-preview`; from New `.md`: back to the folder list, or to the preview; both pass). `preview-edit` opens it with `md-tab-edit` selected.
+- `md-tab-preview`, `md-tab-edit` (`role=tab`, `aria-selected`; the design's two-tab control); `md-editor` (the `<textarea>`, value = the file's text; hidden in the Preview tab); `md-preview` (the rendered text of the **current, unsaved** textarea, same renderer as S2a; raw HTML stays text; only visible in the Preview tab). Toggling loses nothing.
+- Toolbar (`role=toolbar`, exactly 5 buttons, nothing else, **no callouts**): `md-tool-heading`, `md-tool-bold`, `md-tool-list`, `md-tool-checkbox`, `md-tool-link`.
+- `md-save` (disabled while the text equals the last saved or loaded version; enabled after any change).
+- Messages, each present **only** in its state: `md-saved` (text contains "saved"; clean again after), `md-conflict` (text contains the copy's full name `<base> (phone conflict).md` and "nothing was overwritten"), `md-queued` (offline: text contains "queued", "offline" or "when"), `md-out-of-date` (text contains "out of date") with `md-reload` button.
+- New `.md`: `jolt-new-md` opens a prompt with `new-md-name` (input), `new-md-create` (disabled while the name is empty), `new-md-cancel`.
+- All of `md-tab-*`, `md-save`, `md-back`, `md-tool-*` are >= 44x44 (1px tolerance); `md-reload` >= 40px high (the design); no horizontal scroll; `md-editor` and `md-save` in the viewport.
+
+## Behaviour (decided)
+- **Toolbar** acts on the textarea's selection (`selectionStart`/`End`), not the end of the text: `bold` wraps a selection `**sel**`, with none inserts `**bold**` at the caret; `link` wraps a selection as `[sel](url)`, with none inserts `[text](url)`; `heading`, `list`, `checkbox` put `## `, `- `, `- [ ] ` at the start of the line the caret (or selection start) is on. Any of them marks the text changed.
+- **Save**: `PUT /jolt/files/{id}` with the full text and `If-Match: <etag>` of the version edited from (the etag the app got when it loaded the file, then the one each successful save returns). 200: `md-saved`, that etag becomes the base. 412: `POST /jolt/files { folder, name: "<base> (phone conflict).md", body }` in the same folder with the phone's text; the original is untouched; `md-conflict`. The outbox item is not left `rejected` (`state().outbox.rejected` is 0 afterwards).
+- **New `.md`**: the prompt appends `.md` unless the name already ends in `.md` (case-insensitive); on create `POST /jolt/files { folder: <current folder>, name, body: "" }` runs at once, the editor opens on the empty file, and Save PUTs it with the created file's etag. A taken name gets the fake's " (2)" as for uploads.
+- **Out of date**: `file.changed` for the open file's id with an etag that is not the base etag (and not one this phone just saved) shows `md-out-of-date` within 5 s while editing. The typed text is kept; `md-reload` loads the PC's version into the editor (clean, banner gone). Events for other files, and the echo of the phone's own save, show nothing. Saving while out of date is the 412 path.
+- **Offline**: with no connection a save is `outbox.enqueue("md-save", { fileId, body, etag: <base etag> })` (`outbox.pending` 1, `md-queued`); on reconnect it sends once (PUT with that `If-Match`); if the file changed meanwhile the 412 rule above applies (one conflict copy, no `rejected` left). Tests go offline with `POST /__fake/connection { state: "server-down" }` plus `__hoard.checkConnection()`.
+- **XSS**: editor and preview never create `img`, `script`, `[on*]` attributes or `javascript:` links from the file's text; `window.__pwned` stays undefined and no dialog opens.
+
+## Fake additions (`app/fake/`, cleared by `/__fake/reset`)
+- `POST /__fake/file-edit { path | id, text }` -> 200 `{ id, etag }`: a PC changes the file: **same id and path**, new body, **new etag**, `modifiedBy` `[pc-1]`, emits `file.changed { id, path, etag }`. Unknown file: 404.
+- `GET /__fake/files` and `GET /__fake/files/:id` also return `etag` and `modifiedBy` for each entry. `/:id` keeps `base64` (read bodies); conflict copies are ordinary files in the list.
+- Existing and used: `PUT /jolt/files/:id` (428 without `If-Match`, 412 on mismatch, new etag on success), `POST /jolt/files`, `/__fake/log` (header `if-match`, status), `/__fake/connection`.
+
 # H9 test contract (Lydia -> Hrongar)
 
 The H9 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Test: `e2e/h9-send-clip.spec.ts`; helpers added to `e2e/helpers/jolt.ts` (`fakeClipList`, `fakeClipPosts`, `openCompose`, `CLIP_LIMIT`). Both phone projects (390x844, 360x800); run with `HOARD_FAKE_PORT=4338` if the default port is busy. Choices left open are **(decided)**.
@@ -375,3 +401,28 @@ Replaces `window.MediaRecorder` with an `EventTarget` class (`state`, `mimeType`
 
 ## Tests (counts at hand-over)
 `e2e/h11-audio.spec.ts`: 15 tests per project (record button and state 3, send 3, transcript 4, offline 3, not possible 2). Expected before H11 exists: all fail at `composer-record` (not found).
+
+# H13 test contract (Lydia -> Hrongar)
+
+Draft (not yet approved by Grant, ISSUES 6). The H13 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Tests: `e2e/h13-distill.spec.ts` (helper `e2e/helpers/distill.ts`). The spec sets its own viewports (390x844 phone, 820x1180 iPad), so run one project: `HOARD_FAKE_PORT=4338 pnpm exec playwright test h13 --project=phone-390`. Choices left open are **(decided)** or (A).
+
+## Home change (H13 supersedes H1 and H4)
+- `action-card` count is **4**: the 4th, in order, is "Notes in Distill" (A), >= 44px high. `e2e/shell.spec.ts` was updated to 4 cards (marked "H13 supersedes"); the H4 card tests (cards 1-3 open tabs) are unchanged. Card 4 opens the Distill screen, not a tab.
+
+## Distill screen (`screen-distill`), route `/hoard/distill` (A; reload and deep link stay on it)
+- `tab` in `state()` stays `home` (A). `__hoard.state().distill`: `null` when not on the screen, else `{ status: "loading" | "open" | "not-installed" | "offline" }`.
+- **Full viewport, no tab bar** (A): `tab-bar` is absent (count 0) on this screen. Thin bar on top: `distill-back` (button, 44-64px high, to Home at `/hoard/`, `distill` null, tab bar back) and `distill-title` ("Notes", A). The page does not scroll; nothing scrolls sideways.
+- `distill-frame`: an `<iframe>` whose `src` attribute is exactly `/hoard/distill/` (same origin, no query, no hash, no token). It starts at the bottom of the bar (top <= 70px), is as wide as the viewport and reaches the bottom of the viewport (height >= viewport - 70). Same at 390x844 and 820x1180 (iPad: full viewport, OPEN-14 second look). `contentDocument` is reachable (same origin).
+- **Not installed:** the app probes `/hoard/distill/` (A); a 404 shows `distill-not-installed` with the text "Distill isn't installed on Netting yet", **no** `distill-frame` and no child frame, `status` `not-installed`, Back works. Opening again after the build is back shows the frame.
+- **Offline (decided):** when `connection` is not `online | relayed`, `distill-offline-notice` (text matches `/offline|connect/i`) shows instead of the frame, `status` `offline`. Back online and reopened, the frame loads.
+- **Token:** the device token / `Authorization` header never goes to the frame or the probe: no token in any `/hoard/distill/*` URL, no `Authorization` header, no token in cookies or `document.cookie`.
+- **Allowlist:** opening Distill requests only the fake origin.
+- The service worker must not answer `/hoard/distill/*` with Hoard's `index.html` (the marker must show; a 404 must stay a 404).
+
+## Fake controls (JSON POST/GET, not logged, cleared by `/__fake/reset`; the Coder builds them in `app/fake/`)
+- `POST /__fake/distill { installed: boolean }` -> `{ ok: true }`. Default after reset: `installed: true`.
+- Installed: `GET /hoard/distill/` (and `/hoard/distill/index.html`) answers 200 HTML; `/hoard/distill` without the slash is Hoard's own route and gets the SPA (Planner, ISSUES 41) containing `<h1 id="distill-marker">Distill fake build</h1>`; it is a plain page of its own (no Hoard shell, no SPA fallback). Not installed: every GET under `/hoard/distill/` answers **404** (never the Hoard `index.html` fallback). Both are served before the `/hoard/` static and SPA fallback.
+- `GET /__fake/distill-log` -> `{ requests: [{ n, method, url, status, headers }] }` of every request under `/hoard/distill/` (headers lower-case, as received; cleared by reset).
+
+## Tests (counts at hand-over)
+`e2e/h13-distill.spec.ts`: 5 tests at each of 2 viewports plus 5 more (10 + 5 = 15 per project); `shell.spec.ts` Home test now expects 4 cards.

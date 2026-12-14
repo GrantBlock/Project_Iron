@@ -27,6 +27,8 @@ export type JoltView = {
   segment: Segment;
   /** The file open in S2a, or null. */
   preview: FileEntry | null;
+  /** S2b, the Markdown editor (H8): the file and where Back goes ("preview" = its S2a, "folder" = the list). */
+  editor: { file: FileEntry; from: "preview" | "folder" } | null;
   /** S2c is open. */
   uploading: boolean;
   /** Destination folder for new photos; null = the default (this month's folder). */
@@ -34,7 +36,7 @@ export type JoltView = {
   uploads: UploadRow[];
 };
 
-const initial = (): JoltView => ({ path: ROOT, segment: "files", preview: null, uploading: false, dest: null, uploads: [] });
+const initial = (): JoltView => ({ path: ROOT, segment: "files", preview: null, editor: null, uploading: false, dest: null, uploads: [] });
 let state: JoltView = initial();
 const listeners = new Set<() => void>();
 
@@ -57,10 +59,14 @@ export const joltHookState = () => ({
   uploads: state.uploads.map((u) => ({ id: u.id, state: u.state, progress: u.progress })),
 });
 
-export const openFolder = (path: string) => set({ path, preview: null });
+export const openFolder = (path: string) => set({ path, preview: null, editor: null });
 export const setSegment = (segment: Segment) => set({ segment });
 export const openPreview = (f: FileEntry) => set({ preview: f });
 export const closePreview = () => set({ preview: null });
+/** Open S2b on a Markdown file (from its preview, or a new file from the folder list). */
+export const openEditor = (file: FileEntry, from: "preview" | "folder") => set({ editor: { file, from }, preview: from === "preview" ? file : null });
+/** Leave S2b: back to the preview of `file` (the version last saved there), or to the folder. */
+export const closeEditor = (file: FileEntry) => set({ editor: null, preview: state.editor?.from === "preview" ? file : null });
 export const openUpload = () => set({ uploading: true });
 export const closeUpload = () => set({ uploading: false });
 export const setDest = (dest: string) => set({ dest });

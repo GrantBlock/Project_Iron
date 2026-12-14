@@ -1,13 +1,14 @@
 // S2a File preview (H5): image, PDF (the browser's own viewer in a frame where it has one, else Open / Download; no
 // pdf.js), Markdown (rendered, raw HTML shown as text), text (textContent). Download, Share out (navigator.share with
-// the file when present, else Download). On .md: Edit (disabled until H8). On images: the "Open in Collide" note.
+// the file when present, else Download). On .md: Edit opens S2b (H8). On images: the "Open in Collide" note.
 // The file is read with the bearer token through the client (LRU body cache); the page only sees blob: URLs.
 import { useEffect, useMemo, useState } from "react";
 import type { FileEntry } from "@hoard/netting-api";
 import { Icon } from "../../components/Icon";
 import { blobType, confirmedView, fileBytes, PREVIEW_MAX_BYTES, sniffImage, viewKind, type ViewKind } from "../../jolt/files";
 import { Markdown } from "../../jolt/markdown";
-import { closePreview } from "../../jolt/store";
+import { hasDraft } from "../../jolt/mdEdit";
+import { closePreview, openEditor } from "../../jolt/store";
 
 type Loaded = { bytes: Uint8Array; url: string; blob: Blob; view: ViewKind };
 
@@ -29,6 +30,14 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
   const [error, setError] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const named = viewKind(file);
+  const [draft, setDraft] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (named === "markdown") void hasDraft(file.id).then((d) => live && setDraft(d));
+    return () => {
+      live = false;
+    };
+  }, [file.id, named]);
   // Nothing is read for a file with no preview, or a big one: Download and Share read it when asked (review r1).
   const preview = named !== "none" && file.size <= PREVIEW_MAX_BYTES;
   const kind: ViewKind = loaded ? loaded.view : preview ? named : "none";
@@ -121,12 +130,17 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
           <span>Share</span>
         </button>
         {named === "markdown" ? (
-          <button type="button" className="jolt-action" data-testid="preview-edit" disabled title="Editing on the phone comes in a later update">
+          <button type="button" className="jolt-action" data-testid="preview-edit" onClick={() => openEditor(file, "preview")}>
             <Icon name="doc" size={18} strokeWidth={2} />
             <span>Edit</span>
           </button>
         ) : null}
       </div>
+      {draft ? (
+        <p className="preview__note" data-testid="preview-draft-note" role="status">
+          Unsaved changes to this file are kept on this phone. Edit to carry on, save or discard them.
+        </p>
+      ) : null}
       {note ? (
         <p className="preview__note" role="status">
           {note}
