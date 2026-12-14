@@ -4,7 +4,7 @@ Updated 2026-12-11 by the Planner (Claude) with Grant. **Pre-run. Nothing built.
 
 ## Stop note (Run 1, 2026-12-14, Planner Irileth)
 
-**Run 1 is done:** every board task H1–H13 is Done on `hoard/run`. Each was tested first by Lydia, built by Hrongar, reviewed by Farengar and retested by Lydia, then squash-merged. Started 03:56Z (Sun 9:56 PM Central); every task finished by 7:00 AM Central (parallel with Distill Run 1 session 2). One 5-hour usage limit at ~09:49Z (3:49 AM Central): H11/H12 work in progress was committed and pushed, then resumed at the reset. Stop reason: board complete; Grant's 6:45 AM stop rule (`PLAN.md`). Draft pull request `hoard/run` → `development` is open; nothing merged by an agent.
+**Run 1 is done:** every board task H1–H13 is Done on `hoard/run`. Each was tested first by Lydia, built by Hrongar, reviewed by Farengar and retested by Lydia, then squash-merged. Started 03:56Z (Sun 9:56 PM Central); every task finished by 7:00 AM Central (parallel with Distill Run 1 session 2). One 5-hour usage limit at ~09:49Z (3:49 AM Central): H11/H12 work in progress was committed and pushed, then resumed at the reset. Stop reason: board complete; Grant's 6:45 AM stop rule (`PLAN.md`). Draft pull request #20 (`hoard/run` → `development`) is open; nothing merged by an agent.
 
 **Tests (final H10 run on `hoard/run` + H10):** lint and build clean, Vitest 340/340 (42 files), Playwright 573 passed and 1 skipped by design (phone-390 287, phone-360 286 + 1 ref board), 0 failed, at 390×844 and 360×800 (H13 also 820×1180) in Chromium against the fake Netting server. Reports per task in `reports/H<n>.md`, reviews in `reviews/`. Success criteria → tests table and phone checks in `TESTER-NOTES.md`.
 
