@@ -25,6 +25,8 @@ export interface ShellState {
   nowPinned: boolean;
   selectedRunId: string | null;
   data: DataState;
+  /** B08: the live channel; null until it starts (no Netting, or before the first load). */
+  live: "connected" | "reconnecting" | null;
 }
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
@@ -59,6 +61,7 @@ export const defaultState = (theme: ThemeLook = "light", now: string = new Date(
   nowPinned,
   selectedRunId: null,
   data: emptyData(),
+  live: null,
 });
 
 /** Rows of 60 minutes each are this many px tall (15-minute lines inside); the minimum block height is 8 px. */
@@ -112,6 +115,8 @@ export interface BurstHookState {
   week: { start: string };
   blocks: Record<string, number>;
   selectedRunId: string | null;
+  /** B08: "connected" | "reconnecting", null before the live channel starts. */
+  live: "connected" | "reconnecting" | null;
 }
 
 /** A fresh plain object each call, so changing it changes nothing in the app. */
@@ -128,6 +133,7 @@ export function snapshot(s: ShellState): BurstHookState {
     week: { start: s.week },
     blocks: countByStatus(weekBlocks(s)),
     selectedRunId: s.selectedRunId,
+    live: s.live,
   };
 }
 

@@ -169,6 +169,9 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse, live:
     res.setHeader("access-control-allow-origin", "*");
     res.setHeader("access-control-allow-headers", "authorization, content-type");
     res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    // B08 part 2: the fake clock at answer time, so the app can start the live channel with `since` = its load time.
+    res.setHeader("access-control-expose-headers", "x-netting-now");
+    res.setHeader("x-netting-now", s.now);
   }
   if (method === "OPTIONS") {
     res.writeHead(204);

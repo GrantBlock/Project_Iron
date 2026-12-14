@@ -42,3 +42,26 @@ Fixes for `reviews/B08-review-r1.md`.
 | `pnpm e2e` (`e2e/b08-live.spec.ts`) | not run: part 2 |
 
 - (A) Part 2 passes `since` = the server time of the initial load (e.g. the fake clock via `hello`, or a response header) when wiring the grid. Question for Grant: none.
+
+## Part 2 (Hrongar, live status in the grid)
+Merged `origin/burst/run` (B01–B04, B11); one conflict, `app/vitest.config.ts`: kept the B08 projects split (app jsdom, fake node) and added `../hooks/**/*.test.ts` (B11) to the app project. ISSUES: no B08 rows before; new rows 14 and 15.
+
+- `src/data/sync.ts`: after the first successful week load, `connectLive` starts with `since` = the server clock of that load; each run goes through `upsertRun`; status into `store.live`. `stop()` closes it. Options `live`, `connect` (tests).
+- `src/data/client.ts`: `runsAt(q)` = runs plus `x-netting-now`. `fake/server.ts`: `/api` answers carry `x-netting-now` (the fake clock), exposed to CORS.
+- `src/shell/store.ts`: `live` in the state and in `window.__burst.state()` (`null` until started).
+- Running blocks: B04's `buildBlocks` already draws a `running` run without `endedAt` to at least now, and the clock ticks every 30 s, so they grow with the now-line.
+- `src/native/ipc.ts`: CSP `connect-src` adds `ws://<host:port>` of the dev loopback Netting origin (packaged: no origin, so none).
+- Tests: `src/data/sync-live.test.ts` +2, `fake/fake-extras.test.ts` +1, `ipc.test.ts` and `store.test.ts` updated.
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` | 17 files, 160 tests passed |
+| `pnpm lint` | 0 problems |
+| `pnpm build` | ok (check-no-dev-token ok) |
+| `pnpm e2e` (4338/1438) | 19 passed, 2 failed: both `b08-live.spec.ts` tests, at "post running" (ISSUES 15: spec's `ts` is not a date) |
+| same 2 tests, `ts` fixed in a throwaway copy | 2 passed |
+| `xvfb-run -a pnpm e2e:electron` | 1 passed |
+
+## Questions for Grant
+- ISSUES 15: Lydia to fix the `ts` in `e2e/b08-live.spec.ts`.
+- ISSUES 14: is the `x-netting-now` header the right way for the real core to give its clock?

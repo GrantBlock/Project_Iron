@@ -30,15 +30,18 @@ export function nettingOrigin(raw: string | undefined, packaged: boolean): strin
   }
 }
 
-/** The page's Content-Security-Policy: only the app itself, plus connect-src to the Netting origin when there is one. */
+/** The page's Content-Security-Policy: only the app itself, plus connect-src to the Netting origin when there is one.
+ *  B08: the same origin's `ws://` form too (the live channel `/api/live`). `netting` is a loopback http origin and only
+ *  set in dev (nettingOrigin returns null when packaged), so ws:// is allowed in dev only and to that one origin. */
 export function contentSecurityPolicy(netting: string | null): string {
+  const ws = netting && netting.startsWith("http://") ? ` ws://${netting.slice("http://".length)}` : "";
   return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self' data:",
-    `connect-src 'self'${netting ? ` ${netting}` : ""}`,
+    `connect-src 'self'${netting ? ` ${netting}${ws}` : ""}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
