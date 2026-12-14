@@ -14,6 +14,9 @@ export const conflictInfo = z.object({
   theirsRev: z.string(),
   theirsPC: z.string(),
   detectedAt: z.string(),
+  /** Round 2 (A, choice a): the host refused this PC's queued write for another reason than 409 (the note was moved or
+   * deleted there): there is no host side, `theirsRev` is "" and only Save as a copy is offered. Present only then. */
+  hostMissing: z.literal(true).optional(),
 });
 export type ConflictInfo = z.infer<typeof conflictInfo>;
 
@@ -35,7 +38,8 @@ export type QueuedWrite = z.infer<typeof queuedWrite>;
 export const conflictRequest = z.object({
   path: z.string(),
   mine: z.string(),
-  theirs: z.string(),
+  /** null: the note is missing on the host (ConflictInfo.hostMissing); only Save as a copy can be chosen. */
+  theirs: z.string().nullable(),
   baseRev: z.string(),
   /** The text at baseRev; null when unknown (the merge is then two-way: every difference is asked). */
   base: z.string().nullable(),
@@ -50,7 +54,8 @@ export const conflictRequest = z.object({
 export type ConflictRequest = z.infer<typeof conflictRequest>;
 
 export const conflictResolution = z.union([
-  z.object({ choice: z.literal("copy"), copyPath: z.string().min(1).max(4096) }).strict(),
+  // A copy is a note: its path ends in .md, as rename and move (review r1 should-fix 5).
+  z.object({ choice: z.literal("copy"), copyPath: z.string().min(1).max(4096).regex(/\.md$/i) }).strict(),
   z.object({ choice: z.literal("merge"), text: z.string() }).strict(),
   z.object({ choice: z.literal("overwrite") }).strict(),
 ]);

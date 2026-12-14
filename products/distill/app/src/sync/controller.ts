@@ -118,6 +118,8 @@ export class SyncController {
         this.say(`“${stemOf(item.path)}” changed again on the Netting host meanwhile: nothing was written. Choose again.`);
         return;
       }
+      // A page write that landed during the resolution keeps the conflict open (engine, must-fix 1): it is asked again.
+      for (const k of [...this.asked]) if (k.startsWith(keyOf(item.library, item.path) + "\n")) this.asked.delete(k);
       await this.ws.reloadNote(item.library, item.path);
       if (answer.choice === "copy") this.say(`Your version is saved as “${stemOf(r.copyPath ?? answer.copyPath)}”; the Netting version stays as “${stemOf(item.path)}”.`);
       else if (answer.choice === "overwrite") this.say(`Overwritten with this PC's version. The replaced version is in the trash (.distill/trash/).`);

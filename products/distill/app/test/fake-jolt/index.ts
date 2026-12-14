@@ -23,7 +23,7 @@ export function createFakeJolt(): FakeJolt {
     if (a === "copy") return { choice: "copy", copyPath: req.suggestedCopyPath };
     if (a === "overwrite") return { choice: "overwrite" };
     if (a === "close") return null;
-    return { choice: "merge", text: merge3(req.base, req.mine, req.theirs).text(a.picks) };
+    return { choice: "merge", text: merge3(req.base, req.mine, req.theirs ?? req.mine).text(a.picks) };
   };
   return {
     calls,

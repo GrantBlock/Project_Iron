@@ -33,12 +33,24 @@ export interface SyncDeps {
 interface CacheIndex {
   version: 1;
   files: Record<string, { rev: string; pc?: string }>;
-  /** The text at the revision this PC last read or wrote (the base of a conflict). */
-  bases: Record<string, { rev: string; text: string }>;
+  /**
+   * The texts at the revisions this PC last read or wrote (the base of a conflict), newest last. Kept per revision (review
+   * r1 should-fix 1): a later read (the index) adds one and never replaces the one a tab or a queued write is based on.
+   */
+  bases: Record<string, { rev: string; text: string }[]>;
 }
 
+/** (A) Bases kept per note beside the ones a queued write or a conflict still uses. */
+const LOOSE_BASES = 4;
+/** (A) A queued write the host refused with a transient error (5xx, a bad reply) is tried again after 2 s, doubling to 60 s. */
+const RETRY_FIRST_MS = 2000;
+const RETRY_MAX_MS = 60_000;
+/** A refusal that will not change by trying again: the queued write becomes a conflict whose host side is missing. */
+const PERMANENT = new Set<string>(["not-found", "bad-path", "protected", "exists"]);
+
 const enc = new TextEncoder();
-const dec = new TextDecoder();
+// A leading BOM stays in the text (review r1 must-fix 2): encoding it again gives EF BB BF, so a note keeps its bytes.
+const dec = new TextDecoder("utf-8", { ignoreBOM: true });
 const isOffline = (e: unknown) => e instanceof StoreError && e.code === "offline";
 const keyOf = (library: string, path: string) => `${library}\n${path}`;
 const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
@@ -56,6 +68,12 @@ export interface SyncEngine {
   noteListed(lib: SharedLibrary, online: boolean): void;
   conflict(library: string, path: string): Promise<ConflictRequest | null>;
   resolve(library: string, path: string, r: ConflictResolution): Promise<ResolveResult>;
+  /**
+   * Throws StoreError "protected" when a note must not leave its path yet (review r1 should-fix 2): it has an open conflict
+   * ("Resolve the conflict first") or a queued write still waiting or being sent ("Still saving"). Move, rename, delete
+   * and Share / Make local ask it first.
+   */
+  guard(library: string, path: string): Promise<void>;
   close(): void;
 }
 
@@ -75,8 +93,21 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   let steps = 0;
   let queuedCount = 0;
   const conflicts = new Map<string, ConflictInfo>();
-  /** host path -> the revision a drain's accepted write replaced and the one it made (a provisional revision stays good). */
-  const aliases = new Map<string, { from: string; to: string }>();
+  /**
+   * host path -> the revisions the page may still hold for it (a drain's accepted writes replaced them) and the one the last
+   * accepted write made: a provisional revision stays good, also across a re-based entry's second send.
+   */
+  const aliases = new Map<string, { froms: Set<string>; to: string }>();
+  const alias = (path: string, from: string, to: string) => {
+    const prev = aliases.get(path);
+    const froms = new Set(prev && prev.to === from ? prev.froms : []);
+    froms.add(from);
+    aliases.set(path, { froms, to });
+  };
+  /** Queue entry id -> when a transiently refused write is tried again. */
+  const retryAt = new Map<string, { at: number; delay: number }>();
+  /** host path -> the baseRev of its queue entry (from the last count): those bases are kept. */
+  let queuedRevs = new Map<string, string>();
   const indexes = new Map<string, CacheIndex>();
   const feeds = new Map<string, { root: string; w: Watcher }>();
   const filled = new Set<string>();
@@ -100,7 +131,10 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     if (ix) return ix;
     try {
       const raw = JSON.parse(fs.readFileSync(indexFile(lib), "utf8")) as CacheIndex;
-      if (raw && raw.version === 1 && typeof raw.files === "object" && typeof raw.bases === "object") ix = raw;
+      if (raw && raw.version === 1 && raw.files && typeof raw.files === "object" && raw.bases && typeof raw.bases === "object") {
+        for (const [k, v] of Object.entries(raw.bases)) if (!Array.isArray(v)) delete raw.bases[k];
+        ix = raw;
+      }
     } catch {
       /* none yet, or damaged: start empty (the cache is refilled from the host) */
     }
@@ -143,16 +177,33 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     saveIndex(lib);
   };
   const setBase = (lib: string, rel: string, rev: string, text: string) => {
-    index(lib).bases[rel] = { rev, text };
+    const ix = index(lib);
+    const list = (ix.bases[rel] ?? []).filter((b) => b.rev !== rev);
+    list.push({ rev, text });
+    const used = new Set<string>();
+    const c = conflicts.get(keyOf(lib, rel));
+    if (c) used.add(c.mineRev);
+    const lb = libs.find((l) => l.id === lib);
+    const q = lb ? queuedRevs.get(hostPath(lb, rel)) : undefined;
+    if (q) used.add(q);
+    // The oldest loose ones go first; a base still used by an entry or a conflict stays.
+    let loose = list.filter((b) => !used.has(b.rev)).length;
+    ix.bases[rel] = list.filter((b) => {
+      if (used.has(b.rev) || loose <= LOOSE_BASES) return true;
+      loose--;
+      return false;
+    });
     saveIndex(lib);
   };
+  const baseText = (lib: string, rel: string, rev: string): string | null => index(lib).bases[rel]?.find((b) => b.rev === rev)?.text ?? null;
 
   // ---- state -------------------------------------------------------------------------------------------------------
   const stateName = (): SyncStateName => {
     if (!deps.hasHost || !hasShared) return "no-host";
     if (online === false) return "offline";
     if (published().length) return "conflict";
-    if (draining || online === null) return "syncing";
+    // A write still waiting (a transient refusal tried again later) is never "Synced".
+    if (draining || online === null || queuedCount > 0) return "syncing";
     return "online";
   };
   /**
@@ -171,6 +222,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   };
   const recount = async () => {
     const list = await queue.list();
+    queuedRevs = new Map(list.map((w) => [w.path, w.baseRev]));
     queuedCount = list.filter((w) => !heldBy(w)).length;
     emit();
   };
@@ -288,6 +340,18 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   };
 
   // ---- the drain ---------------------------------------------------------------------------------------------------
+  /** The host refused a queued write for good (the note was moved or deleted there): held as a conflict, asked once. */
+  const holdMissing = (lib: SharedLibrary, rel: string, w: QueuedWrite) => {
+    const k = keyOf(lib.id, rel);
+    const old = conflicts.get(k);
+    if (!old) unpublished.add(k);
+    conflicts.set(k, { library: lib.id, path: rel, mineRev: old?.mineRev ?? w.baseRev, theirsRev: "", theirsPC: "unknown", hostMissing: true, detectedAt: old?.detectedAt ?? now().toISOString() });
+  };
+  const backoff = (id: string) => {
+    const prev = retryAt.get(id);
+    const delay = prev ? Math.min(prev.delay * 2, RETRY_MAX_MS) : RETRY_FIRST_MS;
+    retryAt.set(id, { at: Date.now() + delay, delay });
+  };
   const drain = async (): Promise<void> => {
     if (closed || online !== true) return;
     if (draining) {
@@ -298,33 +362,52 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     drainAgain = false;
     try {
       await refreshLibs();
-      for (const w of await queue.list()) {
-        if (closed || online !== true) break;
-        if (heldBy(w)) continue;
-        const at = fromHost(w.path);
-        if (!at) continue;
-        emit();
-        const index = ++steps;
-        await deps.onDrainStep?.({ phase: "before-send", index, path: w.path });
-        await queue.bumpAttempts(w.id);
-        const store = await deps.storeOf(at.lib.id);
-        let r: WriteResult;
-        try {
-          r = await store.write(at.rel, enc.encode(w.body), { baseRev: w.baseRev });
-        } catch (err) {
-          if (isOffline(err)) {
-            setOnline(false);
+      outer: for (const listed of await queue.list()) {
+        // One note until it is on the host, held, or left for later. A page write that lands while its PUT is in flight
+        // replaces the entry's body: the entry then stays, re-based on the revision the host just accepted, and is sent
+        // again (review r1 must-fix 1). A note typed into without a pause goes on in the next drain.
+        for (let round = 0; ; round++) {
+          if (closed || online !== true) break outer;
+          if (round >= 8) {
+            drainAgain = true;
             break;
           }
-          continue; // (A) refused for another reason (the note is gone on the host): it stays queued
-        }
-        if (r.ok) {
-          cachePut(at.lib.id, at.rel, enc.encode(w.body), r.rev, deps.pcName);
-          setBase(at.lib.id, at.rel, r.rev, w.body);
-          aliases.set(w.path, { from: w.baseRev, to: r.rev });
-          await deps.onDrainStep?.({ phase: "after-accept", index, path: w.path });
-          await queue.remove(w.id);
-        } else {
+          // Read again right before each send: the body sent is the newest one.
+          const w = await queue.get(listed.path);
+          if (!w || heldBy(w)) break;
+          const at = fromHost(w.path);
+          if (!at) break;
+          const wait = retryAt.get(w.id);
+          if (wait && wait.at > Date.now()) break;
+          emit();
+          const index = ++steps;
+          await deps.onDrainStep?.({ phase: "before-send", index, path: w.path });
+          await queue.bumpAttempts(w.id);
+          const store = await deps.storeOf(at.lib.id);
+          const bytes = enc.encode(w.body);
+          let r: WriteResult;
+          try {
+            r = await store.write(at.rel, bytes, { baseRev: w.baseRev });
+          } catch (err) {
+            if (isOffline(err)) {
+              setOnline(false);
+              break outer;
+            }
+            // (A, Planner choice a) refused for good: a conflict whose host side is missing, shown once. Anything else
+            // (a 5xx, a bad reply, a refused token) is transient: it stays queued and is tried again later (A).
+            if (err instanceof StoreError && PERMANENT.has(err.code)) holdMissing(at.lib, at.rel, w);
+            else backoff(w.id);
+            break;
+          }
+          retryAt.delete(w.id);
+          if (r.ok) {
+            cachePut(at.lib.id, at.rel, bytes, r.rev, deps.pcName);
+            setBase(at.lib.id, at.rel, r.rev, w.body);
+            alias(w.path, w.baseRev, r.rev);
+            await deps.onDrainStep?.({ phase: "after-accept", index, path: w.path });
+            if ((await queue.settle(w.id, w.body, r.rev)) === "kept") continue;
+            break;
+          }
           // Its own earlier accepted send (a crash between accept and removal) is recognised by content (A).
           let current: { bytes: Uint8Array; rev: string; pc?: string } | null = null;
           try {
@@ -332,19 +415,20 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
           } catch (err) {
             if (isOffline(err)) {
               setOnline(false);
-              break;
+              break outer;
             }
           }
-          if (current && sameBytes(current.bytes, enc.encode(w.body))) {
+          if (current && sameBytes(current.bytes, bytes)) {
             cachePut(at.lib.id, at.rel, current.bytes, current.rev, current.pc);
             setBase(at.lib.id, at.rel, current.rev, w.body);
-            aliases.set(w.path, { from: w.baseRev, to: current.rev });
-            await queue.remove(w.id);
-          } else {
-            if (current) cachePut(at.lib.id, at.rel, current.bytes, current.rev, current.pc);
-            if (!conflicts.has(keyOf(at.lib.id, at.rel))) unpublished.add(keyOf(at.lib.id, at.rel));
-            recordConflict(at.lib, at.rel, w.baseRev, current?.rev ?? r.serverRev, current?.pc ?? r.pc);
+            alias(w.path, w.baseRev, current.rev);
+            if ((await queue.settle(w.id, w.body, current.rev)) === "kept") continue;
+            break;
           }
+          if (current) cachePut(at.lib.id, at.rel, current.bytes, current.rev, current.pc);
+          if (!conflicts.has(keyOf(at.lib.id, at.rel))) unpublished.add(keyOf(at.lib.id, at.rel));
+          recordConflict(at.lib, at.rel, w.baseRev, current?.rev ?? r.serverRev, current?.pc ?? r.pc);
+          break;
         }
         await recount();
       }
@@ -453,15 +537,16 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
           await queue.add({ path: hp, baseRev: baseIn, body });
           return { ok: false, conflict: true, serverRev: open.theirsRev };
         }
-        const queued = await queue.get(hp);
+        // A note already queued: the entry's body becomes this text, in one step of the queue (a drain sending it
+        // meanwhile keeps the entry when its body changed, must-fix 1). None: the write goes to the host.
+        const queued = await queue.replaceBody(hp, body);
         if (queued) {
-          await queue.add({ path: hp, baseRev: queued.baseRev, body });
           await recount();
           void drain();
           return { ok: true, rev: queued.baseRev };
         }
-        const alias = aliases.get(hp);
-        const baseRev = alias && alias.from === baseIn && index(lib.id).files[rel]?.rev === alias.to ? alias.to : baseIn;
+        const al = aliases.get(hp);
+        const baseRev = al && al.froms.has(baseIn) && index(lib.id).files[rel]?.rev === al.to ? al.to : baseIn;
         let r: WriteResult;
         try {
           r = await store.write(rel, bytes, { baseRev });
@@ -497,9 +582,18 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       },
       create: (path, bytes) => pass(() => store.create(path, bytes)),
       mkdir: (path) => pass(() => store.mkdir(path), false),
-      move: (path, to) => pass(() => store.move(path, to)),
-      rename: (path, newName) => pass(() => store.rename(path, newName)),
-      delete: (path) => pass(() => store.delete(path)),
+      move: async (path, to) => {
+        await busy(lib, normPath(path));
+        return pass(() => store.move(path, to));
+      },
+      rename: async (path, newName) => {
+        await busy(lib, normPath(path));
+        return pass(() => store.rename(path, newName));
+      },
+      delete: async (path) => {
+        await busy(lib, normPath(path));
+        return pass(() => store.delete(path));
+      },
       restore: (trashPath) => pass(() => store.restore(trashPath)),
       listTrash: () => pass(() => store.listTrash(), false),
       purge: (trashPath) => pass(() => store.purge(trashPath), false),
@@ -508,6 +602,11 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       close: () => store.close(),
     };
     return facade;
+  };
+  /** Review r1 should-fix 2 (A: refused, not carried along): the error code is "protected" (ISSUES 55 (12)). */
+  const busy = async (lib: SharedLibrary, rel: string) => {
+    if (conflicts.has(keyOf(lib.id, rel))) throw new StoreError("protected", `Resolve the conflict first: “${rel}” has an open conflict. Nothing was changed.`);
+    if (await queue.get(hostPath(lib, rel))) throw new StoreError("protected", `Still saving: “${rel}” has changes that are not on the Netting host yet. Try again once they are. Nothing was changed.`);
   };
   const listCache = (libId: string, folder: string): Entry[] => {
     const pre = folder ? folder + "/" : "";
@@ -529,25 +628,29 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     return lib;
   };
   const conflictRequest = async (library: string, path: string): Promise<ConflictRequest | null> => {
-    const c = conflicts.get(keyOf(library, path));
+    const k = keyOf(library, path);
+    const c = conflicts.get(k);
     if (!c) return null;
     const lib = await libOf(library);
     const store = await deps.storeOf(lib.id);
     const entry = await queue.get(hostPath(lib, path));
     if (!entry) return null;
-    let theirs: { bytes: Uint8Array; rev: string; pc?: string } | null;
-    try {
-      theirs = await store.read(path);
-      reached();
-      cachePut(lib.id, path, theirs.bytes, theirs.rev, theirs.pc);
-      if (theirs.rev !== c.theirsRev) recordConflict(lib, path, c.mineRev, theirs.rev, theirs.pc);
-    } catch (err) {
-      failed(err);
-      theirs = cacheGet(lib.id, path);
+    let theirs: { bytes: Uint8Array; rev: string; pc?: string } | null = null;
+    if (!c.hostMissing) {
+      try {
+        theirs = await store.read(path);
+        reached();
+        cachePut(lib.id, path, theirs.bytes, theirs.rev, theirs.pc);
+        if (theirs.rev !== c.theirsRev) recordConflict(lib, path, c.mineRev, theirs.rev, theirs.pc);
+      } catch (err) {
+        failed(err);
+        if (err instanceof StoreError && err.code === "not-found") {
+          // Gone on the host since the conflict was found: only a copy can keep this PC's version now.
+          conflicts.set(k, { ...c, theirsRev: "", theirsPC: "unknown", hostMissing: true });
+        } else theirs = cacheGet(lib.id, path);
+      }
     }
-    const info = conflicts.get(keyOf(library, path))!;
-    const b = index(lib.id).bases[path];
-    const base = b && b.rev === info.mineRev ? b.text : null;
+    const info = conflicts.get(k)!;
     let taken: string[];
     try {
       taken = (await store.list(dirOf(path))).map((e) => e.path);
@@ -560,8 +663,8 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       libraryName: lib.name,
       path,
       mine: entry.body,
-      theirs: theirs ? dec.decode(theirs.bytes) : "",
-      base,
+      theirs: info.hostMissing ? null : theirs ? dec.decode(theirs.bytes) : "",
+      base: baseText(lib.id, path, info.mineRev),
       baseRev: info.mineRev,
       theirsRev: info.theirsRev,
       theirsPC: info.theirsPC,
@@ -569,16 +672,34 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       suggestedCopyPath: copyPathFor(path, deps.pcName, now(), taken),
     };
   };
-  const settle = async (lib: SharedLibrary, path: string, entry: QueuedWrite) => {
-    conflicts.delete(keyOf(lib.id, path));
-    await queue.remove(entry.id);
-    aliases.delete(entry.path);
+  /**
+   * A resolution reached the host: the entry goes only if its body is still the one decided on (must-fix 1). If the page
+   * wrote meanwhile, that text is kept: after Overwrite (this PC's version won) it is re-based on the revision just
+   * written and drained; after a copy or a merge the conflict stays open against the host's new version and is asked again.
+   */
+  const settle = async (lib: SharedLibrary, path: string, entry: QueuedWrite, after: { rebaseTo: string } | { against: string; pc?: string } | { keep: true }) => {
+    const k = keyOf(lib.id, path);
+    const out = await queue.settle(entry.id, entry.body, "rebaseTo" in after ? after.rebaseTo : undefined);
+    if (out !== "kept") {
+      conflicts.delete(k);
+      aliases.delete(entry.path);
+      retryAt.delete(entry.id);
+    } else if ("rebaseTo" in after) {
+      conflicts.delete(k);
+      aliases.delete(entry.path);
+    } else if ("against" in after) {
+      const c = conflicts.get(k);
+      if (c) recordConflict(lib, path, c.mineRev, after.against, after.pc);
+    }
     await recount();
     emit();
+    if (out === "kept" && "rebaseTo" in after) void drain();
   };
   const resolve = async (library: string, path: string, r: ConflictResolution): Promise<ResolveResult> => {
     const c = conflicts.get(keyOf(library, path));
     if (!c) throw new StoreError("not-found", path);
+    // A copy is a note (should-fix 5), refused before anything happens.
+    if (r.choice === "copy" && !/\.md$/i.test(r.copyPath)) throw new StoreError("bad-path", r.copyPath);
     const lib = await libOf(library);
     const store = await deps.storeOf(lib.id);
     const entry = await queue.get(hostPath(lib, path));
@@ -591,26 +712,39 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     try {
       if (r.choice === "copy") {
         const copy = normPath(r.copyPath);
-        const made = await store.create(copy, enc.encode(entry.body));
-        cachePut(lib.id, copy, enc.encode(entry.body), made.rev, deps.pcName);
+        const mine = enc.encode(entry.body);
+        const made = await store.create(copy, mine);
+        cachePut(lib.id, copy, mine, made.rev, deps.pcName);
+        if (c.hostMissing) {
+          // The host has no version of the note: it is neither read nor written, and leaves this PC's cache.
+          cacheDrop(lib.id, path);
+          await settle(lib, path, entry, { keep: true });
+          return { ok: true, rev: made.rev, copyPath: copy };
+        }
         // The host's version of the note stays; this PC's cache (and tab) for the note become theirs.
         const cur = await store.read(path);
         cachePut(lib.id, path, cur.bytes, cur.rev, cur.pc);
         setBase(lib.id, path, cur.rev, dec.decode(cur.bytes));
-        await settle(lib, path, entry);
+        await settle(lib, path, entry, { against: cur.rev, pc: cur.pc });
         return { ok: true, rev: cur.rev, copyPath: copy };
       }
+      if (c.hostMissing) throw new StoreError("not-found", "The note was moved or deleted on the Netting host: only Save as a copy keeps this PC's version. Nothing was written.");
       if (r.choice === "merge") {
         const bytes = enc.encode(r.text);
         const w = await store.write(path, bytes, { baseRev: c.theirsRev });
         if (!w.ok) return stale(w.serverRev, w.pc);
         cachePut(lib.id, path, bytes, w.rev, deps.pcName);
         setBase(lib.id, path, w.rev, r.text);
-        await settle(lib, path, entry);
+        await settle(lib, path, entry, { against: w.rev, pc: deps.pcName });
         return { ok: true, rev: w.rev };
       }
-      // Overwrite: the host's current version goes to the trash first (a crash between the two loses nothing).
+      // Overwrite replaces the version the window showed (should-fix 3): a newer one is a new conflict, before any write.
       const cur = await store.read(path);
+      if (cur.rev !== c.theirsRev) {
+        cachePut(lib.id, path, cur.bytes, cur.rev, cur.pc);
+        return stale(cur.rev, cur.pc);
+      }
+      // The host's current version goes to the trash first (a crash between the two loses nothing).
       const taken: string[] = [];
       for (let n = 0; ; n++) {
         const t = trashPathFor(path, now(), taken);
@@ -623,11 +757,11 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
         }
       }
       const bytes = enc.encode(entry.body);
-      const w = await store.write(path, bytes, { baseRev: cur.rev });
+      const w = await store.write(path, bytes, { baseRev: c.theirsRev });
       if (!w.ok) return stale(w.serverRev, w.pc);
       cachePut(lib.id, path, bytes, w.rev, deps.pcName);
       setBase(lib.id, path, w.rev, entry.body);
-      await settle(lib, path, entry);
+      await settle(lib, path, entry, { rebaseTo: w.rev });
       return { ok: true, rev: w.rev };
     } catch (err) {
       failed(err);
@@ -651,6 +785,10 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     },
     conflict: conflictRequest,
     resolve,
+    async guard(library, path) {
+      const lib = (await refreshLibs()).find((l) => l.id === library);
+      if (lib) await busy(lib, normPath(path));
+    },
     close() {
       closed = true;
       if (timer) clearInterval(timer);

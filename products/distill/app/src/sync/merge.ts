@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T8: the three-way merge behind the conflict window's Merge… step (test/T8-CONTRACT.md "src/sync/merge.ts").
 // PLAN.md allows `diff-match-patch` or `node-diff3`; Run 1 uses this small in-house line diff3 instead (no new dependency,
-// ISSUES row): a Myers line diff of each side against the base, hunks of the two sides grouped where they touch the same
-// base lines or insert at the same point (an overlap), everything else applied. Lines keep their own endings, so CRLF
+// ISSUES row): a Myers line diff of each side against the base, hunks of the two sides grouped where they touch (share a
+// base line or meet with no unchanged line between: an overlap, Planner choice b), everything else applied. Lines keep their own endings, so CRLF
 // text stays CRLF and a missing final newline stays as the winning side had it. The front matter's `updated` line is
 // never a change: the later value wins before the diff (A).
 export type MergePick = "mine" | "theirs" | "both";
@@ -175,7 +175,9 @@ export function merge3(base: string | null, mine: string, theirs: string): Merge
     const mh = diffLines(B, M, "mine");
     const th = diffLines(B, T, "theirs");
     const all = [...mh, ...th].sort((a, b) => a.b0 - b.b0 || a.b1 - b.b1);
-    const touches = (a: Hunk, b: Hunk) => (a.b0 < b.b1 && b.b0 < a.b1) || (a.b0 === a.b1 && b.b0 === b.b1 && a.b0 === b.b0);
+    // Planner (A), choice (b): hunks that share a base line or merely touch overlap: edits on neighbouring lines, an insert
+    // at the start or end of the other side's change, two inserts at one point. One unchanged base line keeps them apart.
+    const touches = (a: Hunk, b: Hunk) => a.b0 <= b.b1 && b.b0 <= a.b1;
     // Clusters: hunks joined (transitively) where hunks of the two sides touch.
     const clusters: Hunk[][] = [];
     for (const h of all) {

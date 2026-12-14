@@ -2,7 +2,8 @@
 // T8: the in-app stand-in for Jolt's conflict window (design screen 7, Conflict.dc.html; ISSUES 8). A modal dialog over
 // the page with two steps: pick (both versions side by side, Save as a copy, Merge…, Overwrite) and merge (the
 // non-overlapping changes already in, a choice per overlap). It only answers; the app applies the choice
-// (src/sync/controller.ts). Escape and the close button answer null: nothing is written.
+// (src/sync/controller.ts). Escape and the close button answer null: nothing is written. When the note is missing on the
+// host (`theirs: null`, round 2 choice a) only Save as a copy can be chosen.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { diffLines, merge3, splitLines, type MergePick } from "./merge";
 import type { ConflictRequest, ConflictResolution } from "./types";
@@ -14,12 +15,15 @@ interface Props {
 
 /** Each line of a side, and whether it changed against the base (an overlapping change in its own colour). */
 function markedLines(req: ConflictRequest, side: "mine" | "theirs"): { text: string; kind: "same" | "change" | "overlap" }[] {
-  const lines = splitLines(side === "mine" ? req.mine : req.theirs);
+  const theirs = req.theirs ?? "";
+  const lines = splitLines(side === "mine" ? req.mine : theirs);
+  if (req.theirs === null) return lines.map((text) => ({ text, kind: "same" as const }));
   if (req.base === null) return lines.map((text) => ({ text, kind: "overlap" as const }));
   const base = splitLines(req.base);
   const own = diffLines(base, lines, side);
-  const other = diffLines(base, splitLines(side === "mine" ? req.theirs : req.mine), side === "mine" ? "theirs" : "mine");
-  const touches = (a: { b0: number; b1: number }, b: { b0: number; b1: number }) => (a.b0 < b.b1 && b.b0 < a.b1) || (a.b0 === a.b1 && b.b0 === b.b1 && a.b0 === b.b0);
+  const other = diffLines(base, splitLines(side === "mine" ? theirs : req.mine), side === "mine" ? "theirs" : "mine");
+  // As merge3 (Planner choice b): changes that touch (neighbouring lines, an insert at the other's edge) overlap.
+  const touches = (a: { b0: number; b1: number }, b: { b0: number; b1: number }) => a.b0 <= b.b1 && b.b0 <= a.b1;
   const out = lines.map((text) => ({ text, kind: "same" as "same" | "change" | "overlap" }));
   for (const h of own) {
     const kind = other.some((o) => touches(h, o)) ? "overlap" : "change";
@@ -57,7 +61,8 @@ function headingBefore(text: string): string | null {
 
 export function ConflictWindow({ req, answer }: Props) {
   const [step, setStep] = useState<"pick" | "merge">("pick");
-  const result = useMemo(() => merge3(req.base, req.mine, req.theirs), [req]);
+  const missing = req.theirs === null;
+  const result = useMemo(() => merge3(req.base, req.mine, req.theirs ?? req.mine), [req]);
   const [picks, setPicks] = useState<MergePick[]>(() => Array.from({ length: result.overlaps }, () => "theirs" as MergePick));
   const box = useRef<HTMLDivElement>(null);
 
@@ -107,7 +112,7 @@ export function ConflictWindow({ req, answer }: Props) {
           </span>
           <span className="grow" />
           <span className="cw-revs" data-testid="conflict-revs">
-            base rev {req.baseRev} · server rev {req.theirsRev}
+            base rev {req.baseRev} · server rev {missing ? "none" : req.theirsRev}
           </span>
         </div>
         {step === "pick" ? (
@@ -121,23 +126,29 @@ export function ConflictWindow({ req, answer }: Props) {
               </div>
               <div className="cw-col">
                 <div className="cw-head" data-testid="conflict-theirs">
-                  <b>Netting · from {req.theirsPC}</b> <span className="cw-hint">· rev {req.theirsRev}</span>
+                  <b>Netting · {missing ? "not on the host" : `from ${req.theirsPC}`}</b> {missing ? null : <span className="cw-hint">· rev {req.theirsRev}</span>}
                 </div>
-                <Version req={req} side="theirs" />
+                {missing ? (
+                  <div className="cw-missing" data-testid="conflict-host-missing">
+                    This note was moved or deleted on the Netting host, so your changes could not be saved to it. Save your version as a copy to keep it; Merge and Overwrite need the host's version.
+                  </div>
+                ) : (
+                  <Version req={req} side="theirs" />
+                )}
               </div>
             </div>
             <div className="cw-foot" data-testid="conflict-footer">
               <span className="cw-summary" data-testid="conflict-summary">
-                {summary}
+                {missing ? "Only a copy can keep your version" : summary}
               </span>
               <span className="grow" />
               <button type="button" className="cw-btn" data-testid="conflict-copy" onClick={() => answer({ choice: "copy", copyPath: req.suggestedCopyPath })}>
                 Save as a copy
               </button>
-              <button type="button" className="cw-btn primary" data-testid="conflict-merge" onClick={() => setStep("merge")}>
+              <button type="button" className="cw-btn primary" data-testid="conflict-merge" disabled={missing} onClick={() => !missing && setStep("merge")}>
                 Merge…
               </button>
-              <button type="button" className="cw-btn danger" data-testid="conflict-overwrite" onClick={() => answer({ choice: "overwrite" })}>
+              <button type="button" className="cw-btn danger" data-testid="conflict-overwrite" disabled={missing} onClick={() => !missing && answer({ choice: "overwrite" })}>
                 Overwrite
               </button>
             </div>

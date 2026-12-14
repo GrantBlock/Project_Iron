@@ -47,7 +47,10 @@ const subId = z.string().min(1).max(100);
 export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   const { fs, ipcMain } = deps;
   const libraries = createLibraries({ fs, settingsDir: deps.settingsDir });
-  const pcName = deps.pcName || hostname() || "unknown";
+  // Sent as the header X-Distill-PC: a name a header can carry, else "unknown" (review r1 nit 3; a host name with
+  // characters above U+00FF would make every request throw).
+  const headerSafe = (n: string | undefined) => (n && /^[A-Za-z0-9 ._-]{1,64}$/.test(n) ? n : undefined);
+  const pcName = headerSafe(deps.pcName) ?? headerSafe(hostname()) ?? "unknown";
   const stores = new Map<string, { root: string; scope: "local" | "shared"; store: Store; synced: Store }>();
   const watchers = new Map<string, { w: Watcher; sender: WebContents }>();
 
@@ -183,6 +186,9 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     if (!/\.md$/i.test(p) || !/\.md$/i.test(q)) throw new StoreError("bad-path", q);
     const src = await entryFor(a);
     const dst = await entryFor(b);
+    // A Shared note with an open conflict or a queued write stays where it is (review r1 should-fix 2).
+    if (src.scope === "shared" && deps.netting) await sync.guard(a, p);
+    if (dst.scope === "shared" && deps.netting) await sync.guard(b, q);
     if (a === b) return src.store.move(p, q);
     return transferNote(src.store, p, dst.store, q, { source: src.scope === "local" ? "trash" : "set-aside" });
   });

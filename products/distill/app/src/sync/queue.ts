@@ -13,6 +13,14 @@ export interface WriteQueue {
   get(path: string): Promise<QueuedWrite | null>;
   remove(id: string): Promise<void>;
   bumpAttempts(id: string): Promise<void>;
+  /** The body of the entry queued for `path` becomes `body` (its baseRev stays); null when there is none (nothing is added). */
+  replaceBody(path: string, body: string): Promise<QueuedWrite | null>;
+  /**
+   * After the host took `sentBody` for entry `id` (review r1 must-fix 1): the entry is removed only if its body is still
+   * `sentBody`. If a newer body replaced it meanwhile, it stays queued; with `rebaseTo` its baseRev becomes that revision
+   * (the one the host accepted). One step of the queue's own order, so no `add` can fall between the check and the change.
+   */
+  settle(id: string, sentBody: string, rebaseTo?: string): Promise<"removed" | "kept" | "gone">;
 }
 
 const ENTRY = /^([0-9A-Za-z_-]+)\.json$/;
@@ -77,6 +85,16 @@ export function createQueue(deps: { fs: typeof import("node:fs"); dir: string; n
     return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   };
 
+  const unlink = (id: string) => {
+    if (!/^[0-9A-Za-z_-]+$/.test(id)) return;
+    try {
+      fs.unlinkSync(join(dir, `${id}.json`));
+      fsyncDir();
+    } catch {
+      /* already gone */
+    }
+  };
+
   return {
     add: (input) =>
       serial(() => {
@@ -87,15 +105,25 @@ export function createQueue(deps: { fs: typeof import("node:fs"); dir: string; n
       }),
     list: () => serial(() => readAll()),
     get: (path) => serial(() => readAll().find((w) => w.path === path) ?? null),
-    remove: (id) =>
+    remove: (id) => serial(() => unlink(id)),
+    replaceBody: (path, body) =>
       serial(() => {
-        if (!/^[0-9A-Za-z_-]+$/.test(id)) return;
-        try {
-          fs.unlinkSync(join(dir, `${id}.json`));
-          fsyncDir();
-        } catch {
-          /* already gone */
+        const old = readAll().find((w) => w.path === path);
+        if (!old) return null;
+        const w = { ...old, body };
+        writeEntry(w);
+        return w;
+      }),
+    settle: (id, sentBody, rebaseTo) =>
+      serial(() => {
+        const w = readAll().find((x) => x.id === id);
+        if (!w) return "gone" as const;
+        if (w.body === sentBody) {
+          unlink(id);
+          return "removed" as const;
         }
+        if (rebaseTo !== undefined && w.baseRev !== rebaseTo) writeEntry({ ...w, baseRev: rebaseTo });
+        return "kept" as const;
       }),
     bumpAttempts: (id) =>
       serial(() => {
