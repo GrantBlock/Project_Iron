@@ -14,6 +14,9 @@ import { createDevices, migrateDevices } from "./devices/registry";
 import { createClips, migrateClips } from "./clips/clips";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
+import { createRemoteModule, migratePorts } from "./remote/index";
+import type { WebsockifyAdapter } from "./remote/websockify";
+import type { PortsAdapter } from "./remote/ports";
 
 export interface CoreOptions {
   dataDir: string;
@@ -23,7 +26,7 @@ export interface CoreOptions {
   testHook?: boolean;
   /** With testHook: create an admin user and bootstrap device; GET /__netting/bootstrap returns its token. */
   bootstrapAdmin?: boolean;
-  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter };
+  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter; websockify?: WebsockifyAdapter; ports?: PortsAdapter };
   /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
   aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
@@ -33,6 +36,10 @@ export interface CoreOptions {
   eventRetention?: { maxEvents?: number };
   /** NT06: each user's Shared quota in bytes (default 50 GiB (A)). */
   defaultQuotaBytes?: number;
+  /** NT11: public host for `<id>.ports.<publicHost>` (placeholder [netting-host]). */
+  publicHost?: string;
+  /** NT11: ticker for idle stop and port probes (default 1000 ms). */
+  tickMs?: number;
 }
 
 export interface Core {
@@ -69,7 +76,7 @@ export function createCore(opts: CoreOptions): Core {
   const devices = createDevices({ db: getDb, clock, headscale, publish: (e) => events.publish(e) });
   const identity = createIdentity({
     db: getDb, clock, headscale,
-    onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
+    onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); remote.onRevoke(deviceId); },
   });
   identity.register(app);
   createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
@@ -82,6 +89,11 @@ export function createCore(opts: CoreOptions): Core {
   });
   files.register(app);
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
+  const remote = createRemoteModule({
+    db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a),
+    websockify: opts.adapters?.websockify, ports: opts.adapters?.ports, publicHost: opts.publicHost, tickMs: opts.tickMs,
+  });
+  remote.register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -114,6 +126,7 @@ export function createCore(opts: CoreOptions): Core {
       migrate(db);
       migrateDevices(db);
       migrateClips(db);
+      migratePorts(db);
       ensureAiTables(db);
       files.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
