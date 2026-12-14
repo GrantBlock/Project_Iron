@@ -95,7 +95,7 @@ test("the window icon is electron/icons/icon.png (icon.ico on Windows), a copy o
   }
 });
 
-test("with DISTILL_E2E=1 and not packaged, the main-process hook exists and has only windowIcon", async () => {
+test("with DISTILL_E2E=1 and not packaged, the main-process hook exists and has only windowIcon and sync", async () => {
   const { app, close } = await launch();
   try {
     const hook = await app.evaluate(({ app: a }) => ({
@@ -103,7 +103,7 @@ test("with DISTILL_E2E=1 and not packaged, the main-process hook exists and has 
       keys: Object.keys((globalThis as unknown as { __distillMain?: object }).__distillMain ?? {}).sort(),
     }));
     expect(hook.packaged).toBe(false);
-    expect(hook.keys).toEqual(["windowIcon"]);
+    expect(hook.keys).toEqual(["sync", "windowIcon"]);
   } finally {
     await close();
   }

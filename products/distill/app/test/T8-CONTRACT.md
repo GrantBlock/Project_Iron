@@ -170,5 +170,8 @@ export function createFakeJolt(): FakeJolt
 8. The window is in-app, one dialog with three steps; no result step.
 9. Local libraries and bridges without `sync` keep the T5 banner (so no T3 to T6 test changes). Grant may want Local conflicts in the window too (SPEC "External edits" says so): a later change, with a test change.
 
+## Planner-approved test change (ISSUES 56)
+`e2e-electron/t1-electron.spec.ts`, "main-process hook exists and has only ...": `Object.keys(__distillMain).sort()` was `["windowIcon"]`, now `["sync", "windowIcon"]` (no other hooks exposed). `sync` must be an ordinary enumerable key of `__distillMain` (not hidden as non-enumerable). Lydia, Planner-approved; Grant to confirm. The test is red until the app does this.
+
 ## Not covered (left to later tasks or the Coder)
 The copy of a note's new `.assets/` files on "Save as a copy"; the real Jolt call and its Agent; the Trash dialog listing the overwritten version; creating a new Shared note while offline; renaming, moving or deleting a Shared note offline; live co-editing; more than two PCs at once beyond `pc-3` as a named writer; `fsync` and re-hash of the Local write (ISSUES 24, a Local-store change); the status bar's T14 wording.
