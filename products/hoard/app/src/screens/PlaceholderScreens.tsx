@@ -1,7 +1,6 @@
 import { EmptyState } from "../components/EmptyState";
-import { Icon } from "../components/Icon";
 
-// Empty states for the tabs and Settings until their tasks build them.
+// Empty states for the tabs until their tasks build them.
 
 export function JoltScreen() {
   return (
@@ -28,20 +27,6 @@ export function PortsScreen() {
     <section className="screen" data-testid="screen-ports" aria-label="Ports">
       <EmptyState icon="port" title="Ports">
         Mobile ports from your computers show here once this phone is paired with Netting.
-      </EmptyState>
-    </section>
-  );
-}
-
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
-  return (
-    <section className="screen" data-testid="screen-settings" aria-label="Settings">
-      <button type="button" className="back-button" onClick={onBack}>
-        <Icon name="back" size={20} strokeWidth={2} />
-        <span>Back</span>
-      </button>
-      <EmptyState icon="person" title="Settings">
-        Server, device name, cache and theme settings arrive in a later build.
       </EmptyState>
     </section>
   );

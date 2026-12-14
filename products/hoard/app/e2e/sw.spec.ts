@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openApp, tid } from "./helpers";
+import { openPaired } from "./helpers/pair";
 
 // H1 ticket Build 5 / run rule: the service worker precaches the shell, never caches /api/ or /__fake/, and the shell opens offline.
 
@@ -14,7 +15,7 @@ const cachedUrls = (page: import("@playwright/test").Page) =>
   });
 
 test("service worker precaches the shell, never /api/ or /__fake/, and the shell opens offline", async ({ page, context, baseURL }) => {
-  await openApp(page);
+  await openPaired(page); // H3: pair first
   // Wait for the worker to take control of this page (skipWaiting + clients.claim).
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;

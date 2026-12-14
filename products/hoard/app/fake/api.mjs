@@ -1,10 +1,12 @@
 // The /api/v1 pipeline of the fake: log -> armed faults -> auth -> idempotency -> route.
 // - Log: every /api/v1 request (method, path + query, lower-case headers as received, status or null if dropped).
+// - Connection state (/__fake/connection): no-tailnet drops every socket, server-down answers 503, ca-untrusted drops
+//   an unauthenticated GET /health (stands in for a TLS failure).
 // - Faults (/__fake/fail, drop, respond) come before auth. A 401 or 403 (forced or not) counts as an auth failure.
 // - Auth: `Authorization: Bearer <token>`; GET /health and POST /devices/pair need none.
 // - Idempotency: every POST needs Idempotency-Key (400 otherwise); a PUT may carry one. The first response for
 //   (method, path, key) is stored if it is a 2xx (a 4xx is never pinned to a key: the client may fix the cause and
-//   retry with the same key, review r1); a repeat gets it again with `Idempotent-Replay: true` and changes nothing.
+//   retry with the same key, review r1); PATCH too (H3). A repeat gets it again with `Idempotent-Replay: true` and changes nothing.
 //   The check comes before If-Match, so a replayed PUT with a now-stale etag still gets its stored 200.
 import { failCode, takeFault } from "./faults.mjs";
 import { sendError, sendJson } from "./http.mjs";
@@ -33,6 +35,17 @@ export async function handleApi(ctx, route, req, res, url) {
     if (status === 401 || status === 403) rt.authFailures += 1;
     return writeHead(status, ...rest);
   };
+
+  // H3 connection states (POST /__fake/connection), before faults and auth.
+  const conn = rt.connection;
+  if (conn === "no-tailnet" || (conn === "ca-untrusted" && url.pathname === "/api/v1/health" && !req.headers.authorization)) {
+    req.socket.destroy();
+    return;
+  }
+  if (conn === "server-down") {
+    sendError(res, 503, "server_down", "Netting is not answering (forced by the fake)");
+    return;
+  }
 
   const fault = takeFault(state, method, url.pathname);
   if (fault?.type === "respond") {
@@ -65,7 +78,7 @@ export async function handleApi(ctx, route, req, res, url) {
     sendError(res, 400, "idempotency_key_required", "every POST needs an Idempotency-Key header");
     return;
   }
-  const idemKey = key && (method === "POST" || method === "PUT") ? `${method} ${url.pathname} ${key}` : null;
+  const idemKey = key && (method === "POST" || method === "PUT" || method === "PATCH") ? `${method} ${url.pathname} ${key}` : null;
   const drop = () => res.destroy();
 
   if (idemKey && rt.idem.has(idemKey)) {

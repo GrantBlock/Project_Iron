@@ -13,6 +13,8 @@ export default defineConfig({
   outputDir: "test-results",
   timeout: 60_000,
   reporter: "list",
+  // H3: every spec shares one fake whose state (pairing, revoke, connection mode) is global, so specs run one at a time.
+  workers: 1,
   use: {
     baseURL: `http://localhost:${port}`,
     trace: "off",

@@ -21,6 +21,9 @@ type RequestBase = {
   idempotencyKey?: string;
   retries?: number;
   signal?: AbortSignal;
+  /** false: an open endpoint (GET /health, POST /devices/pair) sent without the token, also while unpaired or
+   *  revoked; a 401/403 answer is still never retried but does not fire `revoked` (H3). Default true. */
+  auth?: boolean;
 };
 
 /** Every call says how its 2xx answer is checked: a zod `schema` for JSON (always validated, review r1), or
@@ -115,9 +118,10 @@ export function createCore(o: {
       const method = (r.method ?? "GET").toUpperCase();
       const retries = r.retries ?? o.retries;
       const key = r.idempotencyKey ?? (method === "POST" ? core.newKey() : undefined);
+      const auth = r.auth !== false;
       for (let attempt = 0; ; attempt++) {
-        core.guard();
-        const headers: Record<string, string> = { ...(r.headers ?? {}), ...core.authHeaders() };
+        if (auth) core.guard();
+        const headers: Record<string, string> = { ...(r.headers ?? {}), ...(auth ? core.authHeaders() : {}) };
         if (key) headers["idempotency-key"] = key;
         let body: BodyInit | undefined;
         if (r.body instanceof Uint8Array) {
@@ -148,7 +152,7 @@ export function createCore(o: {
           wait = retryAfterMs(res);
           failure = await toError(res);
           if (res.status === 401 || res.status === 403) {
-            core.authFailed(res.status);
+            if (auth) core.authFailed(res.status);
             throw failure;
           }
           if (!RETRY_STATUS.has(res.status)) throw failure;

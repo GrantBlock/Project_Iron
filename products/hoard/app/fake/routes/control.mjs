@@ -5,6 +5,8 @@
 //   POST /__fake/drop { match?, when?, times? }            cut the socket: before | mid-body | after-apply
 //   POST /__fake/respond { match, status?, body, times? }  canned answer (string -> text/html, else JSON)
 //   POST /__fake/revoke                                    the default token now gets 401
+//   POST /__fake/pairing-code { ttlS?, code? } -> { code, payload, expiresAt }   a single-use code (default 10 min)
+//   POST /__fake/connection { state }                      online | relayed | no-tailnet | server-down | ca-untrusted
 //   GET  /__fake/log | /__fake/auth | /__fake/effects | /__fake/uploads/{id}
 //   POST /__fake/events { type, data } -> { id }           POST /__fake/events/drop    POST /__fake/events/config { overlap? }
 // `match` is "METHOD /api/v1/path", `*` = one segment; omitted = any /api/v1 request.
@@ -14,6 +16,8 @@ import { freshState, patchState } from "../state.mjs";
 import { appendEvent, closeStreams } from "./events.mjs";
 import { uploadView } from "./uploads.mjs";
 
+const CONNECTION = new Set(["online", "relayed", "no-tailnet", "server-down", "ca-untrusted"]);
+const DEFAULT_TTL_S = 600;
 const WHEN = new Set(["before", "mid-body", "after-apply"]);
 const timesOf = (b) => (b.times === undefined ? 1 : b.times);
 
@@ -70,6 +74,33 @@ export const controlRoutes = [
     path: "/__fake/revoke",
     handle: ({ state, json }) => {
       state.rt.revoked = true;
+      json(200, { ok: true });
+    },
+  },
+  {
+    method: "POST",
+    path: "/__fake/pairing-code",
+    handle: async ({ state, req, json, body }) => {
+      const b = (await body()) ?? {};
+      const ttlS = b.ttlS === undefined ? DEFAULT_TTL_S : Number(b.ttlS);
+      if (!Number.isFinite(ttlS)) throw httpError(400, "bad_request", "ttlS must be a number");
+      if (b.code !== undefined && (typeof b.code !== "string" || !/^[\w-]+$/.test(b.code))) {
+        throw httpError(400, "bad_request", "code must be letters, digits, - or _");
+      }
+      const code = b.code ?? `PAIR-${(++state.rt.seq).toString(36).toUpperCase().padStart(4, "0")}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const expiresAt = Date.now() + ttlS * 1000;
+      state.rt.codes.set(code, { expiresAt, used: false });
+      const origin = `http://${req.headers.host ?? "localhost"}`;
+      json(200, { code, payload: `hoard-pair:v1:${origin}:${code}`, expiresAt: new Date(expiresAt).toISOString() });
+    },
+  },
+  {
+    method: "POST",
+    path: "/__fake/connection",
+    handle: async ({ state, json, body }) => {
+      const b = (await body()) ?? {};
+      if (!CONNECTION.has(b.state)) throw httpError(400, "bad_request", `state must be one of ${[...CONNECTION].join(", ")}`);
+      state.rt.connection = b.state;
       json(200, { ok: true });
     },
   },

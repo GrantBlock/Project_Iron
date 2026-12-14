@@ -3,7 +3,8 @@ import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openApp, tid } from "./helpers";
+import { tid } from "./helpers";
+import { openPaired } from "./helpers/pair";
 
 // H1 reference step (@ref): screenshots of the design board and of the app's Home at 402x874 into reports/H1/, and a check
 // that the app's shell is in the same order: header, heading, cards, composer, tab bar. No pixel diff (A).
@@ -50,7 +51,7 @@ test("@ref design board Home and app Home at 402x874, same structure order", asy
   await page.screenshot({ path: join(OUT_DIR, "Home-design-402x874.png") });
 
   // 2. the app
-  await openApp(page);
+  await openPaired(page); // H3
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(OUT_DIR, "Home-app-402x874.png") });
   expect(existsSync(join(OUT_DIR, "Home-design-402x874.png"))).toBe(true);

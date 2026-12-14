@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { MARK_PATHS, TABS, gotoTab, hoardState, openApp, tid } from "./helpers";
+import { openPaired } from "./helpers/pair";
 
 // H1 acceptance at 390x844 and 360x800 (projects in playwright.config.ts). Selectors: TEST-CONTRACT.md.
 
 test.describe("shell", () => {
-  test.beforeEach(async ({ page }) => openApp(page));
+  test.beforeEach(async ({ page }) => openPaired(page)); // H3: the app starts unpaired (S0)
 
   test("header: mark, HOARD, status dot, avatar", async ({ page }) => {
     const h = tid(page, "mobile-header");
@@ -84,7 +85,7 @@ test.describe("shell", () => {
     expect(typeof s.route).toBe("string");
     expect(s.tab).toBe("home");
     expect(["dark", "light"]).toContain(s.theme);
-    expect(s.connection).toBe("unknown");
+    expect(s.connection).toBe("online"); // paired (H3)
   });
 
   test("dark by default; light when the system prefers light", async ({ page }) => {
