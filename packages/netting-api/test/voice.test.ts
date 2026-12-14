@@ -8,6 +8,7 @@ import * as api from "../src/index";
 import { REQUIRED_ENDPOINTS } from "./endpoints";
 
 type Schema = { safeParse: (v: unknown) => { success: boolean } };
+const ISO = "2026-12-14T10:00:00.000Z";
 const S = api as unknown as Record<string, Schema>;
 const ok = (n: string, v: unknown) => S[n].safeParse(v).success;
 import { voiceFx } from "./voiceFixtures";

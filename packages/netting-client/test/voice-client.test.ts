@@ -20,7 +20,7 @@ const session = (o: Record<string, unknown> = {}) => ({ id: "vs-1", kind: "talkt
 
 /** A fake server keyed by "METHOD /path" (relative to /api/v1). Keeps the session so mode/end persist. */
 function fakeServer(fail: Record<string, Response> = {}) {
-  let s = session();
+  let s: Record<string, unknown> = session();
   const handler = (c: Call): Response => {
     const path = new URL(c.url).pathname.replace(/^\/api\/v1/, "");
     const key = `${c.method} ${path}`;
