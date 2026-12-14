@@ -3,8 +3,8 @@
 | Task | State | Notes |
 |---|---|---|
 | NT01 Scaffold core, agent, app; SQLite; SPDX; test hook | Done 2026-12-14 | Done (11:31Z): Vitest 12/12 (core 6, agent 1, app 2, SPDX 3), `pnpm build` green (tsc + vite); pnpm workspace, Fastify core on loopback with `node:sqlite` `meta` table, health, test hook off by default; Agent on 127.0.0.1:3800 with status; React shell + pure Electron window options (Electron not installed, A); review 1 round PASS; nits to ISSUES 6. |
-| NT02 `netting-api` (OpenAPI 3.1 + zod) + `netting-client`; per-app contract suites | Not started | Must |
-| NT03 Identity: users, pairing, device tokens, scopes, revoke | Not started | Must |
+| NT02 `netting-api` (OpenAPI 3.1 + zod) + `netting-client`; per-app contract suites | Done 2026-12-14 | Done (11:55Z): Vitest 559 after merging NT03 (netting-api 460: schemas, OpenAPI 3.1 with 111 operations, 8 per-app "Now" contract suites; netting-client 48), build green; `@netting/api` (zod, `endpoints` table, `openapi.yaml`) and DOM-free `@netting/client` (Bearer, 401/403 never retried + `revoked`, token redacted, Idempotency-Key, If-Match → `ConflictError`, SSE Last-Event-ID, equal-jitter 1→60 s) at repo root `packages/`, started from Hoard's draft (Hoard's folder untouched); review 1 round PASS; ISSUES 7, 9. |
+| NT03 Identity: users, pairing, device tokens, scopes, revoke | Done 2026-12-14 | Done (11:50Z): Vitest 51 (39 NT03), build green; users and roles, single-use 10-min pairing codes, 256-bit device tokens stored as SHA-256 only, scopes per kind, auth before routing (only `/health`, `POST /devices/pair` public), 403 on missing scope, 429 after 5 wrong codes, revoke → 401 at once + Headscale node expiry (fake adapter); NT01 nits fixed (no `dataDir` in state, hook refused off loopback); review 1 round PASS; nits ISSUES 8. |
 | NT04 Device registry: Headscale adapter, agent link, figures, roots, relayed browsing | Not started | Must |
 | NT05 Event feed: SSE topics, Last-Event-ID | Not started | Must |
 | NT06 Shared store: files, If-Match/412, versions, Trash, uploads, quota, export stub | Not started | Must |
