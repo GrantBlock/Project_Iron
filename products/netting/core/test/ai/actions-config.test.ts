@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { describe, it, expect, afterEach } from "vitest";
 import { startAi, closeEnvs, ACTIONS, configure, claudeCfg, localCfg, FAKE_KEY_A, dataDirBytes } from "./helpers";
 
 afterEach(closeEnvs);

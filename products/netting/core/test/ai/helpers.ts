@@ -4,9 +4,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCore } from "../../src/server";
-import { closeAll as closeCores, addUser, pairDevice, fakeHeadscale, fakeClock, type Env } from "../identity/helpers";
+import { closeAll, addUser, pairDevice, fakeHeadscale, fakeClock, type Env } from "../identity/helpers";
 
-export { closeCores as closeAll, addUser, pairDevice, dataDirBytes } from "../identity/helpers";
+export { closeAll, addUser, pairDevice, dataDirBytes } from "../identity/helpers";
 export const ACTIONS = [
   "frag.ask", "distill.summarize", "distill.extract-actions", "distill.condense-frag",
   "distill.suggest-title-tags", "distill.selection", "voice.extract-issues", "voice.turn",
@@ -88,7 +88,7 @@ export async function startAi(o: { dataDir?: string } = {}): Promise<AiEnv> {
   return env;
 }
 const closers: Array<() => Promise<void>> = [];
-export async function closeEnvs() { while (closers.length) await closers.pop()!(); await closeCores(); }
+export async function closeEnvs() { while (closers.length) await closers.pop()!(); await closeAll(); }
 
 export const FAKE_KEY_A = "test-key-not-real-A";
 export const FAKE_KEY_B = "test-key-not-real-B";
