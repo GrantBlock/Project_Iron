@@ -30,7 +30,12 @@ Updated 2026-12-11 by the Planner (Claude) with Grant. **Pre-run. Nothing built.
 - **Item 2, Distill mount:** same origin, no sandbox **approved**; Distill T13 uses only its own storage keys. **Next-run ticket:** the Distill frame gets `allow="microphone"` when Distill audio (Distill T16) lands.
 - **Item 5, accent contrast:** keep `#9A7420`, white on gold only for large or bold labels.
 - **Item 6, photos:** keep: HEIC uploaded as is with the visible notice; JPEG/PNG/WebP stripped, fail-closed.
-- **Still open (defaults stay (A)):** item 3 contract additions, item 4 Netting core items, item 7 behaviour defaults, item 8 audio clip cap, item 9 Home design vs spec, item 10 test edits.
+- **Answered by voice (ElevenLabs Q&A call, 2026-12-14):**
+  - Item 7, behaviour defaults: **approved** as built.
+  - Item 8, audio clip cap: **5 minutes** (next-run ticket H14).
+  - Items 3 and 4, contract additions and the Netting core items: **approved** as a contract-review ticket for Netting core (`products/netting/tickets/NT17.md`).
+  - Item 9, Home: **follow the design board** (four cards, Scatter tab), not the spec (next-run ticket H15; where Open a port and Notes in Distill go is asked there).
+  - Item 10 and the remaining (A) rows: **approved** as a set, including the Planner-accepted test edits (ISSUES 8, 11, 16, 17, 18, 25, 26, 41, 45, 46, 48, 51, 53).
 
 ### Next 3 tasks (suggested, Draft (not yet approved by Grant))
 1. Netting core implements `products/hoard/packages/netting-api` (contract review with the Jolt, Frag, Shatter and Distill teams), the CA, the port proxy and the device list; then point Hoard at the real host.

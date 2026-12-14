@@ -26,6 +26,15 @@ Last full run on `burst/run` itself (after the B13 merge, Planner check): Vitest
 10. **Still to do for Burst:** a `pnpm ref` harness with agreed reference shots (ISSUES 23); the prototype's Week planner/Action list/Year boards are beyond SPEC's views (ISSUES 5); real Netting core endpoints, ingestion adapters, Radicale, port `[burst-port]` (O11).
 
 
+### Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
+
+- **B13:** approved. **B13 follow-ups** (sticky lane headers, initials on narrow blocks): leave unbuilt.
+- **Port (O11):** Grant: "use the next port" after Shatter's 3600. The voice agent offered 3700 and Grant agreed, but **3700 is Frag's host port** (Frag D15) and 3800/3810 are the Jolt Agent and core placeholders. Not recorded as a number; open for Grant to confirm the next free port.
+- **Conflict rules (O7, ISSUES 9, 21):** approved as built (5 h window, 180 run-minutes, heavy = Iron and Claude Code runs, business-hours info on Frag and Netting runs). **Hook:** end a run on **SessionEnd**, not Stop (next-run ticket B14).
+- **Libraries:** the in-house cron/RRULE, CalDAV and WebSocket versions are approved. **Fonts:** ship local Geist font files (next-run ticket B15).
+- **Views, contract drafts, GitHub links and the Planner-approved test changes (ISSUES 4, 10, 12–20, 22, 24):** approved as a set.
+- **Still open:** the exact port; `pnpm ref` harness (ISSUES 23); prototype boards beyond SPEC (ISSUES 5).
+
 ### Board (approved 2026-12-12; status after Run 1 session 1)
 
 Run 1 = **view-only** Burst against a Netting API contract + fake Netting server (SPEC "Run 1 scope vs later"). B01–B08 are must-haves; B09–B10 are stretch; B12 always runs last.
