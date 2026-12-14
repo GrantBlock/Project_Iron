@@ -56,7 +56,7 @@ test("clicking an item selects one of its runs", async ({ page }) => {
   const n = await items.count();
   expect(n).toBeGreaterThan(0);
   for (const rule of [...new Set(conflicts.map((c) => c.rule))]) {
-    const item = items.filter({ has: page.locator(":scope") }).locator(`xpath=self::*[@data-rule="${rule}"]`).first();
+    const item = page.locator(`[data-testid="conflicts-list"] [data-testid="conflict-item"][data-rule="${rule}"]`).first();
     await item.click();
     const sel = (await state(page)).selectedRunId as string;
     const ok = conflicts.filter((c) => c.rule === rule).some((c) => c.runIds.includes(sel));
