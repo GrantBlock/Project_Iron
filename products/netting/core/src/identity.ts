@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { HeadscaleAdapter } from "./adapters/headscale";
+import { safeEqualHash, BoundedMap, BRUTE_MAX_ENTRIES } from "./security";
 
 export const SCOPES = [
   "status", "files:read", "files:write", "clips", "sessions", "ai", "voice", "schedules", "remote", "ports", "admin",
@@ -100,11 +101,12 @@ export interface IdentityDeps {
 }
 
 /** Paths reachable without a token. Everything else under /api/v1 needs one (checked before routing). */
-const PUBLIC = new Set(["GET /api/v1/health", "POST /api/v1/devices/pair"]);
+const PUBLIC = new Set(["GET /api/v1/health", "HEAD /api/v1/health", "POST /api/v1/devices/pair"]);
 
 export function createIdentity(deps: IdentityDeps) {
   const iso = () => new Date(deps.clock.now()).toISOString();
-  const fails = new Map<string, { n: number; first: number }>(); // brute force, real time (SPEC 6)
+  // brute force, real time (SPEC 6); keyed by socket address (trustProxy off), bounded (NT15)
+  const fails = new BoundedMap<string, { n: number; first: number }>(BRUTE_MAX_ENTRIES);
 
   function insertDevice(userId: string, o: { name: string; kind: DeviceKind; os: string; headscaleNodeId?: string; scopes: Scope[] }) {
     const db = deps.db();
@@ -139,15 +141,23 @@ export function createIdentity(deps: IdentityDeps) {
     if (!m) throw unauthorized();
     const db = deps.db();
     const hash = sha256hex(m[1]);
-    const row = db.prepare(`SELECT t.id AS token_id, d.* FROM device_tokens t JOIN devices d ON d.id = t.device_id
-      WHERE t.token_hash = ? AND t.revoked_at IS NULL AND d.revoked_at IS NULL`).get(hash) as (DeviceRow & { token_id: string }) | undefined;
-    if (!row) throw unauthorized();
+    const row = db.prepare(`SELECT t.id AS token_id, t.token_hash AS token_hash, d.* FROM device_tokens t JOIN devices d ON d.id = t.device_id
+      WHERE t.token_hash = ? AND t.revoked_at IS NULL AND d.revoked_at IS NULL`).get(hash) as (DeviceRow & { token_id: string; token_hash: string }) | undefined;
+    if (!row || !safeEqualHash(row.token_hash, hash)) throw unauthorized();
     const user = db.prepare("SELECT * FROM users WHERE id = ?").get(row.user_id) as UserRow | undefined;
     if (!user) throw unauthorized();
     db.prepare("UPDATE device_tokens SET last_used_at = ? WHERE id = ?").run(iso(), row.token_id);
-    const { token_id: _t, ...device } = row;
+    const { token_id: _t, token_hash: _h, ...device } = row;
     return { user, device, scopes: JSON.parse(device.scopes) as Scope[] };
   }
+
+  const lastAdmin = (userId: string) =>
+    !(deps.db().prepare("SELECT 1 FROM users WHERE role = 'admin' AND id <> ? LIMIT 1").get(userId));
+  const fail = (ip: string) => {
+    const cur = fails.get(ip) ?? { n: 0, first: Date.now() };
+    cur.n++;
+    fails.set(ip, cur);
+  };
 
   const ctx = (req: FastifyRequest) => { if (!req.auth) throw unauthorized(); return req.auth; };
   function need(req: FastifyRequest, scope: Scope) {
@@ -182,6 +192,9 @@ export function createIdentity(deps: IdentityDeps) {
 
     app.setErrorHandler(async (err: unknown, _req, reply: FastifyReply) => {
       if (err instanceof HttpError) return reply.code(err.status).send({ code: err.code, message: err.message });
+      if ((err as { code?: string }).code === "FST_ERR_CTP_BODY_TOO_LARGE") {
+        return reply.code(413).send({ code: "too_large", message: "Request body is over the 1 MB limit" });
+      }
       const status = (err as { statusCode?: number }).statusCode;
       if (status && status >= 400 && status < 500) {
         return reply.code(status).send({ code: "bad_request", message: "Invalid request" });
@@ -213,8 +226,18 @@ export function createIdentity(deps: IdentityDeps) {
       if (b.name !== undefined && b.name !== u.name && db.prepare("SELECT 1 FROM users WHERE name = ?").get(b.name)) {
         throw new HttpError(409, "conflict", "A user with that name exists");
       }
+      if (u.role === "admin" && b.role === "member" && lastAdmin(u.id)) throw new HttpError(409, "last_admin", "The last admin cannot be demoted");
       db.prepare("UPDATE users SET name = ?, role = ? WHERE id = ?").run(b.name ?? u.name, b.role ?? u.role, u.id);
       return userJson(db.prepare("SELECT * FROM users WHERE id = ?").get(u.id) as unknown as UserRow);
+    });
+
+    // (A) DELETE /users/{id}: only the last-admin guard is built; deleting other users is a later ticket.
+    app.delete<{ Params: { id: string } }>("/api/v1/users/:id", async (req, reply) => {
+      needAdmin(req);
+      const u = deps.db().prepare("SELECT * FROM users WHERE id = ?").get(req.params.id) as UserRow | undefined;
+      if (!u) throw notFound("User");
+      if (u.role === "admin" && lastAdmin(u.id)) throw new HttpError(409, "last_admin", "The last admin cannot be deleted");
+      return reply.code(405).send({ code: "not_supported", message: "Deleting users is not built yet" });
     });
 
     // Pairing
@@ -241,12 +264,10 @@ export function createIdentity(deps: IdentityDeps) {
       const pc = db.prepare("SELECT * FROM pairing_codes WHERE code_hash = ? AND used_at IS NULL")
         .get(sha256hex(normCode(b.code))) as { id: string; user_id: string; kind: PairKind; expires_at: string } | undefined;
       if (!pc || deps.clock.now() > Date.parse(pc.expires_at)) {
-        const cur = fails.get(ip) ?? { n: 0, first: realNow };
-        cur.n++;
-        fails.set(ip, cur);
+        fail(ip);
         throw unauthorized();
       }
-      if (pc.kind !== b.kind) throw badRequest("kind does not match the pairing code");
+      if (pc.kind !== b.kind) { fail(ip); throw badRequest("kind does not match the pairing code"); } // counts (ISSUES 8)
       fails.delete(ip);
       db.prepare("UPDATE pairing_codes SET used_at = ? WHERE id = ?").run(iso(), pc.id);
       const scopes = [...DEFAULT_SCOPES[pc.kind]];
@@ -309,5 +330,5 @@ export function createIdentity(deps: IdentityDeps) {
     });
   }
 
-  return { register, bootstrap };
+  return { register, bootstrap, bruteForceEntries: () => fails.size };
 }

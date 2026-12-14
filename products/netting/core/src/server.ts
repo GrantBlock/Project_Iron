@@ -10,6 +10,8 @@ import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
+import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
+import { assertAllowedEgress } from "./egress";
 
 export interface CoreOptions {
   dataDir: string;
@@ -27,6 +29,12 @@ export interface CoreOptions {
   sseHeartbeatMs?: number;
   /** Event backlog retention (A): newest `maxEvents` per core (default 1000). */
   eventRetention?: { maxEvents?: number };
+  /** Host header names served (no port; exact, case-insensitive). Anything else is 421. Default: host plus localhost (A). */
+  allowedHosts?: string[];
+  /** Fastify logger (default off). Authorization is redacted; bodies and query strings are never logged. */
+  logger?: LoggerOption;
+  /** NA12 (A): hosts outbound adapters may call. When set, an AI `endpoint` outside it is refused. */
+  egressAllowlist?: string[];
 }
 
 export interface Core {
@@ -35,6 +43,8 @@ export interface Core {
   close(): Promise<void>;
   /** In-process publisher for the event feed (SPEC 3.2). */
   events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
+  /** NT15: brute-force map size (bounded). */
+  stats(): { bruteForceEntries: number };
 }
 
 export function isLoopback(host: string): boolean {
@@ -44,12 +54,14 @@ export function isLoopback(host: string): boolean {
 export function createCore(opts: CoreOptions): Core {
   const host = opts.host ?? "127.0.0.1";
   const port = opts.port ?? 0;
+  assertNotWildcard(host);
   if (opts.testHook === true && !isLoopback(host)) {
     throw new Error("testHook is only allowed when core binds a loopback address");
   }
   const clock: Clock = opts.clock ?? { now: () => Date.now() };
   const started = Date.now();
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: fastifyLogger(opts.logger), bodyLimit: BODY_LIMIT, trustProxy: false });
+  registerHostGuard(app, opts.allowedHosts ?? [host, "localhost", ...(isLoopback(host) && host !== "127.0.0.1" ? ["127.0.0.1"] : [])]);
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
@@ -59,7 +71,8 @@ export function createCore(opts: CoreOptions): Core {
     onRevoke: (deviceId) => events.closeDevice(deviceId),
   });
   identity.register(app);
-  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
+  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}),
+    ...(opts.egressAllowlist ? { checkEndpoint: (u: string) => assertAllowedEgress(u, opts.egressAllowlist!) } : {}) })
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
   app.addHook("preClose", async () => events.closeAll());
@@ -87,6 +100,7 @@ export function createCore(opts: CoreOptions): Core {
   return {
     app,
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
+    stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
