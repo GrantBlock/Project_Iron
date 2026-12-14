@@ -4,7 +4,12 @@ import { ACCENT, createStore, defaultState, installHook, snapshot } from "./stor
 
 describe("shell store and hook", () => {
   it("defaults to week, shared, lanes off, both columns expanded", () => {
-    expect(snapshot(defaultState())).toEqual({ version: 1, app: "Burst", accent: ACCENT, theme: "light", view: "week", lanes: "off", scope: "shared", columns: { left: "expanded", right: "expanded" } });
+    expect(snapshot(defaultState("light", "2026-12-16T15:00:00.000Z", true))).toEqual({
+      version: 1, app: "Burst", accent: ACCENT, theme: "light", view: "week", lanes: "off", scope: "shared",
+      columns: { left: "expanded", right: "expanded" },
+      week: { start: "2026-12-14" }, date: "2026-12-16", blocks: {}, selectedRunId: null,
+      thisDeviceId: "", filters: { hiddenAgents: [], solo: null, hiddenKinds: [], hiddenDevices: [], hiddenStatuses: [] },
+    });
   });
 
   it("state() is a fresh object each call and follows set()", () => {

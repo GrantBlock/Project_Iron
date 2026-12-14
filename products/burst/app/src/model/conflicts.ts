@@ -6,7 +6,7 @@ import type { Agent, Conflict, Device, Event, Run, Schedule } from "./schemas.ts
 /** Personal event; `busy` is the ISSUES 9 proposal (Draft (not yet approved by Grant)), read when present. */
 export type PersonalEvent = Event & { busy?: boolean };
 
-/** Limits (O7). Account window and budget are (A), ISSUES 12. */
+/** Limits (O7). Account window and budget are (A), ISSUES 21. */
 export interface ConflictRules {
   /** Heavy runs allowed at once on one device (O7: 1). */
   deviceConcurrency: number;

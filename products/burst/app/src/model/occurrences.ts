@@ -54,7 +54,7 @@ function partsFmt(tz: string): Intl.DateTimeFormat {
 }
 
 /** Local wall-clock fields of a UTC instant in tz. */
-function localParts(ms: number, tz: string): { y: number; m: number; d: number; h: number; mi: number; s: number } {
+export function localParts(ms: number, tz: string): { y: number; m: number; d: number; h: number; mi: number; s: number } {
   const p: Record<string, number> = {};
   for (const x of partsFmt(tz).formatToParts(new Date(ms))) if (x.type !== "literal") p[x.type] = Number(x.value);
   return { y: p.year, m: p.month, d: p.day, h: p.hour % 24, mi: p.minute, s: p.second };
@@ -67,7 +67,7 @@ function offsetAt(ms: number, tz: string): number {
 }
 
 /** UTC instant of a local wall time in tz. Fall-back repeats take the first; spring-forward gaps shift forward. */
-function zonedToUtc(y: number, m: number, d: number, h: number, mi: number, tz: string): number {
+export function zonedToUtc(y: number, m: number, d: number, h: number, mi: number, tz: string): number {
   const wall = Date.UTC(y, m - 1, d, h, mi);
   const before = wall - offsetAt(wall - DAY / 2, tz);
   const after = wall - offsetAt(wall + DAY / 2, tz);
