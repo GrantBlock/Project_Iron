@@ -9,6 +9,7 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 - Use the whole weekly limit by Monday 7:00 AM: at a 5-hour limit, park and push, and the hourly wake resumes after the reset. Stop starting tasks at 8:30 AM and finish by 9:00 AM.
 - **Extended past the Monday reset (Grant 2026-12-12):** the queue keeps going in off hours only (9:00 PM – 9:00 AM Central) through the next weekly limit, to Monday 2026-12-21 9:00 AM.
 - **One report per run session (one 5-hour usage window) on issue #2, covering every project worked in it, as a sprint summary; no separate report per project or for a short extra session (Grant 2026-12-13, replaces "every run session posts its own report"). The queue does not wait for Grant's review of earlier pull requests (Grant 2026-12-13).**
+- **Demo app list (Grant 2026-12-14):** every app run with a web build adds or updates its own row in `tools/iron-demo/apps.json` (name, folder, build and serve commands, port, node) before its handoff, so Shatter's Builds panel can start, stop and open it. Until Shatter Run 2 creates the file, the row goes in the run's `HANDOFF.md` for Shatter Run 2 to copy.
 - Models (A, as Shatter night 2): Coder Opus 5.5, Tester and Reviewer Sonnet.
 
 ## Queue
