@@ -65,7 +65,7 @@
 - **Rules kept:** no real Claude Code CLI or AI calls, no Windows builds, nothing merged into `development` or `main`, no force-push, no branch deleted, no test weakened or skipped; every test change was Planner-approved and logged in ISSUES for Grant to confirm (26, 38, 43, 46, 48, 51, 52, 56, 58, 60); two Coder workarounds that bent behaviour to a test were refused (T8 hidden hook key; T7 dropped T4 selection rule).
 - **(A) decisions for Grant:** each task's `reports/T<n>.md` "Questions for Grant" and ISSUES 27–67; the run used the (A) defaults per Grant (2026-12-13).
 
-## Stop note (2026-12-13) (2026-12-13 ~14:30Z, 8:30 AM Central, Planner)
+## Stop note (2026-12-13 ~14:30Z, 8:30 AM Central, Planner)
 
 - **Done:** run setup (branch, PLAN, PROGRESS, ISSUES, TESTER-NOTES, HANDOFF, tickets T1–T16); **T1** and **T2** squash-merged into `distill/run`, each with tests first (Lydia, Sonnet), build (Hrongar, Opus), review (Farengar, Sonnet) and retest. **T3** parked after review round 1 (above).
 - **Suites on `distill/run` (T2 retest, Lydia):** Vitest 306, browser e2e 22, Electron e2e 6, `pnpm ref` design 8 + app 8, lint, build and web build clean.
