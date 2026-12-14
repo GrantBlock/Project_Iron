@@ -1,0 +1,9 @@
+dist
+dist-electron
+node_modules
+playwright-report
+release
+test-results
+test-results-electron
+.vitest/
+test-results-shots
