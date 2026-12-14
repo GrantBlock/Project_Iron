@@ -27,6 +27,10 @@
 | T16 | Audio recorder + transcription (fake) | Not started (stretch) |
 | T15 | Test build (Linux only in the cloud) and handoff | Not started (last) |
 | T11 | Node map | Later run (O14) |
+| T17 | Front-matter repair on save (Grant 2026-12-14) | Next run (Must) |
+| T18 | Rewrite path embeds on rename (Grant 2026-12-14) | Next run (Must) |
+| T19 | T6 link fixes, Farengar r2 nits 1–3 (Grant 2026-12-14) | Next run (Must, small) |
+| T20 | Tab follows the copy after a host-missing conflict (Grant 2026-12-14) | Next run (Must, small) |
 
 ## Next task
 
@@ -81,13 +85,23 @@ All Must tasks are done (T1–T8, T14). **Stretch T9** Integrations: Jolt picker
 
 - (A) rows 1–3, 5–12, 14–17 and the two accepted test edits: **confirmed**. 44 px strip: **yes**.
 - **Header (ISSUES 13): follow the common design.** The mark and name go in the top row of the left sidebar; no full-width header. **T4 (sidebar) does this**: Lydia changes T1's header tests to the design layout (Grant-approved change, not a weakening), Hrongar moves the mark and name.
-- **Invalid YAML front-matter (ISSUES 19 nit 4): auto-fix on save.** Draft (not yet approved by Grant) repair rule:
+- **Invalid YAML front-matter (ISSUES 19 nit 4): auto-fix on save.** Repair rule approved by Grant 2026-12-14 as written (ticket T17):
   1. Try lossless repairs only (tabs in indentation → spaces; quote a value that holds `: ` or starts with a YAML special character). If the result parses and every key and value text is unchanged, write it as the one front-matter block and add `id`, `created`, `updated` to it.
   2. Otherwise keep the original lines byte for byte under one key `distill-unparsed: |` inside a single new valid block (Obsidian shows it as a text property), and add `id`, `created`, `updated`.
   3. Never two blocks; nothing deleted; the status bar says "Front-matter repaired". Applies from the next task that touches T2's save path (T5 autosave).
-- **Design-only features (ISSUES 4): Planner suggestions**, Draft (not yet approved by Grant):
+- **Design-only features (ISSUES 4): Planner suggestions**, approved by Grant 2026-12-14 as written:
   - Run 2: templates and daily notes (already "Later" in SPEC); the full slash menu (all block inserts); coloured folders as the design's coloured sections, colour kept in `.distill/library.json` so notes stay plain Obsidian files.
   - Run 2 or 3: folder as a database, table view first (rows = notes, columns = front-matter properties, edits write front-matter), board view after.
   - Later: canvas pages with free containers saved as JSON Canvas (`.canvas`, Obsidian's open format) so they open in Obsidian; block drag handles; graph (T11, O14).
   - Not suggested: OneNote-style notebook files; everything stays folders and `.md`.
 - **Reports: one sprint summary per run session (5-hour window), across projects.** Format change to `docs/morning-report.md` is Draft until Grant approves.
+
+## Grant's answers (2026-12-14, Irileth's Q&A session)
+
+Every T1–T8 and T14 "For Grant" item answered; all ISSUES rows named in the Q&A are marked Resolved with the answer. Approved as the run built them unless listed here:
+
+- **Repair rule and design-only features list:** approved as written (above).
+- **Changes to built behaviour, tickets for the next run:** T17 front-matter repair on save; T18 rewrite `![[Old.assets/…]]` path embeds on rename (ISSUES 47 (2)); T19 Farengar T6 r2 nits 1–3; T20 after Save as a copy of a host-missing note, the tab switches to the copy.
+- **Kept defaults (now decided):** Local trash after Share / Make local; refuse `.assets/` with a symlink or > 32 deep; cross-library link lookup and a new tab per link click; press-and-release drop left as is; four design sizes stay in `shell.css`; Tags open, up to 40 %; 8 s pending-link wait; four collapsible right-panel sections; in-house diff3, touching changes asked; Save as a copy only for host-missing; 5xx retry 2 s → 60 s; `protected` and its texts; copy name with the PC name, no brackets; no search worker and ~1 s first tree draw for v0.1; plain-text search cache incl. Shared; Quick open + sidebar Search split; path matches rank as contains; read-only settings after a failed load with retries 3/6/12/15 s, list retries 2/4/8/15 s, 300 ms Shared probe wait; Aura ink incl. black on Moss/Ash; dark Synced pill; `safeStorage`; Libraries outside One Save; 15 px Source; host address stored only; `status` only on Shared libraries with a host.
+- **Deferred items stay deferred:** T2 nits 5, 6, 8, 9; ISSUES 22–25; T5 rows 32–36 residuals (T15 for IPC caps and fonts); Farengar T8 r2 nits.
+- **Test edits confirmed:** ISSUES 26, 38, 43, 46, 48, 51, 52, 56, 58, 59 #5, 60, 65, 68.
