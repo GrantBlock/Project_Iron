@@ -23,7 +23,7 @@ export interface SessionFiles {
 /** V6: the NT09 router, for `voice.turn` and the V5 `voice.extract-issues` fallback. */
 export interface SessionAi {
   hasConfig(userId: string): boolean;
-  run(who: { userId: string; deviceId: string }, action: "voice.turn" | "voice.extract-issues" | "voice.summary", input: unknown, app: string): AsyncIterable<string>;
+  run(who: { userId: string; deviceId: string }, action: "voice.turn" | "voice.extract-issues", input: unknown, app: string): AsyncIterable<string>;
 }
 
 export interface VoiceSessionDeps {
@@ -122,13 +122,6 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         await writeRecord({
           who, issuesPath: s.path, issues, chain: s.chain, now: clock.now(), files: { writeByPath: files.writeByPath }, records,
           view: { answers: snap.answers ?? [], deferred: snap.deferred ?? [] },
-          summarize: async (input) => {
-            const ai = deps.ai;
-            if (!ai || !ai.hasConfig(s.userId)) throw new Error("No AI service configured");
-            let out = "";
-            for await (const c of ai.run(who, "voice.summary", input, "voice")) out += c;
-            return out;
-          },
         });
       } catch { /* (A) the record is best effort; the call has ended either way */ }
     })();
@@ -224,6 +217,13 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
 
       app.post<{ Params: { id: string } }>("/api/v1/voice/sessions/:id/end", async (req, reply) => {
         const s = own(req);
+        // r2 B1: write confirmed answers still pending (best effort; a failure keeps them for the next end).
+        const agent = s.agent;
+        if (agent) {
+          const flush = (s.busy ?? Promise.resolve()).catch(() => {}).then(() => agent.flush());
+          s.busy = flush;
+          await flush.catch(() => {});
+        }
         if (!s.ended) {
           await relay(sp.voiceEnd && (() => sp.voiceEnd!(s.id)));
           s.ended = true;
@@ -237,6 +237,8 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         const st = await relay(sp.voiceState && (() => sp.voiceState!(s.id)));
         const o: Record<string, unknown> = isObj(st) ? { ...st } : {};
         if (s.agent) { const a = s.agent.state(); o.currentIssueId = a.currentIssueId; o.answered = a.answered; o.deferred = a.deferred; }
+        // r2 B1 (A): unwritten PendingWrites, without the answer text.
+        const pending = s.agent ? s.agent.pending().filter((p) => !p.written).map(({ text: _t, ...p }) => p) : [];
         const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
         return {
           sessionId: s.id,
@@ -246,6 +248,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
           answered: list(o.answered),
           deferred: list(o.deferred),
           fragSessionId: s.chain.fragId ?? null,
+          pending,
         };
       });
     },

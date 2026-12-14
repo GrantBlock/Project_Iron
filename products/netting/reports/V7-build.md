@@ -13,3 +13,12 @@ Session record to Frag storage, resume. Branch `netting/V7-session-record` (Lydi
 **Results:** `pnpm test` 1793 passed, 2 failed (ISSUES 51, known V6 test; ISSUES 53, V7 summary test configures no AI). `pnpm build` green. `pnpm test:speech` 276 passed.
 
 **Questions for Grant:** approve `voice.summary` as an AI action (SPEC 2.6 line)? Speech-service `/audio` route in which ticket?
+
+## r1b update (Planner decisions 2026-12-14)
+
+- `voice.summary` removed from core (no in-process AI action). `summary.md` is deterministic from the session: answered, deferred, open (counts and labels) and the decisions. Draft for Grant: ISSUES 54.
+- Speech service `GET /voice/sessions/{id}/audio` (`speech/netting_speech/voice.py`): 404 unknown or no recording, 409 while live, the Opus bytes once (`audio/ogg`), then deleted from the service (A). Reads the transport's `recording()`; the real SmallWebRTC recorder is a host check. Coder test `speech/tests/test_voice_audio_coder.py` (Planner-approved for this route only; Lydia retests).
+- Merged V6 r2 (fe2d9ed2): end flush plus the V7 record; GET has both `pending` and `fragSessionId`.
+- Zip writer swap to `@netting/jolt-format`: ISSUES 55.
+
+**Results:** `pnpm test` 1800 passed (101 files), `pnpm build` green, `pnpm test:speech` 278 passed.

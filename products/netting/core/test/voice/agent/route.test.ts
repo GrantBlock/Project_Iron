@@ -138,7 +138,7 @@ describe("V6 POST /voice/sessions/{id}/turn", () => {
     expect((await turn("", noScope.token)).status).toBe(403);
     const other = await member(e, "[member-3]", ["voice", "files:read", "files:write"]);
     expect((await turn("", other.token)).status).toBe(404);
-    expect((await turn("", undefined as any, "vs-999")).status).toBe(401);
+    expect((await e.req("POST", "/voice/sessions/vs-999/turn", { json: { text: "" } })).status).toBe(401);
     const admin = await turn("", e.adminToken);
     expect(admin.status).toBe(404);
   });

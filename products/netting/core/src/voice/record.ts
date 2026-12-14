@@ -40,15 +40,17 @@ export function issueList(issues: IssueEntry[], v: AgentView) {
   });
 }
 
-export function fallbackSummary(list: ReturnType<typeof issueList>) {
+/** V7 (A): built from the session only, no AI (SPEC 2.6 lists no summary action). */
+export function summaryText(list: ReturnType<typeof issueList>) {
   const names = (st: string) => { const l = list.filter((i) => i.status === st).map((i) => i.label); return `${l.length}${l.length ? ` (${l.join(", ")})` : ""}`; };
-  return `# Talk-through summary\n\nAnswered: ${names("answered")}.\nDeferred: ${names("deferred")}.\nStill open: ${names("open")}.\n`;
+  const decided = list.filter((i) => i.status === "answered").map((i) => `- ${i.label}: ${i.answer}`);
+  return `# Talk-through summary\n\nAnswered: ${names("answered")}.\nDeferred: ${names("deferred")}.\nStill open: ${names("open")}.\n\n## Decisions\n\n${decided.length ? decided.join("\n") : "None."}\n`;
 }
 
 /** Writes (or rewrites) the `.jolt` and the record for the chain; returns the Frag session id. */
 export async function writeRecord(o: {
   who: { userId: string; deviceId: string }; issuesPath: string; issues: IssueEntry[]; view: AgentView; chain: Chain;
-  now: number; files: RecordFiles; records: RecordStore; summarize: (input: { transcript: string; issues: unknown }) => Promise<string>;
+  now: number; files: RecordFiles; records: RecordStore;
 }): Promise<string> {
   const { chain, now } = o;
   chain.version += 1;
@@ -59,12 +61,7 @@ export async function writeRecord(o: {
   const decisions = list.filter((i) => i.status === "answered")
     .map((i) => ({ issueId: String(i.n), answer: i.answer!, confirmedAt: chain.confirmedAt.get(i.n) ?? new Date(now).toISOString() }));
   const transcript = `# Transcript\n\n${chain.transcript.join("\n\n")}\n`;
-  let summary: string;
-  try {
-    summary = (await o.summarize({ transcript, issues: list })).trim();
-    if (!summary) throw new Error("empty summary");
-    summary += "\n";
-  } catch { summary = fallbackSummary(list); }
+  const summary = summaryText(list);
   const title = `Talk-through: ${o.issuesPath.slice(o.issuesPath.lastIndexOf("/") + 1)}`;
   const audio = chain.audio.map((data, k) => ({ name: k === 0 ? "assets/audio.opus" : `assets/audio-${k + 1}.opus`, data }));
   const content = [
