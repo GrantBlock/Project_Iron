@@ -245,11 +245,14 @@ export class Integrations {
           shots.map((s) => ({ bytes: s.bytes, pick: (taken: Set<string>) => assetFileName(s.name, taken) })),
         );
         if (!t.path) throw new Error("Type a title first: the note is not saved yet");
-        return fragBlock({ notePath: t.path, shots: names, summary: pick.summary ? session.summary : null });
+        const block = fragBlock({ notePath: t.path, shots: names, summary: pick.summary ? session.summary : null });
+        if (!block) return null;
+        // `source` goes into the front matter before the block is inserted, so no saved version of the note has the block without it.
+        const refusal = await this.ws.editFrontMatter(t.id, (note) => updateFrontMatter(note, { source: fragSource(session.id) }));
+        if (refusal) throw new Error(`the Frag source could not be set (${refusal})`);
+        return block;
       });
       if (!done) return;
-      const refusal = await this.ws.editFrontMatter(tabId, (note) => updateFrontMatter(note, { source: fragSource(session.id) }));
-      if (refusal) this.ws.showNotice("info", `The Frag source was not set: ${refusal}`);
     } catch (e) {
       this.ws.showNotice("info", `Not inserted from Frag: ${errText(e)}`);
     }
