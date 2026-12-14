@@ -21,8 +21,11 @@ export default defineConfig({
   // B11: the hook's tests live beside the hook in ../hooks (outside this folder).
   server: { fs: { allow: [".."] } },
   test: {
-    environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.ts", "fake/**/*.test.ts", "../hooks/**/*.test.ts"],
     css: false,
+    // Fake-server tests run in Node (B08): under jsdom, Node's WebSocket (undici) rejects jsdom's Event class.
+    projects: [
+      { extends: true, test: { name: "app", environment: "jsdom", include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.ts", "../hooks/**/*.test.ts"] } },
+      { extends: true, test: { name: "fake", environment: "node", include: ["fake/**/*.test.ts"] } },
+    ],
   },
 });

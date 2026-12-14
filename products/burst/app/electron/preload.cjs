@@ -14,4 +14,7 @@ async function call(channel, ...args) {
 contextBridge.exposeInMainWorld("burst", {
   info: () => call("burst:info"),
   config: () => call("burst:config"),
+  // B06: saved view, lanes, scope and filters (<userData>/settings.json, validated by the main process).
+  settings: () => call("burst:settings"),
+  saveSettings: (value) => call("burst:save-settings", value),
 });
