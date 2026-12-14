@@ -12,6 +12,15 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 - **Demo app list (Grant 2026-12-14):** every app run with a web build adds or updates its own row in `tools/iron-demo/apps.json` (name, folder, build and serve commands, port; it runs on the Netting Boxx) before its handoff, so Shatter's Builds panel can start, stop and open it. Until Shatter Run 2 creates the file, the row goes in the run's `HANDOFF.md` for Shatter Run 2 to copy.
 - Models (A, as Shatter night 2): Coder Opus 5.5, Tester and Reviewer Sonnet.
 
+## Tonight, Mon 2026-12-14 → Tue 9:00 AM (Grant 2026-12-14)
+
+Grant: "I want Shatter Run 2 and Netting on tonight's schedule." One lane at a time (Grant 2026-12-14, 10:28 AM), in this order:
+
+1. **Netting core Run 2** (`products/netting/RUN2.md`, NR1–NR7 + NT17; branch `netting/run`): makes Netting OS installable on the Boxx. Goes first because Grant waits for it to set up the Boxx.
+2. **Shatter Run 2** (`products/shatter/RUN2.md`; branch `shatter/run2`): the demo launcher on the Omen / work laptop (S12–S14, S16), then the rest of its order.
+
+Distill Run 1 (its remaining stretch items, including T13 web build), Hoard and Burst follow-ups wait until both are done or parked. Each run parks and pushes at a usage limit; the next wake resumes the same run, and the second run starts only when the first one's board is done.
+
 ## Queue
 
 | # | Window | Run | Ready? |
@@ -23,6 +32,7 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 | 4 | after Distill | **Hoard Run 1** | **Yes** (Grant 2026-12-12: recommended defaults; board H1–H10 approved; the run folds in the 2026-12-12 decisions in `products/hoard/README.md`) |
 | 5 | when 3–4 are not ready | **Shatter Run 2** (`products/shatter/RUN2.md`; goal 2026-12-14: Shatter as the viewer for every Project Iron build, S12–S16) | **Yes** (Grant 2026-12-14: "approved on all"; highest priority: every Project Iron app runs and can be demoed in Shatter (S12–S14, S16); host kept; S3, S4, S5 and the Netting change list in Shatter Run 3; S9 rows added as Grant approves them) |
 | 6 | after Hoard | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | **Yes** (Grant 2026-12-12: defaults for every conflict and OPEN; brief `products/netting/HANDOFF.md`, `SPEC.md`; Run 1a core + Agent + desktop app, Run 1b voice) |
+| 6b | tonight first (Grant 2026-12-14) | **Netting core Run 2** (`products/netting/RUN2.md`: installable `.deb`, one install guide, follow-ups, NT17) | **Yes** (Grant 2026-12-14) |
 | 7 | last (new apps go on the end, Grant 2026-12-12) | **Burst Run 1** | **Yes** (Grant 2026-12-12: O1–O14 recommended defaults, board approved; icon and `#8F8793` received) |
 
 Not in the queue: Collide (Grant is using it and working on it himself), Designer (DEAI, parked), Lite (parked), Team A routines (paused).
