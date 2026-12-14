@@ -95,3 +95,4 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
 
 // B07: the external-link guard, bundled with the IPC into dist-electron/native.cjs for electron/main.cjs.
 export { externalLinks, isRepoGithubUrl } from "./links";
+export { distFileFor, fileUrlInside, isInside } from "./paths";

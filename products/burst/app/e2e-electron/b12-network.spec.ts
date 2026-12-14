@@ -35,7 +35,10 @@ test("only the app and Netting are requested; anything else is cancelled", async
     const log = (await app.evaluate(() => (globalThis as unknown as { __burstNet: NetLog }).__burstNet)) as NetLog;
     const nettingCalls = log.seen.filter((u) => /^https?:\/\/127\.0\.0\.1:\d+\/api\//.test(u));
     expect(nettingCalls.length, "the app loaded data from Netting").toBeGreaterThan(0);
-    const foreignSeen = log.seen.filter((u) => u !== "http://192.0.2.1/" && !/^(burst:|data:|blob:|file:|devtools:|(https?|wss?):\/\/127\.0\.0\.1:\d+\/)/.test(u));
+    // The Netting origin is the fake's (random port); only that host:port is allowed besides the app's own schemes.
+    const nettingHost = new URL(nettingCalls[0]).host;
+    const local = (u: string) => /^(https?|wss?):$/.test(new URL(u).protocol) && new URL(u).host === nettingHost;
+    const foreignSeen = log.seen.filter((u) => u !== "http://192.0.2.1/" && !/^(burst:|data:|blob:|file:|devtools:)/.test(u) && !local(u));
     expect(foreignSeen, "requests to other hosts").toEqual([]);
     expect(log.blocked).toEqual(["http://192.0.2.1/"]);
   } finally {

@@ -47,3 +47,32 @@ Branch `burst/B12-handoff` (B01–B11 at e64a841; Lydia's `e2e/b12-perf.spec.ts`
 ## Questions for Grant
 1. ISSUES 24: may Lydia drop `type Page` from `b12-network.spec.ts` (one word) so build and lint are green?
 2. ISSUES 23: build a `pnpm ref` harness later, and against which reference (the concept board differs in content), or accept `pnpm shots` + eye review for Run 1?
+
+## Round 2 (Hrongar, review r1 fixes)
+
+### Must-fix: `file:` check on Windows
+- New pure helper `app/src/native/paths.ts` (bundled into `dist-electron/native.cjs`): `isInside(root, file, path)`, `fileUrlInside(url, root, path)` (`fileURLToPath(u, { windows })` + `path.resolve`), `distFileFor(url, root, path)`. Containment uses `path.relative` (not a string prefix), and lower-cases both sides when `path.sep` is `\` (win32). `electron/main.cjs` now uses it for both `distFile` (burst:// handler) and the `file:` branch of `allowedRequest`, with the real `path`.
+- `app/src/native/paths.test.ts`, 11 tests, run with `path.win32` and `path.posix`: inside, outside, `..` (raw and `%2e%2e`/`%2f`/`%5c` encoded), sibling prefix (`dist-evil`), root itself, other drive (`D:`), UNC host (`file://server/share/...` and `\\server\share`), mixed case (accepted on win32, rejected on posix), and the exact r1 case `file:///C:/Users/.../dist/index.html` (now accepted). Not run on a real Windows machine (TESTER-NOTES firewall/launch check still applies).
+
+### The 5 `redirector.gvt1.com:443` proxy rejections: the app, fixed
+- Evidence: built app launched by hand under `xvfb-run` for 20 s with `HTTPS_PROXY` pointed at a local logging proxy (CONNECT answered 403) for that process only: 1 `CONNECT redirector.gvt1.com:443` per launch. A Chromium net log (`--log-net-log`) names the request: `GET https://redirector.gvt1.com/edgedl/chrome/dict/en-us-10-1.bdic`, i.e. the **spell-check dictionary download** of the browser process. It is not seen by `webRequest` (so not in `__burstNet`), and `setSpellCheckerEnabled(false)` alone does not stop it; moving `guardSession` before the e2e fake's `await` did not stop it either. The e2e launches the app 4-5 times, hence 5 rejections. Not the build step and not Playwright.
+- Fix: `guardSession` also calls `ses.setSpellCheckerLanguages([])` (no languages, no dictionary), and runs first in `whenReady`, before any await. After: 0 CONNECTs in 3 manual launches, and 0 CONNECTs through the logging proxy for a whole `playwright test -c playwright.electron.config.ts` run (app and Playwright both behind it); `xvfb-run -a pnpm e2e:electron` under the agent proxy printed no `[agent-proxy]` line. Extra switches were not needed, so none were added.
+
+### Nits
+1. `chrome-extension:` removed from the allow-list.
+2. `disable-features`: only names present in the Electron 33.4.11 binary kept (`strings` check): `SpareRendererForSitePerProcess`. `MediaRouter`, `OptimizationHints`, `AutofillServerCommunication`, `CertificateTransparencyComponentUpdater` dropped (not in the binary, so they did nothing). Round 1's text above presents them as effective; that was wrong.
+3. `e2e-electron/b12-network.spec.ts` (Coder test): "foreign" now means anything other than burst:/data:/blob:/file:/devtools: and the exact Netting host:port seen in the `/api/` calls (was any `127.0.0.1:<port>`).
+4. Vite warmup caveat stays as stated ("not seen in 2 cold runs").
+5. `fake/seed.ts` comment: fixed UTC-6 is standard time (November-March), a daylight-time week is one hour off at the day edges, marked (A).
+
+### Commands and results (round 2)
+| Command | Result |
+| --- | --- |
+| `pnpm test` | 29 files, 293 tests passed (11 new in `src/native/paths.test.ts`) |
+| `pnpm lint` | 0 errors |
+| `pnpm build` | ok (tsc, vite page + electron, check-no-dev-token ok) |
+| `pnpm e2e` (BURST_FAKE_PORT=4342 BURST_APP_PORT=1442) | 66 passed (51.0 s) |
+| `xvfb-run -a pnpm e2e:electron` | 4 passed; no `[agent-proxy]` lines |
+| Electron e2e behind a local logging proxy | 4 passed; 0 CONNECTs |
+
+Lydia's tests (`e2e/b12-*.spec.ts`, `CONTRACT-B12.md`) untouched. No new ISSUES row: the gvt1 source was in the app and is fixed.

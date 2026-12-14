@@ -15,7 +15,8 @@ const AGENTS: [string, string][] = [
   ["backup", "server-pc"],
 ];
 const STATUSES: RunStatus[] = ["succeeded", "planned", "failed", "succeeded", "running", "planned", "succeeded", "failed", "planned", "succeeded"];
-/** Central is UTC-6 in the weeks Burst seeds (December); the offset is only used to place runs inside local days. */
+/** (A) Central taken as a fixed UTC-6 (standard time, November to March); a week in daylight time (UTC-5) is one hour
+ * off at the day edges. The offset is only used to place runs inside local days. */
 const CENTRAL_OFFSET_MIN = 6 * 60;
 
 export type SeedResult = { ok: true; runs: Run[] } | { ok: false; error: string };
