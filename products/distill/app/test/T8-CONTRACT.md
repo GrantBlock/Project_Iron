@@ -175,3 +175,35 @@ export function createFakeJolt(): FakeJolt
 
 ## Not covered (left to later tasks or the Coder)
 The copy of a note's new `.assets/` files on "Save as a copy"; the real Jolt call and its Agent; the Trash dialog listing the overwritten version; creating a new Shared note while offline; renaming, moving or deleting a Shared note offline; live co-editing; more than two PCs at once beyond `pc-3` as a named writer; `fsync` and re-hash of the Local write (ISSUES 24, a Local-store change); the status bar's T14 wording.
+
+## Round 2 (Lydia, tests for review r1, `../../reviews/T8-review-r1.md`; Planner-approved)
+Written before the code. The round 1 tests are untouched. Planner choices (A) until Grant answers questions 1 and 2 of the review: **(a)** a queued write the host refuses with something other than 409 is a conflict whose host side is missing; **(b)** changes that touch are asked. Everything below marked **(A)** is my smallest reading; if it looks wrong, put a row in `ISSUES.md`, do not edit the tests.
+
+| File | Runs | Covers |
+| --- | --- | --- |
+| `test/t8-r2-engine.test.ts` | `pnpm test` | `createSyncEngine` over an in-memory host (held requests, scripted refusals): must-fix 1, 2, 3, should-fix 1, 2 (move, rename, delete) |
+| `test/t8-r2-ipc.test.ts` | `pnpm test` | `registerIpc` over the fake host: should-fix 2 (transfer too), 3, 4 (a hung host, real 10 s), 5 |
+| `test/t8-r2-timeout.test.ts` | `pnpm test` | should-fix 4 at the adapter, fake timers |
+| `test/t8-r2-merge.test.ts` | `pnpm test` | choice (b), `merge3` |
+| `e2e/t8-round2.spec.ts` | `pnpm e2e` | a conflict whose host side is missing: pill, badge, window |
+| `test/fake-netting/index.ts` | | additive: `setHang(boolean)` (requests are accepted and never answered; off drops them) |
+
+**Must-fix 1, a page write is never lost by a drain.** After a drain's PUT (or its content-match read, or a resolution's host call) an entry is removed only if its body is still the one that was sent / decided on; otherwise it stays queued with the newer body and its `baseRev` is the revision the host accepted (the cache and `aliases` know it). Right before each send the entry is re-read from the queue. Tests: host and page end with the newest text, no conflict, no 409 in the host log; the revision the page's last write returned is still good for the next write. After a copy / merge / overwrite resolution a page write that landed meanwhile is on the host or still in the queue (A: as a new entry or a conflict; it must not overwrite the resolution's text silently, so the tests only require "not gone").
+
+**Must-fix 2, BOM.** The queue body and every text of a `ConflictRequest` (`mine`, `theirs`, `base`) are decoded with `ignoreBOM: true`, so a leading U+FEFF stays in the string; encoding it gives `EF BB BF` again. An offline write, its queued read, the drain, Save as a copy, Overwrite (and its trash copy) and a merge text keep the bytes.
+
+**Must-fix 3, a refused queued write (A, choice a).** In the drain a `StoreError` that is not `offline` (the tests use `not-found` and `bad-path`) is not skipped: the entry is held as an open conflict whose host side is missing, once (the drain does not ask again at each tick; `attempts` does not climb). Shapes: `ConflictInfo` gets the optional `hostMissing?: true` (present only then; `theirsRev` is `""`, `theirsPC` `"unknown"`); `ConflictRequest.theirs` becomes `string | null` (`null` then; `theirsRev` `""`; `mine`, `suggestedCopyPath` as always); `base` as known. The snapshot is `state: "conflict"`, `queued` 0 (an entry held by a conflict is not counted), so the pill reads "Conflict · n", never "Synced" and never "online" while it waits. `resolve` with **copy** creates the copy with `If-None-Match: *`, never reads or writes the missing note, clears the conflict and the entry. **merge** and **overwrite** reject with a `StoreError` and write nothing; the conflict and the text stay. Window: `conflict-copy` enabled, `conflict-merge` and `conflict-overwrite` disabled, `conflict-host-missing` (new test id) explains it, text containing "moved or deleted"; the platform schema accepts `theirs: null`. Not decided (question for the Planner): a transient host error (HTTP 500, `invalid`) is not tested; a page write to a note the host lost while the host is up still rejects `not-found` to the page, which keeps its text.
+
+**Should-fix 1, the merge base.** A host read for the index must not replace the base a tab or a queue entry was based on: the base is kept per revision (A) for as long as an entry or conflict uses it. Test: tab read r1, index read r2, the save on r1 gets 409: `base` is the r1 text, `merge3` finds no overlap for edits on distant lines.
+
+**Should-fix 2, move / rename / delete / transfer (A: refused, not carried along).** A note with an open conflict is refused with a notice, message matching /resolve the conflict first/i; a note with a queued entry still waiting or being sent matching /still saving/i. The host is not asked, entry and conflict stay; other notes move as before; after resolution or the drain the operation works. The error code is the Coder's (`StoreError`, any code); `transfer` is refused the same way (it uses the raw stores today).
+
+**Should-fix 3, Overwrite.** It writes over the revision the window showed (`conflict.theirsRev`, the one `sync.conflict` last returned). If the host has a newer one, the answer is `{ ok: false, conflict: true, serverRev: <newest> }` before any request that writes (A: no trash copy either), the conflict is re-recorded against the newest version, and the next window shows it.
+
+**Should-fix 4, timeouts.** Each request of the Shared adapter except the change feed (`watch`) is aborted after 10 s, including a reply whose body stalls, and reads as `StoreError("offline")` (`status()` gives `"offline"`). The tests need it unfinished at 4 s and finished by 11 s. Over the fake host (`setHang`): a page write during a hung host reports `{ ok: true }` within 16 s, the state is `offline`, 1 queued, and the text lands when the host answers again.
+
+**Should-fix 5.** `ConflictResolution` copy `copyPath` must end in `.md` (case-insensitive), refused as `bad-path` (or `invalid` by the schema) before anything happens.
+
+**Choice (b), adjacent changes.** Two hunks that touch (one ends at the line where the other starts: edits on neighbouring lines, an insert or delete at the edge of the other's change) form one overlap; one unchanged base line between keeps them apart; the same change on both sides is still applied once. Checked against every existing merge expectation (`t8-merge.test.ts`, the window and Electron specs' fixtures) with a patched `touches` (`a.b0 <= b.b1 && b.b0 <= a.b1`): all stay green, so no existing expectation changes.
+
+**Not covered.** An Electron end-to-end for the held-PUT race (the fake host has no held-request hook; the in-memory host in `t8-r2-engine.test.ts` is the proof); Nits 1 to 6 of the review.

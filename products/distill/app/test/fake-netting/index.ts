@@ -11,6 +11,8 @@ export interface FakeNetting {
   token: string;
   stop(): Promise<void>;
   setOffline(offline: boolean): void;
+  /** T8 round 2 (additive): a half-open connection. While on, requests are accepted and never answered (the socket stays open); turning it off drops the hung ones. */
+  setHang(hang: boolean): void;
   /** T8: `opts.pc` names the device that wrote it (the test plays another PC); default none. */
   seed(path: string, content: string | Uint8Array, opts?: { pc?: string }): string;
   externalWrite(path: string, content: string | Uint8Array, opts?: { pc?: string }): string;
@@ -58,6 +60,8 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   const streams = new Set<{ res: ServerResponse; paths: string }>();
   const sockets = new Set<Socket>();
   let offline = false;
+  let hang = false;
+  const hung = new Set<ServerResponse>();
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
 
@@ -257,6 +261,11 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   };
 
   const server = createServer((req, res) => {
+    if (hang) {
+      hung.add(res);
+      res.on("close", () => hung.delete(res));
+      return;
+    }
     handle(req, res).catch(() => {
       if (!res.headersSent) json(res, 500, { error: "server" });
       else res.end();
@@ -292,6 +301,13 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
     setOffline(o) {
       offline = o;
       if (o) killAll();
+    },
+    setHang(h) {
+      hang = h;
+      if (!h) {
+        for (const r of [...hung]) r.destroy();
+        hung.clear();
+      }
     },
     seed: (path, content, opts) => put(clean(path), toBytes(content), undefined, opts?.pc),
     externalWrite: (path, content, opts) => put(clean(path), toBytes(content), undefined, opts?.pc),
