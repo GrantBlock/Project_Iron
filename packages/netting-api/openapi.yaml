@@ -2218,7 +2218,7 @@ paths:
           content:
             "application/json":
               schema:
-                type: "object"
+                $ref: "#/components/schemas/TranscribeJob"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2246,14 +2246,14 @@ paths:
         content:
           "application/json":
             schema:
-              type: "object"
+              $ref: "#/components/schemas/VoiceSessionCreate"
       responses:
         "201":
           description: "Created."
           content:
             "application/json":
               schema:
-                type: "object"
+                $ref: "#/components/schemas/VoiceSessionCreated"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2264,6 +2264,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          description: "Speech service unavailable."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
   "/voice/sessions/{id}/answer":
     post:
       operationId: "postVoiceSessionsIdAnswer"
@@ -2284,18 +2290,18 @@ paths:
             type: "string"
             minLength: 1
       requestBody:
-        required: false
+        required: true
         content:
           "application/json":
             schema:
-              type: "object"
+              $ref: "#/components/schemas/WebrtcAnswer"
       responses:
         "200":
           description: "OK."
           content:
             "application/json":
               schema:
-                type: "object"
+                $ref: "#/components/schemas/VoiceSession"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2324,18 +2330,18 @@ paths:
             type: "string"
             minLength: 1
       requestBody:
-        required: false
+        required: true
         content:
           "application/json":
             schema:
-              type: "object"
+              $ref: "#/components/schemas/VoiceModeSwitch"
       responses:
         "200":
           description: "OK."
           content:
             "application/json":
               schema:
-                type: "object"
+                $ref: "#/components/schemas/VoiceSession"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2375,7 +2381,7 @@ paths:
           content:
             "application/json":
               schema:
-                type: "object"
+                $ref: "#/components/schemas/VoiceSession"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2403,7 +2409,7 @@ paths:
           content:
             "application/json":
               schema:
-                type: "object"
+                $ref: "#/components/schemas/VoiceSession"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4561,6 +4567,198 @@ components:
             type: "string"
             enum: ["status", "files:read", "files:write", "clips", "sessions", "ai", "voice", "schedules", "remote", "ports", "admin"]
       required: ["deviceId", "token", "scopes"]
+    VoiceMode:
+      type: "string"
+      enum: ["push_to_talk", "call"]
+    VoiceSession:
+      type: "object"
+      required: ["id", "kind", "mode", "issuesPath", "startedAt", "state", "currentIssueId", "answered", "deferred"]
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        kind:
+          type: "string"
+          enum: ["talkthrough"]
+        mode:
+          $ref: "#/components/schemas/VoiceMode"
+        issuesPath:
+          type: "string"
+          minLength: 1
+        startedAt:
+          type: "string"
+          format: "date-time"
+        endedAt:
+          type: "string"
+          format: "date-time"
+        state:
+          type: "string"
+          enum: ["live", "paused", "ended"]
+        currentIssueId:
+          type: "string"
+        answered:
+          type: "array"
+          items:
+            type: "string"
+        deferred:
+          type: "array"
+          items:
+            type: "string"
+        fragSessionId:
+          type: "string"
+          minLength: 1
+    IssueEntry:
+      type: "object"
+      required: ["n", "label", "question", "options", "sourceExcerpt", "status"]
+      properties:
+        n:
+          type: "integer"
+          minimum: 1
+        label:
+          type: "string"
+          minLength: 1
+        question:
+          type: "string"
+        options:
+          type: "array"
+          items:
+            type: "string"
+        sourceExcerpt:
+          type: "string"
+        answer:
+          type: "string"
+        notes:
+          type: "string"
+        status:
+          type: "string"
+          enum: ["open", "answered", "deferred"]
+    Turn:
+      type: "object"
+      description: "endMs is not before startMs."
+      required: ["sessionId", "speaker", "text", "startMs", "endMs"]
+      properties:
+        sessionId:
+          type: "string"
+          minLength: 1
+        speaker:
+          type: "string"
+          enum: ["agent", "user"]
+        text:
+          type: "string"
+        startMs:
+          type: "integer"
+          minimum: 0
+        endMs:
+          type: "integer"
+          minimum: 0
+    PendingWrite:
+      type: "object"
+      required: ["sessionId", "issueId", "field", "text", "confirmedAt", "written"]
+      properties:
+        sessionId:
+          type: "string"
+          minLength: 1
+        issueId:
+          type: "string"
+          minLength: 1
+        field:
+          type: "string"
+          enum: ["answer", "notes"]
+        text:
+          type: "string"
+        confirmedAt:
+          type: "string"
+          format: "date-time"
+        written:
+          type: "boolean"
+    TranscribeJob:
+      type: "object"
+      required: ["id", "path", "state"]
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        path:
+          type: "string"
+          minLength: 1
+        state:
+          type: "string"
+          enum: ["queued", "running", "done", "failed"]
+        transcriptPath:
+          type: "string"
+        error:
+          type: "string"
+    Caption:
+      type: "object"
+      description: "WebRTC data channel message for live captions."
+      required: ["speaker", "text", "final"]
+      properties:
+        speaker:
+          type: "string"
+          enum: ["agent", "user"]
+        text:
+          type: "string"
+        final:
+          type: "boolean"
+    VoiceSessionCreate:
+      type: "object"
+      required: ["kind", "path", "mode"]
+      properties:
+        kind:
+          type: "string"
+          enum: ["talkthrough"]
+        path:
+          type: "string"
+          minLength: 1
+        mode:
+          $ref: "#/components/schemas/VoiceMode"
+    VoiceSessionCreated:
+      type: "object"
+      required: ["sessionId", "webrtcOffer"]
+      properties:
+        sessionId:
+          type: "string"
+          minLength: 1
+        webrtcOffer:
+          type: "object"
+          required: ["type", "sdp"]
+          properties:
+            type:
+              type: "string"
+              enum: ["offer"]
+            sdp:
+              type: "string"
+              minLength: 1
+    WebrtcAnswer:
+      type: "object"
+      required: ["type", "sdp"]
+      properties:
+        type:
+          type: "string"
+          enum: ["answer"]
+        sdp:
+          type: "string"
+          minLength: 1
+    VoiceModeSwitch:
+      type: "object"
+      required: ["mode"]
+      properties:
+        mode:
+          $ref: "#/components/schemas/VoiceMode"
+    PttMark:
+      type: "object"
+      description: "Push-to-talk mark on the WebRTC data channel (A)."
+      required: ["type", "clipId", "atMs"]
+      properties:
+        type:
+          type: "string"
+          enum: ["ptt.start", "ptt.stop"]
+        clipId:
+          type: "string"
+          minLength: 1
+        atMs:
+          type: "integer"
+          minimum: 0
     PageDevice:
       type: "object"
       required: ["items", "nextCursor"]
