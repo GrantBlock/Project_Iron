@@ -17,6 +17,7 @@ import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { createRemoteModule, migratePorts } from "./remote/index";
 import type { WebsockifyAdapter } from "./remote/websockify";
 import type { PortsAdapter } from "./remote/ports";
+import { createSessions, ensureSessionTables } from "./sessions/store";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
 import { assertAiEndpoint } from "./egress";
 import { createFirstRun } from "./firstRun";
@@ -98,9 +99,9 @@ export function createCore(opts: CoreOptions): Core {
     onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); remote.onRevoke(deviceId); },
   });
   identity.register(app);
-  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}),
-    ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) })
-    .register(app, { testHook: opts.testHook === true });
+  const aiRouter = createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}),
+    ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) });
+  aiRouter.register(app, { testHook: opts.testHook === true });
   events.register(app);
   const firstRun = createFirstRun({ enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath });
   firstRun.register(app);
@@ -110,6 +111,7 @@ export function createCore(opts: CoreOptions): Core {
     quotaBytes: opts.defaultQuotaBytes, publish: (e) => events.publish(e),
   });
   files.register(app);
+  createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter }).register(app);
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
   const remote = createRemoteModule({
     db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a),
@@ -152,6 +154,7 @@ export function createCore(opts: CoreOptions): Core {
       migrateClips(db);
       migratePorts(db);
       ensureAiTables(db);
+      ensureSessionTables(db);
       files.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
