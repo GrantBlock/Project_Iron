@@ -14,6 +14,10 @@ import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
 import { ACCENT, report, setIndexSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
 import { RightPanel } from "./shell/RightPanel";
+import { setInAppConflictWindow } from "./platform/jolt";
+import { ConflictWindow } from "./sync/ConflictWindow";
+import { SyncController } from "./sync/controller";
+import type { SyncSnapshot } from "./sync/types";
 
 /** How often the libraries (and so a Shared host's status) are asked again (A: an offline host shows within 10 s). */
 const LIBRARY_POLL_MS = 4000;
@@ -31,8 +35,10 @@ export function App({ platform, kind }: AppProps) {
   const [version, setVersion] = useState("");
   const ws = useMemo(() => new Workspace(platform, kind === "desktop"), [platform, kind]);
   const sb = useMemo(() => new Sidebar(platform, ws), [platform, ws]);
+  const sc = useMemo(() => new SyncController(platform, ws), [platform, ws]);
   useSyncExternalStore(ws.subscribe, ws.getVersion);
   useSyncExternalStore(sb.subscribe, sb.getVersion);
+  useSyncExternalStore(sc.subscribe, sc.getVersion);
   sb.sync();
   const libraries = ws.libraries;
   const active = ws.active;
@@ -58,6 +64,19 @@ export function App({ platform, kind }: AppProps) {
       if (poll) clearInterval(poll);
     };
   }, [ws, sb, kind]);
+
+  useEffect(() => {
+    // T8: the sync snapshot and the conflict window (the in-app one stands in for Jolt's, ISSUES 8).
+    if (kind !== "desktop") return;
+    ws.conflictCheck = (l, p) => sc.hasConflict(l, p);
+    const offWindow = setInAppConflictWindow(sc.openWindow);
+    void sc.start();
+    return () => {
+      offWindow();
+      sc.stop();
+      ws.conflictCheck = null;
+    };
+  }, [kind, ws, sc]);
 
   useEffect(() => {
     // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
@@ -96,11 +115,39 @@ export function App({ platform, kind }: AppProps) {
   }, [prefs]);
 
   const shared = libraries.filter((l) => l.scope === "shared");
-  const syncState: SyncState = shared.length === 0 || shared.every((l) => l.status === "no-host") ? "no-host" : shared.some((l) => l.status === "online") ? "online" : "offline";
-  const pill = syncState === "no-host" ? "No Netting host" : syncState === "online" ? "Synced" : shared.some((l) => l.status === "unauthorized") ? "Sign in again" : "Offline";
+  // T8: with a sync bridge, syncState (T3/T4 values) follows the snapshot, so the two never disagree.
+  const fromLibs: SyncState = shared.length === 0 || shared.every((l) => l.status === "no-host") ? "no-host" : shared.some((l) => l.status === "online") ? "online" : "offline";
+  // T8: with a sync bridge the pill follows the main process's snapshot (contract "Tab, pill, banner, state").
+  const snap = sc.snapshot;
+  const syncState: SyncState = snap ? (snap.state === "no-host" ? "no-host" : snap.state === "offline" ? "offline" : "online") : fromLibs;
+  const sync: SyncSnapshot = snap ?? { state: syncState, queued: 0, conflicts: [] };
+  const signIn = shared.some((l) => l.status === "unauthorized");
+  const pillState = snap ? snap.state : syncState;
+  const pill = snap
+    ? snap.state === "no-host"
+      ? "No Netting host"
+      : snap.state === "online"
+        ? "Synced"
+        : snap.state === "syncing"
+          ? "Syncing"
+          : snap.state === "conflict"
+            ? `Conflict · ${snap.conflicts.length}`
+            : signIn
+              ? "Sign in again"
+              : snap.queued > 0
+                ? `Offline, ${snap.queued} queued`
+                : "Offline"
+    : syncState === "no-host"
+      ? "No Netting host"
+      : syncState === "online"
+        ? "Synced"
+        : signIn
+          ? "Sign in again"
+          : "Offline";
+  const activeConflict = active ? sc.conflictOf(active.library, active.path) : null;
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts() });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync });
 
   const setTheme = (theme: Theme) => {
     savePref("theme", theme);
@@ -135,11 +182,33 @@ export function App({ platform, kind }: AppProps) {
         </aside>
         <main className="col view" data-col="view" data-testid="col-view">
           <div className="view-top">
-            <TabStrip ws={ws} />
-            <span className={`pill ${syncState}`} data-testid="sync-pill">
+            <TabStrip
+              ws={ws}
+              onConflict={(id) => {
+                const t = ws.tabs.find((x) => x.id === id);
+                if (t?.library && t.path) sc.reopen(t.library, t.path);
+              }}
+            />
+            <span className={`pill ${pillState}`} data-testid="sync-pill">
               {pill}
             </span>
           </div>
+          {activeConflict && active?.library && active.path && (
+            <div className="conflict-banner" data-testid="conflict-banner" role="alert">
+              <span>
+                <b>Conflict</b> · this page changed on {activeConflict.theirsPC} while this PC had its own changes. Nothing is lost until you choose.
+              </span>
+              <span className="grow" />
+              <button type="button" className="ctl" onClick={() => sc.reopen(active.library!, active.path!)}>
+                Choose…
+              </button>
+            </div>
+          )}
+          {sc.notice && (
+            <div className="sync-notice" data-testid="conflict-notice" role="status">
+              {sc.notice}
+            </div>
+          )}
           {active ? (
             <EditorArea ws={ws} tab={active} />
           ) : (
@@ -171,6 +240,7 @@ export function App({ platform, kind }: AppProps) {
         <span className="grow" />
         <span>{version ? `Distill ${version}` : "Distill"}</span>
       </footer>
+      {sc.window && <ConflictWindow key={sc.window.seq} req={sc.window.req} answer={sc.window.answer} />}
       {appearance && (
         <div className="dialog" role="dialog" aria-label="Appearance">
           <strong>Appearance</strong>

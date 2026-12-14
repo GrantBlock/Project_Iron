@@ -5,11 +5,13 @@ import { z } from "zod";
 export const BASE_PATH = "/v1";
 export const STALE_STATUS = 409;
 export const CLIENT_HEADER = "X-Distill-Client";
+/** T8 (A, extends ISSUES 2): this PC's device name on every request; the host answers the last writer's name with it. */
+export const PC_HEADER = "X-Distill-PC";
 
 export const entry = z.object({ name: z.string(), path: z.string(), kind: z.enum(["file", "dir"]), rev: z.string().optional() });
 export const listResponse = z.object({ entries: z.array(entry) });
 export const putResponse = z.object({ rev: z.string() });
-export const conflictResponse = z.object({ rev: z.string() });
+export const conflictResponse = z.object({ rev: z.string(), pc: z.string().optional() });
 export const moveResponse = z.object({ path: z.string() });
 export const deleteResponse = z.object({ trashPath: z.string() });
 export const trashEntry = z.object({ trashPath: z.string(), originalPath: z.string(), deletedAt: z.string() });
@@ -20,6 +22,8 @@ export const changeEvent = z.object({
   path: z.string(),
   rev: z.string().optional(),
   client: z.string().optional(),
+  /** T8: the device name of the writer, when the host knows it. */
+  pc: z.string().optional(),
 });
 export const readyEvent = z.object({ cursor: z.number().int() });
 export const moveRequest = z.object({ from: z.string(), to: z.string() });

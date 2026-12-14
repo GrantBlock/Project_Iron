@@ -12,16 +12,19 @@ export class StoreError extends Error {
 /** `unsupported`: a name `normPath` refuses (":" or a trailing dot or space, ISSUES 25); listed, never hidden, never opened (T4). */
 /** `link` (T4 review r1): a symlink or other non-regular entry, listed only with `list(folder, { links: true })`, never followed. */
 export interface Entry { name: string; path: string; kind: "file" | "dir"; rev?: string; unsupported?: true; link?: true }
-export type WriteResult = { ok: true; rev: string } | { ok: false; conflict: true; serverRev: string };
+/** T8: a Shared conflict may name the last writer's device (`pc`, from the host's 409). */
+export type WriteResult = { ok: true; rev: string } | { ok: false; conflict: true; serverRev: string; pc?: string };
 export interface TrashEntry { trashPath: string; originalPath: string; deletedAt: string }
-export type WatchEvent = { type: "create" | "change" | "delete"; path: string };
+/** T8: a Shared event may carry the new `rev` and the writer's device name `pc`. */
+export type WatchEvent = { type: "create" | "change" | "delete"; path: string; rev?: string; pc?: string };
 /** T4: "unauthorized" when the host refuses the device token (or there is none): "sign in again". */
 export type StoreStatus = "local" | "online" | "offline" | "no-host" | "unauthorized";
 export interface Watcher { ready: Promise<void>; close(): void }
 export interface Store {
   /** `links`: also list symlinks and other non-regular entries, flagged `link` (Share / Make local refuses them). */
   list(folder: string, opts?: { links?: boolean }): Promise<Entry[]>;
-  read(path: string): Promise<{ bytes: Uint8Array; rev: string }>;
+  /** T8: a Shared read may name the last writer's device (`pc`, header X-Distill-PC of the host). */
+  read(path: string): Promise<{ bytes: Uint8Array; rev: string; pc?: string }>;
   create(path: string, bytes: Uint8Array): Promise<{ rev: string }>;
   write(path: string, bytes: Uint8Array, opts: { baseRev: string }): Promise<WriteResult>;
   mkdir(path: string): Promise<void>;

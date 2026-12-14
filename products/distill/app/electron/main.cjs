@@ -33,8 +33,25 @@ function devServerUrl(raw) {
 const startUrl = devServerUrl(process.env.DISTILL_DEV_URL) || APP_URL;
 
 // Tests only (e2e-electron/launch.ts, reference/HOOK.md): DISTILL_E2E=1 and not packaged.
+// T8: `sync.killDrain({ after, phase })` arms a kill: at the after-th drain step's phase ("before-send": before its PUT;
+// "after-accept": after the host accepted it, before its queue entry is removed) the process ends at once (SIGKILL).
+let killArm = null;
 if (!app.isPackaged && process.env.DISTILL_E2E === "1") {
-  globalThis.__distillMain = Object.freeze({ windowIcon });
+  const killDrain = (o) => {
+    if (!o || !Number.isInteger(o.after) || o.after < 1 || !["before-send", "after-accept"].includes(o.phase)) throw new Error("killDrain needs { after: n >= 1, phase }");
+    killArm = { after: o.after, phase: o.phase };
+  };
+  globalThis.__distillMain = Object.freeze({ windowIcon, sync: Object.freeze({ killDrain }) });
+}
+/** Awaited by the drain at each step (src/sync/engine.ts); only the test hook above uses it. */
+function onDrainStep(step) {
+  if (killArm && step.index === killArm.after && step.phase === killArm.phase) process.kill(process.pid, "SIGKILL");
+}
+/** T8: this PC's name for the run, from DISTILL_PC_NAME (tests only, as DISTILL_NETTING_URL); else the OS host name. */
+function pcNameFromEnv() {
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1") return undefined;
+  const n = process.env.DISTILL_PC_NAME;
+  return n && /^[A-Za-z0-9 ._-]{1,64}$/.test(n) ? n : undefined;
 }
 
 /**
@@ -204,7 +221,7 @@ function createMainWindow() {
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
-  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv() });
+  ipc = registerIpc({ ipcMain, fs, settingsDir: app.getPath("userData"), version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), pcName: pcNameFromEnv(), onDrainStep });
   createMainWindow();
 });
 

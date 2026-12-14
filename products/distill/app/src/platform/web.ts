@@ -27,4 +27,11 @@ export const web: Platform = {
   },
   watch: () => notOnWeb("Watching files"),
   onFlushRequest: () => notOnWeb("Flush on close"),
+  sync: {
+    state: async () => null,
+    onChange: () => notOnWeb("Sync"),
+    conflict: () => notOnWeb("Sync"),
+    resolve: () => notOnWeb("Sync"),
+  },
+  jolt: { resolveConflict: () => notOnWeb("Jolt's conflict window") },
 };

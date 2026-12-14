@@ -32,6 +32,15 @@ ipcRenderer.on("distill:flush", async (_event, token) => {
   ipcRenderer.send("distill:flushed", token, clean);
 });
 
+// T8: sync snapshots ("distill:sync-event" with the subscription id). `window.distill.jolt` is not exposed: the page
+// then asks its in-app conflict window (the fake Jolt of ISSUES 8) until the real Jolt call comes through the Agent.
+const syncSubs = new Map();
+let nextSyncSub = 0;
+ipcRenderer.on("distill:sync-event", (_event, id, s) => {
+  const cb = syncSubs.get(id);
+  if (cb) cb(s);
+});
+
 contextBridge.exposeInMainWorld("distill", {
   info: () => call("distill:info"),
   libraries: () => call("distill:libraries"),
@@ -62,6 +71,21 @@ contextBridge.exposeInMainWorld("distill", {
       if (!subs.delete(id)) return;
       call("distill:unwatch", id).catch(() => undefined);
     };
+  },
+  sync: {
+    state: () => call("distill:sync:state"),
+    onChange: (cb) => {
+      if (typeof cb !== "function") throw new Error("invalid: onChange needs a callback");
+      const id = `s${++nextSyncSub}`;
+      syncSubs.set(id, cb);
+      call("distill:sync:subscribe", id).catch(() => syncSubs.delete(id));
+      return () => {
+        if (!syncSubs.delete(id)) return;
+        call("distill:sync:unsubscribe", id).catch(() => undefined);
+      };
+    },
+    conflict: (library, path) => call("distill:sync:conflict", library, path),
+    resolve: (library, path, resolution) => call("distill:sync:resolve", library, path, resolution),
   },
   onFlush: (fn) => {
     if (typeof fn !== "function") throw new Error("invalid: onFlush needs a function");

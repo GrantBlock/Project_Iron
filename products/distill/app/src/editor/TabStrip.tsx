@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The header's tab strip (T5, TabBar.dc.html, Collide tab rules): one tab per open note, close, middle-click close,
-// the dirty dot, the + button. The Conflict badge slot is T8's.
+// the dirty dot, the + button, T8's Conflict badge.
 import type { Workspace } from "./workspace";
 
-export function TabStrip({ ws }: { ws: Workspace }) {
+/** T8: `onConflict` opens the conflict window again for a tab whose note has an open conflict (its badge). */
+export function TabStrip({ ws, onConflict }: { ws: Workspace; onConflict?: (tabId: string) => void }) {
   const { tabs, activeTab } = ws.info();
   return (
     <div className="tabstrip" data-testid="tablist">
@@ -29,6 +30,20 @@ export function TabStrip({ ws }: { ws: Workspace }) {
             }}
           >
             <span className="tab-title">{t.title}</span>
+            {t.conflict && (
+              <button
+                type="button"
+                className="tab-conflict"
+                data-testid="tab-conflict"
+                title="Both PCs changed this note: choose in the conflict window"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onConflict?.(t.id);
+                }}
+              >
+                Conflict
+              </button>
+            )}
             {t.dirty && <span className="tab-dirty" data-testid="tab-dirty" aria-label="Unsaved" />}
             <button
               type="button"

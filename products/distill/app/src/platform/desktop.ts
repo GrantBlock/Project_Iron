@@ -3,6 +3,8 @@
 // (electron/preload.cjs). Replies are checked here before the app uses them.
 import { z } from "zod";
 import type { LibraryView, Platform, PlatformInfo, StoreEntry, StoreWatchEvent, StoreWriteResult, TrashItem } from "./types";
+import { conflictRequest, conflictResolution, resolveResult, syncSnapshot, type ConflictRequest, type ConflictResolution } from "../sync/types";
+import { askInAppWindow } from "./jolt";
 
 export interface DistillBridge {
   info(): Promise<PlatformInfo>;
@@ -24,6 +26,15 @@ export interface DistillBridge {
   watch(library: string, cb: (e: unknown) => void, onError?: (message: string) => void): () => void;
   /** Electron's preload only (the browser e2e's fake bridge has none): the close/quit flush. */
   onFlush?(flush: () => Promise<boolean>): () => void;
+  /** T8: Electron's preload and the T8 browser fake; absent on the other fake bridges. */
+  sync?: {
+    state(): Promise<unknown>;
+    onChange?(cb: (s: unknown) => void): () => void;
+    conflict?(library: string, path: string): Promise<unknown>;
+    resolve?(library: string, path: string, r: ConflictResolution): Promise<unknown>;
+  };
+  /** T8: the real Jolt (through the Netting Agent, later) or a test's fake; absent => the in-app window. */
+  jolt?: { resolveConflict(req: ConflictRequest): Promise<unknown> };
 }
 
 declare global {
@@ -54,6 +65,12 @@ const read = z.object({ bytes, rev: z.string() });
 const created = z.object({ rev: z.string() });
 const written = z.union([z.object({ ok: z.literal(true), rev: z.string() }), z.object({ ok: z.literal(false), conflict: z.literal(true), serverRev: z.string() })]);
 const moved = z.object({ path: z.string() });
+const joltAnswer = conflictResolution.nullable();
+const syncOf = () => {
+  const s = bridge().sync;
+  if (!s) throw new Error("Sync is not available in this window");
+  return s;
+};
 const watchEvent = z.object({ type: z.enum(["create", "change", "delete"]), path: z.string() });
 
 export const desktop: Platform = {
@@ -85,6 +102,38 @@ export const desktop: Platform = {
       },
       (message) => onError?.(new Error(typeof message === "string" ? message : "invalid: watch failed")),
     ),
+  sync: {
+    state: async () => {
+      const s = bridge().sync;
+      return s ? syncSnapshot.parse(await s.state()) : null;
+    },
+    onChange: (cb) => {
+      const s = bridge().sync;
+      if (!s?.onChange) return () => undefined;
+      return s.onChange((x) => {
+        const r = syncSnapshot.safeParse(x);
+        if (r.success) cb(r.data);
+      });
+    },
+    conflict: async (library, path) => {
+      const s = syncOf();
+      if (!s.conflict) throw new Error("Sync is not available in this window");
+      return conflictRequest.nullable().parse(await s.conflict(library, path));
+    },
+    resolve: async (library, path, r) => {
+      const checked = conflictResolution.parse(r);
+      const s = syncOf();
+      if (!s.resolve) throw new Error("Sync is not available in this window");
+      return resolveResult.parse(await s.resolve(library, path, checked));
+    },
+  },
+  jolt: {
+    resolveConflict: async (req) => {
+      const j = typeof window !== "undefined" ? window.distill?.jolt : undefined;
+      if (j && typeof j.resolveConflict === "function") return joltAnswer.parse(await j.resolveConflict(req));
+      return joltAnswer.parse(await askInAppWindow(req));
+    },
+  },
   onFlushRequest: (flush) => {
     const b = bridge();
     return typeof b.onFlush === "function" ? b.onFlush(async () => (await flush()) === true) : () => undefined;

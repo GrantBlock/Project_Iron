@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The one `platform` interface (T1): everything that touches disk, the Netting Agent or the OS goes through it.
 // desktop.ts calls the preload bridge window.distill; web.ts is a stub.
+import type { ConflictRequest, ConflictResolution, ResolveResult, SyncSnapshot } from "../sync/types";
 
 export interface PlatformInfo {
   kind: "desktop" | "web";
@@ -52,6 +53,21 @@ export interface PlatformStore {
   transfer(fromLibrary: string, path: string, toLibrary: string, toPath: string): Promise<{ path: string }>;
 }
 
+/** T8: sync of Shared libraries (main process), test/T8-CONTRACT.md "Platform and bridge". */
+export interface PlatformSync {
+  /** null when the bridge has no `sync` member (web build, the browser tests' fake bridges). */
+  state(): Promise<SyncSnapshot | null>;
+  /** Every new snapshot; returns the unsubscribe. */
+  onChange(cb: (s: SyncSnapshot) => void): () => void;
+  conflict(library: string, path: string): Promise<ConflictRequest | null>;
+  /** A malformed resolution throws before the bridge is called. */
+  resolve(library: string, path: string, r: ConflictResolution): Promise<ResolveResult>;
+}
+/** T8: Jolt's conflict window (ISSUES 8): the bridge's `jolt` when it has one, else the in-app window. null = closed with no choice. */
+export interface PlatformJolt {
+  resolveConflict(req: ConflictRequest): Promise<ConflictResolution | null>;
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -68,4 +84,8 @@ export interface Platform {
    * (bounded) for it; it resolves true when every note's text is on disk. Returns the unsubscribe. Web: throws.
    */
   onFlushRequest(flush: () => Promise<boolean>): () => void;
+  /** T8. */
+  sync: PlatformSync;
+  /** T8. */
+  jolt: PlatformJolt;
 }

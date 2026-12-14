@@ -2,6 +2,7 @@
 // window.__distill.state() (T1, version 1; reference/HOOK.md): a read-only view of the shell for tests and the
 // reference harness. Every call returns a fresh plain object, so changing it changes nothing in the app.
 import type { AuraGround, Theme } from "./prefs";
+import type { SyncSnapshot } from "../sync/types";
 
 export type ColumnState = "expanded" | "collapsed";
 
@@ -24,13 +25,16 @@ export interface DistillState {
   sidebar: SidebarState;
   /** T6: counts over the reachable libraries (src/index/appIndex.ts), counts only. */
   index: IndexState;
+  /** T8: the main process's sync snapshot; without a `sync` bridge member `{ state: syncState, queued: 0, conflicts: [] }`. */
+  sync: SyncSnapshot;
 }
 
 export interface IndexState { notes: number; links: number; unresolved: number; tags: Record<string, number> }
 
 export interface SidebarState { selected: string | null; expanded: string[]; recent: string[]; pinned: string[] }
 
-export interface TabState { id: string; path: string | null; title: string; dirty: boolean; view: "live" | "source" }
+/** T8: `conflict: true` only while the tab's note has an open sync conflict. */
+export interface TabState { id: string; path: string | null; title: string; dirty: boolean; view: "live" | "source"; conflict?: true }
 export type SyncState = "no-host" | "online" | "offline";
 export interface LibraryState {
   id: string;
@@ -54,6 +58,7 @@ const copy = (s: DistillState): DistillState => ({
   libraries: s.libraries.map((l) => ({ ...l })),
   sidebar: { selected: s.sidebar.selected, expanded: [...s.sidebar.expanded], recent: [...s.sidebar.recent], pinned: [...s.sidebar.pinned] },
   index: { notes: s.index.notes, links: s.index.links, unresolved: s.index.unresolved, tags: { ...s.index.tags } },
+  sync: { state: s.sync.state, queued: s.sync.queued, conflicts: s.sync.conflicts.map((c) => ({ ...c })) },
 });
 let indexSource: (() => IndexState) | null = null;
 /** T6: the index's counts are read live (a fresh object each call). */

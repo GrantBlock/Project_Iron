@@ -3,6 +3,7 @@
 import type { z } from "zod";
 import {
   CLIENT_HEADER,
+  PC_HEADER,
   STALE_STATUS,
   changeEvent,
   conflictResponse,
@@ -19,6 +20,11 @@ import { StoreError, type Entry, type Store, type StoreStatus, type WatchEvent, 
 /** A copy with its own ArrayBuffer, which fetch accepts as a body. */
 const toBody = (b: Uint8Array): ArrayBuffer => b.slice().buffer as ArrayBuffer;
 const encodePath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
+/**
+ * T8 review r1 should-fix 4: every request except the change feed gives up after 10 s, its body included, and reads as
+ * offline (a half-open connection after a laptop wake or a tailnet change must not stall sync for minutes).
+ */
+export const REQUEST_TIMEOUT_MS = 10_000;
 
 export function createSharedStore(deps: {
   library: { id: string; root: string };
@@ -26,6 +32,8 @@ export function createSharedStore(deps: {
   credentials: { get(): Promise<string | null> };
   fetch?: typeof fetch;
   now?: () => Date;
+  /** T8: this PC's device name, sent on every request as X-Distill-PC (A). */
+  pcName?: string;
 }): Store {
   const root = deps.library.root.split("/").filter(Boolean).join("/");
   const doFetch = deps.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
@@ -53,6 +61,25 @@ export function createSharedStore(deps: {
     return { rel: parts.join("/"), unsupported: parts.some(isUnsupportedName) };
   };
   const watchers = new Set<Watcher>();
+  /** One request and the reading of its reply, aborted after REQUEST_TIMEOUT_MS: then StoreError "offline". */
+  async function timed<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const ac = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        ac.abort();
+        reject(new StoreError("offline"));
+      }, REQUEST_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([fn(ac.signal), expired]);
+    } catch (e) {
+      if (ac.signal.aborted) throw new StoreError("offline");
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async function call(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Response> {
     if (!deps.baseUrl) throw new StoreError("no-host");
@@ -60,6 +87,7 @@ export function createSharedStore(deps: {
     const headers = new Headers(init.headers);
     if (token) headers.set("Authorization", `Bearer ${token}`);
     headers.set(CLIENT_HEADER, clientId);
+    if (deps.pcName) headers.set(PC_HEADER, deps.pcName);
     let res: Response;
     try {
       res = await doFetch(deps.baseUrl + path, { ...init, headers, signal });
@@ -87,88 +115,113 @@ export function createSharedStore(deps: {
     if (res.status === 400) throw new StoreError("bad-path");
     throw new StoreError("invalid", `host answered ${res.status}`);
   };
-  const postJson = (path: string, obj: unknown) =>
-    call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) });
+  const postJson = (path: string, obj: unknown, signal: AbortSignal) =>
+    call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) }, signal);
 
   const store: Store = {
     async list(folder) {
-      const f = normPath(folder, true);
-      const res = await call(`/files?scope=shared&path=${encodeURIComponent(full(f))}`);
-      if (res.status === 404 && f === "") return [];
-      if (!res.ok) fail(res);
-      const { entries } = await parse(res, listResponse);
-      const out: Entry[] = [];
-      for (const e of entries) {
-        if (isHiddenName(e.name)) continue;
-        const l = toListed(e.path);
-        if (!l) continue;
-        out.push({ name: e.name, path: l.rel, kind: e.kind, ...(e.rev ? { rev: e.rev } : {}), ...(l.unsupported ? { unsupported: true as const } : {}) });
-      }
-      return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      return timed(async (signal) => {
+        const f = normPath(folder, true);
+        const res = await call(`/files?scope=shared&path=${encodeURIComponent(full(f))}`, {}, signal);
+        if (res.status === 404 && f === "") return [];
+        if (!res.ok) fail(res);
+        const { entries } = await parse(res, listResponse);
+        const out: Entry[] = [];
+        for (const e of entries) {
+          if (isHiddenName(e.name)) continue;
+          const l = toListed(e.path);
+          if (!l) continue;
+          out.push({ name: e.name, path: l.rel, kind: e.kind, ...(e.rev ? { rev: e.rev } : {}), ...(l.unsupported ? { unsupported: true as const } : {}) });
+        }
+        return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      });
     },
     async read(path) {
-      const p = normPath(path);
-      const res = await call(`/files/${encodePath(full(p))}`);
-      if (!res.ok) fail(res);
-      const rev = (res.headers.get("etag") ?? "").replace(/^W\//, "").replace(/"/g, "");
-      if (!rev) throw new StoreError("invalid", "no ETag from host"); // a later write would send If-Match: ""
-      return { bytes: new Uint8Array(await res.arrayBuffer()), rev };
+      return timed(async (signal) => {
+        const p = normPath(path);
+        const res = await call(`/files/${encodePath(full(p))}`, {}, signal);
+        if (!res.ok) fail(res);
+        const rev = (res.headers.get("etag") ?? "").replace(/^W\//, "").replace(/"/g, "");
+        if (!rev) throw new StoreError("invalid", "no ETag from host"); // a later write would send If-Match: ""
+        const pc = res.headers.get(PC_HEADER);
+        return { bytes: new Uint8Array(await res.arrayBuffer()), rev, ...(pc ? { pc } : {}) };
+      });
     },
     async create(path, bytes) {
-      const p = writable(path);
-      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-None-Match": "*" }, body: toBody(bytes) });
-      if (!res.ok) fail(res);
-      return { rev: (await parse(res, putResponse)).rev };
+      return timed(async (signal) => {
+        const p = writable(path);
+        const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-None-Match": "*" }, body: toBody(bytes) }, signal);
+        if (!res.ok) fail(res);
+        return { rev: (await parse(res, putResponse)).rev };
+      });
     },
     async write(path, bytes, opts) {
-      const p = writable(path);
-      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-Match": opts.baseRev }, body: toBody(bytes) });
-      if (res.status === STALE_STATUS) return { ok: false, conflict: true, serverRev: (await parse(res, conflictResponse)).rev };
-      if (!res.ok) fail(res);
-      return { ok: true, rev: (await parse(res, putResponse)).rev };
+      return timed(async (signal) => {
+        // T8: no write without a revision (If-Match), refused before any request.
+        const baseRev = (opts as { baseRev?: unknown } | undefined)?.baseRev;
+        if (typeof baseRev !== "string" || baseRev === "") throw new StoreError("invalid", "no revision for this write");
+        const p = writable(path);
+        const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-Match": baseRev }, body: toBody(bytes) }, signal);
+        if (res.status === STALE_STATUS) {
+          const c = await parse(res, conflictResponse);
+          return { ok: false, conflict: true, serverRev: c.rev, ...(c.pc ? { pc: c.pc } : {}) };
+        }
+        if (!res.ok) fail(res);
+        return { ok: true, rev: (await parse(res, putResponse)).rev };
+      });
     },
     async mkdir(path) {
-      const p = writable(path);
-      const res = await postJson("/files/mkdir", { path: full(p) });
-      if (!res.ok) fail(res);
+      return timed(async (signal) => {
+        const p = writable(path);
+        const res = await postJson("/files/mkdir", { path: full(p) }, signal);
+        if (!res.ok) fail(res);
+      });
     },
     async move(path, to) {
-      const from = writable(path);
-      const dest = writable(to);
-      const res = await postJson("/files/move", { from: full(from), to: full(dest) });
-      if (!res.ok) fail(res);
-      const rel = toRel((await parse(res, moveResponse)).path);
-      if (rel === null) throw new StoreError("invalid");
-      return { path: rel };
+      return timed(async (signal) => {
+        const from = writable(path);
+        const dest = writable(to);
+        const res = await postJson("/files/move", { from: full(from), to: full(dest) }, signal);
+        if (!res.ok) fail(res);
+        const rel = toRel((await parse(res, moveResponse)).path);
+        if (rel === null) throw new StoreError("invalid");
+        return { path: rel };
+      });
     },
     async rename(path, newName) {
       return store.move(path, renameTarget(path, newName));
     },
     async delete(path) {
-      const p = writable(path);
-      const res = await call(`/files/${encodePath(full(p))}?root=${encodeURIComponent(root)}&date=${dateStamp(now())}`, { method: "DELETE" });
-      if (!res.ok) fail(res);
-      const rel = toRel((await parse(res, deleteResponse)).trashPath);
-      if (rel === null) throw new StoreError("invalid");
-      return { trashPath: rel };
+      return timed(async (signal) => {
+        const p = writable(path);
+        const res = await call(`/files/${encodePath(full(p))}?root=${encodeURIComponent(root)}&date=${dateStamp(now())}`, { method: "DELETE" }, signal);
+        if (!res.ok) fail(res);
+        const rel = toRel((await parse(res, deleteResponse)).trashPath);
+        if (rel === null) throw new StoreError("invalid");
+        return { trashPath: rel };
+      });
     },
     async restore(trashPath) {
-      const t = normPath(trashPath);
-      writable(trashOriginal(t)); // checked here too, before the host is asked
-      const res = await postJson("/files/restore", { root, trashPath: full(t) });
-      if (!res.ok) fail(res);
-      const rel = toRel((await parse(res, moveResponse)).path);
-      if (rel === null) throw new StoreError("invalid");
-      return { path: rel };
+      return timed(async (signal) => {
+        const t = normPath(trashPath);
+        writable(trashOriginal(t)); // checked here too, before the host is asked
+        const res = await postJson("/files/restore", { root, trashPath: full(t) }, signal);
+        if (!res.ok) fail(res);
+        const rel = toRel((await parse(res, moveResponse)).path);
+        if (rel === null) throw new StoreError("invalid");
+        return { path: rel };
+      });
     },
     async listTrash() {
-      const res = await call(`/trash?root=${encodeURIComponent(root)}`);
-      if (!res.ok) fail(res);
-      const { entries } = await parse(res, trashResponse);
-      return entries.flatMap((e) => {
-        const t = toRel(e.trashPath);
-        const o = toRel(e.originalPath);
-        return t !== null && o !== null ? [{ trashPath: t, originalPath: o, deletedAt: e.deletedAt }] : [];
+      return timed(async (signal) => {
+        const res = await call(`/trash?root=${encodeURIComponent(root)}`, {}, signal);
+        if (!res.ok) fail(res);
+        const { entries } = await parse(res, trashResponse);
+        return entries.flatMap((e) => {
+          const t = toRel(e.trashPath);
+          const o = toRel(e.originalPath);
+          return t !== null && o !== null ? [{ trashPath: t, originalPath: o, deletedAt: e.deletedAt }] : [];
+        });
       });
     },
     async purge() {
@@ -177,7 +230,7 @@ export function createSharedStore(deps: {
     async status(): Promise<StoreStatus> {
       if (!deps.baseUrl) return "no-host";
       try {
-        await call(`/files?scope=shared&path=${encodeURIComponent(root)}`);
+        await timed((signal) => call(`/files?scope=shared&path=${encodeURIComponent(root)}`, {}, signal));
         return "online";
       } catch (e) {
         // The host answered but refused the device token (or there is none): "sign in again", not offline (T4).
@@ -218,7 +271,7 @@ export function createSharedStore(deps: {
         if (r.data.client === clientId) return;
         const rel = toRel(r.data.path);
         if (!rel || isHiddenPath(rel)) return;
-        cb({ type: r.data.type, path: rel });
+        cb({ type: r.data.type, path: rel, ...(r.data.rev ? { rev: r.data.rev } : {}), ...(r.data.pc ? { pc: r.data.pc } : {}) });
       };
       const loop = async () => {
         while (!closed) {

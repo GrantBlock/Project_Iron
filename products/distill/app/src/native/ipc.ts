@@ -10,6 +10,9 @@ import { createLocalStore } from "../store/local";
 import { createSharedStore } from "../store/shared";
 import { transferNote } from "../store/transfer";
 import { StoreError, type Store, type Watcher } from "../store/types";
+import { createSyncEngine, type DrainStep, type SyncEngine } from "../sync/engine";
+import { conflictResolution, type SyncSnapshot } from "../sync/types";
+import { hostname } from "node:os";
 
 type Fs = typeof import("node:fs");
 type Reply = { ok: true; value: unknown } | { ok: false; error: string };
@@ -27,6 +30,12 @@ export interface IpcDeps {
    * the environment only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the token is never written anywhere.
    */
   netting?: { url: string; token: string } | null;
+  /** T8: this PC's name (header X-Distill-PC on every request); default the OS host name. */
+  pcName?: string;
+  /** T8: how often the host is probed and the queue drained (A: 2000 ms). */
+  syncIntervalMs?: number;
+  /** T8 test hook: awaited at each drain step, never caught (electron/main.cjs's killDrain). */
+  onDrainStep?(step: DrainStep): void | Promise<void>;
 }
 
 const MAX_NOTES = 5000;
@@ -38,11 +47,16 @@ const subId = z.string().min(1).max(100);
 export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   const { fs, ipcMain } = deps;
   const libraries = createLibraries({ fs, settingsDir: deps.settingsDir });
-  const stores = new Map<string, { root: string; scope: "local" | "shared"; store: Store }>();
+  // Sent as the header X-Distill-PC: a name a header can carry, else "unknown" (review r1 nit 3; a host name with
+  // characters above U+00FF would make every request throw).
+  const headerSafe = (n: string | undefined) => (n && /^[A-Za-z0-9 ._-]{1,64}$/.test(n) ? n : undefined);
+  const pcName = headerSafe(deps.pcName) ?? headerSafe(hostname()) ?? "unknown";
+  const stores = new Map<string, { root: string; scope: "local" | "shared"; store: Store; synced: Store }>();
   const watchers = new Map<string, { w: Watcher; sender: WebContents }>();
 
-  const storeFor = async (id: string): Promise<Store> => (await entryFor(id)).store;
-  const entryFor = async (id: string): Promise<{ store: Store; scope: "local" | "shared" }> => {
+  /** The store the handlers use: a Shared library's goes through the sync layer (cache, queue, conflicts; T8). */
+  const storeFor = async (id: string): Promise<Store> => (await entryFor(id)).synced;
+  const entryFor = async (id: string): Promise<{ store: Store; synced: Store; scope: "local" | "shared" }> => {
     const l = (await libraries.list()).find((x) => x.id === id);
     if (!l) throw new StoreError("not-found", `library ${id}`);
     const cached = stores.get(id);
@@ -52,11 +66,23 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     const store =
       l.scope === "local"
         ? createLocalStore({ library: { id: l.id, root: l.root }, fs })
-        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => netting?.token ?? null } });
-    const entry = { root: l.root, scope: l.scope, store };
+        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => netting?.token ?? null }, pcName });
+    const synced = l.scope === "shared" && netting ? sync.wrap({ id: l.id, name: l.name, root: l.root }, store) : store;
+    const entry = { root: l.root, scope: l.scope, store, synced };
     stores.set(id, entry);
     return entry;
   };
+
+  const sync: SyncEngine = createSyncEngine({
+    fs,
+    settingsDir: deps.settingsDir,
+    hasHost: !!deps.netting,
+    pcName,
+    intervalMs: deps.syncIntervalMs ?? 2000,
+    libraries: async () => (await libraries.list()).filter((l) => l.scope === "shared").map((l) => ({ id: l.id, name: l.name, root: l.root })),
+    storeOf: async (id) => (await entryFor(id)).store,
+    onDrainStep: deps.onDrainStep,
+  });
 
   /** Library-relative paths of the `.md` files, without `.assets/` folders and hidden folders (the store hides those). */
   const listNotes = async (store: Store): Promise<string[]> => {
@@ -80,12 +106,16 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
       // Probed on every call (the page asks every few seconds, A): "online" | "offline" | "no-host" | "unauthorized".
       const store = await storeFor(l.id);
       const status = await store.status();
-      if (status !== "online") return { ...base, reachable: false, status, notes: [] as string[] };
+      // T8: offline, a Shared library lists the notes of this PC's cache (none without a host).
+      const cached = () => (deps.netting ? sync.cachedNotes(l.id) : []);
+      if (status !== "online") return { ...base, reachable: false, status, notes: status === "offline" ? cached() : ([] as string[]) };
       try {
-        return { ...base, reachable: true, status, notes: await listNotes(store) };
+        const notes = await listNotes(store);
+        sync.noteListed({ id: l.id, name: l.name, root: l.root }, true);
+        return { ...base, reachable: true, status, notes };
       } catch (e) {
         const code = e instanceof StoreError && (e.code === "unauthorized" || e.code === "offline") ? e.code : "offline";
-        return { ...base, reachable: false, status: code, notes: [] as string[] };
+        return { ...base, reachable: false, status: code, notes: code === "offline" ? cached() : ([] as string[]) };
       }
     }
     try {
@@ -156,6 +186,9 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     if (!/\.md$/i.test(p) || !/\.md$/i.test(q)) throw new StoreError("bad-path", q);
     const src = await entryFor(a);
     const dst = await entryFor(b);
+    // A Shared note with an open conflict or a queued write stays where it is (review r1 should-fix 2).
+    if (src.scope === "shared" && deps.netting) await sync.guard(a, p);
+    if (dst.scope === "shared" && deps.netting) await sync.guard(b, q);
     if (a === b) return src.store.move(p, q);
     return transferNote(src.store, p, dst.store, q, { source: src.scope === "local" ? "trash" : "set-aside" });
   });
@@ -193,8 +226,38 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     return true;
   });
 
+  // T8: sync (test/T8-CONTRACT.md "IPC channels"). Subscriptions are keyed by the sender, as the watchers.
+  const syncSubs = new Map<string, () => void>();
+  handle("distill:sync:state", z.tuple([]), (): SyncSnapshot => sync.snapshot());
+  handle("distill:sync:subscribe", z.tuple([subId]), ([id], event) => {
+    const key = watchKey(event, id);
+    syncSubs.get(key)?.();
+    const sender = event.sender;
+    const off = sync.subscribe((s) => {
+      if (!sender.isDestroyed()) sender.send("distill:sync-event", id, s);
+    });
+    syncSubs.set(key, off);
+    sender.once("destroyed", () => {
+      if (syncSubs.get(key) !== off) return;
+      off();
+      syncSubs.delete(key);
+    });
+    return true;
+  });
+  handle("distill:sync:unsubscribe", z.tuple([subId]), ([id], event) => {
+    const key = watchKey(event, id);
+    syncSubs.get(key)?.();
+    syncSubs.delete(key);
+    return true;
+  });
+  handle("distill:sync:conflict", z.tuple([lib, relPath]), ([l, p]) => sync.conflict(l, p));
+  handle("distill:sync:resolve", z.tuple([lib, relPath, conflictResolution]), ([l, p, r]) => sync.resolve(l, p, r));
+
   return {
     closeAll() {
+      sync.close();
+      for (const off of syncSubs.values()) off();
+      syncSubs.clear();
       for (const { w } of watchers.values()) w.close();
       watchers.clear();
       for (const { store } of stores.values()) void store.close();

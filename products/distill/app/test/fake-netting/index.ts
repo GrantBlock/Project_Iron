@@ -11,14 +11,38 @@ export interface FakeNetting {
   token: string;
   stop(): Promise<void>;
   setOffline(offline: boolean): void;
-  seed(path: string, content: string | Uint8Array): string;
-  externalWrite(path: string, content: string | Uint8Array): string;
+  /** T8 round 2 (additive): a half-open connection. While on, requests are accepted and never answered (the socket stays open); turning it off drops the hung ones. */
+  setHang(hang: boolean): void;
+  /** T8: `opts.pc` names the device that wrote it (the test plays another PC); default none. */
+  seed(path: string, content: string | Uint8Array, opts?: { pc?: string }): string;
+  externalWrite(path: string, content: string | Uint8Array, opts?: { pc?: string }): string;
   externalDelete(path: string): void;
   read(path: string): Uint8Array | null;
   rev(path: string): string | null;
   list(prefix: string): string[];
   cursor(): number;
+  /** T8: every write-type request that reached the host (PUT, DELETE, POST), oldest first, with its status. Not cleared by `stop`. */
+  writes(): HostWrite[];
+  clearWrites(): void;
+  /** T8: the device name of the last writer of `path` (header `X-Distill-PC`, or `opts.pc` of an external write); null if unknown. */
+  lastPC(path: string): string | null;
 }
+
+/** T8 (Lydia): one write-type request as the host saw it. `at` is Date.now() when the host handled it. */
+export interface HostWrite {
+  seq: number;
+  at: number;
+  method: "PUT" | "DELETE" | "POST";
+  path: string;
+  ifMatch: string | null;
+  ifNoneMatch: string | null;
+  /** Header `X-Distill-PC` (the sender's device name), null if the sender sent none. */
+  pc: string | null;
+  status: number;
+}
+
+/** T8 (A): the device-name header the app sends on every request (next to X-Distill-Client). */
+export const PC_HEADER = "X-Distill-PC";
 
 const toBytes = (c: string | Uint8Array) => (typeof c === "string" ? new TextEncoder().encode(c) : new Uint8Array(c));
 const clean = (p: string) => p.split("/").filter((s) => s && s !== ".").join("/");
@@ -28,27 +52,30 @@ const parentOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")
 
 export async function startFakeNetting(opts: { token?: string } = {}): Promise<FakeNetting> {
   const token = opts.token ?? randomBytes(16).toString("hex");
-  const files = new Map<string, { bytes: Uint8Array; rev: string }>();
+  const files = new Map<string, { bytes: Uint8Array; rev: string; pc?: string }>();
+  const writeLog: HostWrite[] = [];
   const dirs = new Set<string>();
   const trashMeta = new Map<string, { originalPath: string; deletedAt: string; root: string }>();
   const events: ChangeEvent[] = [];
   const streams = new Set<{ res: ServerResponse; paths: string }>();
   const sockets = new Set<Socket>();
   let offline = false;
+  let hang = false;
+  const hung = new Set<ServerResponse>();
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
 
   const emit = (type: ChangeEvent["type"], path: string, client?: string) => {
-    const ev: ChangeEvent = { cursor: events.length + 1, type, path, rev: files.get(path)?.rev, client };
+    const ev: ChangeEvent = { cursor: events.length + 1, type, path, rev: files.get(path)?.rev, client, ...(files.get(path)?.pc ? { pc: files.get(path)?.pc } : {}) } as ChangeEvent;
     events.push(ev);
     for (const s of streams) if (match(ev.path, s.paths)) send(s.res, ev);
   };
   const match = (p: string, paths: string) => !paths || paths.split(",").some((r) => p === r || p.startsWith(clean(r) + "/"));
   const send = (res: ServerResponse, ev: ChangeEvent) => res.write(`id: ${ev.cursor}\ndata: ${JSON.stringify(ev)}\n\n`);
-  const put = (path: string, bytes: Uint8Array, client?: string) => {
+  const put = (path: string, bytes: Uint8Array, client?: string, pc?: string) => {
     const existed = files.has(path);
     const rev = newRev();
-    files.set(path, { bytes, rev });
+    files.set(path, { bytes, rev, ...(pc ? { pc } : {}) });
     emit(existed ? "change" : "create", path, client);
     return rev;
   };
@@ -91,6 +118,23 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
     const route = u.pathname.slice(BASE_PATH.length);
     const client = typeof req.headers[CLIENT_HEADER.toLowerCase()] === "string" ? (req.headers[CLIENT_HEADER.toLowerCase()] as string) : undefined;
     const method = req.method ?? "GET";
+    const pcHeader = req.headers[PC_HEADER.toLowerCase()];
+    const pc = typeof pcHeader === "string" && pcHeader ? pcHeader : undefined;
+    const ifMatchRaw = req.headers["if-match"];
+    const ifNoneRaw = req.headers["if-none-match"];
+    const logWrite = (status: number, path: string) => {
+      if (method === "GET") return;
+      writeLog.push({
+        seq: writeLog.length + 1,
+        at: Date.now(),
+        method: method as HostWrite["method"],
+        path,
+        ifMatch: typeof ifMatchRaw === "string" ? ifMatchRaw.replace(/^W\//, "").replace(/"/g, "") : null,
+        ifNoneMatch: typeof ifNoneRaw === "string" ? ifNoneRaw : null,
+        pc: pc ?? null,
+        status,
+      });
+    };
 
     if (route === "/changes" && method === "GET") {
       const paths = u.searchParams.get("paths") ?? "";
@@ -133,6 +177,7 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       if (exists(to) || (hasAssets && exists(assetsOf(to)))) return json(res, STALE_STATUS, { error: "exists" });
       moveTree(from, to, client);
       if (hasAssets) moveTree(assetsOf(from), assetsOf(to), client);
+      logWrite(200, from);
       return json(res, 200, { path: to });
     }
     if (route === "/files/mkdir" && method === "POST") {
@@ -166,20 +211,31 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       if (method === "GET") {
         const f = files.get(path);
         if (!f) return json(res, 404, { error: "not found" });
-        res.writeHead(200, { "Content-Type": "application/octet-stream", ETag: `"${f.rev}"` });
+        res.writeHead(200, { "Content-Type": "application/octet-stream", ETag: `"${f.rev}"`, ...(f.pc ? { [PC_HEADER]: f.pc } : {}) });
         return res.end(Buffer.from(f.bytes));
       }
       if (method === "PUT") {
         const bytes = await body(req);
         const cur = files.get(path);
         if (req.headers["if-none-match"] === "*") {
-          if (cur || isDir(path)) return json(res, STALE_STATUS, { rev: cur?.rev ?? "" });
+          if (cur || isDir(path)) {
+            logWrite(STALE_STATUS, path);
+            return json(res, STALE_STATUS, { rev: cur?.rev ?? "", ...(cur?.pc ? { pc: cur.pc } : {}) });
+          }
         } else {
           const ifMatch = String(req.headers["if-match"] ?? "").replace(/^W\//, "").replace(/"/g, "");
-          if (!cur) return json(res, 404, { error: "not found" });
-          if (ifMatch !== cur.rev) return json(res, STALE_STATUS, { rev: cur.rev });
+          if (!cur) {
+            logWrite(404, path);
+            return json(res, 404, { error: "not found" });
+          }
+          if (ifMatch !== cur.rev) {
+            logWrite(STALE_STATUS, path);
+            return json(res, STALE_STATUS, { rev: cur.rev, ...(cur.pc ? { pc: cur.pc } : {}) });
+          }
         }
-        return json(res, 200, { rev: put(path, bytes, client) });
+        const newRevision = put(path, bytes, client, pc);
+        logWrite(200, path);
+        return json(res, 200, { rev: newRevision });
       }
       if (method === "DELETE") {
         const root = clean(u.searchParams.get("root") ?? "");
@@ -197,6 +253,7 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
         moveTree(path, trashPath, client);
         if (hasAssets) moveTree(assetsOf(path), assetsOf(trashPath), client);
         trashMeta.set(trashPath, { originalPath: path, deletedAt: new Date(`${date}T00:00:00Z`).toISOString(), root });
+        logWrite(200, path);
         return json(res, 200, { trashPath });
       }
     }
@@ -204,6 +261,11 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   };
 
   const server = createServer((req, res) => {
+    if (hang) {
+      hung.add(res);
+      res.on("close", () => hung.delete(res));
+      return;
+    }
     handle(req, res).catch(() => {
       if (!res.headersSent) json(res, 500, { error: "server" });
       else res.end();
@@ -240,8 +302,18 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       offline = o;
       if (o) killAll();
     },
-    seed: (path, content) => put(clean(path), toBytes(content)),
-    externalWrite: (path, content) => put(clean(path), toBytes(content)),
+    setHang(h) {
+      hang = h;
+      if (!h) {
+        for (const r of [...hung]) r.destroy();
+        hung.clear();
+      }
+    },
+    seed: (path, content, opts) => put(clean(path), toBytes(content), undefined, opts?.pc),
+    externalWrite: (path, content, opts) => put(clean(path), toBytes(content), undefined, opts?.pc),
+    writes: () => writeLog.map((w) => ({ ...w })),
+    clearWrites: () => void writeLog.splice(0),
+    lastPC: (path) => files.get(clean(path))?.pc ?? null,
     externalDelete(path) {
       const p = clean(path);
       if (files.delete(p)) emit("delete", p);

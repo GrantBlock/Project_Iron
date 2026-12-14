@@ -82,7 +82,8 @@ export const toEditorText = (body: string): string => body.replace(/\r\n?/g, "\n
 /** The body a save writes: the editor's text with the note's separator. */
 export const toFileText = (text: string, eol: Eol): string => (eol === "\r\n" ? text.replace(/\n/g, "\r\n") : text);
 
-export interface TabInfo { id: string; path: string | null; title: string; dirty: boolean; view: TabView }
+/** T8: `conflict` is there (true) only while the tab's note has an open sync conflict. */
+export interface TabInfo { id: string; path: string | null; title: string; dirty: boolean; view: TabView; conflict?: true }
 
 const tabId = Facet.define<string, string>({ combine: (v) => v[0] ?? "" });
 const viewMode = new Compartment();
@@ -177,6 +178,38 @@ export class Workspace {
   private watchTries = new Map<string, number>();
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   version = 0;
+  /**
+   * T8: the bridge has sync (Electron): a Shared note's stale write is held by the main process as the conflict's
+   * `mine` (the tab counts as saved, the conflict window decides), and a remote change under unsaved edits flushes the
+   * tab so the host's 409 makes the conflict. Local notes and bridges without sync keep T5's banner (contract rule 9).
+   */
+  syncOn = false;
+  /** T8: does a note have an open sync conflict (the controller answers). */
+  conflictCheck: ((library: string | null, path: string | null) => boolean) | null = null;
+  private syncShared(library: string | null) {
+    return this.syncOn && this.isShared(library);
+  }
+  /** T8: re-render (the sync snapshot changed). */
+  touch() {
+    this.emit();
+  }
+  /** T8: after a conflict was resolved, the note's clean tabs take what the store now has. */
+  async reloadNote(library: string, path: string): Promise<void> {
+    const tabs = this.tabs.filter((t) => t.library === library && t.path === path && !t.autosave.dirty);
+    if (!tabs.length) return;
+    try {
+      const { bytes, rev } = await this.platform.store.read(library, path);
+      for (const t of tabs) {
+        if (t.autosave.dirty) continue;
+        t.conflict = false;
+        this.applyFile(t, bytes, rev);
+      }
+      this.index.saved(library, path, bytes);
+    } catch (e) {
+      for (const t of tabs) t.error = `Could not read: ${errText(e)}`;
+    }
+    this.emit();
+  }
   /** T6: the link index of every library (cache only). */
   readonly index: AppIndex;
   /** T6: what a rename with link updates needs from the workspace. */
@@ -282,7 +315,7 @@ export class Workspace {
   }
   info(): { tabs: TabInfo[]; activeTab: string | null; lastSavedAt: string | null } {
     return {
-      tabs: this.tabs.map((t) => ({ id: t.id, path: t.path, title: this.titleOf(t), dirty: t.autosave.dirty, view: t.view })),
+      tabs: this.tabs.map((t) => ({ id: t.id, path: t.path, title: this.titleOf(t), dirty: t.autosave.dirty, view: t.view, ...(this.conflictCheck?.(t.library, t.path) ? { conflict: true as const } : {}) })),
       activeTab: this.activeId,
       lastSavedAt: this.lastSavedAt,
     };
@@ -689,6 +722,16 @@ export class Workspace {
         // bytes and rev are set together by every read and write; a tab without a rev cannot say what it overwrites.
         if (!tab.rev) throw new Error("invalid: no revision for this note; reopen it");
         const r = await this.platform.store.write(library, tab.path, plan.bytes, { baseRev: tab.rev });
+        if (!r.ok && this.syncShared(library)) {
+          // T8: the main process keeps this text durably as the conflict's `mine`; the conflict window decides. The
+          // tab keeps its revision, so a later save is held the same way until the conflict is resolved.
+          tab.bytes = plan.bytes;
+          tab.note = parseNote(plan.bytes);
+          tab.error = null;
+          this.lastSavedAt = now;
+          this.emit();
+          return;
+        }
         if (!r.ok) {
           tab.conflict = true;
           this.emit();
@@ -832,6 +875,26 @@ export class Workspace {
     this.listener?.external(library, e);
     if (e.type === "delete") return; // (A) not handled in T5
     for (const tab of this.tabs.filter((t) => t.library === library && t.path === e.path)) {
+      if (this.syncShared(library) && tab.autosave.dirty && !tab.conflict) {
+        // T8 rule 6: unsaved edits under another PC's change: saved the normal way (the old revision), so the host's
+        // 409 makes the conflict and the window opens; no T5 banner for a synced Shared note.
+        try {
+          await tab.autosave.flush();
+        } catch {
+          /* that tab says why */
+        }
+        if (!tab.autosave.dirty && !this.conflictCheck?.(library, e.path)) {
+          // The save went through (the event was older than our revision): take the file if it is newer.
+          try {
+            const { bytes, rev } = await this.platform.store.read(library, e.path);
+            if (!tab.autosave.dirty && rev !== tab.rev) this.applyFile(tab, bytes, rev);
+          } catch {
+            /* leave the tab */
+          }
+        }
+        this.emit();
+        continue;
+      }
       if (tab.autosave.dirty || tab.conflict) {
         tab.conflict = true;
         this.emit();
