@@ -21,6 +21,42 @@ describe("H8 outbox md-save", () => {
     expect(conflictCopyName("notes.md")).toBe("notes (phone conflict).md");
     expect(conflictCopyName("Plan.MARKDOWN")).toBe("Plan (phone conflict).md");
     expect(conflictCopyName("readme")).toBe("readme (phone conflict).md");
+    // r1: no repeated suffix; a taken name moves on to "(phone conflict 2)"
+    expect(conflictCopyName("a (phone conflict).md")).toBe("a (phone conflict).md");
+    expect(conflictCopyName("a (phone conflict 3).md")).toBe("a (phone conflict).md");
+    expect(conflictCopyName("a.md", ["A (Phone Conflict).md"])).toBe("a (phone conflict 2).md");
+    expect(conflictCopyName("a.md", ["a (phone conflict).md", "a (phone conflict 2).md"])).toBe("a (phone conflict 3).md");
+  });
+
+  it("a conflict copy whose name is taken becomes (phone conflict 2); the existing one is untouched", async () => {
+    await fake.ctl.post("/__fake/files", { path: "/Shared/notes/readme (phone conflict).md", mime: "text/markdown", text: "older copy\n" });
+    await fake.ctl.post("/__fake/file-edit", { id: "file-1", text: "pc\n" });
+    const { client } = makeClient(fake);
+    await client.outbox.enqueue("md-save", { fileId: "file-1", body: "phone\n", etag: "etag-1", folder: "/Shared/notes", name: "readme.md" });
+    await client.outbox.flush();
+    const all = await files();
+    const older = all.find((f) => f.path === "/Shared/notes/readme (phone conflict).md")!;
+    const copy = all.find((f) => f.path === "/Shared/notes/readme (phone conflict 2).md");
+    expect(await text(older.id)).toBe("older copy\n");
+    expect(copy && (await text(copy.id))).toBe("phone\n");
+  });
+
+  it("coalescing: a newer body replaces the queued md-save (same id, key, base etag); one PUT is sent", async () => {
+    const { client } = makeClient(fake);
+    const first = await client.outbox.enqueue("md-save", { fileId: "file-1", body: "one\n", etag: "etag-1", folder: "/Shared/notes", name: "readme.md" });
+    expect((await client.outbox.queuedMdSave("file-1"))?.id).toBe(first.id);
+    expect(await client.outbox.queuedMdSave("file-2")).toBeNull();
+    expect(await client.outbox.updateMdSave(first.id, "two\n")).toBe(true);
+    const [item] = await client.outbox.list();
+    expect(item).toMatchObject({ id: first.id, idempotencyKey: first.idempotencyKey, payload: { etag: "etag-1", body: "two\n" } });
+    expect(client.outbox.pendingCount).toBe(1);
+    await client.outbox.flush();
+    const puts = hits(await fake.ctl.log(), "PUT", /\/jolt\/files\/file-1$/);
+    expect(puts.map((p) => p.status)).toEqual([200]);
+    expect(await text("file-1")).toBe("two\n");
+    expect((await files()).some((f) => f.path.includes("phone conflict"))).toBe(false);
+    expect(await client.outbox.updateMdSave(first.id, "three\n")).toBe(false); // gone: the caller saves anew
+    expect(await client.outbox.settled(first.id)).toBeNull();
   });
 
   it("a stale save with folder and name makes one conflict copy; the original keeps the PC's text", async () => {

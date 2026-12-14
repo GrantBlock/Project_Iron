@@ -1,7 +1,7 @@
 // H8 (Hrongar): the toolbar's edits and the new file's name.
 import { describe, expect, it, vi } from "vitest";
-vi.mock("../client", () => ({ getClient: () => ({}) }));
-import { applyTool, newMdName, plainEtag } from "./mdEdit";
+vi.mock("../client", () => ({ getClient: () => ({}), appStorage: () => ({}) }));
+import { applyTool, checkMdName, newMdName, plainEtag } from "./mdEdit";
 
 const T = "alpha beta\nitem\nlast";
 
@@ -27,13 +27,33 @@ describe("applyTool", () => {
   });
 });
 
-describe("newMdName", () => {
-  it("adds .md once, trims, and replaces slashes", () => {
+describe("newMdName / checkMdName (r1 nit 1)", () => {
+  it("adds .md once and trims", () => {
     expect(newMdName(" meeting ")).toBe("meeting.md");
     expect(newMdName("second.md")).toBe("second.md");
     expect(newMdName("Second.MD")).toBe("Second.MD");
-    expect(newMdName("a/b")).toBe("a_b.md");
-    expect(newMdName("   ")).toBe("");
+    expect(checkMdName("   ")).toEqual({ name: "", error: null });
+  });
+  it("refuses slashes, dots, reserved names and a name already in the folder, with a message", () => {
+    for (const bad of ["a/b", "a\\b", ".", "..", ".md", ".hidden", "trail.", "trail .md", "CON", "nul.md", "com1", "x".repeat(201)]) {
+      const r = checkMdName(bad);
+      expect(r.name, bad).toBe("");
+      expect(r.error, bad).toBeTruthy();
+    }
+    expect(checkMdName("Notes", ["notes.md"]).error).toMatch(/already/);
+    expect(checkMdName("console").name).toBe("console.md");
+  });
+});
+
+describe("applyTool, more lines and toggling (r1 nit 4)", () => {
+  it("prefixes every selected line, and takes the marker off when all have it", () => {
+    const t = "one\ntwo\nthree";
+    const on = applyTool("list", t, 0, 7);
+    expect(on.text).toBe("- one\n- two\nthree");
+    expect(applyTool("list", on.text, 0, on.end).text).toBe(t);
+    expect(applyTool("heading", "## title", 3).text).toBe("title");
+    expect(applyTool("checkbox", "- [x] done", 2).text).toBe("done");
+    expect(applyTool("list", "- [ ] box", 0).text).toBe("- - [ ] box"); // a checkbox line is not a list item
   });
 });
 

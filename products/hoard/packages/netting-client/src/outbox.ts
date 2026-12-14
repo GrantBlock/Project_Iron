@@ -7,7 +7,7 @@
 // copy `<base> (phone conflict).md` next to the file (POST /jolt/files, key `<key>:conflict`), nothing overwritten,
 // and the item is done. Every answer is zod-checked: a 2xx without the expected shape counts as a transient failure
 // and is retried.
-import { Clip, Device, FileEntry, FileSaved, FragItem } from "@hoard/netting-api";
+import { Clip, Device, FileEntry, FileSaved, FragItem, Page } from "@hoard/netting-api";
 import { backoffDelay } from "./backoff";
 import type { Core } from "./core";
 import { isAuthError, NettingError, RETRY_STATUS } from "./errors";
@@ -42,8 +42,32 @@ export type FlushResult = { sent: number; remaining: number; blocked: null | "ne
 
 const PREFIX = "outbox/";
 
-/** The name of a phone conflict copy (SPEC "Offline" conflicts): "notes.md" -> "notes (phone conflict).md". */
-export const conflictCopyName = (name: string) => `${name.replace(/\.(md|markdown)$/i, "")} (phone conflict).md`;
+/** The name of a phone conflict copy (SPEC "Offline" conflicts): "notes.md" -> "notes (phone conflict).md". An
+ *  existing suffix is not repeated, and a name already in `taken` (any case) moves on to "(phone conflict 2).md",
+ *  "(phone conflict 3).md" ... (H8 r1, A). */
+export function conflictCopyName(name: string, taken: Iterable<string> = []): string {
+  const base = name.replace(/\.(md|markdown)$/i, "").replace(/ \(phone conflict(?: \d+)?\)$/i, "");
+  const used = new Set([...taken].map((n) => n.toLowerCase()));
+  for (let n = 1; ; n++) {
+    const candidate = `${base} (phone conflict${n === 1 ? "" : ` ${n}`}).md`;
+    if (!used.has(candidate.toLowerCase()) || n > 999) return candidate;
+  }
+}
+
+/** Make the conflict copy of `name` in `folder` with the phone's text: the folder is listed first so the copy gets a
+ *  free "(phone conflict N)" name; the POST is idempotent (`key`), so a retry after a lost answer is the same copy. */
+export async function createConflictCopy(core: Core, o: { folder: string; name: string; body: string; key: string }): Promise<FileEntry> {
+  const q = new URLSearchParams({ path: o.folder, limit: "200" });
+  const listed = await core.request({ path: `/jolt/shared?${q.toString()}`, schema: Page(FileEntry), retries: 0 });
+  return core.request({
+    method: "POST",
+    path: "/jolt/files",
+    body: { folder: o.folder, name: conflictCopyName(o.name, listed.items.map((f) => f.name)), body: o.body },
+    idempotencyKey: o.key,
+    retries: 0,
+    schema: FileEntry,
+  });
+}
 const copyTarget = (p: MdSavePayload) => typeof p.folder === "string" && !!p.folder && typeof p.name === "string" && !!p.name;
 const pad = (n: number) => String(n).padStart(12, "0");
 type Record_ = { seq: number; item: OutboxItem };
@@ -156,6 +180,41 @@ export class Outbox {
     }));
   }
 
+  /** The md-save waiting for `fileId` (pending or being sent), if any (H8 r1: one queued save per file). */
+  async queuedMdSave(fileId: string): Promise<OutboxItem | null> {
+    const items = await this.list();
+    return items.find((i) => i.kind === "md-save" && i.state !== "rejected" && (i.payload as MdSavePayload).fileId === fileId) ?? null;
+  }
+
+  /** Coalesce (H8 r1): give the queued md-save `id` a newer body. Same item id, idempotency key and base etag.
+   *  Returns false when the item is gone, rejected or already on its way (the caller waits for it, then saves again). */
+  async updateMdSave(id: string, body: string): Promise<boolean> {
+    await this.ready;
+    if (this.sending === id) return false;
+    for (const row of await this.load()) {
+      if (row.item.id !== id) continue;
+      if (row.item.kind !== "md-save" || row.item.state === "rejected" || this.sending === id) return false;
+      const payload = { ...(row.item.payload as MdSavePayload), body };
+      await this.storage.set(row.key, { seq: row.seq, item: { ...row.item, payload } } satisfies Record_);
+      return true;
+    }
+    return false;
+  }
+
+  /** Resolves when item `id` leaves the queue or is rejected (at once if it is not queued). */
+  async settled(id: string): Promise<OutboxSettled | null> {
+    let off = () => {};
+    const done = new Promise<OutboxSettled>((resolve) => {
+      off = this.onSettled((s) => s.item.id === id && resolve(s));
+    });
+    try {
+      const still = (await this.list()).some((i) => i.id === id && i.state !== "rejected");
+      return still ? await done : null;
+    } finally {
+      off();
+    }
+  }
+
   /** Remove a rejected item (the user discarded it). Pending items cannot be discarded here. */
   async discard(id: string): Promise<boolean> {
     for (const row of await this.load()) {
@@ -184,11 +243,17 @@ export class Outbox {
     await this.ready;
     let sent = 0;
     const remaining = async () => (await this.load()).filter((r) => r.item.state !== "rejected").length;
-    for (const row of await this.load()) {
-      if (row.item.state === "rejected") continue;
-      // Another client may have sent and removed it meanwhile.
-      if ((await this.storage.get(row.key)) === undefined) continue;
-      this.sending = row.item.id;
+    for (const listed of await this.load()) {
+      if (listed.item.state === "rejected") continue;
+      // Marked as sending before it is read again, so `updateMdSave` cannot change it after this point (H8 r1).
+      this.sending = listed.item.id;
+      // Another client may have sent and removed it meanwhile; a coalesced md-save has a newer body (H8 r1).
+      const fresh = (await this.storage.get(listed.key)) as Record_ | undefined;
+      if (fresh === undefined || !fresh.item || fresh.item.state === "rejected") {
+        this.sending = null;
+        continue;
+      }
+      const row = { ...listed, item: fresh.item };
       let result: unknown;
       let outcome: "sent" | "conflict" = "sent";
       try {
@@ -230,14 +295,7 @@ export class Outbox {
    *  replay after a lost answer gets the same copy, never a second one). */
   private conflictCopy(item: OutboxItem): Promise<FileEntry> {
     const p = item.payload as MdSavePayload;
-    return this.core.request({
-      method: "POST",
-      path: "/jolt/files",
-      body: { folder: p.folder, name: conflictCopyName(p.name!), body: p.body },
-      idempotencyKey: `${item.idempotencyKey}:conflict`,
-      retries: 0,
-      schema: FileEntry,
-    });
+    return createConflictCopy(this.core, { folder: p.folder!, name: p.name!, body: p.body, key: `${item.idempotencyKey}:conflict` });
   }
 
   private async send(item: OutboxItem): Promise<unknown> {

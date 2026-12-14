@@ -27,3 +27,29 @@ Branch `hoard/H8-markdown` (from `hoard/run` with H1–H5). Ticket `tickets/H8.m
   - `h8-markdown.spec.ts`: 28/28 passed.
   - `h5-*.spec.ts`: 86/86 passed.
   - Full e2e: 297 passed, 1 skipped (ref, by design), 0 failed (12.5 min).
+
+## Review r1 fixes (2026-12-14, `reviews/H8-review-r1.md`)
+- **Must-fix 1, coalesce:** the outbox has new calls: `queuedMdSave(fileId)`, `updateMdSave(id, body)` (same item id, key and base etag; refused once the item is being sent) and `settled(id)`. A pass re-reads each item just before sending it, so it always sends the newest body.
+  - A save made while one is queued replaces that one's body and wakes the queue. No direct PUT is sent while one is queued.
+  - If the queued item is already on its way, the app waits for it and then saves from its result (new etag, or the copy).
+  - Reopening a file with a save queued shows the queued text and "Waiting to send".
+- **Must-fix 2, MdDraft:** the draft is kept in the client storage, which Forget wipes. It is written 500 ms after the last change, and at once on Back.
+  - It is restored on reopen or reload, with "Restored unsaved changes" and Discard. If the draft's base etag is stale, the out-of-date banner shows.
+  - It is cleared after a 2xx, a conflict copy, a queued save of that text, or Discard.
+  - Back and Reload do not ask, because the asked-for dialogs break two of Lydia's tests (**ISSUES 31, Open**). Nothing is lost without them: the preview shows `preview-draft-note`, and Reload has an Undo button.
+- **Must-fix 3, tests:**
+  - New file `e2e/h8r1-coder.spec.ts` (7 tests × 2 projects): collision → `(phone conflict 2)`, two offline saves → one PUT, queued text on reopen, draft across a reload with Discard, Back keeps the draft, Reload/Undo, New .md names.
+  - `h8-outbox.test.ts` adds coalescing and collision cases. `mdEdit.test.ts` adds names and the toolbar.
+- **Nits:**
+  1. Names: `checkMdName` refuses bad names with a message. A taken name gets a message too.
+  2. New .md: the prompt says the file is created now. Cancel creates nothing.
+  3. Conflict copies never get a repeated suffix.
+  4. The toolbar marks every selected line and toggles a marker off.
+  5. ISSUES 30 (9) is marked fake-only.
+  6. Reload has Undo.
+  ISSUES 30 is updated to match.
+- **r1 counts:**
+  - Lint and build pass. `pnpm test`: 288 passed.
+  - H8 specs (Lydia's and mine): 42/42.
+  - H5 specs: 86/86.
+  - Full e2e: 311 passed, 1 skipped (ref), 0 failed.

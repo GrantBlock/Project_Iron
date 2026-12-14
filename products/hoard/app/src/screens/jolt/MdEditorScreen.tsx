@@ -1,13 +1,15 @@
 // S2b Markdown editor (H8, design/screens/Markdown.dc.html): Preview / Edit tabs, Save, a five-button toolbar
 // (heading, bold, list, checkbox, link; no callouts on the phone), a plain textarea, and the messages: saved, conflict
 // copy, queued offline, out of date (with Reload). The preview renders the current, unsaved text with S2a's renderer.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+// Review r1: the unsaved text is kept as a draft (500 ms after the last change, and at once on Back) and comes back
+// on reopen or reload; a save queued in the outbox is shown when the file is reopened, and a newer save replaces it.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FileEntry } from "@hoard/netting-api";
 import { getClient, onClientChange } from "../../client";
 import { Icon } from "../../components/Icon";
 import { crumbs, parentOf } from "../../jolt/files";
 import { Markdown } from "../../jolt/markdown";
-import { applyTool, loadText, saveText, type Tool } from "../../jolt/mdEdit";
+import { applyTool, clearDraft, loadText, queuedSave, readDraft, saveText, writeDraft, type Tool } from "../../jolt/mdEdit";
 import { closeEditor } from "../../jolt/store";
 import { session } from "../../pairing/session";
 
@@ -18,8 +20,16 @@ const TOOLS: { id: Tool; label: string; glyph: string }[] = [
   { id: "checkbox", label: "Checkbox", glyph: "[ ]" },
   { id: "link", label: "Link", glyph: "[↗]" },
 ];
+const DRAFT_MS = 500;
 
-type Status = null | { kind: "saved" } | { kind: "conflict"; name: string } | { kind: "queued" } | { kind: "failed"; message: string };
+type Status =
+  | null
+  | { kind: "saved" }
+  | { kind: "conflict"; name: string }
+  | { kind: "queued"; reopened: boolean }
+  | { kind: "restored" }
+  | { kind: "reloaded"; text: string; base: string }
+  | { kind: "failed"; message: string };
 
 const isOffline = () => {
   const c = session.get().connection;
@@ -30,7 +40,7 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
   const [file, setFile] = useState(opened);
   const [tab, setTab] = useState<"edit" | "preview">("edit");
   const [text, setText] = useState("");
-  const [saved, setSaved] = useState(""); // the last loaded or saved text
+  const [saved, setSaved] = useState(""); // the last loaded, saved or queued text
   const [loaded, setLoaded] = useState(fresh);
   const [loadError, setLoadError] = useState(false);
   const [status, setStatus] = useState<Status>(null);
@@ -38,14 +48,17 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
-  // Version tracking, in refs so the event listener always sees the current values.
+  // Version tracking, in refs so the listeners always see the current values.
   const base = useRef(opened.etag); // the etag the text was edited from
+  const serverEtag = useRef(opened.etag); // the version loaded from Netting (Discard goes back to it)
   const fileRef = useRef(opened);
+  const textRef = useRef("");
   const own = useRef(new Set<string>()); // etags this phone's own saves produced
   const busy = useRef(false); // a save is on its way (or queued): events wait until it is settled
   const deferred = useRef<string[]>([]);
   const queued = useRef<string | null>(null); // the outbox item id of a queued save
   fileRef.current = file;
+  textRef.current = text;
 
   const checkEtag = useCallback((etag: string) => {
     if (etag !== base.current && !own.current.has(etag)) setOutOfDate(true);
@@ -59,8 +72,10 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
 
   /** The editor now edits the conflict copy (the phone's text lives there; the PC's version stays as it was). */
   const toCopy = useCallback((copy: FileEntry, body: string) => {
+    void clearDraft(fileRef.current.id);
     fileRef.current = copy;
     base.current = copy.etag;
+    serverEtag.current = copy.etag;
     own.current.add(copy.etag);
     deferred.current = [];
     setFile(copy);
@@ -69,24 +84,60 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
     setStatus({ kind: "conflict", name: copy.name });
   }, []);
 
-  // Load the text (a new file starts empty, with the etag Netting gave it).
+  // Load: Netting's text, then a save still queued for this file, then the unsaved draft on top (review r1).
   useEffect(() => {
     if (fresh) return;
     let live = true;
-    loadText(opened).then(
-      (r) => {
-        if (!live) return;
-        base.current = r.etag;
-        setText(r.text);
-        setSaved(r.text);
-        setLoaded(true);
-      },
-      () => live && setLoadError(true),
-    );
+    void (async () => {
+      const server = await loadText(opened).catch(() => null);
+      const [q, draft] = await Promise.all([queuedSave(opened.id), readDraft(opened.id)]);
+      if (!live) return;
+      if (!server && !q && !draft) {
+        setLoadError(true);
+        return;
+      }
+      let body = server?.text ?? "";
+      if (server) {
+        base.current = server.etag;
+        serverEtag.current = server.etag;
+      }
+      if (q) {
+        body = q.body;
+        base.current = q.etag;
+        queued.current = q.itemId;
+        busy.current = true;
+        setStatus({ kind: "queued", reopened: true });
+      }
+      setSaved(body);
+      if (draft && draft.body !== body) {
+        setText(draft.body);
+        if (!q) {
+          base.current = draft.baseEtag;
+          if (server && draft.baseEtag !== server.etag) setOutOfDate(true);
+        }
+        setStatus({ kind: "restored" });
+      } else {
+        setText(body);
+        if (draft) void clearDraft(opened.id);
+      }
+      setLoaded(true);
+    })();
     return () => {
       live = false;
     };
   }, [opened, fresh]);
+
+  // The draft: written 500 ms after the last change, dropped when the text is clean again.
+  useEffect(() => {
+    if (!loaded) return;
+    const id = fileRef.current.id;
+    if (text === saved) {
+      void clearDraft(id);
+      return;
+    }
+    const t = window.setTimeout(() => void writeDraft({ fileId: id, baseEtag: base.current, body: text }), DRAFT_MS);
+    return () => window.clearTimeout(t);
+  }, [text, saved, loaded]);
 
   // Out of date: file.changed for the open file with an etag that is neither the base nor one of the phone's saves.
   const [gen, setGen] = useState(0);
@@ -101,7 +152,7 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
     [checkEtag, gen],
   );
 
-  // A save queued offline: show what happened when the outbox sends it.
+  // A queued save: show what happened when the outbox sends it.
   useEffect(
     () =>
       getClient().outbox.onSettled((s) => {
@@ -111,6 +162,7 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
         if (s.outcome === "sent") {
           const etag = (s.result as { etag: string }).etag;
           base.current = etag;
+          serverEtag.current = etag;
           own.current.add(etag);
           setStatus({ kind: "saved" });
         } else if (s.outcome === "conflict") {
@@ -135,7 +187,7 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
   const dirty = loaded && text !== saved;
   const edit = (next: string) => {
     setText(next);
-    if (status?.kind === "saved" || status?.kind === "conflict" || status?.kind === "failed") setStatus(null);
+    if (status && status.kind !== "queued") setStatus(null);
   };
 
   const tool = (t: Tool) => {
@@ -146,17 +198,19 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
     edit(r.text);
   };
 
-  const save = async () => {
-    if (!dirty || saving) return;
-    const body = text;
+  const save = async (): Promise<void> => {
+    const body = textRef.current;
     const f = fileRef.current;
     setSaving(true);
     busy.current = true;
     try {
       const r = await saveText(f, body, base.current, isOffline());
+      if (r.kind === "retry") return save(); // the queued save landed first (new base, or the editor moved to the copy)
       if (r.kind === "saved") {
         base.current = r.etag;
+        serverEtag.current = r.etag;
         own.current.add(r.etag);
+        void clearDraft(f.id);
         setFile((cur) => ({ ...cur, etag: r.etag, size: new TextEncoder().encode(body).length }));
         setSaved(body);
         setOutOfDate(false);
@@ -166,7 +220,7 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
       } else if (r.kind === "queued") {
         queued.current = r.itemId;
         setSaved(body);
-        setStatus({ kind: "queued" });
+        setStatus({ kind: "queued", reopened: false });
         return; // events wait until the outbox settles it
       } else {
         setStatus({ kind: "failed", message: r.message });
@@ -178,28 +232,52 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
   };
 
   const reload = async () => {
+    const before = { text: textRef.current, base: base.current };
+    const wasDirty = dirty;
     try {
       const r = await loadText({ id: fileRef.current.id, etag: base.current });
       base.current = r.etag;
+      serverEtag.current = r.etag;
       deferred.current = [];
       setText(r.text);
       setSaved(r.text);
       setOutOfDate(false);
-      setStatus(null);
+      // The phone's text is not thrown away: Undo puts it back (with its old base, so a Save is the conflict copy).
+      setStatus(wasDirty ? { kind: "reloaded", ...before } : null);
     } catch {
       setStatus({ kind: "failed", message: "Netting did not answer, so the newer version could not be loaded." });
     }
   };
 
+  const undoReload = (s: { text: string; base: string }) => {
+    base.current = s.base;
+    setText(s.text);
+    setOutOfDate(s.base !== serverEtag.current);
+    setStatus(null);
+  };
+
+  const discardDraft = () => {
+    void clearDraft(fileRef.current.id);
+    if (!queued.current) base.current = serverEtag.current;
+    setText(saved);
+    setOutOfDate(false);
+    setStatus(null);
+  };
+
+  /** Back never loses text: unsaved changes go to the draft at once (the preview says so; reopening restores them). */
+  const back = async () => {
+    if (dirty) await writeDraft({ fileId: fileRef.current.id, baseEtag: base.current, body: textRef.current });
+    closeEditor(fileRef.current);
+  };
+
   const where = crumbs(parentOf(file.path))
     .map((c) => c.name)
     .join(" / ");
-  const conn = useSyncExternalStore(session.subscribe, session.get).connection;
 
   return (
     <section className="screen md-editor" data-testid="screen-md-editor" aria-labelledby="md-title">
       <header className="md-editor__head">
-        <button type="button" className="md-editor__back" data-testid="md-back" aria-label="Back" onClick={() => closeEditor(fileRef.current)}>
+        <button type="button" className="md-editor__back" data-testid="md-back" aria-label="Back" onClick={() => void back()}>
           <Icon name="back" size={22} strokeWidth={2} />
         </button>
         <div className="md-editor__names">
@@ -237,7 +315,7 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
         <div className="md-banner md-banner--warn" data-testid="md-out-of-date" role="status">
           <div className="md-banner__text">
             <strong>Out of date</strong>
-            <span>A PC saved a newer version while you edited. Your text is kept until you reload.</span>
+            <span>A PC saved a newer version while you edited. Reload shows it; Undo then puts your text back.</span>
           </div>
           <button type="button" className="md-banner__reload" data-testid="md-reload" onClick={() => void reload()}>
             Reload
@@ -254,8 +332,22 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
         </p>
       ) : status?.kind === "queued" ? (
         <p className="md-banner" data-testid="md-queued" role="status">
-          Offline · your save is queued and goes to Netting when the phone is back online.
+          {status.reopened ? "Waiting to send · " : "Offline · "}your save is queued and goes to Netting when the phone is back online.
         </p>
+      ) : status?.kind === "restored" ? (
+        <div className="md-banner" data-testid="md-restored" role="status">
+          <span className="md-banner__text">Restored unsaved changes from this phone.</span>
+          <button type="button" className="md-banner__reload" data-testid="md-discard" onClick={discardDraft}>
+            Discard
+          </button>
+        </div>
+      ) : status?.kind === "reloaded" ? (
+        <div className="md-banner" role="status">
+          <span className="md-banner__text">Showing the PC's version. Undo puts your text back.</span>
+          <button type="button" className="md-banner__reload" data-testid="md-undo-reload" onClick={() => undoReload(status)}>
+            Undo
+          </button>
+        </div>
       ) : status?.kind === "failed" ? (
         <p className="md-banner md-banner--warn" role="alert">
           {status.message}
@@ -263,7 +355,7 @@ export function MdEditorScreen({ file: opened, fresh }: { file: FileEntry; fresh
       ) : null}
       {loadError ? (
         <p className="md-banner md-banner--warn" role="alert">
-          {conn === "server-down" || conn === "no-tailnet" ? "Offline, and" : "Netting did not answer, and"} this file is not saved on the phone yet.
+          Netting did not answer, and this file is not saved on the phone yet.
         </p>
       ) : null}
 

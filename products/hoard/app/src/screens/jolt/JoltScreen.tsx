@@ -8,7 +8,7 @@ import { getClient } from "../../client";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { clipText, crumbs, kindLabel, listClips, listFolder, parentOf, prefetchChildren, recentListing, rowKind, type Listing, type SafeClip } from "../../jolt/files";
-import { createMd, newMdName } from "../../jolt/mdEdit";
+import { checkMdName, createMd } from "../../jolt/mdEdit";
 import { jolt, openEditor, openFolder, openPreview, openUpload, setSegment } from "../../jolt/store";
 import { MdEditorScreen } from "./MdEditorScreen";
 import { PreviewScreen } from "./PreviewScreen";
@@ -144,7 +144,7 @@ function FilesView({ path }: { path: string }) {
           <span>New .md</span>
         </button>
       </div>
-      {naming ? <NewMdPrompt folder={path} onClose={() => setNaming(false)} /> : null}
+      {naming ? <NewMdPrompt folder={path} taken={(list?.items ?? []).filter((f) => f.path === `${path}/${f.name}`).map((f) => f.name)} onClose={() => setNaming(false)} /> : null}
       {list && asOfText(list) ? <p className="jolt-asof">{asOfText(list)}</p> : null}
       {error ? (
         <EmptyState icon="folder" title="Can't load">
@@ -168,11 +168,12 @@ function FilesView({ path }: { path: string }) {
 }
 
 /** New .md: a name (".md" added unless it ends so), then the file is created at once and opens in S2b. */
-function NewMdPrompt({ folder, onClose }: { folder: string; onClose: () => void }) {
+function NewMdPrompt({ folder, taken, onClose }: { folder: string; taken: string[]; onClose: () => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const full = newMdName(name);
+  const check = checkMdName(name, taken);
+  const full = check.name;
   const create = async () => {
     if (!full || busy) return;
     setBusy(true);
@@ -202,6 +203,8 @@ function NewMdPrompt({ folder, onClose }: { folder: string; onClose: () => void 
         id="new-md-name"
         className="new-md__input"
         data-testid="new-md-name"
+        aria-describedby="new-md-hint"
+        aria-invalid={check.error ? true : undefined}
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="meeting-notes"
@@ -209,7 +212,9 @@ function NewMdPrompt({ folder, onClose }: { folder: string; onClose: () => void 
         autoComplete="off"
         enterKeyHint="done"
       />
-      <p className="new-md__hint">{full ? `Creates ${full} in this folder.` : ".md is added for you."}</p>
+      <p className="new-md__hint" id="new-md-hint" data-testid="new-md-hint" role={check.error ? "alert" : undefined}>
+        {check.error ?? (full ? `Creates ${full} in this folder now.` : ".md is added for you.")}
+      </p>
       {error ? (
         <p className="new-md__error" role="alert">
           {error}
