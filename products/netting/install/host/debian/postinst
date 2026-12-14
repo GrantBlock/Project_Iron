@@ -1,0 +1,55 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# netting-host postinst. Creates the service user and directories, enables the units.
+# Generates missing host keys into /etc/netting/secrets (root 0600, never overwritten), so
+# netting-core's LoadCredential= finds them before first-run (NT14 r2). Headscale's API key
+# is created later by netting-headscale-key.service; until then the file is empty.
+set -e
+
+case "$1" in
+  configure)
+    if ! getent passwd netting >/dev/null; then
+      adduser --system --group --home /srv/netting --no-create-home --shell /usr/sbin/nologin netting
+    fi
+
+    install -d -o netting -g netting -m 0750 /srv/netting
+    install -d -o root -g root -m 0755 /etc/netting
+    install -d -o root -g root -m 0700 /etc/netting/secrets
+    umask 077
+    S=/etc/netting/secrets
+    [ -f $S/ca.key ] || { node -e 'const c=require("node:crypto");process.stdout.write(c.generateKeyPairSync("ec",{namedCurve:"P-256"}).privateKey.export({type:"pkcs8",format:"pem"}))' > $S/ca.key.tmp && mv $S/ca.key.tmp $S/ca.key; }
+    [ -f $S/session-signing.key ] || { node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' > $S/session-signing.key.tmp && mv $S/session-signing.key.tmp $S/session-signing.key; }
+    [ -f $S/headscale-noise.key ] || { node -e 'process.stdout.write("privkey:"+require("node:crypto").randomBytes(32).toString("hex"))' > $S/headscale-noise.key.tmp && mv $S/headscale-noise.key.tmp $S/headscale-noise.key; }
+    [ -f $S/headscale-derp.key ] || { node -e 'process.stdout.write("privkey:"+require("node:crypto").randomBytes(32).toString("hex"))' > $S/headscale-derp.key.tmp && mv $S/headscale-derp.key.tmp $S/headscale-derp.key; }
+    [ -f $S/headscale-api.key ] || : > $S/headscale-api.key
+    for k in ca.key session-signing.key headscale-noise.key headscale-derp.key headscale-api.key; do
+      chown root:root $S/$k
+      chmod 0600 $S/$k
+    done
+    umask 022
+    # Core binds the tailnet address, so the host joins its tailnet first (GUIDE step 6).
+    # Without it core.env is not written and netting-core stays stopped (no fallback bind).
+    if [ ! -f /etc/netting/core.env ] && command -v tailscale >/dev/null; then
+      tip="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
+      if [ -n "$tip" ]; then
+        printf 'NETTING_TAILNET_IP=%s\n' "$tip" > /etc/netting/core.env
+        chmod 0644 /etc/netting/core.env
+      fi
+    fi
+
+    systemctl daemon-reload || true
+    for unit in netting-headscale-key netting-core netting-speech radicale fail2ban; do
+      systemctl enable "$unit.service" || true
+    done
+    systemctl restart netting-core.service netting-speech.service radicale.service || true
+    fail2ban-client reload || systemctl restart fail2ban.service || true
+    ;;
+  abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+  *)
+    echo "postinst called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

@@ -11,6 +11,10 @@
 
 ## r2 (review r1: B1-B3, N1-N3)
 **Result:** agent 69/71, full suite 719/721, `pnpm build` green. The 2 failures are test defects (ISSUES row 19); Lydia's tests not edited.
+- Merge of `netting/run`: core conflicts resolved (NT04 + NT05 r2 + NT09), core suite 113/113. Assumptions: `ISSUES.md` row 23 (renumbered at merge).
+
+## r2 (review r1: B1-B3, N1-N3)
+**Result:** agent 69/71, full suite 719/721, `pnpm build` green. The 2 failures are test defects (ISSUES row 24, renumbered at merge); Lydia's tests not edited.
 - **B1:** `checkPath` refuses (400) `.`/`..` segments, backslash, NUL, encoded slashes and empty middle segments, across repeated percent-decoding, before routing; the forwarder also requires `/api/v1/<x>`, answers 404 for `agent` in any case or encoding, and checks that `new URL` keeps core's origin and the path unchanged. Query strings go byte for byte.
 - **B2:** `onRequest` hook: `Host` must be exactly `127.0.0.1:<port>` or `localhost:<port>`, else 421.
 - **B3 (A):** any `Origin` header is 403; `OPTIONS` is 405 with no CORS headers; JSON routes need `application/json` (415).

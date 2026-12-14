@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# Creates core's Headscale API key once (NT14 r2). Runs as root from netting-headscale-key.service.
+# Never overwrites a non-empty key; the file stays root:root 0600.
+set -e
+umask 077
+f=/etc/netting/secrets/headscale-api.key
+if [ -s "$f" ]; then
+  exit 0
+fi
+# Headscale may still be starting: wait for its socket for up to 60 s.
+i=0
+until headscale apikeys list >/dev/null 2>&1; do
+  i=$((i + 1))
+  if [ "$i" -ge 60 ]; then
+    echo "headscale not ready; key not created" >&2
+    exit 1
+  fi
+  sleep 1
+done
+headscale apikeys create --expiration 365d > "$f.tmp"
+chown root:root "$f.tmp"
+chmod 0600 "$f.tmp"
+mv "$f.tmp" "$f"

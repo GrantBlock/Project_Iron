@@ -34,6 +34,8 @@ export interface FakeCore {
   frames: any[];
   sockets: WebSocket[];
   upgrades: number;
+  /** number of successful POST /devices/pair answers; the 2nd and later issue a new token. */
+  pairings: number;
   /** "ok" accepts the device token on the link; "revoked" answers 401 on upgrade and on every other call. */
   mode: "ok" | "revoked";
   /** true: POST /devices/pair answers 401 (wrong, used or expired code). */
@@ -46,7 +48,7 @@ export interface FakeCore {
 export async function startFakeCore(): Promise<FakeCore> {
   const token = "devtok-" + "x".repeat(8) + Math.random().toString(36).slice(2) + "y".repeat(24);
   const core: FakeCore = {
-    url: "", token, seen: [], frames: [], sockets: [], upgrades: 0, mode: "ok",
+    url: "", token, seen: [], frames: [], sockets: [], upgrades: 0, pairings: 0, mode: "ok",
     send(o) { for (const s of core.sockets) s.send(JSON.stringify(o)); },
     async close() { for (const s of core.sockets) s.terminate(); wss.close(); await new Promise((r) => { server.close(r); server.closeAllConnections(); }); },
   };
@@ -60,9 +62,13 @@ export async function startFakeCore(): Promise<FakeCore> {
       if (seen.url === "/api/v1/health") return out(200, { ok: true });
       if (seen.url === "/api/v1/ca") { res.writeHead(200, { "content-type": "application/x-pem-file" }); return res.end(FAKE_CA_PEM); }
       if (seen.method === "POST" && seen.url === "/api/v1/devices/pair" && core.rejectPair) return out(401, { code: "unauthorized", message: "bad code" });
-      if (seen.method === "POST" && seen.url === "/api/v1/devices/pair") return out(201, { deviceId: "[pc-1]", token, scopes: ["status", "clips"] });
+      if (seen.method === "POST" && seen.url === "/api/v1/devices/pair") {
+        // a second (re-enrol) pairing issues a NEW device token, as the real core does; the old one stops working
+        if (++core.pairings > 1) core.token = "devtok-re" + core.pairings + "-" + "n".repeat(24);
+        return out(201, { deviceId: "[pc-1]", token: core.token, scopes: ["status", "clips"] });
+      }
       if (core.mode === "revoked") return out(401, { code: "unauthorized", message: "revoked" });
-      if (seen.headers.authorization !== `Bearer ${token}`) return out(401, { code: "unauthorized", message: "bad token" });
+      if (seen.headers.authorization !== `Bearer ${core.token}`) return out(401, { code: "unauthorized", message: "bad token" });
       const custom = core.respond?.(seen);
       if (custom) return out(custom.status, custom.body);
       out(200, { echo: true, url: seen.url });
@@ -72,7 +78,7 @@ export async function startFakeCore(): Promise<FakeCore> {
   server.on("upgrade", (req, socket, head) => {
     core.upgrades++;
     core.seen.push({ method: "UPGRADE", url: req.url!, headers: req.headers, body: "" });
-    if (core.mode === "revoked" || req.url !== "/api/v1/agent-link" || req.headers.authorization !== `Bearer ${token}`) {
+    if (core.mode === "revoked" || req.url !== "/api/v1/agent-link" || req.headers.authorization !== `Bearer ${core.token}`) {
       socket.write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
       return socket.destroy();
     }
