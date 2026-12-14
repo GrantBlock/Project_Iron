@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { probeFraming, refusesFraming } from "./framing";
+import { checkProxyUrl, probeFraming, refusesFraming } from "./framing";
 
 // H7 (Coder unit tests): framing-header rules and the HEAD probe.
 const HOARD = "http://localhost:4318";
@@ -47,5 +47,34 @@ describe("probeFraming", () => {
   it("a failed or refused probe (CORS, network, 4xx/5xx) is unknown", async () => {
     expect(await probeFraming(APP, HOARD, async () => Promise.reject(new TypeError("Failed to fetch")))).toBe("unknown");
     expect(await probeFraming(APP, HOARD, async () => res({}, 401))).toBe("unknown");
+  });
+});
+
+describe("checkProxyUrl (review r1 must-fix 1)", () => {
+  const LOCAL = "http://localhost:4318";
+  const NET = "https://netting.example";
+  const ok = (url: string, id = "port-1", server = LOCAL, hoard = server) => checkProxyUrl(url, id, server, hoard);
+  it("accepts the port's own subdomain of the server", () => {
+    expect(ok("http://port-1.ports.localhost:4318/")).toBe("http://port-1.ports.localhost:4318/");
+    expect(ok("https://port-1.ports.netting.example/", "port-1", NET)).toBe("https://port-1.ports.netting.example/");
+  });
+  it("refuses hostile answers", () => {
+    for (const bad of [
+      "http://localhost:4318/",
+      "http://localhost:4318/hoard/",
+      "https://evil.example/",
+      "javascript:alert(1)",
+      "data:text/html,<h1>x</h1>",
+      "http://port-1.ports.localhost.evil.com:4318/",
+      "http://port-2.ports.localhost:4318/",
+      "http://a.port-1.ports.localhost:4318/",
+      "http://user:pw@port-1.ports.localhost:4318/",
+      "http://port-1.ports.localhost:4319/",
+      "https://port-1.ports.localhost:4318/",
+      "not a url",
+    ]) expect(ok(bad), bad).toBeNull();
+    expect(ok("http://port-1.ports.netting.example/", "port-1", NET), "http to a real server").toBeNull();
+    expect(ok("https://port-1.ports.netting.example:8443/", "port-1", NET), "other port").toBeNull();
+    expect(ok("https://x.y.ports.netting.example/", "x.y", NET), "id must be one label").toBeNull();
   });
 });

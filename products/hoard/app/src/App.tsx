@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PortOpened, type MobilePort } from "@hoard/netting-api";
-import { getClient, onClientChange } from "./client";
+import { clientOrigin, getClient, onClientChange } from "./client";
+import { checkProxyUrl } from "./ports/framing";
 import { version } from "../package.json";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { MobileComposer } from "./components/MobileComposer";
@@ -91,14 +92,6 @@ function usePorts(paired: boolean) {
 
 type PortView = { id: string; label: string; proxyUrl: string | null; status: PortViewStatus };
 const isOnline = (c: string) => c === "online" || c === "relayed";
-const isWebUrl = (u: string) => {
-  try {
-    const p = new URL(u).protocol;
-    return p === "http:" || p === "https:";
-  } catch {
-    return false;
-  }
-};
 const inPortEntry = () => Boolean((window.history.state as { hoardPort?: string } | null)?.hoardPort);
 
 /** H7 S4a: open a port (POST /ports/{id}/open, once, never offline) and show it full screen. The view has its own
@@ -139,15 +132,25 @@ function usePortView(connection: string, paired: boolean) {
       const mine = ++seq.current;
       setView({ id: port.id, label: port.label, proxyUrl: null, status: "loading" });
       window.history.pushState({ hoardPort: port.id }, "", window.location.pathname);
+      let proxyUrl: string | null;
       try {
         const r = await getClient().request({ method: "POST", path: `/ports/${encodeURIComponent(port.id)}/open`, schema: PortOpened, retries: 0 });
-        if (!isWebUrl(r.proxyUrl)) throw new Error("proxyUrl is not an http(s) URL");
-        if (mine === seq.current) setView((v) => (v && v.id === port.id ? { ...v, proxyUrl: r.proxyUrl } : v));
+        // Review r1: only the port's own subdomain of the paired server, never Hoard's origin or another host.
+        proxyUrl = checkProxyUrl(r.proxyUrl, port.id, clientOrigin(), window.location.origin);
       } catch {
         if (mine !== seq.current) return;
         close();
         setNotice("open-failed");
+        return;
       }
+      if (mine !== seq.current) return;
+      if (!proxyUrl) {
+        close();
+        setNotice("unsafe-url");
+        return;
+      }
+      const url = proxyUrl;
+      setView((v) => (v && v.id === port.id ? { ...v, proxyUrl: url } : v));
     },
     [connection, close],
   );
@@ -269,7 +272,7 @@ export default function App() {
         ) : route.tab === "frag" ? (
           <FragScreen />
         ) : (
-          <PortsScreen ports={ports.ports} nodeNames={ports.nodeNames} loaded={ports.loaded} notice={portView.notice} onOpen={portView.open} />
+          <PortsScreen ports={ports.ports} nodeNames={ports.nodeNames} loaded={ports.loaded} stale={ports.fromCache} asOf={ports.asOf} notice={portView.notice} onOpen={portView.open} />
         )}
       </main>
       {route.tab === "home" && !route.settings ? <MobileComposer /> : null}

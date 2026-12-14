@@ -86,3 +86,31 @@ export async function probeFraming(proxyUrl: string, parentOrigin: string, fetch
     clearTimeout(timer);
   }
 }
+
+const PORT_ID = /^[a-z0-9-]+$/;
+
+/**
+ * Review r1 must-fix 1: the only proxy URL Hoard frames or links to is the port's own subdomain of the paired server,
+ * `https://<port-id>.ports.<server host>[:server port]/...` (`http:` only when the server is `localhost`, the fake and
+ * dev). The id must be the opened port's id (one DNS label), no userinfo, same port as the server, and never Hoard's
+ * own origin or the server's (a same-origin frame could read Hoard's IndexedDB). Returns the URL, or null to refuse.
+ */
+export function checkProxyUrl(proxyUrl: string, portId: string, serverOrigin: string, hoardOrigin: string): string | null {
+  let u: URL;
+  let server: URL;
+  try {
+    u = new URL(proxyUrl);
+    server = new URL(serverOrigin);
+  } catch {
+    return null;
+  }
+  if (!PORT_ID.test(portId)) return null;
+  if (u.username || u.password) return null;
+  const localServer = server.hostname === "localhost";
+  if (u.protocol !== server.protocol) return null;
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && localServer)) return null;
+  if (u.hostname !== `${portId}.ports.${server.hostname}`) return null;
+  if (u.port !== server.port) return null;
+  if (u.origin === hoardOrigin || u.origin === server.origin) return null;
+  return u.href;
+}

@@ -1129,3 +1129,9 @@ a {
   text-transform: uppercase;
   text-decoration: none;
 }
+.ports__asof {
+  margin: 12px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
