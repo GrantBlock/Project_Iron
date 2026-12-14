@@ -19,7 +19,7 @@ Tests: `src/model/b02-contract.test.ts`, `fake/b02-fake.test.ts`. The Coder buil
 - `/api/*` needs `Authorization: Bearer test-token`, else 401. `/__test/*` needs no token.
 - `GET /api/devices | agents | schedules | runs | conflicts` return arrays; `/api/schedules/:id`, `/api/runs/:id` return one object; unknown id is 404.
 - `GET /api/runs?from&to&agent&device&status`: agent/device are ids, status is the enum value; filters AND together; `from` inclusive, `to` exclusive, compared with the run's start. Unfiltered returns every run.
-- `GET /api/occurrences?from&to&agent&device` returns an array of `{ scheduleId, agentId, deviceId, plannedStart, plannedEnd }` (`[]` in B02).
+- `GET /api/occurrences?from&to&agent&device` returns an array of `{ scheduleId, agentId, deviceId, plannedStart, plannedEnd }` in [from, to), sorted, from `expandOccurrences` (B03); `agent`/`device` filter by id; 400 without `from` and `to`.
 - `GET /api/runs/:id/log?tail=N` returns `text/plain`, the last N lines. A `log` RunEvent with payload `{ line }` appends `line`.
 - `POST /api/run-events` takes a RunEvent `{ runId, seq, ts, type, payload }`; answers 2xx `{ applied: true }` the first time, `{ applied: false }` for a repeat of (runId, seq); invalid body is 400. A `status` event with payload `{ status }` sets the run status; a replayed older event does not undo a newer one.
 - `POST /__test/reset` restores the fixture, the event ledger and the clock. `POST /__test/clock { now }` sets the clock (400 for a non-date); `GET /__test/clock` returns `{ now }`.
