@@ -5,7 +5,7 @@
 // file, Send to Collide and Reveal in Jolt; the host gates the clips and Frag.
 import { fileNameFor, parseNote, stampForSave, updateFrontMatter } from "../model";
 import { assetEmbed, assetFileName } from "../editor/assets";
-import type { Tab, Workspace } from "../editor/workspace";
+import { FRONT_MATTER_REFUSAL, frontMatterBroken, type Tab, type Workspace } from "../editor/workspace";
 import type { Clip, FragSession, FragSessionInfo, IntegrationStatus, Platform } from "../platform/types";
 import { HANDOFF_APP } from "../model/apps";
 import { clipImageName, fragBlock, fragNoteBody, fragSource, joltLink } from "./model";
@@ -238,21 +238,27 @@ export class Integrations {
   async insertFrag(tabId: string, session: FragSession, pick: { summary: boolean; shots: string[] }): Promise<void> {
     this.closeFrag();
     const shots = session.shots.filter((s) => pick.shots.includes(s.id));
+    const tab = this.ws.tabs.find((t) => t.id === tabId);
+    if (!tab) return;
+    // Review r1 must-fix 1: front matter that does not parse is never edited (T2; the Properties form's rule), and nothing is copied.
+    if (frontMatterBroken(tab.bytes)) {
+      this.ws.showNotice("info", `Not inserted from Frag: ${FRONT_MATTER_REFUSAL}.`);
+      return;
+    }
+    if (!shots.length && !(pick.summary && fragBlock({ notePath: "x.md", shots: [], summary: session.summary }))) return;
     try {
-      const done = await this.ws.insertLater(tabId, async (t) => {
+      await this.ws.insertLater(tabId, async (t) => {
+        // Review r1 should-fix 4: `source` first (a refusal leaves no copied shot behind), then the shots, then the block at the cursor,
+        // so no saved version of the note has the block without `source`.
+        const refusal = await this.ws.editFrontMatter(t.id, (note) => (frontMatterBroken(note.raw) ? FRONT_MATTER_REFUSAL : updateFrontMatter(note, { source: fragSource(session.id) })));
+        if (refusal) throw new Error(refusal === FRONT_MATTER_REFUSAL ? `${refusal}.` : refusal);
+        if (!t.path) throw new Error("Type a title first: the note is not saved yet");
         const names = await this.ws.saveAssets(
           t,
           shots.map((s) => ({ bytes: s.bytes, pick: (taken: Set<string>) => assetFileName(s.name, taken) })),
         );
-        if (!t.path) throw new Error("Type a title first: the note is not saved yet");
-        const block = fragBlock({ notePath: t.path, shots: names, summary: pick.summary ? session.summary : null });
-        if (!block) return null;
-        // `source` goes into the front matter before the block is inserted, so no saved version of the note has the block without it.
-        const refusal = await this.ws.editFrontMatter(t.id, (note) => updateFrontMatter(note, { source: fragSource(session.id) }));
-        if (refusal) throw new Error(`the Frag source could not be set (${refusal})`);
-        return block;
+        return fragBlock({ notePath: t.path, shots: names, summary: pick.summary ? session.summary : null }) || null;
       });
-      if (!done) return;
     } catch (e) {
       this.ws.showNotice("info", `Not inserted from Frag: ${errText(e)}`);
     }
