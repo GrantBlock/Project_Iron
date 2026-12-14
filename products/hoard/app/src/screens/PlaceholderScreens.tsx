@@ -12,16 +12,6 @@ export function JoltScreen() {
   );
 }
 
-export function FragScreen() {
-  return (
-    <section className="screen" data-testid="screen-frag" aria-label="Frag">
-      <EmptyState icon="chat" title="Frag">
-        Your Frag sessions show here once this phone is paired with Netting.
-      </EmptyState>
-    </section>
-  );
-}
-
 export function PortsScreen() {
   return (
     <section className="screen" data-testid="screen-ports" aria-label="Ports">

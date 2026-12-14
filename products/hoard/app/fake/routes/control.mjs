@@ -10,12 +10,15 @@
 //   GET  /__fake/log | /__fake/auth | /__fake/effects | /__fake/uploads/{id}
 //   POST /__fake/node { id, name?, os?, online?, path?, lastSeen?, apps? }   upsert a computer, broadcast node.status (H4)
 //   POST /__fake/recent { files: [{ name, modifiedAt?, mime?, size? }] }   add files under /Shared (H4)
+//   POST /__fake/frag/sessions { sessions }   POST /__fake/frag/answer { text?, chunkSize?, delayMs? }   (H6, frag.mjs)
+//   POST /__fake/frag/note { sessionId, body, fromDevice?, attachments? } -> { id }   a note from a PC (H6)
 //   POST /__fake/events { type, data } -> { id }           POST /__fake/events/drop    POST /__fake/events/config { overlap? }
 // `match` is "METHOD /api/v1/path", `*` = one segment; omitted = any /api/v1 request.
 import { armFault } from "../faults.mjs";
 import { httpError } from "../http.mjs";
 import { freshState, nextId, patchState } from "../state.mjs";
 import { appendEvent, closeStreams } from "./events.mjs";
+import { clearFragTimers, fragControlRoutes } from "./frag.mjs";
 import { uploadView } from "./uploads.mjs";
 
 const CONNECTION = new Set(["online", "relayed", "no-tailnet", "server-down", "ca-untrusted"]);
@@ -41,6 +44,7 @@ export const controlRoutes = [
     path: "/__fake/reset",
     handle: ({ ctx, json }) => {
       closeStreams(ctx.state);
+      clearFragTimers(ctx.state);
       ctx.state = freshState();
       json(200, { ok: true });
     },
@@ -203,4 +207,5 @@ export const controlRoutes = [
       json(200, { overlap: state.rt.eventOverlap });
     },
   },
+  ...fragControlRoutes,
 ];
