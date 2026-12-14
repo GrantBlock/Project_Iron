@@ -178,3 +178,34 @@ The H3 tests are the definition of done. Do not edit them; ask for a change in `
 
 ## Viewports
 Every e2e test runs at 390x844 and 360x800 (the two Playwright projects).
+
+# H7 test contract (Lydia -> Hrongar)
+
+The H7 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Tests: `e2e/h7-ports.spec.ts` (helper `e2e/helpers/ports.ts`); `e2e/allowlist` rule is checked inside that spec; `e2e/shell.spec.ts` no longer expects `empty-state` on Ports (Planner, ISSUES 17). Choices left open are **(decided)**. Run with `HOARD_FAKE_PORT=4338` if the default port is busy. Both phone projects (390x844, 360x800).
+
+## S4 Ports (`screen-ports`, the tab `tab-ports`; `state().tab === "ports"`)
+- `port-group` (`data-project="<project>"`, one per project, sorted by project name **(decided)**), containing `port-group-title` (project) and `port-row`s. A group with no rows is removed.
+- `port-row` (`data-port-id="<id>"`, a button or link, tappable, >= 44px high, within the viewport width): text has the label; `port-computer` (the node name, e.g. `[pc-1]`, looked up from `GET /nodes` by `nodeId`); `port-health` = the dot itself, `data-state` = `up | down | unknown` and a computed `background-color`: down red (r > 150, g and b < 110), up not red (gold/green per design), unknown grey (channels within 30).
+- Only ports with `showOnPhones: true` (`GET /ports?mobile=true`). Live from `port.added`, `port.status` (`{ id, status }`), `port.removed` (`{ id }`) within 5 s, also while another tab is shown. No create-port UI at all: no add/new/create/register button or link, no text field, no testids `port-create|port-add|port-new|add-port|create-port`, and the client never sends `POST /ports`.
+- `__hoard.state().ports: { id: string; status: "up"|"down"|"unknown" }[]` (mobile ports only) and `portView: null | { id: string; status: "loading" | "open" | "refused" }`.
+- No horizontal scroll at 360px. The list is cached (H4 cache) and stays shown offline.
+
+## S4a Port view (`screen-port`)
+- Tap a row: the client sends `POST /ports/{id}/open` exactly once, then shows `screen-port` **full screen**: no `tab-bar`, `tab` stays `ports`, `portView = { id, status: "loading" -> "open" }`. Thin bar: `port-back` (to the list, `portView` null, frame removed, `tab-bar` back), `port-title` (label), `port-reload` (reloads the frame: a new GET of `/` reaches the port origin), `port-open-browser` (`<a target="_blank" rel="noopener" href=<proxyUrl>>`). All three >= 44px high.
+- `port-frame`: an `<iframe>` whose `src` attribute is exactly the `proxyUrl` returned by open, `http://<port-id>.ports.localhost:<HOARD_FAKE_PORT>/`; width >= viewport width, height >= viewport height - 90.
+- **Refused (decided)**: detect by load timeout of at most 8 s (A) (a refused frame never fires a usable load or message), or a `securitypolicyviolation` message if the app can get one. Then `portView.status = "refused"`, `port-refused` is visible (the design card "This app won't open inside Hoard") with `port-refused-open` (`<a target="_blank" href=<proxyUrl>>`, >= 44px); `port-back` still works. `port-refused` is absent while a normal app is open.
+- **Offline (decided)**: when `connection` is not `online | relayed` (no-tailnet, server-down, ...), tapping a row sends no `/open`, shows `port-offline-notice` (text matches `/offline|connect/i`), opens no `screen-port`, `portView` stays null, the list stays.
+- The device token / `Authorization` header never goes to a port origin: the app does not add it to the frame, the iframe has no token in its URL, and `document.cookie` of Hoard has no token.
+
+## Fake controls (JSON POST, not logged, cleared by `/__fake/reset`)
+- Seed ports get `proxyUrl: http://<id>.ports.localhost:<HOARD_FAKE_PORT>/` (was `https://<id>.ports.[netting-host]/`). port-1 up, port-2 down, port-3 hidden, all app `test`.
+- `POST /__fake/ports { id, label, project, nodeId?="pc-1", status?="up", app?="test"|"refuse", showOnPhones?=true }` -> the MobilePort (as Shatter's `POST /ports`); appends `port.added` with the MobilePort when `showOnPhones`. `POST /__fake/ports/status { id, status }` -> `{ ok: true }`, appends `port.status { id, status }`. `POST /__fake/ports/remove { id }` -> `{ ok: true }`, appends `port.removed { id }`.
+- `POST /api/v1/ports/{id}/open`: unchanged (200 `{ proxyUrl, expiresAt }`, `Set-Cookie: netting_port=<alnum>; HttpOnly; Max-Age<=600`) and now also records a server-side grant for that port **(decided: a cookie set by `localhost:<p>` cannot be sent to `<id>.ports.localhost`, so the fake grants by port id, expiring with the cookie)**.
+- **Port proxy**: any request whose Host is `<port-id>.ports.localhost[:port]` is served by the port proxy, before `/hoard/` static and the API. No grant -> 401 `{ code: "no_port_cookie" }`. Grant and port status `down` -> 502 text "port down". Unknown id -> 404.
+  - app `test` (`GET /`): HTML with `<h1 id="app-title">Test app <port-id></h1>`, `#ws-status` (text `connecting` -> `open` | `closed`), `#ws-input`, `#ws-send` (button), `#ws-echo` (output); a script in a separate `GET /app.js` opens `ws://<host>/ws`, `#ws-send` sends the input text. The fake's WebSocket (`upgrade` on `/ws`, minimal RFC 6455) answers every text message `echo:<text>`.
+  - app `refuse`: `GET /` answers 200 HTML with `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`.
+- `GET /__fake/port-log` -> `{ requests: [{ n, method, url, host, status, ws: boolean, headers }] }` of every request and WebSocket upgrade that reached a port origin (headers lower-case, as received).
+- Chromium resolves `*.localhost` to loopback; the spec's "environment" test proves it with its own server.
+
+## Allowlist
+Hoard's requests (page, frame, service worker) go only to the fake origin and `http://<id>.ports.localhost:<HOARD_FAKE_PORT>`; checked in `h7-ports.spec.ts` "network allowlist" (rule: `isAllowedOrigin` in `e2e/helpers/ports.ts`). The H1 `allowlist.spec.ts` is unchanged.
