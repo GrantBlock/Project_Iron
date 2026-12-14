@@ -106,7 +106,7 @@ const PUBLIC = new Set(["GET /api/v1/health", "HEAD /api/v1/health", "POST /api/
 export function createIdentity(deps: IdentityDeps) {
   const iso = () => new Date(deps.clock.now()).toISOString();
   // brute force, real time (SPEC 6); keyed by socket address (trustProxy off), bounded (NT15)
-  const fails = new BoundedMap<string, { n: number; first: number }>(BRUTE_MAX_ENTRIES);
+  const fails = new BoundedMap<string, { n: number; first: number }>(BRUTE_MAX_ENTRIES, (v) => v.n >= BRUTE_MAX_FAILS && Date.now() - v.first <= BRUTE_WINDOW_MS);
 
   function insertDevice(userId: string, o: { name: string; kind: DeviceKind; os: string; headscaleNodeId?: string; scopes: Scope[] }) {
     const db = deps.db();

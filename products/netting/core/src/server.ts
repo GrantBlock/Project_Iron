@@ -12,7 +12,7 @@ import { createDevices, migrateDevices } from "./devices/registry";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
-import { assertAllowedEgress } from "./egress";
+import { assertAiEndpoint } from "./egress";
 
 export interface CoreOptions {
   dataDir: string;
@@ -34,7 +34,7 @@ export interface CoreOptions {
   allowedHosts?: string[];
   /** Fastify logger (default off). Authorization is redacted; bodies and query strings are never logged. */
   logger?: LoggerOption;
-  /** NA12 (A): hosts outbound adapters may call. When set, an AI `endpoint` outside it is refused. */
+  /** NA12 (A): hosts outbound adapters may call. `loadConfig` always sets it (default-deny); when set, an AI `endpoint` outside it is refused (`local`: loopback or 100.64.0.0/10 only). */
   egressAllowlist?: string[];
 }
 
@@ -78,7 +78,7 @@ export function createCore(opts: CoreOptions): Core {
   });
   identity.register(app);
   createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}),
-    ...(opts.egressAllowlist ? { checkEndpoint: (u: string) => assertAllowedEgress(u, opts.egressAllowlist!) } : {}) })
+    ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) })
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
   devices.register(app);

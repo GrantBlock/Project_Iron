@@ -11,3 +11,10 @@
 ## Open
 - ISSUES 19: missing-Host test can't fail as written (inject fills `localhost:80`).
 - ISSUES 20: (A) items from the build.
+
+## r2 (review r1 B1 + Planner egress default-deny)
+**Result:** `pnpm test` 761 passed, 16 todo, 0 failed; `pnpm build` green. I excluded `test/security/r2.test.ts` from `tsc` because of a type error in that test (ISSUES 21).
+- B1: the bind guard is now `isBindableHost`. It accepts only a strict `net.isIP` that is not unspecified after normalising (incl. `::ffff:0.0.0.0`), or a hostname that starts with a letter. `0x0`, `0`, `1.2.3`, leading zeros and `300.1.1.1` are refused.
+- Egress default-deny: `loadConfig` always returns `egressAllowlist` (`api.anthropic.com`, `api.openai.com`, plus `NETTING_EGRESS_ALLOWLIST`). Kind `local` allows only loopback or 100.64.0.0/10. The error code is `egress_denied`.
+- N1: locked-out addresses are evicted last.
+- (A) items: ISSUES 22.

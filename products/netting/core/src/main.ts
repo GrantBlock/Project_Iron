@@ -3,8 +3,9 @@
 import { pathToFileURL } from "node:url";
 import { createCore, isLoopback } from "./server";
 import { assertNotWildcard } from "./security";
+import { DEFAULT_AI_EGRESS } from "./egress";
 
-export interface MainConfig { host: string; port: number; dataDir: string; testHook: boolean; allowedHosts: string[] }
+export interface MainConfig { host: string; port: number; dataDir: string; testHook: boolean; allowedHosts: string[]; egressAllowlist: string[] }
 
 export function loadConfig(env: Record<string, string | undefined>): MainConfig {
   const host = env.NETTING_BIND ?? "127.0.0.1";
@@ -18,7 +19,10 @@ export function loadConfig(env: Record<string, string | undefined>): MainConfig 
   const allowedHosts = env.NETTING_ALLOWED_HOSTS
     ? env.NETTING_ALLOWED_HOSTS.split(",").map((s) => s.trim()).filter(Boolean)
     : [host, "localhost"];
-  return { host, port, dataDir, testHook, allowedHosts };
+  // Egress default-deny (A, Planner 2026-12-14): always a list; an unset or empty env never means allow-all.
+  const extra = (env.NETTING_EGRESS_ALLOWLIST ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => s && !/[*?]/.test(s));
+  const egressAllowlist = [...new Set([...DEFAULT_AI_EGRESS, ...extra])];
+  return { host, port, dataDir, testHook, allowedHosts, egressAllowlist };
 }
 
 const isMain = typeof process !== "undefined" && process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;

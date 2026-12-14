@@ -2,22 +2,35 @@
 // NT15 security helpers (SPEC 6, NA2, NA14): wildcard-bind guard, Host allowlist (421), constant-time hash compare,
 // bounded brute-force map, Fastify logger options that never log credentials.
 import { timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import type { FastifyInstance, FastifyServerOptions } from "fastify";
 
 export const BODY_LIMIT = 1_048_576; // 1 MB JSON (A)
 export const BRUTE_MAX_ENTRIES = 10_000; // (A) oldest evicted first
 
-/** True for the empty string and every all-zero IPv4 or IPv6 form ("0.0.0.0", "::", "[::]", "0:0:0:0:0:0:0:0"). */
-export function isWildcardHost(host: string): boolean {
+const HOSTNAME = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/i;
+
+/**
+ * Bind guard (NA2, review r1 B1): an allowlist, not a denylist. Accepts only a strict IP (`net.isIP`, which
+ * rejects inet_aton forms like `0x0`, `0`, `1.2.3`, leading zeros) that is not unspecified after normalising
+ * (incl. IPv4-mapped `::ffff:0.0.0.0`), or a letter-led hostname.
+ */
+export function isBindableHost(host: string): boolean {
+  if (typeof host !== "string") return false;
   let h = host.trim();
   if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1);
-  if (h === "") return true;
-  if (/^0+(\.0+){0,3}$/.test(h)) return true;
-  return h.includes(":") && /^[0:]+$/.test(h);
+  const v = isIP(h);
+  if (v === 4) return h !== "0.0.0.0";
+  if (v === 6) {
+    let canon: string;
+    try { canon = new URL(`http://[${h}]/`).hostname.slice(1, -1); } catch { return false; }
+    return canon !== "::" && canon !== "::ffff:0:0";
+  }
+  return HOSTNAME.test(h);
 }
 
 export function assertNotWildcard(host: string): void {
-  if (isWildcardHost(host)) throw new Error("Refusing to bind a wildcard address; bind loopback or the tailnet IP");
+  if (!isBindableHost(host)) throw new Error("Refusing to bind: not a specific IP or hostname (wildcard or malformed); bind loopback or the tailnet IP");
 }
 
 /** Lowercase, trailing dot removed, port stripped, brackets kept off IPv6. */
@@ -55,11 +68,16 @@ export function safeEqualHash(a: string, b: string): boolean {
 }
 
 /** Insertion-ordered map capped at `max` entries; the oldest is evicted first. */
+/** With `keep`, entries it returns true for (e.g. locked-out addresses) are evicted only when nothing else is (review r1 N1). */
 export class BoundedMap<K, V> extends Map<K, V> {
-  constructor(private readonly max: number) { super(); }
+  constructor(private readonly max: number, private readonly keep?: (v: V) => boolean) { super(); }
   override set(k: K, v: V): this {
-    if (!this.has(k)) while (this.size >= this.max) this.delete(this.keys().next().value as K);
+    if (!this.has(k)) while (this.size >= this.max) this.delete(this.victim());
     return super.set(k, v);
+  }
+  private victim(): K {
+    if (this.keep) for (const [k, v] of this) if (!this.keep(v)) return k;
+    return this.keys().next().value as K;
   }
 }
 
