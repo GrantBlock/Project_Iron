@@ -1,0 +1,19 @@
+# Hoard — Tester notes (checks agents can't do)
+
+Lydia (Tester). Phones: `[grant-iphone]`, `[grant-android]` until Grant fills them in (OPEN-12). Cloud runs cover 390×844 and 360×800 in Playwright against the fake Netting server.
+
+## Phone checks for Grant (SPEC "Morning handoff")
+- [ ] Tailscale app on the phone connects to Grant's Headscale with the dashboard QR code
+- [ ] The Netting CA installs and is trusted; Hoard shows Online
+- [ ] Pair, then Revoke from the dashboard → Hoard returns to Pair
+- [ ] A Frag note with an iPhone (HEIC) and an Android (JPEG) photo shows in Frag on a PC; location removed; Ask gets an answer
+- [ ] A photo uploaded to Jolt opens in Collide's Recent on a PC
+- [ ] Edit a `.md` on the phone, save, open it on a PC; edit both at once and check the conflict copy
+- [ ] A dev server on a PC, marked "Show on phones" in Shatter, opens full screen in Hoard and in Shatter; live reload works on the phone
+- [ ] Jolt Shared: open a PDF and a photo; copy a clip and paste it in a phone app
+- [ ] Airplane mode: app opens on cache; a queued note sends once when back online
+- [ ] Mobile data through the DERP relay: Home shows "relayed"
+- [ ] fail2ban log on the host shows no ban for the phone after these checks
+
+## Per-task notes
+(added by each task's report)
