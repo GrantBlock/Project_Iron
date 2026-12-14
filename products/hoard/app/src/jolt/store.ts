@@ -9,7 +9,19 @@ import { forgetListings, ROOT } from "./files";
 
 export type Segment = "files" | "clipboard";
 export type UploadState = "queued" | "uploading" | "done" | "failed";
-export type UploadRow = { id: string; name: string; state: UploadState; progress: number; folder: string; note: string | null; error: string | null };
+export type UploadRow = {
+  id: string;
+  name: string;
+  state: UploadState;
+  progress: number;
+  folder: string;
+  note: string | null;
+  error: string | null;
+  /** The location was removed (JPEG, PNG, WebP); false for HEIC (sent as is). */
+  removed: boolean;
+  /** Failed for good (the photo could not be cleaned or read): no Retry. */
+  fatal?: boolean;
+};
 export type JoltView = {
   path: string;
   segment: Segment;
@@ -70,27 +82,33 @@ function patchRow(id: string, patch: Partial<UploadRow>) {
   set({ uploads: state.uploads.map((u) => (u.id === id ? { ...u, ...patch } : u)) });
 }
 
-const HEIC = /\.(heic|heif)$/i;
+/** A name Netting accepts: no slashes, backslashes or control characters, not "." or "..", at most 200 chars. */
+export function uploadName(name: string): string {
+  const clean = [...name].map((ch) => (ch === "/" || ch === "\\" || ch.charCodeAt(0) < 32 ? "_" : ch)).join("").trim().slice(-200);
+  return !clean || clean === "." || clean === ".." ? "photo.jpg" : clean;
+}
+
+const MIME: Record<string, string> = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic" };
 
 /** Add picked photos to the queue (after removing their location) and start sending. */
 export async function addPhotos(files: File[]): Promise<void> {
   const folder = currentDest();
   for (const file of files) {
     const id = globalThis.crypto.randomUUID();
-    const mime = file.type || (HEIC.test(file.name) ? "image/heic" : "application/octet-stream");
-    const row: UploadRow = { id, name: file.name || "photo.jpg", state: "queued", progress: 0, folder, note: null, error: null };
+    const row: UploadRow = { id, name: uploadName(file.name || "photo.jpg"), state: "queued", progress: 0, folder, note: null, error: null, removed: false };
     set({ uploads: [...state.uploads, row] });
     try {
-      const raw = new Uint8Array(await file.arrayBuffer());
-      const r = stripLocation(raw);
-      if (r.kind !== "jpeg" && (HEIC.test(file.name) || /hei[cf]/i.test(mime))) {
-        // HEIC kept as uploaded (A): its location is not removed in Run 1; logged for the Collide team.
+      const r = stripLocation(new Uint8Array(await file.arrayBuffer()));
+      if (r.kind === "heic") {
+        // HEIC kept as uploaded (A, ISSUES): its location is NOT removed in Run 1, and the row says so.
         console.info("Hoard: a HEIC photo was uploaded as is (location not removed; Run 1 assumption).");
-        patchRow(id, { note: "HEIC sent as is" });
+        patchRow(id, { note: "Location not removed (HEIC)" });
+      } else {
+        patchRow(id, { removed: true });
       }
-      jobs.set(id, { bytes: r.bytes, mime, key: `jolt-upload-${id}` });
+      jobs.set(id, { bytes: r.bytes, mime: MIME[r.kind], key: `jolt-upload-${id}` });
     } catch (e) {
-      patchRow(id, { state: "failed", error: e instanceof ExifError ? "Location could not be removed, so this photo was not sent." : "This photo could not be read." });
+      patchRow(id, { state: "failed", fatal: true, error: e instanceof ExifError ? `${e.message} Not sent.` : "This photo could not be read. Not sent." });
     }
   }
   void pump();
@@ -135,7 +153,7 @@ async function send(row: UploadRow, gen: number) {
         onProgress: ({ confirmed, total }) => live() && patchRow(row.id, { progress: Math.min(95, Math.round((confirmed / total) * 95)) }),
       },
     );
-    await client.request({
+    const placed = await client.request({
       method: "POST",
       path: "/jolt/files",
       body: { folder: row.folder, name: row.name, uploadId: up.uploadId },
@@ -145,7 +163,7 @@ async function send(row: UploadRow, gen: number) {
     await forgetUpload(client.storage, job.key).catch(() => undefined);
     if (!live()) return;
     jobs.delete(row.id);
-    patchRow(row.id, { state: "done", progress: 100 });
+    patchRow(row.id, { state: "done", progress: 100, name: placed.name }); // "name (2).jpg" when the name was taken
   } catch {
     if (live()) patchRow(row.id, { state: "failed", error: "Upload stopped. Retry carries on from where it got to." });
   }

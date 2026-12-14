@@ -5,11 +5,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FileEntry } from "@hoard/netting-api";
 import { Icon } from "../../components/Icon";
-import { blobType, fileBytes, viewKind } from "../../jolt/files";
+import { blobType, confirmedView, fileBytes, PREVIEW_MAX_BYTES, sniffImage, viewKind, type ViewKind } from "../../jolt/files";
 import { Markdown } from "../../jolt/markdown";
 import { closePreview } from "../../jolt/store";
 
-type Loaded = { bytes: Uint8Array; url: string; blob: Blob };
+type Loaded = { bytes: Uint8Array; url: string; blob: Blob; view: ViewKind };
 
 function save(name: string, url: string) {
   const a = document.createElement("a");
@@ -28,33 +28,62 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const kind = viewKind(file);
-  const type = blobType(file);
+  const named = viewKind(file);
+  // Nothing is read for a file with no preview, or a big one: Download and Share read it when asked (review r1).
+  const preview = named !== "none" && file.size <= PREVIEW_MAX_BYTES;
+  const kind: ViewKind = loaded ? loaded.view : preview ? named : "none";
+
+  const loader = useMemo(() => {
+    let p: Promise<Loaded> | null = null;
+    const get = () =>
+      (p ??= fileBytes(file).then((bytes) => {
+        const view = confirmedView(file, bytes);
+        // The blob's type: the sniffed image type, application/pdf for a real PDF, else plain text or bytes.
+        const type = view === "image" ? sniffImage(bytes)! : view === "pdf" ? "application/pdf" : named === "markdown" || named === "text" ? "text/plain" : "application/octet-stream";
+        const blob = new Blob([bytes as unknown as BlobPart], { type });
+        return { bytes, blob, url: URL.createObjectURL(blob), view };
+      }));
+    /** Revoke the blob URL, if one was made. */
+    const drop = () => void p?.then((l) => URL.revokeObjectURL(l.url)).catch(() => undefined);
+    return { get, drop };
+  }, [file, named]);
+  const load = loader.get;
 
   useEffect(() => {
     let live = true;
-    let url: string | null = null;
-    fileBytes(file).then(
-      (bytes) => {
-        if (!live) return;
-        const blob = new Blob([bytes as unknown as BlobPart], { type });
-        url = URL.createObjectURL(blob);
-        setLoaded({ bytes, url, blob });
-      },
-      () => live && setError(true),
-    );
+    if (preview) {
+      load().then(
+        (l) => live && setLoaded(l),
+        () => live && setError(true),
+      );
+    }
     return () => {
       live = false;
-      if (url) URL.revokeObjectURL(url);
+      loader.drop();
     };
-  }, [file, type]);
+  }, [load, loader, preview]);
 
+  const shareType = named === "markdown" ? "text/markdown" : blobType(file);
   const text = useMemo(() => (loaded && (kind === "markdown" || kind === "text") ? new TextDecoder().decode(loaded.bytes) : ""), [loaded, kind]);
 
-  const download = () => loaded && save(file.name, loaded.url);
+  const fetchBytes = async () => {
+    try {
+      const l = await load();
+      setLoaded((cur) => cur ?? (preview ? l : cur));
+      return l;
+    } catch {
+      setNote("Netting did not answer, so the file could not be read.");
+      return null;
+    }
+  };
+  const download = async () => {
+    const l = await fetchBytes();
+    if (l) save(file.name, l.url);
+  };
   const share = async () => {
-    if (!loaded) return;
-    const f = new File([loaded.blob], file.name, { type });
+    const l = await fetchBytes();
+    if (!l) return;
+    const f = new File([l.blob], file.name, { type: shareType });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (typeof nav.share === "function" && (typeof nav.canShare !== "function" || nav.canShare({ files: [f] }))) {
       try {
@@ -65,7 +94,7 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
         setNote("Sharing didn't work here, so the file was downloaded instead.");
       }
     }
-    download();
+    save(file.name, l.url);
   };
 
   return (
@@ -83,15 +112,15 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
         {[file.modifiedBy, new Date(file.modifiedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })].filter(Boolean).join(" · ")}
       </p>
       <div className="preview__actions">
-        <button type="button" className="jolt-action" data-testid="preview-download" disabled={!loaded} onClick={download}>
+        <button type="button" className="jolt-action" data-testid="preview-download" disabled={preview && !loaded && !error} onClick={() => void download()}>
           <Icon name="download" size={18} strokeWidth={2} />
           <span>Download</span>
         </button>
-        <button type="button" className="jolt-action" data-testid="preview-share" disabled={!loaded} onClick={() => void share()}>
+        <button type="button" className="jolt-action" data-testid="preview-share" disabled={preview && !loaded && !error} onClick={() => void share()}>
           <Icon name="share" size={18} strokeWidth={2} />
           <span>Share</span>
         </button>
-        {kind === "markdown" ? (
+        {named === "markdown" ? (
           <button type="button" className="jolt-action" data-testid="preview-edit" disabled title="Editing on the phone comes in a later update">
             <Icon name="doc" size={18} strokeWidth={2} />
             <span>Edit</span>
@@ -103,13 +132,18 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
           {note}
         </p>
       ) : null}
-      {kind === "image" ? (
+      {named === "image" ? (
         <p className="preview__collide" data-testid="preview-collide-note">
           To mark it up, open it in Collide on a PC: it is in Shared there too.
         </p>
       ) : null}
       <div className="preview__body">
-        {error ? (
+        {!preview ? (
+          <p className="preview__empty">
+            {named === "none" ? "No preview for this kind of file." : "This file is too big to preview on the phone."} Download it or share it to another
+            app.
+          </p>
+        ) : error ? (
           <p className="preview__empty">Netting did not answer, and this file is not saved on the phone yet.</p>
         ) : !loaded ? (
           <p className="preview__empty" aria-busy="true">
@@ -137,7 +171,7 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
             {text}
           </pre>
         ) : (
-          <p className="preview__empty">No preview for this kind of file. Download it or share it to another app.</p>
+          <p className="preview__empty">This file's contents don't match its name, so it is not shown. Download it to open it elsewhere.</p>
         )}
       </div>
     </section>

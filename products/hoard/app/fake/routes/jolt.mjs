@@ -6,6 +6,8 @@ import { ensureFolders } from "./joltFake.mjs";
 import { publicFile, sendPage } from "./lists.mjs";
 
 const now = () => new Date().toISOString();
+/** A clip as the list sends it: the fake-only full `body` stays behind (GET /jolt/clips/{id} sends it). */
+const publicClip = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== "body"));
 const parentOf = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
 const findFile = (state, id) => {
   const f = state.files.find((x) => x.id === id);
@@ -38,7 +40,16 @@ export const joltRoutes = [
       const f = findFile(state, params.id);
       if (f.kind !== "file") throw httpError(400, "not_a_file", "that is a folder");
       const body = f.bytes ?? Buffer.from(f.content ?? "", "utf8");
-      const base = { "content-type": f.mime, etag: `"${f.etag}"`, "accept-ranges": "bytes", "cache-control": "no-store" };
+      const base = {
+        "content-type": f.mime,
+        etag: `"${f.etag}"`,
+        "accept-ranges": "bytes",
+        "cache-control": "no-store",
+        // H5 review r1: a file is never sniffed or run as a page if its URL is opened directly.
+        "x-content-type-options": "nosniff",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        "content-security-policy": "sandbox",
+      };
       const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
       if (m && (m[1] || m[2])) {
         const start = m[1] ? Number(m[1]) : Math.max(0, body.length - Number(m[2]));
@@ -142,7 +153,17 @@ export const joltRoutes = [
     handle: (a) => {
       const scope = a.url.searchParams.get("scope");
       if (scope && scope !== "shared") throw httpError(400, "bad_request", "scope must be shared");
-      sendPage(a, [...a.state.clips].sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+      sendPage(a, [...a.state.clips].sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map(publicClip));
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/jolt/clips/:id",
+    handle: ({ state, params, json }) => {
+      const c = state.clips.find((x) => x.id === params.id);
+      if (!c) throw httpError(404, "not_found", "no such clip");
+      if (c.masked) throw httpError(403, "masked", "a masked clip's text is never sent");
+      json(200, { id: c.id, body: c.body ?? c.preview });
     },
   },
   {
@@ -160,11 +181,13 @@ export const joltRoutes = [
         pinned: false,
         masked: false,
         preview: b.body.slice(0, 200),
+        body: b.body,
       };
       state.clips.push(clip);
       effect("clip", clip.id, b.body);
-      emit("clip.added", clip);
-      json(201, clip);
+      const pub = publicClip(clip);
+      emit("clip.added", pub);
+      json(201, pub);
     },
   },
 ];

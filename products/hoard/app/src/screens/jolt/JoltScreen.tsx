@@ -7,7 +7,7 @@ import type { FileEntry } from "@hoard/netting-api";
 import { getClient } from "../../client";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
-import { crumbs, kindLabel, listClips, listFolder, parentOf, prefetchChildren, recentListing, rowKind, type Listing, type SafeClip } from "../../jolt/files";
+import { clipText, crumbs, kindLabel, listClips, listFolder, parentOf, prefetchChildren, recentListing, rowKind, type Listing, type SafeClip } from "../../jolt/files";
 import { jolt, openFolder, openPreview, openUpload, setSegment } from "../../jolt/store";
 import { PreviewScreen } from "./PreviewScreen";
 import { UploadScreen } from "./UploadScreen";
@@ -233,6 +233,23 @@ function ClipboardView() {
   );
 }
 
+/** Copy the clip's full text (GET /jolt/clips/{id}, review r1). Where the browser takes a promised ClipboardItem
+ *  (Safari needs the write to start inside the tap), the text is fetched inside it; else fetched, then written. */
+async function copyClip(c: SafeClip): Promise<void> {
+  const clip = navigator.clipboard;
+  if (!clip) throw new Error("No clipboard");
+  const text = clipText(c);
+  if (typeof ClipboardItem !== "undefined" && typeof clip.write === "function") {
+    try {
+      await clip.write([new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) })]);
+      return;
+    } catch {
+      // fall through to writeText
+    }
+  }
+  await clip.writeText(await text);
+}
+
 function ClipRow({ c }: { c: SafeClip }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
@@ -241,10 +258,8 @@ function ClipRow({ c }: { c: SafeClip }) {
     return () => window.clearTimeout(t);
   }, [status]);
   const copy = () => {
-    if (c.masked) return;
-    const w = navigator.clipboard?.writeText(c.text);
-    if (!w) return setStatus("failed");
-    w.then(
+    if (c.masked) return; // never fetched, never copied
+    void copyClip(c).then(
       () => setStatus("copied"),
       () => setStatus("failed"),
     );

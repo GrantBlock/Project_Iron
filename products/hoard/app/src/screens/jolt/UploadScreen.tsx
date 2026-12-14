@@ -55,7 +55,8 @@ export function UploadScreen({ view }: { view: JoltView }) {
           </button>
         </div>
         <p className="upload__note" data-testid="upload-location-note">
-          Location removed · date, camera and orientation kept
+          Location removed from JPEG, PNG and WebP photos · date, camera and orientation kept. HEIC is sent as it is, location
+          included.
         </p>
       </div>
       <section className="upload__queue" aria-labelledby="upload-queue">
@@ -82,7 +83,7 @@ export function UploadScreen({ view }: { view: JoltView }) {
 }
 
 function label(u: UploadRow) {
-  if (u.state === "done") return `In ${shown(u.folder)}`;
+  if (u.state === "done") return `In ${shown(u.folder)}${u.removed ? " · Location removed" : ""}`;
   if (u.state === "failed") return u.error ?? `Stopped at ${u.progress}%`;
   if (u.state === "queued") return "Waiting";
   return `${u.progress}%`;
@@ -95,7 +96,7 @@ function QueueRow({ u }: { u: UploadRow }) {
         <span className="upload-row__name" data-testid="upload-name">
           {u.name}
         </span>
-        {u.state === "failed" && !u.error?.startsWith("Location") && !u.error?.startsWith("This photo") ? (
+        {u.state === "failed" && !u.fatal ? (
           <button type="button" className="upload-row__retry" data-testid="upload-retry" onClick={() => retryUpload(u.id)}>
             Retry
           </button>
@@ -103,8 +104,12 @@ function QueueRow({ u }: { u: UploadRow }) {
       </div>
       <span className="upload-row__status" role="status">
         {label(u)}
-        {u.note ? ` · ${u.note}` : ""}
       </span>
+      {u.note ? (
+        <span className="upload-row__warn" data-testid="upload-note">
+          {u.note}
+        </span>
+      ) : null}
       <div className="upload-row__bar" aria-hidden="true">
         <div style={{ width: `${u.progress}%` }} />
       </div>

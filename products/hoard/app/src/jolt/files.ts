@@ -1,7 +1,7 @@
 // Jolt Shared: kinds, names and the reads the Files screens need (H5). Everything goes through the H2 client:
 // listings through the as-of cache, file bodies through the LRU body cache, the token only in the header.
 import type { ZodType } from "zod";
-import { Clip, FileEntry, Page } from "@hoard/netting-api";
+import { Clip, ClipText, FileEntry, Page } from "@hoard/netting-api";
 import { isTransient } from "@hoard/netting-client";
 import { getClient } from "../client";
 
@@ -61,7 +61,9 @@ function remember(path: string, l: Listing) {
   if (recent.size > MAX_RECENT) recent.delete(recent.keys().next().value as string);
 }
 
-const readFolder = async (path: string, q: string) => sortEntries(await allPages(sharedUrl(path, q), Page(FileEntry), (x) => x));
+/** Entries with odd names, or paths that are not inside the folder asked for, are left out (review r1, nit 4). */
+const inside = (folder: string, f: FileEntry) => safeName(f.name) && f.path.startsWith(folder + "/") && !f.path.split("/").slice(1).some((p) => !safeName(p));
+const readFolder = async (path: string, q: string) => sortEntries((await allPages(sharedUrl(path, q), Page(FileEntry), (x) => x)).filter((f) => inside(path, f)));
 
 /** A folder (or an archive's entries); with `q`, the search in that folder (not cached). Without a search the answer
  *  is kept "as of" in the client's cache (written in the background) and used when Netting does not answer. */
@@ -82,9 +84,12 @@ export async function listFolder(path: string, q = ""): Promise<Listing> {
   }
 }
 
-/** Read the folders and archives inside a listing ahead of a tap, so the next level shows at once. */
+/** Read the folders inside a listing ahead of a tap, so the next level shows at once. Archives are not read ahead
+ *  (listing one may mean unzipping on the server), and nothing is read ahead on a metered connection. */
 export function prefetchChildren(items: FileEntry[]) {
-  for (const f of items.filter((x) => rowKind(x) !== "file").slice(0, PREFETCH)) {
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
+  if (conn?.saveData || conn?.type === "cellular") return;
+  for (const f of items.filter((x) => x.kind === "folder").slice(0, PREFETCH)) {
     if (!recent.has(f.path)) void listFolder(f.path).catch(() => undefined);
   }
 }
@@ -118,24 +123,70 @@ export async function listClips(): Promise<{ items: SafeClip[]; asOf: number; fr
 }
 
 export type ViewKind = "image" | "pdf" | "markdown" | "text" | "none";
+
+/** Image types shown inline (review r1, must-fix 1): chosen by extension from this fixed list, never from the
+ *  server's mime, and confirmed by the file's first bytes (`sniffImage`). SVG never renders (download only); HEIC
+ *  cannot be shown in most browsers, so it is download only too. */
+export const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 const TEXT_EXT = new Set(["txt", "log", "csv", "tsv", "json", "yml", "yaml", "toml", "ini", "xml", "html", "css", "js", "ts", "tsx", "jsx", "py", "sh", "ps1", "sql"]);
-const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "heic", "heif"]);
+/** Above this, nothing is read for a preview (Download only). */
+export const PREVIEW_MAX_BYTES = 25 * 1024 * 1024;
+/** Above this, Markdown is shown as plain text. */
+export const MARKDOWN_MAX_BYTES = 1024 * 1024;
+
+/** A mime without parameters, lower case ("Text/Markdown; charset=utf-8" -> "text/markdown"). */
+export const baseMime = (m: string) => m.split(";")[0].trim().toLowerCase();
 
 export function viewKind(f: Pick<FileEntry, "name" | "mime">): ViewKind {
   const ext = extOf(f.name);
-  const mime = f.mime.toLowerCase();
-  if (ext === "md" || ext === "markdown" || mime === "text/markdown") return "markdown";
-  if (ext === "pdf" || mime === "application/pdf") return "pdf";
-  if (IMAGE_EXT.has(ext) || (mime.startsWith("image/") && mime !== "image/svg+xml")) return "image";
-  if (TEXT_EXT.has(ext) || mime.startsWith("text/") || mime === "application/json") return "text";
+  const mime = baseMime(f.mime);
+  if (IMAGE_TYPES[ext]) return "image";
+  if (ext === "pdf") return "pdf";
+  if (ext === "md" || ext === "markdown" || (!ext && mime === "text/markdown")) return "markdown";
+  if (TEXT_EXT.has(ext) || (!ext && mime === "text/plain")) return "text";
   return "none";
 }
 
-/** The type a Blob of this file gets (so an <img> or the PDF viewer reads it). */
+/** The type a Blob of this file gets. Only the fixed image and PDF types; everything else is plain text or bytes,
+ *  so a blob: URL opened in a tab can never be a page or an SVG. */
 export function blobType(f: Pick<FileEntry, "name" | "mime">): string {
   const v = viewKind(f);
+  if (v === "image") return IMAGE_TYPES[extOf(f.name)];
   if (v === "pdf") return "application/pdf";
-  if (v === "image" && f.mime.startsWith("image/")) return f.mime;
-  if (v === "image") return extOf(f.name) === "png" ? "image/png" : "image/jpeg";
-  return f.mime || "application/octet-stream";
+  if (v === "markdown" || v === "text") return "text/plain";
+  return "application/octet-stream";
+}
+
+const starts = (b: Uint8Array, sig: number[], at = 0) => sig.every((x, i) => b[at + i] === x);
+
+/** The image type the bytes really are (png, jpeg, gif, webp), or null. */
+export function sniffImage(b: Uint8Array): string | null {
+  if (starts(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (starts(b, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (starts(b, [0x47, 0x49, 0x46, 0x38])) return "image/gif";
+  if (starts(b, [0x52, 0x49, 0x46, 0x46]) && starts(b, [0x57, 0x45, 0x42, 0x50], 8)) return "image/webp";
+  return null;
+}
+
+/** A real PDF starts with "%PDF-". */
+export const isPdf = (b: Uint8Array) => starts(b, [0x25, 0x50, 0x44, 0x46, 0x2d]);
+
+/** The view the loaded bytes allow: an image whose bytes are not one of the allowed image types, or a PDF without
+ *  "%PDF-", gets no preview (Download only). */
+export function confirmedView(f: Pick<FileEntry, "name" | "mime">, bytes: Uint8Array): ViewKind {
+  const v = viewKind(f);
+  if (v === "image") return sniffImage(bytes) ? "image" : "none"; // the blob then gets the sniffed type
+  if (v === "pdf") return isPdf(bytes) ? "pdf" : "none";
+  if (v === "markdown" && bytes.byteLength > MARKDOWN_MAX_BYTES) return "text";
+  return v;
+}
+
+/** A name a listing may show: not empty, not "." or "..", no "/", "\\" or control characters (review r1, nit 4). */
+export const safeName = (name: string) => !!name && name !== "." && name !== ".." && ![...name].some((ch) => ch === "/" || ch === "\\" || ch.charCodeAt(0) < 32);
+
+/** The full text of a clip, for Copy (GET /jolt/clips/{id}; A, review r1). Never called for a masked clip. */
+export async function clipText(c: SafeClip): Promise<string> {
+  if (c.masked) throw new Error("A masked clip cannot be copied.");
+  const r = await getClient().request({ path: `/jolt/clips/${encodeURIComponent(c.id)}`, schema: ClipText });
+  return r.body;
 }

@@ -101,7 +101,9 @@ export const joltFakeRoutes = [
       // The archive's own bytes are not a real zip in the fake; its entries are listed as files below it.
       const a = putFile(state, path, b.mime, Buffer.from("PK fake archive\n"));
       for (const e of b.entries) {
-        if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) throw httpError(400, "bad_request", "entry names are plain names");
+        if (typeof e?.name !== "string" || !e.name || /[/\\\0]/.test(e.name) || e.name === "." || e.name === "..") {
+          throw httpError(400, "bad_request", "entry names are plain names");
+        }
         state.files.push({ id: nextId(state, "entry"), path: `${path}/${e.name}`, name: e.name, kind: "file", mime: String(e.mime || "application/octet-stream"), size: bytesOf(e).length, modifiedAt: now(), modifiedBy: "[pc-1]", etag: nextId(state, "etag-r"), bytes: bytesOf(e) });
       }
       appendEvent(state, "file.changed", { id: a.id, path: a.path, etag: a.etag });
@@ -120,7 +122,10 @@ export const joltFakeRoutes = [
           throw httpError(400, "bad_request", "each clip needs text, sourcePC and sourceApp");
         }
         // A masked clip keeps its text in `preview` on purpose (a hostile or buggy server): the client must never show it.
-        state.clips.push({ id: nextId(state, "clip"), type: "text", origin: c.sourceApp, sourcePC: c.sourcePC, createdAt: c.createdAt ?? now(), pinned: !!c.pinned, masked: !!c.masked, preview: c.text });
+        // `body` is the full text (GET /jolt/clips/{id}); `preview` is the list's copy (the H5 contract keeps it whole,
+        // unless `preview` is given, to model a server that cuts long clips short).
+        const preview = typeof c.preview === "string" ? c.preview : c.text;
+        state.clips.push({ id: nextId(state, "clip"), type: "text", origin: c.sourceApp, sourcePC: c.sourcePC, createdAt: c.createdAt ?? now(), pinned: !!c.pinned, masked: !!c.masked, preview, body: c.text });
       }
       json(200, { ok: true, count: state.clips.length });
     },

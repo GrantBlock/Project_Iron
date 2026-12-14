@@ -44,14 +44,14 @@ describe("stripLocation", () => {
   }
 
   it("leaves a JPEG without GPS and non-JPEG files untouched", () => {
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
-    expect(stripLocation(png)).toEqual({ bytes: png, changed: false, kind: "other" });
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+    expect(stripLocation(png)).toMatchObject({ bytes: png, changed: false, kind: "png", removed: true });
     const plain = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 0xff, 0xd9]);
     expect(stripLocation(plain).changed).toBe(false);
     expect([...stripLocation(plain).bytes]).toEqual([...plain]);
   });
 
-  it("drops an XMP packet that mentions GPS", () => {
+  it("drops an XMP packet", () => {
     const xmp = [..."http://ns.adobe.com/xap/1.0/\0<x:xmpmeta exif:GPSLatitude='1'/>"].map((c) => c.charCodeAt(0));
     const seg = [0xff, 0xe1, (xmp.length + 2) >> 8, (xmp.length + 2) & 255, ...xmp];
     const b = new Uint8Array([0xff, 0xd8, ...seg, 0xff, 0xda, 0, 2, 5, 0xff, 0xd9]);

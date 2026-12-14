@@ -703,3 +703,9 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+.upload-row__warn {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--status-relayed);
+}

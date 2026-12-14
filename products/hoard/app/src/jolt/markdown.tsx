@@ -86,8 +86,13 @@ export function parseBlocks(src: string): Block[] {
 
 const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
 
+/** Inline markup is parsed only in blocks up to this length; a longer one is shown as plain text, so a hostile
+ *  one-paragraph file cannot make the (quadratic in the worst case) scan freeze the tab (review r1, nit 2). */
+export const INLINE_MAX = 4000;
+
 /** Inline markup to React nodes. Plain text stays strings (React escapes them). */
 export function inline(text: string, key = "i"): ReactNode[] {
+  if (text.length > INLINE_MAX) return [text];
   const out: ReactNode[] = [];
   let buf = "";
   let n = 0;

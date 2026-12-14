@@ -245,7 +245,9 @@ paths:
             type: string
       responses:
         "200":
-          description: The file body.
+          description: >-
+            The file body. Sent with `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` and
+            `Content-Security-Policy: sandbox`, so opening the URL directly never runs a file as a page (H5 review r1).
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -394,6 +396,28 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
         "401":
+          $ref: "#/components/responses/Error"
+  /jolt/clips/{id}:
+    get:
+      tags: [Jolt]
+      summary: The full text of one clip, for Copy.
+      description: >-
+        (A, H5 review r1; Draft (not yet approved by Grant)): the list carries only `preview`; Copy reads the whole
+        text here. A masked clip is refused with 403 `masked`, and Hoard never asks for one.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: The clip's text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClipText"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /frag/sessions:
     get:
@@ -891,6 +915,12 @@ components:
         name: { type: string }
         uploadId: { type: string }
         body: { type: string, description: "Text for a new .md file (no uploadId)." }
+    ClipText:
+      type: object
+      required: [id, body]
+      properties:
+        id: { type: string }
+        body: { type: string }
     ClipCreate:
       type: object
       required: [type, body]
