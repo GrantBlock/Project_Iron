@@ -120,6 +120,9 @@ importers:
 
   core:
     dependencies:
+      '@netting/api':
+        specifier: workspace:*
+        version: link:../../../packages/netting-api
       fastify:
         specifier: ^5.4.0
         version: 5.12.9

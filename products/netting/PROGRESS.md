@@ -10,7 +10,7 @@
 | NT06 Shared store: files, If-Match/412, versions, Trash, uploads, quota, export stub | Not started | Must |
 | NT07 Clips: pins, relayed listing and Pull, text pin | Not started | Must |
 | NT08 Session store: shatter, frag; append-only items | Not started | Stretch |
-| NT09 AI router: claude, openai, local; config, Test; queue 2; no bodies in logs | Not started | Must |
+| NT09 AI router: claude, openai, local; config, Test; queue 2; no bodies in logs | Done 2026-12-14 | Done (12:00Z): Vitest 582 after merge, build green; `core/src/ai/` router: exactly the 8 SPEC actions, per-user service (claude, openai, local) with the key only in the secrets adapter, Test, chunked `text/plain` stream, queue of 2 per user, logs with ids, timing and token counts only, 409 `ai_not_configured`, 502 without upstream text; real service adapters are interfaces only (no network in tests); Planner-approved test-only fix ISSUES 10; review 1 round PASS; nits ISSUES 12. |
 | NT10 Agent (Windows, Linux) | Not started | Must |
 | NT11 Remote: VNC on request, websockify, ports | Not started | Stretch |
 | NT12 Schedule store (Burst) | Not started | Stretch |

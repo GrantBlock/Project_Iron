@@ -7,6 +7,8 @@ import { openDb, migrate, getMeta } from "./db";
 import { CORE_VERSION } from "./version";
 import { createIdentity, type Clock } from "./identity";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
+import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
+import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 
 export interface CoreOptions {
   dataDir: string;
@@ -16,7 +18,9 @@ export interface CoreOptions {
   testHook?: boolean;
   /** With testHook: create an admin user and bootstrap device; GET /__netting/bootstrap returns its token. */
   bootstrapAdmin?: boolean;
-  adapters?: { headscale?: HeadscaleAdapter };
+  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter };
+  /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
+  aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
 }
 
@@ -44,6 +48,8 @@ export function createCore(opts: CoreOptions): Core {
 
   const identity = createIdentity({ db: getDb, clock, headscale: opts.adapters?.headscale ?? noopHeadscale() });
   identity.register(app);
+  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
+    .register(app, { testHook: opts.testHook === true });
   let bootstrap: { userId: string; token: string } | undefined;
 
   app.get("/api/v1/health", async () => ({
@@ -71,6 +77,7 @@ export function createCore(opts: CoreOptions): Core {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
+      ensureAiTables(db);
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();

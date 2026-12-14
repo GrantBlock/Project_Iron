@@ -51,3 +51,21 @@ Tests: `core/test/identity/{users,pairing,tokens,revoke}.test.ts`; `helpers.ts` 
 - **Default scopes (A):** all kinds `status`, never `admin`. `pc`: status, files:read, files:write, clips, sessions, ai, voice, schedules, remote, ports. `phone`: status, files:read, files:write, clips, sessions, ai, voice. `browser`: status, files:read, files:write, sessions, ai, voice. Members get no more than their kind's defaults.
 - **Not tested here (later tickets):** closing the agent link on revoke (NA5's second half, NT05/agent link), the Headscale pre-auth key and QR for phones, the OS credential store, the Hoard H3 suite (NA4 "6 steps"; this ticket only covers the pairing calls).
 - **(A) items:** all marked above; plus 401 (not 400) for a wrong code, and `GET /__netting/bootstrap` as the admin source.
+
+## NT09 (Lydia, tests first; Hrongar implements, never edits these tests)
+
+Tests: `core/test/ai/{actions-config,run}.test.ts`; `helpers.ts` there holds `FakeAiService` and `FakeSecrets`. Builds on NT03 (reuses `core/test/identity/helpers.ts`). Fixtures are synthetic; keys are `test-key-not-real-*`; tests never call a real AI service.
+
+- **`createCore` options the Coder adds:** `adapters.ai?: AiAdapter` and `adapters.secrets?: SecretsAdapter`, `aiLog?: (entry) => void` (receives each log entry; default no-op/stdout).
+  - `interface AiAdapter { run(req: { kind: "claude"|"openai"|"local"; model: string; endpoint?: string; apiKey: string; action: string; input: unknown; signal?: AbortSignal }): AsyncIterable<string> & { usage?: { tokensIn: number; tokensOut: number } }; test(cfg: { kind; model; endpoint?; apiKey }): Promise<{ ok: boolean; message?: string }> }`. Core reads `usage` after the iterable ends (A: real adapters set it; if absent, counts are omitted).
+  - `interface SecretsAdapter { get(ref: string): Promise<string | undefined>; put(ref: string, value: string): Promise<void> }`. Core makes the `credentialRef` (opaque string) and keeps only that in SQLite; the key is never in any `dataDir` file.
+- **Calls** (all under `/api/v1`, scope `ai`; 401 without a token, 403 without the scope):
+  - `GET /ai/actions` -> `Page` or array of exactly the 8 SPEC 2.6 actions (strings or `{ action }`).
+  - `PUT /ai/config { kind: "claude"|"openai"|"local", model, endpoint?, apiKey? }` -> 200 (A). Per user. Bad `kind`, missing `model`, non-string key, or an empty `apiKey` string -> 400. Omitting `apiKey` on update keeps the stored key.
+  - `GET /ai/config` -> 200 `{ kind, model, endpoint?, credentialRef }`; never the key. With no config: 200 with no `kind`, or 404 (A).
+  - `POST /ai/config/test {}` -> 200 `{ ok, message? }` straight from `adapter.test({ kind, model, endpoint?, apiKey })`; no config -> 409/412 `{ code: "ai_not_configured" }`.
+  - `POST /ai/run { action, input, stream: true, app? }`: unknown/missing action 400; no config 409 or 412 `{ code: "ai_not_configured" }` (A); else 200 **chunked plain text** (`content-type: text/plain`, not SSE): the body is the adapter's chunks concatenated in order. Response header `x-request-id` (or `x-netting-request-id`). The call goes only to the caller's own user's config. `app` defaults to the action's prefix (A).
+- **Queue:** at most 2 in flight per user; later requests wait (no error) and start when one ends; other users are not delayed.
+- **Logging:** each request records `{ id, userId, deviceId, app, action, service, startedAt, endedAt, tokensIn?, tokensOut?, status: "ok"|"error" }` to `aiLog` and to `GET /__netting/ai-requests` (test hook only, 404 otherwise, returns array or `{ items }`). Prompt text, response text and keys never appear in the log, that route, error bodies or any `dataDir` file bytes.
+- **Not tested here:** real Claude/OpenAI/local HTTP clients, cancel via `signal` (A), the hub AI tab, Agent route and offline CLI fallback (NA8 second half, later tickets).
+
