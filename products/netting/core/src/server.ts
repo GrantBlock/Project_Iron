@@ -11,6 +11,7 @@ import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
 import { localDisk, type DiskAdapter } from "./adapters/disk";
 import { createFiles } from "./files/store";
 import { createDevices, migrateDevices } from "./devices/registry";
+import { createClips, migrateClips } from "./clips/clips";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 
@@ -80,6 +81,7 @@ export function createCore(opts: CoreOptions): Core {
     quotaBytes: opts.defaultQuotaBytes, publish: (e) => events.publish(e),
   });
   files.register(app);
+  createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -111,6 +113,7 @@ export function createCore(opts: CoreOptions): Core {
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
       migrateDevices(db);
+      migrateClips(db);
       ensureAiTables(db);
       files.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();

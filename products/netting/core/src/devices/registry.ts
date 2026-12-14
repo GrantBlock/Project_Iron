@@ -72,7 +72,7 @@ interface AgentRow {
   last_heartbeat: string | null; last_report: string | null;
 }
 interface Link { deviceId: string; userId: string; socket: WebSocket; cadence: number; announced: boolean }
-type RelayResult = { ok: true; data: unknown } | { ok: false; error?: { code: string; message: string } };
+export type RelayResult = { ok: true; data: unknown } | { ok: false; error?: { code: string; message: string } };
 interface Pending { link: Link; done(r: RelayResult | HttpError): void }
 
 const unauthorized = () => new HttpError(401, "unauthorized", "Missing, unknown or revoked credentials");
@@ -393,7 +393,7 @@ export function createDevices(deps: DevicesDeps) {
     watchers.clear();
   }
 
-  return { register, watch, closeDevice };
+  return { register, watch, closeDevice, relay };
 }
 
 export type Devices = ReturnType<typeof createDevices>;
