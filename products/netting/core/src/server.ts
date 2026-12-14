@@ -26,6 +26,7 @@ import { createFirstRun } from "./firstRun";
 import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
 import { createSpeech } from "./voice/speech";
 import { createTranscribe } from "./voice/transcribe";
+import { createVoiceSessions } from "./voice/sessions";
 
 export interface CoreOptions {
   dataDir: string;
@@ -141,6 +142,7 @@ export function createCore(opts: CoreOptions): Core {
   createSpeech({ speech, timeoutMs: opts.speechTimeoutMs }).register(app);
   const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs });
   transcribe.register(app);
+  createVoiceSessions({ speech, files }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
