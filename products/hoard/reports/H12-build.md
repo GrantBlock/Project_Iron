@@ -33,3 +33,12 @@ ISSUES 50 (adopt the voice paths/events into the SPEC tables and Tester checks),
 - `e2e/helpers/talk.ts`: the stub's `window` cast typed instead of `any` (marked "Planner, ISSUES 51").
 - `e2e/h12-talk-through.spec.ts` offline test: the preview is opened once online first (marked "Planner, ISSUES 53").
 - After: `pnpm lint` 0 problems; `pnpm test` 315/315; `pnpm build` pass; H12 spec 22/22; full e2e 483 passed, 0 failed, 1 skipped (ref, 360 by design), 21.9 min.
+
+## Review r1 fixes (2026-12-14, `reviews/H12-review-r1.md`)
+- Must-fix 1: the real transport has a `closed` flag; a `getUserMedia` that resolves after `close()` stops its tracks and rejects (AbortError); the store calls `close()` again when `getMic` resolves after End/Back/unmount.
+- Should-fix 2: a failed `connect` or `/answer` releases the run: tracks stopped, transport closed, `/end` posted once.
+- Should-fix 3: while a talk is open, the connection leaving `online`/`relayed`, the browser going offline, or the peer connection failing (`transport.onError`, optional in the interface) ends the session, releases the mic and shows "Lost the connection to Netting ..." (state `lost`); End leaves.
+- Regression tests: `app/src/talk/store-r1.test.ts` (7, fake getUserMedia that resolves late, stub client and session).
+- `window.__hoardVoiceTransport` stays honoured in production builds, because the e2e runs against `pnpm build`; recorded (A) in ISSUES 52 (7).
+- Merged `origin/hoard/run` (H13), keeping both sides; a brace lost from `app.css` in the merge was restored.
+- After r1 + merge: `pnpm lint` 0 problems; `pnpm test` 325/325 (40 files); `pnpm build` pass; full e2e 513 passed, 0 failed, 1 skipped (ref, 360), 23.1 min.
