@@ -29,3 +29,4 @@ Lydia (Tester, Sonnet) writes the tests → Hrongar (Coder, Opus 5.5) builds →
 - **Core side (A):** TypeScript in `core/src/voice/`: proxies `GET /speech/status`, `POST /transcribe`, `GET /jobs/{id}`, `/voice/sessions*` to the speech service through a `speech` adapter (fake in tests); owns issue extraction and the Answers writer (V5), the talk-through agent state (V6) and saving the session as a Frag `.jolt` record (V7), using the NT06 store, NT08 sessions and NT09 router (`voice.extract-issues`, `voice.turn`).
 - **No audio leaves the host:** an egress test asserts the speech service and core voice code make no outbound calls (VOICE "Rules").
 - **Order:** V1 ∥ V5 → V2 → V3 → V4 → V8 → V6 → V7 → V9. Stop starting tasks at 8:30 PM Central; finish by 9:00 PM.
+- **V6/V7 split (A, Planner 2026-12-14):** V6 keeps PendingWrites in memory and flushes them on `/end`; persisting them across a core restart belongs to V7 (resume after a dropped call).
