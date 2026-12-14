@@ -1,0 +1,12 @@
+{
+  "name": "@netting/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Netting core API contract: zod schemas, endpoints table and openapi.yaml (OpenAPI 3.1).",
+  "exports": { ".": "./src/index.ts", "./openapi.yaml": "./openapi.yaml" },
+  "scripts": { "build": "tsc --noEmit -p tsconfig.json" },
+  "dependencies": { "zod": "^3.25.0" },
+  "devDependencies": { "@types/node": "^22.15.0", "typescript": "^5.8.3", "vitest": "^3.2.4" }
+}

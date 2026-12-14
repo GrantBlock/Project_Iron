@@ -1,0 +1,4683 @@
+# SPDX-License-Identifier: Apache-2.0
+# Netting core API (OpenAPI 3.1). Same calls as src/endpoints.ts and the models of src/schemas.ts.
+# Placeholders only: [netting-host]. Block style: paths at 2 spaces, methods at 4 (openapi.test.ts reads this layout).
+openapi: "3.1.0"
+info:
+  title: "Netting core API"
+  version: "0.1.0"
+  license:
+    name: "Apache-2.0"
+    identifier: "Apache-2.0"
+  description: "Netting core and Agent-local calls (SPEC 3). Core at https://[netting-host]/api/v1; on a PC the Agent at http://127.0.0.1:3800/api/v1 serves /agent/* and forwards the rest. Bodies are JSON; errors are { code, message }. Writes: If-Match on every update, Idempotency-Key on every creating POST. Lists: ?cursor=&limit= and an ETag."
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+paths:
+  "/devices/pair":
+    post:
+      operationId: "postDevicesPair"
+      summary: "POST /devices/pair"
+      x-netting-scope: "none"
+      security: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/PairRequest"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PairResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/me":
+    get:
+      operationId: "getMe"
+      summary: "GET /me"
+      x-netting-scope: "status"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/devices":
+    get:
+      operationId: "getDevices"
+      summary: "GET /devices"
+      x-netting-scope: "status"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageDevice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/devices/{id}":
+    patch:
+      operationId: "patchDevicesId"
+      summary: "PATCH /devices/{id}"
+      x-netting-scope: "admin"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "If-Match"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: "deleteDevicesId"
+      summary: "DELETE /devices/{id}"
+      x-netting-scope: "admin"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/pairing-codes":
+    post:
+      operationId: "postPairingCodes"
+      summary: "POST /pairing-codes"
+      x-netting-scope: "admin"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/users":
+    get:
+      operationId: "getUsers"
+      summary: "GET /users"
+      x-netting-scope: "admin"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: "postUsers"
+      summary: "POST /users"
+      x-netting-scope: "admin"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/users/{id}":
+    patch:
+      operationId: "patchUsersId"
+      summary: "PATCH /users/{id}"
+      x-netting-scope: "admin"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "If-Match"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/health":
+    get:
+      operationId: "getHealth"
+      summary: "GET /health"
+      x-netting-scope: "none"
+      security: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Health"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/admin/services":
+    get:
+      operationId: "getAdminServices"
+      summary: "GET /admin/services"
+      x-netting-scope: "admin"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/nodes":
+    get:
+      operationId: "getNodes"
+      summary: "GET /nodes"
+      x-netting-scope: "status"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageDevice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/nodes/{id}":
+    get:
+      operationId: "getNodesId"
+      summary: "GET /nodes/{id}"
+      x-netting-scope: "status"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/nodes/{id}/reports":
+    get:
+      operationId: "getNodesIdReports"
+      summary: "GET /nodes/{id}/reports"
+      x-netting-scope: "status"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "from"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "to"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageDeviceReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/nodes/{id}/roots":
+    get:
+      operationId: "getNodesIdRoots"
+      summary: "GET /nodes/{id}/roots"
+      x-netting-scope: "status"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageAuthorizedRoot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: "putNodesIdRoots"
+      summary: "PUT /nodes/{id}/roots"
+      x-netting-scope: "status"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+        - name: "If-Match"
+          in: "header"
+          required: true
+          description: "The item's version (its ETag)."
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageAuthorizedRoot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  "/nodes/{id}/fs/list":
+    get:
+      operationId: "getNodesIdFsList"
+      summary: "GET /nodes/{id}/fs/list"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/nodes/{id}/fs/file":
+    get:
+      operationId: "getNodesIdFsFile"
+      summary: "GET /nodes/{id}/fs/file"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The bytes."
+          content:
+            "application/octet-stream":
+              schema:
+                type: "string"
+                contentMediaType: "application/octet-stream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent-link":
+    get:
+      operationId: "getAgentLink"
+      summary: "GET /agent-link"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      responses:
+        "101":
+          description: "WebSocket upgrade."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/events":
+    get:
+      operationId: "getEvents"
+      summary: "GET /events"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "topics"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "Last-Event-ID"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "SSE stream; each `data:` is one FeedEvent."
+          content:
+            "text/event-stream":
+              schema:
+                type: "string"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files":
+    get:
+      operationId: "getFiles"
+      summary: "GET /files"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "q"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: "postFiles"
+      summary: "POST /files"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/files/by-path":
+    get:
+      operationId: "getFilesByPath"
+      summary: "GET /files/by-path"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files/{id}":
+    get:
+      operationId: "getFilesId"
+      summary: "GET /files/{id}"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The bytes."
+          content:
+            "application/octet-stream":
+              schema:
+                type: "string"
+                contentMediaType: "application/octet-stream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: "putFilesId"
+      summary: "PUT /files/{id}"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "If-Match"
+          in: "header"
+          required: true
+          description: "The item's version (its ETag)."
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+    delete:
+      operationId: "deleteFilesId"
+      summary: "DELETE /files/{id}"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/TrashEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files/{id}/meta":
+    get:
+      operationId: "getFilesIdMeta"
+      summary: "GET /files/{id}/meta"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files/{id}/thumb":
+    get:
+      operationId: "getFilesIdThumb"
+      summary: "GET /files/{id}/thumb"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "size"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The bytes."
+          content:
+            "application/octet-stream":
+              schema:
+                type: "string"
+                contentMediaType: "application/octet-stream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files/{id}/move":
+    post:
+      operationId: "postFilesIdMove"
+      summary: "POST /files/{id}/move"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/files/{id}/copy":
+    post:
+      operationId: "postFilesIdCopy"
+      summary: "POST /files/{id}/copy"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/trash":
+    get:
+      operationId: "getTrash"
+      summary: "GET /trash"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageTrashEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/trash/{id}/restore":
+    post:
+      operationId: "postTrashIdRestore"
+      summary: "POST /trash/{id}/restore"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/trash/{id}":
+    delete:
+      operationId: "deleteTrashId"
+      summary: "DELETE /trash/{id}"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files/{id}/versions":
+    get:
+      operationId: "getFilesIdVersions"
+      summary: "GET /files/{id}/versions"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageItemVersion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files/{id}/versions/{v}/restore":
+    post:
+      operationId: "postFilesIdVersionsVRestore"
+      summary: "POST /files/{id}/versions/{v}/restore"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "v"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/files/{id}/export":
+    post:
+      operationId: "postFilesIdExport"
+      summary: "POST /files/{id}/export"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/quota":
+    get:
+      operationId: "getQuota"
+      summary: "GET /quota"
+      x-netting-scope: "files:read"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/uploads":
+    post:
+      operationId: "postUploads"
+      summary: "POST /uploads"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/uploads/{id}/parts/{n}":
+    put:
+      operationId: "putUploadsIdPartsN"
+      summary: "PUT /uploads/{id}/parts/{n}"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "n"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "If-Match"
+          in: "header"
+          required: true
+          description: "The item's version (its ETag)."
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  "/uploads/{id}/complete":
+    post:
+      operationId: "postUploadsIdComplete"
+      summary: "POST /uploads/{id}/complete"
+      x-netting-scope: "files:write"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/pins":
+    get:
+      operationId: "getPins"
+      summary: "GET /pins"
+      x-netting-scope: "clips"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PagePinnedClip"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: "postPins"
+      summary: "POST /pins"
+      x-netting-scope: "clips"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PinnedClip"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/pins/{id}":
+    delete:
+      operationId: "deletePinsId"
+      summary: "DELETE /pins/{id}"
+      x-netting-scope: "clips"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/pins/{id}/blob":
+    get:
+      operationId: "getPinsIdBlob"
+      summary: "GET /pins/{id}/blob"
+      x-netting-scope: "clips"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The bytes."
+          content:
+            "application/octet-stream":
+              schema:
+                type: "string"
+                contentMediaType: "application/octet-stream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/nodes/{id}/clips":
+    get:
+      operationId: "getNodesIdClips"
+      summary: "GET /nodes/{id}/clips"
+      x-netting-scope: "clips"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "since"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "type"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageClip"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/nodes/{id}/clips/{clipId}/pull":
+    post:
+      operationId: "postNodesIdClipsClipIdPull"
+      summary: "POST /nodes/{id}/clips/{clipId}/pull"
+      x-netting-scope: "clips"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "clipId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Clip"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/pins/text":
+    post:
+      operationId: "postPinsText"
+      summary: "POST /pins/text"
+      x-netting-scope: "clips"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PinnedClip"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/sessions":
+    get:
+      operationId: "getSessions"
+      summary: "GET /sessions"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "kind"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "app"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageSessionRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: "postSessions"
+      summary: "POST /sessions"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SessionRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/sessions/{id}":
+    get:
+      operationId: "getSessionsId"
+      summary: "GET /sessions/{id}"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SessionRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: "putSessionsId"
+      summary: "PUT /sessions/{id}"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "If-Match"
+          in: "header"
+          required: true
+          description: "The item's version (its ETag)."
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SessionRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+    delete:
+      operationId: "deleteSessionsId"
+      summary: "DELETE /sessions/{id}"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/sessions/{id}/items":
+    post:
+      operationId: "postSessionsIdItems"
+      summary: "POST /sessions/{id}/items"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SessionRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/sessions/{id}/notes":
+    post:
+      operationId: "postSessionsIdNotes"
+      summary: "POST /sessions/{id}/notes"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SessionRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/sessions/{id}/messages":
+    post:
+      operationId: "postSessionsIdMessages"
+      summary: "POST /sessions/{id}/messages"
+      x-netting-scope: "sessions"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/SessionRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/ai/run":
+    post:
+      operationId: "postAiRun"
+      summary: "POST /ai/run"
+      x-netting-scope: "ai"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "Streamed answer (no recorded body in NT02)."
+          content:
+            "text/event-stream":
+              schema:
+                type: "string"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/ai/config":
+    get:
+      operationId: "getAiConfig"
+      summary: "GET /ai/config"
+      x-netting-scope: "ai"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AiServiceConfig"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: "putAiConfig"
+      summary: "PUT /ai/config"
+      x-netting-scope: "ai"
+      security:
+        - bearer: []
+      parameters:
+        - name: "If-Match"
+          in: "header"
+          required: true
+          description: "The item's version (its ETag)."
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/AiServiceConfig"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AiServiceConfig"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+  "/ai/config/test":
+    post:
+      operationId: "postAiConfigTest"
+      summary: "POST /ai/config/test"
+      x-netting-scope: "ai"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/ai/actions":
+    get:
+      operationId: "getAiActions"
+      summary: "GET /ai/actions"
+      x-netting-scope: "ai"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/speech/status":
+    get:
+      operationId: "getSpeechStatus"
+      summary: "GET /speech/status"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/transcribe":
+    post:
+      operationId: "postTranscribe"
+      summary: "POST /transcribe"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/jobs/{id}":
+    get:
+      operationId: "getJobsId"
+      summary: "GET /jobs/{id}"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/voice/sessions":
+    post:
+      operationId: "postVoiceSessions"
+      summary: "POST /voice/sessions"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/voice/sessions/{id}/answer":
+    post:
+      operationId: "postVoiceSessionsIdAnswer"
+      summary: "POST /voice/sessions/{id}/answer"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/voice/sessions/{id}/mode":
+    post:
+      operationId: "postVoiceSessionsIdMode"
+      summary: "POST /voice/sessions/{id}/mode"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/voice/sessions/{id}/end":
+    post:
+      operationId: "postVoiceSessionsIdEnd"
+      summary: "POST /voice/sessions/{id}/end"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/voice/sessions/{id}":
+    get:
+      operationId: "getVoiceSessionsId"
+      summary: "GET /voice/sessions/{id}"
+      x-netting-scope: "voice"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/run-agents":
+    get:
+      operationId: "getRunAgents"
+      summary: "GET /run-agents"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/schedules":
+    get:
+      operationId: "getSchedules"
+      summary: "GET /schedules"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/schedules/{id}":
+    get:
+      operationId: "getSchedulesId"
+      summary: "GET /schedules/{id}"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/occurrences":
+    get:
+      operationId: "getOccurrences"
+      summary: "GET /occurrences"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      parameters:
+        - name: "from"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "to"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "agent"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "device"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/runs":
+    get:
+      operationId: "getRuns"
+      summary: "GET /runs"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      parameters:
+        - name: "from"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "to"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "agent"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "device"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "since"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/runs/{id}":
+    get:
+      operationId: "getRunsId"
+      summary: "GET /runs/{id}"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/runs/{id}/log":
+    get:
+      operationId: "getRunsIdLog"
+      summary: "GET /runs/{id}/log"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "tail"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The bytes."
+          content:
+            "application/octet-stream":
+              schema:
+                type: "string"
+                contentMediaType: "application/octet-stream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/run-events":
+    post:
+      operationId: "postRunEvents"
+      summary: "POST /run-events"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/conflicts":
+    get:
+      operationId: "getConflicts"
+      summary: "GET /conflicts"
+      x-netting-scope: "schedules"
+      security:
+        - bearer: []
+      parameters:
+        - name: "from"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "to"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/remote/sessions":
+    post:
+      operationId: "postRemoteSessions"
+      summary: "POST /remote/sessions"
+      x-netting-scope: "remote"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/RemoteSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    get:
+      operationId: "getRemoteSessions"
+      summary: "GET /remote/sessions"
+      x-netting-scope: "remote"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageRemoteSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/remote/sessions/{id}/mode":
+    post:
+      operationId: "postRemoteSessionsIdMode"
+      summary: "POST /remote/sessions/{id}/mode"
+      x-netting-scope: "remote"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/RemoteSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/remote/sessions/{id}":
+    delete:
+      operationId: "deleteRemoteSessionsId"
+      summary: "DELETE /remote/sessions/{id}"
+      x-netting-scope: "remote"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/RemoteSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/remote/sessions/{id}/ws":
+    get:
+      operationId: "getRemoteSessionsIdWs"
+      summary: "GET /remote/sessions/{id}/ws"
+      x-netting-scope: "remote"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "ticket"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "101":
+          description: "WebSocket upgrade."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/ports":
+    get:
+      operationId: "getPorts"
+      summary: "GET /ports"
+      x-netting-scope: "ports"
+      security:
+        - bearer: []
+      parameters:
+        - name: "mobile"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PagePort"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: "postPorts"
+      summary: "POST /ports"
+      x-netting-scope: "ports"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Port"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  "/ports/{id}":
+    patch:
+      operationId: "patchPortsId"
+      summary: "PATCH /ports/{id}"
+      x-netting-scope: "ports"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "If-Match"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Port"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: "deletePortsId"
+      summary: "DELETE /ports/{id}"
+      x-netting-scope: "ports"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/ports/{id}/open":
+    post:
+      operationId: "postPortsIdOpen"
+      summary: "POST /ports/{id}/open"
+      x-netting-scope: "ports"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/apps/register":
+    post:
+      operationId: "postAgentAppsRegister"
+      summary: "POST /agent/apps/register"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/status":
+    get:
+      operationId: "getAgentStatus"
+      summary: "GET /agent/status"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/clips":
+    get:
+      operationId: "getAgentClips"
+      summary: "GET /agent/clips"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "since"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "type"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageClip"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: "deleteAgentClips"
+      summary: "DELETE /agent/clips"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/clips/{id}":
+    get:
+      operationId: "getAgentClipsId"
+      summary: "GET /agent/clips/{id}"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Clip"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: "deleteAgentClipsId"
+      summary: "DELETE /agent/clips/{id}"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/clips/{id}/blob":
+    get:
+      operationId: "getAgentClipsIdBlob"
+      summary: "GET /agent/clips/{id}/blob"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The bytes."
+          content:
+            "application/octet-stream":
+              schema:
+                type: "string"
+                contentMediaType: "application/octet-stream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/events":
+    get:
+      operationId: "getAgentEvents"
+      summary: "GET /agent/events"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "topics"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "Last-Event-ID"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "SSE stream; each `data:` is one FeedEvent."
+          content:
+            "text/event-stream":
+              schema:
+                type: "string"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/local/roots":
+    get:
+      operationId: "getAgentLocalRoots"
+      summary: "GET /agent/local/roots"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageAuthorizedRoot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/local/list":
+    get:
+      operationId: "getAgentLocalList"
+      summary: "GET /agent/local/list"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/local/file":
+    get:
+      operationId: "getAgentLocalFile"
+      summary: "GET /agent/local/file"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The bytes."
+          content:
+            "application/octet-stream":
+              schema:
+                type: "string"
+                contentMediaType: "application/octet-stream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/local/write":
+    post:
+      operationId: "postAgentLocalWrite"
+      summary: "POST /agent/local/write"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/local/rename":
+    post:
+      operationId: "postAgentLocalRename"
+      summary: "POST /agent/local/rename"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/local/trash":
+    post:
+      operationId: "postAgentLocalTrash"
+      summary: "POST /agent/local/trash"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/jolt/pick":
+    post:
+      operationId: "postAgentJoltPick"
+      summary: "POST /agent/jolt/pick"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/jolt/save":
+    post:
+      operationId: "postAgentJoltSave"
+      summary: "POST /agent/jolt/save"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/jolt/put":
+    post:
+      operationId: "postAgentJoltPut"
+      summary: "POST /agent/jolt/put"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/jolt/list":
+    get:
+      operationId: "getAgentJoltList"
+      summary: "GET /agent/jolt/list"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PageItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/jolt/open":
+    post:
+      operationId: "postAgentJoltOpen"
+      summary: "POST /agent/jolt/open"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/jolt/reveal":
+    post:
+      operationId: "postAgentJoltReveal"
+      summary: "POST /agent/jolt/reveal"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/jolt/resolve-conflict":
+    post:
+      operationId: "postAgentJoltResolveConflict"
+      summary: "POST /agent/jolt/resolve-conflict"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/apps/open":
+    post:
+      operationId: "postAgentAppsOpen"
+      summary: "POST /agent/apps/open"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  "/agent/settings/filter":
+    get:
+      operationId: "getAgentSettingsFilter"
+      summary: "GET /agent/settings/filter"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: "putAgentSettingsFilter"
+      summary: "PUT /agent/settings/filter"
+      x-netting-scope: "none"
+      security:
+        - bearer: []
+      parameters:
+        - name: "If-Match"
+          in: "header"
+          required: true
+          description: "The item's version (its ETag)."
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+components:
+  securitySchemes:
+    bearer:
+      type: "http"
+      scheme: bearer
+      description: "Device token to core; app token to the Agent. Never in a URL."
+  responses:
+    BadRequest:
+      description: "Validation failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: "Bad or revoked token; never retried."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: "Missing scope."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: "Not found."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: "State clash (name exists, not empty)."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+    PreconditionFailed:
+      description: "Stale If-Match; the ETag header carries the current version."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    User:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        role:
+          type: "string"
+          enum: ["admin", "member"]
+        quotaBytes:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        aiService:
+          type: "object"
+          properties:
+            kind:
+              type: "string"
+              enum: ["claude", "openai", "local"]
+            model:
+              type: "string"
+              minLength: 1
+            endpoint:
+              type: "string"
+            credentialRef:
+              type: "string"
+              minLength: 1
+          required: ["kind", "model", "credentialRef"]
+        createdAt:
+          type: "string"
+          format: "date-time"
+      required: ["id", "name", "role", "quotaBytes", "aiService", "createdAt"]
+    Device:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        userId:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        kind:
+          type: "string"
+          enum: ["host", "pc", "phone", "tablet", "browser"]
+        os:
+          type: "string"
+          enum: ["windows", "linux", "macos", "ios", "android"]
+        headscaleNodeId:
+          type: "string"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["tag:host", "tag:pc", "tag:phone"]
+        online:
+          type: "boolean"
+        lastSeen:
+          type: "string"
+          format: "date-time"
+        path:
+          type: "string"
+          enum: ["direct", "relayed"]
+        agentVersion:
+          type: "string"
+        capabilities:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["vnc", "clip-capture", "app-launch", "window-stream", "ai-workload"]
+        scopes:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["status", "files:read", "files:write", "clips", "sessions", "ai", "voice", "schedules", "remote", "ports", "admin"]
+        pairedAt:
+          type: "string"
+          format: "date-time"
+        revokedAt:
+          type: "string"
+          format: "date-time"
+      required: ["id", "userId", "name", "kind", "os", "headscaleNodeId", "tags", "online", "lastSeen", "capabilities", "scopes", "pairedAt"]
+    DeviceReport:
+      type: "object"
+      properties:
+        deviceId:
+          type: "string"
+          minLength: 1
+        at:
+          type: "string"
+          format: "date-time"
+        cpuPct:
+          type: "number"
+          minimum: 0
+          maximum: 100
+        ram:
+          type: "object"
+          properties:
+            used:
+              type: "integer"
+              minimum: 0
+              maximum: 9007199254740991
+            total:
+              type: "integer"
+              minimum: 0
+              maximum: 9007199254740991
+          required: ["used", "total"]
+        gpus:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              name:
+                type: "string"
+              utilPct:
+                type: "number"
+                minimum: 0
+                maximum: 100
+              vramUsed:
+                type: "integer"
+                minimum: 0
+                maximum: 9007199254740991
+              vramTotal:
+                type: "integer"
+                minimum: 0
+                maximum: 9007199254740991
+            required: ["name", "utilPct", "vramUsed", "vramTotal"]
+        disks:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              mount:
+                type: "string"
+              used:
+                type: "integer"
+                minimum: 0
+                maximum: 9007199254740991
+              total:
+                type: "integer"
+                minimum: 0
+                maximum: 9007199254740991
+            required: ["mount", "used", "total"]
+        appsRunning:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              app:
+                type: "string"
+              version:
+                type: "string"
+              running:
+                type: "boolean"
+            required: ["app", "version", "running"]
+      required: ["deviceId", "at", "cpuPct", "ram", "gpus", "disks", "appsRunning"]
+    AuthorizedRoot:
+      type: "object"
+      properties:
+        deviceId:
+          type: "string"
+          minLength: 1
+        path:
+          type: "string"
+          minLength: 1
+        access:
+          type: "string"
+          enum: ["read", "read-write"]
+        label:
+          type: "string"
+      required: ["deviceId", "path", "access", "label"]
+    Item:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        userId:
+          type: "string"
+          minLength: 1
+        scope:
+          type: "string"
+          enum: ["local", "shared"]
+        name:
+          type: "string"
+          minLength: 1
+        kind:
+          type: "string"
+          enum: ["file", "folder"]
+        mime:
+          type: "string"
+        size:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+        path:
+          type: "string"
+          minLength: 1
+        sourceDevice:
+          type: "string"
+          minLength: 1
+        sourceApp:
+          type: "string"
+          enum: ["shatter", "collide", "frag", "jolt", "distill", "burst", "hoard", "netting", "claude-app", "chatgpt-app", "claude-code", "other-app"]
+        createdAt:
+          type: "string"
+          format: "date-time"
+        modifiedAt:
+          type: "string"
+          format: "date-time"
+        version:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        format:
+          type: "string"
+          enum: ["jolt", "plain"]
+        ownerApp:
+          type: "string"
+          enum: ["collide", "frag"]
+        trashed:
+          type: "boolean"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        sessionRef:
+          type: "string"
+      required: ["id", "userId", "scope", "name", "kind", "mime", "size", "sha256", "path", "sourceDevice", "sourceApp", "createdAt", "modifiedAt", "version", "format", "trashed", "tags"]
+    ItemVersion:
+      type: "object"
+      properties:
+        itemId:
+          type: "string"
+          minLength: 1
+        version:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+        size:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        savedAt:
+          type: "string"
+          format: "date-time"
+        savedBy:
+          type: "string"
+          minLength: 1
+        reason:
+          type: "string"
+          enum: ["update", "merge"]
+      required: ["itemId", "version", "sha256", "size", "savedAt", "savedBy", "reason"]
+    TrashEntry:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        itemId:
+          type: "string"
+          minLength: 1
+        path:
+          type: "string"
+          minLength: 1
+        trashedAt:
+          type: "string"
+          format: "date-time"
+        trashedBy:
+          type: "string"
+          minLength: 1
+        reason:
+          type: "string"
+          enum: ["delete", "overwrite"]
+        expiresAt:
+          type: "string"
+          format: "date-time"
+      required: ["id", "itemId", "path", "trashedAt", "trashedBy", "reason", "expiresAt"]
+    Upload:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        userId:
+          type: "string"
+          minLength: 1
+        targetPath:
+          type: "string"
+          minLength: 1
+        size:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+        partSize:
+          type: "number"
+          const: 5242880
+        partsDone:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        state:
+          type: "string"
+          enum: ["open", "complete", "failed"]
+      required: ["id", "userId", "targetPath", "size", "sha256", "partSize", "partsDone", "state"]
+    Clip:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        deviceId:
+          type: "string"
+          minLength: 1
+        sourceApp:
+          type: "string"
+          enum: ["shatter", "collide", "frag", "jolt", "distill", "burst", "hoard", "netting", "claude-app", "chatgpt-app", "claude-code", "other-app"]
+        capturedAt:
+          type: "string"
+          format: "date-time"
+        type:
+          type: "string"
+          enum: ["text", "markdown", "image", "file", "snip"]
+        content:
+          type: "string"
+        blobRef:
+          type: "string"
+        preview:
+          type: "string"
+        size:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+        filter:
+          type: "object"
+          properties:
+            status:
+              type: "string"
+              enum: ["clean", "masked", "blocked"]
+            reason:
+              type: "string"
+              enum: ["os-private", "app-denylist", "secret-pattern", "size-limit"]
+            rule:
+              type: "string"
+          required: ["status"]
+      required: ["id", "deviceId", "sourceApp", "capturedAt", "type", "preview", "size", "sha256", "filter"]
+    PinnedClip:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        clipId:
+          type: "string"
+          minLength: 1
+        userId:
+          type: "string"
+          minLength: 1
+        type:
+          type: "string"
+          enum: ["text", "markdown", "image", "file", "snip"]
+        content:
+          type: "string"
+        blobRef:
+          type: "string"
+        sourceDevice:
+          type: "string"
+          minLength: 1
+        sourceApp:
+          type: "string"
+          enum: ["shatter", "collide", "frag", "jolt", "distill", "burst", "hoard", "netting", "claude-app", "chatgpt-app", "claude-code", "other-app"]
+        capturedAt:
+          type: "string"
+          format: "date-time"
+        pinnedBy:
+          type: "string"
+          minLength: 1
+        pinnedAt:
+          type: "string"
+          format: "date-time"
+        label:
+          type: "string"
+        sessionRef:
+          type: "string"
+      required: ["id", "clipId", "userId", "type", "sourceDevice", "sourceApp", "capturedAt", "pinnedBy", "pinnedAt"]
+    SessionRecord:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        kind:
+          type: "string"
+          enum: ["shatter", "frag", "voice"]
+        ownerApp:
+          type: "string"
+          enum: ["shatter", "collide", "frag", "jolt", "distill", "burst", "hoard", "netting", "claude-app", "chatgpt-app", "claude-code", "other-app"]
+        userId:
+          type: "string"
+          minLength: 1
+        scope:
+          type: "string"
+          enum: ["local", "shared"]
+        ownerDevice:
+          type: "string"
+          minLength: 1
+        sharedId:
+          type: "string"
+        version:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        createdAt:
+          type: "string"
+          format: "date-time"
+        modifiedAt:
+          type: "string"
+          format: "date-time"
+        body: {}
+      required: ["id", "kind", "ownerApp", "userId", "scope", "ownerDevice", "version", "createdAt", "modifiedAt", "body"]
+    AiServiceConfig:
+      type: "object"
+      properties:
+        kind:
+          type: "string"
+          enum: ["claude", "openai", "local"]
+        model:
+          type: "string"
+          minLength: 1
+        endpoint:
+          type: "string"
+        credentialRef:
+          type: "string"
+          minLength: 1
+      required: ["kind", "model", "credentialRef"]
+    AiRequest:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        userId:
+          type: "string"
+          minLength: 1
+        deviceId:
+          type: "string"
+          minLength: 1
+        app:
+          type: "string"
+          enum: ["shatter", "collide", "frag", "jolt", "distill", "burst", "hoard", "netting", "claude-app", "chatgpt-app", "claude-code", "other-app"]
+        action:
+          type: "string"
+          minLength: 1
+        service:
+          type: "string"
+          minLength: 1
+        startedAt:
+          type: "string"
+          format: "date-time"
+        endedAt:
+          type: "string"
+          format: "date-time"
+        tokensIn:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        tokensOut:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        status:
+          type: "string"
+          enum: ["running", "ok", "error"]
+      required: ["id", "userId", "deviceId", "app", "action", "service", "startedAt", "status"]
+    RemoteSession:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        deviceId:
+          type: "string"
+          minLength: 1
+        requestedBy:
+          type: "string"
+          minLength: 1
+        protocol:
+          type: "string"
+          const: "vnc"
+        mode:
+          type: "string"
+          enum: ["view-only", "control"]
+        state:
+          type: "string"
+          enum: ["starting", "live", "ended", "failed"]
+        ticketHash:
+          type: "string"
+          minLength: 1
+        ticketExpiresAt:
+          type: "string"
+          format: "date-time"
+        startedAt:
+          type: "string"
+          format: "date-time"
+        lastActivityAt:
+          type: "string"
+          format: "date-time"
+        endedAt:
+          type: "string"
+          format: "date-time"
+        endReason:
+          type: "string"
+          enum: ["user", "idle", "revoked", "error"]
+      required: ["id", "deviceId", "requestedBy", "protocol", "mode", "state", "ticketHash", "ticketExpiresAt", "startedAt", "lastActivityAt"]
+    Port:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        userId:
+          type: "string"
+          minLength: 1
+        label:
+          type: "string"
+        project:
+          type: "string"
+        deviceId:
+          type: "string"
+          minLength: 1
+        port:
+          type: "integer"
+          minimum: 1
+          maximum: 65535
+        scheme:
+          type: "string"
+          enum: ["http", "https"]
+        path:
+          type: "string"
+        protocol:
+          type: "string"
+          enum: ["vnc", "web", "custom"]
+        showOnPhones:
+          type: "boolean"
+        createdBy:
+          type: "string"
+          enum: ["shatter", "cli"]
+        status:
+          type: "string"
+          enum: ["up", "down", "unknown"]
+        lastChecked:
+          type: "string"
+          format: "date-time"
+        proxyUrl:
+          type: "string"
+      required: ["id", "userId", "label", "project", "deviceId", "port", "scheme", "path", "protocol", "showOnPhones", "createdBy", "status", "lastChecked"]
+    FeedEvent:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        topic:
+          type: "string"
+          enum: ["devices", "files", "clips", "sessions", "ports", "runs", "speech", "remote", "core"]
+        type:
+          type: "string"
+          minLength: 1
+        at:
+          type: "string"
+          format: "date-time"
+        userId:
+          type: "string"
+          minLength: 1
+        subject:
+          type: "object"
+          properties:
+            kind:
+              type: "string"
+              minLength: 1
+            id:
+              type: "string"
+              minLength: 1
+          required: ["kind", "id"]
+        payload: {}
+      required: ["id", "topic", "type", "at", "userId", "subject", "payload"]
+    Error:
+      type: "object"
+      properties:
+        code:
+          type: "string"
+          minLength: 1
+        message:
+          type: "string"
+      required: ["code", "message"]
+    Scope:
+      type: "string"
+      enum: ["status", "files:read", "files:write", "clips", "sessions", "ai", "voice", "schedules", "remote", "ports", "admin"]
+    SourceApp:
+      type: "string"
+      enum: ["shatter", "collide", "frag", "jolt", "distill", "burst", "hoard", "netting", "claude-app", "chatgpt-app", "claude-code", "other-app"]
+    Health:
+      type: "object"
+      properties:
+        ok:
+          type: "boolean"
+        version:
+          type: "string"
+        uptimeS:
+          type: "number"
+          minimum: 0
+        diskFreeBytes:
+          type: "integer"
+          minimum: 0
+          maximum: 9007199254740991
+        relay: {}
+        path:
+          type: "string"
+          enum: ["direct", "relayed"]
+      required: ["ok", "version", "uptimeS"]
+    PairRequest:
+      type: "object"
+      properties:
+        code:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        kind:
+          type: "string"
+          enum: ["pc", "phone", "tablet", "browser"]
+        os:
+          type: "string"
+          enum: ["windows", "linux", "macos", "ios", "android"]
+      required: ["code", "name", "kind", "os"]
+    PairResponse:
+      type: "object"
+      properties:
+        deviceId:
+          type: "string"
+          minLength: 1
+        token:
+          type: "string"
+          minLength: 1
+        scopes:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["status", "files:read", "files:write", "clips", "sessions", "ai", "voice", "schedules", "remote", "ports", "admin"]
+      required: ["deviceId", "token", "scopes"]
+    PageDevice:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Device"
+        nextCursor:
+          type: ["string", "null"]
+    PageUser:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/User"
+        nextCursor:
+          type: ["string", "null"]
+    PageDeviceReport:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/DeviceReport"
+        nextCursor:
+          type: ["string", "null"]
+    PageAuthorizedRoot:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AuthorizedRoot"
+        nextCursor:
+          type: ["string", "null"]
+    PageItem:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Item"
+        nextCursor:
+          type: ["string", "null"]
+    PageTrashEntry:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/TrashEntry"
+        nextCursor:
+          type: ["string", "null"]
+    PageItemVersion:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ItemVersion"
+        nextCursor:
+          type: ["string", "null"]
+    PagePinnedClip:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/PinnedClip"
+        nextCursor:
+          type: ["string", "null"]
+    PageClip:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Clip"
+        nextCursor:
+          type: ["string", "null"]
+    PageSessionRecord:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/SessionRecord"
+        nextCursor:
+          type: ["string", "null"]
+    PageRemoteSession:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/RemoteSession"
+        nextCursor:
+          type: ["string", "null"]
+    PagePort:
+      type: "object"
+      required: ["items", "nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Port"
+        nextCursor:
+          type: ["string", "null"]

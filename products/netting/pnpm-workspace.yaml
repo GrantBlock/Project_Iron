@@ -2,3 +2,5 @@ packages:
   - core
   - agent
   - app
+  - ../../packages/netting-api
+  - ../../packages/netting-client

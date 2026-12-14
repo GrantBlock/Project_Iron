@@ -7,6 +7,8 @@ export default defineConfig({
       "core",
       "agent",
       "app",
+      "../../packages/netting-api",
+      "../../packages/netting-client",
       { test: { name: "root", include: ["test/**/*.test.ts"], environment: "node" } },
     ],
   },
