@@ -202,3 +202,23 @@ export const monthsNow = (page: Page) =>
     const p = (n: number) => String(n + 1).padStart(2, "0");
     return [`${d.getFullYear()}-${p(d.getMonth())}`, `${d.getUTCFullYear()}-${p(d.getUTCMonth())}`];
   });
+
+// ---- H9 (Lydia): send a clip. Selectors: TEST-CONTRACT.md, "H9 test contract". ----
+export const CLIP_LIMIT = 64 * 1024; // (A) 64 KB of text
+export type PostedClip = { id: string; type: string; origin: string; sourcePC: string; createdAt: string; pinned: boolean; masked: boolean; preview: string };
+/** The fake's clip list as the server holds it (newest first), read with the fake token. */
+export async function fakeClipList(r: APIRequestContext): Promise<PostedClip[]> {
+  const res = await r.get("/api/v1/jolt/clips?scope=shared", { headers: { authorization: "Bearer hoard-fake-token-0001" } });
+  expect(res.status(), "GET /api/v1/jolt/clips on the fake").toBe(200);
+  const j = await res.json();
+  return (Array.isArray(j) ? j : j.items) as PostedClip[];
+}
+export async function fakeClipPosts(r: APIRequestContext): Promise<{ headers: Record<string, string> }[]> {
+  const log = (await (await r.get("/__fake/log")).json()).requests as { method: string; url: string; status: number | null; headers: Record<string, string> }[];
+  return log.filter((l) => l.method === "POST" && /\/api\/v1\/jolt\/clips(\?|$)/.test(l.url));
+}
+export async function openCompose(page: Page) {
+  await tid(page, "jolt-segment-clipboard").click();
+  await tid(page, "clip-send-open").click();
+  await expect(tid(page, "clip-input")).toBeVisible();
+}
