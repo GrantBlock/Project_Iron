@@ -44,3 +44,11 @@ Tests: `core/test/events/feed.test.ts`; `helpers.ts` there opens a real streamin
 - **Heartbeat:** a comment frame (`: ping\n\n`) every `sseHeartbeatMs`, never carrying an `id:`.
 - **Revoke (A, needs NT03):** `DELETE /devices/{id}` closes that device's open streams within 5 s; other devices' streams stay open.
 - **Not tested here:** the agent-link WebSocket, the Agent-local streams (`clips`, `core`), per-topic scope checks (A: any `status` token may subscribe to any topic), event producers other than the test publisher.
+
+### NT05 r2 (review r1: B1, N1; Lydia)
+
+Tests: `core/test/events/events-r2.test.ts`.
+
+- **Name the Coder provides:** `core.events.openStreams(): number` on the object `createCore` returns, the count of currently open SSE streams (subscriptions). Always available. The test also relies on `sseHeartbeatMs` being honoured at small values (>= 10).
+- **B1:** `Last-Event-ID` is a decimal integer in `0..9223372036854775807` (2^63-1). A larger value (e.g. `9999999999999999999`) is 400 `{ code, message }`, JSON, not `text/event-stream`, decided before `hijack()`/`writeHead(200)` and before any timer is created. After such requests `openStreams()` is 0 and stays 0 over several heartbeat periods (no leaked timer or stream). `9223372036854775807` itself is 200; on client disconnect `openStreams()` returns to 0 within 1 s.
+- **N1 (A):** a `Last-Event-ID` greater than the newest stored id is treated as "from now": 200, nothing back-filled, and events published afterwards are delivered in order (the server clamps the cursor to the current max id).
