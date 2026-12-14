@@ -206,7 +206,9 @@ test("[T9-1][T9-3][T9-4] Jolt link, no copy, the warning for a Local file in a S
     await expect(page.getByTestId("jolt-warning")).toBeVisible();
     await expect(editor(page).getByTestId("jolt-link-marker")).toHaveCount(1);
     await until(() => c.hostText(SHARED_NOTE)?.includes(LINK_LOCAL));
-    expect(c.host!.list(`${SHARED_ROOT}/`).filter((p) => p.includes(".assets/"))).toEqual([]);
+    // Insert file copies nothing into Shared: only the .assets/ files seeded by sharedFiles() may be there.
+    const seededShared = Object.keys(sharedFiles()).map((k) => `${SHARED_ROOT}/${k}`);
+    expect(c.host!.list(`${SHARED_ROOT}/`).filter((p) => p.includes(".assets/") && !seededShared.includes(p))).toEqual([]);
 
     // Open in Jolt: the Agent gets the absolute path of a Local note, the host path of a Shared one, and a folder's.
     await reveal(page, item(page, LOCAL.id, "Projects/Pump skid notes.md"));
