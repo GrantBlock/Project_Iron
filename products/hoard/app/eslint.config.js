@@ -8,6 +8,19 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    // The contract packages (products/hoard/packages, linted by `pnpm lint` from the parent folder) run in the
+    // browser and in Node: no DOM globals (TEST-CONTRACT H2). Patterns start with ** so they match from either base.
+    files: ["**/packages/*/src/**/*.ts"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        ...["window", "document", "localStorage", "sessionStorage", "indexedDB", "navigator", "location", "self", "EventSource"].map(
+          (name) => ({ name, message: "netting packages have no DOM: take it as an option instead." }),
+        ),
+      ],
+    },
+  },
+  {
     // The fake Netting server: plain Node ES modules, not bundled.
     files: ["fake/**/*.mjs"],
     languageOptions: { globals: nodeGlobals },
