@@ -6,6 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { openDb, migrate, getMeta } from "./db";
 import { CORE_VERSION } from "./version";
 import { createIdentity, type Clock } from "./identity";
+import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
 
 export interface CoreOptions {
@@ -18,12 +19,18 @@ export interface CoreOptions {
   bootstrapAdmin?: boolean;
   adapters?: { headscale?: HeadscaleAdapter };
   clock?: Clock;
+  /** SSE heartbeat interval (default 15000, capped at 25000). */
+  sseHeartbeatMs?: number;
+  /** Event backlog retention (A): newest `maxEvents` per core (default 1000). */
+  eventRetention?: { maxEvents?: number };
 }
 
 export interface Core {
   app: FastifyInstance;
   listen(): Promise<{ url: string }>;
   close(): Promise<void>;
+  /** In-process publisher for the event feed (SPEC 3.2). */
+  events: { publish(e: PublishInput): FeedEvent };
 }
 
 export function isLoopback(host: string): boolean {
@@ -42,8 +49,14 @@ export function createCore(opts: CoreOptions): Core {
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
-  const identity = createIdentity({ db: getDb, clock, headscale: opts.adapters?.headscale ?? noopHeadscale() });
+  const events = createEvents({ db: getDb, clock, heartbeatMs: opts.sseHeartbeatMs, maxEvents: opts.eventRetention?.maxEvents });
+  const identity = createIdentity({
+    db: getDb, clock, headscale: opts.adapters?.headscale ?? noopHeadscale(),
+    onRevoke: (deviceId) => events.closeDevice(deviceId),
+  });
   identity.register(app);
+  events.register(app);
+  app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
   app.get("/api/v1/health", async () => ({
@@ -67,6 +80,7 @@ export function createCore(opts: CoreOptions): Core {
 
   return {
     app,
+    events: { publish: (e) => events.publish(e) },
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
