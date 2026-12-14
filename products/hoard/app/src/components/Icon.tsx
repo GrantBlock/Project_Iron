@@ -1,0 +1,40 @@
+// Line icons from the Hoard design boards (design/screens/*.dc.html), 24px grid, stroked in currentColor.
+import type { ReactNode } from "react";
+
+const ICONS = {
+  home: <path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" />,
+  folder: <path d="M3 6h6l2 2h10v11H3z" />,
+  chat: <path d="M4 5h16v11H9l-5 4z" />,
+  port: <path d="M4 5h16v14H4zM4 9h16" />,
+  camera: (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </>
+  ),
+  arrowUpRight: <path d="M7 17L17 7M9 7h8v8" />,
+  send: <path d="M12 19V5M6 11l6-6 6 6" />,
+  person: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6" />,
+  back: <path d="M15 5l-7 7 7 7" />,
+} satisfies Record<string, ReactNode>;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 22, strokeWidth = 1.7 }: { name: IconName; size?: number; strokeWidth?: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
