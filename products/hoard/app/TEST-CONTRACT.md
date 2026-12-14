@@ -120,3 +120,61 @@ Storage (async KV): get(key), set(key, value), delete(key), keys(prefix?)   crea
 
 ## Tests (counts at hand-over)
 `netting-api/test`: `schemas`, `openapi`. `netting-client/test`: `backoff`, `auth`, `outbox`, `events`, `upload`, `cache`, `soak`, `fake`. `app/test/h2-hook.test.tsx` (jsdom), `app/e2e/client.spec.ts` (Playwright, 3 tests x 2 projects).
+
+---
+
+# H3 test contract (Lydia -> Hrongar)
+
+The H3 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Choices the ticket left open are marked **(decided)**; Grant or the Planner can overrule them in `ISSUES.md`. Tests: `e2e/h3-pairing.spec.ts`, `e2e/h3-connection.spec.ts`, `e2e/h3-settings.spec.ts`, `test/h3-payload.test.ts`, `test/h3-hook.test.tsx`; helper `e2e/helpers/pair.ts`.
+
+## Rules
+- **The app starts unpaired.** No token, no `/api/*` request until the user acts on S0. While unpaired, S0 shows for every route (also a deep link to `/hoard/settings`) and there is no `mobile-header` and no `tab-bar`. Pairing persists across reloads.
+- **Tests pair through the typed payload**: no seeding of storage. `e2e/helpers/pair.ts` `openPaired(page)` does `/__fake/reset`, mints a code, opens the app, types the payload and waits for Home. H1 specs `shell`, `allowlist`, `ref` and `sw` now use it (the only change to them); `playwright.config.ts` gets `workers: 1` because the fake's state is global.
+- **Wipe (decided)** = delete every entry of IndexedDB `hoard`, object store `kv` (token, device name, cache, outbox, anything else), reset the in-memory client (`setToken(null)`, outbox stopped and emptied) and show S0. Tests seed an arbitrary key (`h3-seed/...`) and expect `kv` to be empty afterwards. "Clear cache" in Settings is **not** a wipe: it empties cached bodies and responses only; token, device name and outbox stay.
+- **Token storage (decided)**: IndexedDB `hoard`/`kv` (the H2 adapter), value anywhere in it. Never in: `location.href`, DOM text or attributes, `localStorage`, `sessionStorage` (no key or value containing "token" or "bearer"), request URLs, `console.*` output, `__hoard.state()`.
+- **Retries**: a 401 or 403 is never retried (pairing and everything else): exactly one `POST /devices/pair` after a 401. After the revoke wipe no further authenticated request is sent. The pair request carries an `Idempotency-Key` (the fake requires it on every POST).
+
+## Pairing payload
+`hoard-pair:v1:<server-origin>:<code>` (A). `<server-origin>` is `http(s)://host[:port]` with no path and may contain colons and brackets; `<code>` is everything after the **last** colon, non-empty. Surrounding whitespace is trimmed. Rejected: wrong prefix or version, empty origin or code, a non-http(s) origin, an origin with a path. Module `src/pairing/payload.ts`: `parsePairPayload(text): { origin, code } | null` and `formatPairPayload({ origin, code }): string`. After parsing, the app talks to the payload's origin (in e2e it is the fake's own origin, `http://localhost:4318`).
+
+## S0 (`data-testid`)
+- `screen-pair` (the screen; replaces the shell). `status-dot` is present on S0 as well (own small top bar), with `data-state` = the current connection (`unknown` before the first check).
+- `pair-step-1` .. `pair-step-4`: rows in this order top to bottom, each with a title (1 Tailscale, 2 Netting CA / certificate, 3 pairing code / scan, 4 name this phone) and `data-state` = `todo | current | done | error`. Exactly one row is `current` until the end; step 2 is `error` when the trust check failed.
+- `pair-primary`: the one primary button, at least 44px high, acts on the `current` step (design copy: "I've joined the tailnet", "Check certificate", "Scan pairing code", "Finish pairing"; copy is not tested).
+- `pair-code-input` (text field for the payload; present while step 3 is current; a camera scan via `BarcodeDetector` may fill it) and `pair-name-input` (step 4), each inside its own step.
+- `pair-error`: visible message after any failure (unreadable payload, wrong, reused or expired code, forced 401, failed trust check); S0 stays, the user can retry.
+- `pair-notice`: visible on S0 after a revoke ("This phone was removed from Netting. Pair it again." or similar).
+- `pair-ca-help`: the CA instructions panel, visible only while the trust check has failed; contains `pair-ca-ios` (text has "iOS" and "full trust": install the profile, then turn on full trust) and `pair-ca-android` (text has "Android" and "user certificate" or "CA certificate"). It goes away when the check passes.
+- **Flow and the 6-step budget** (the helper counts each click and each fill): (1) click primary on step 1; (2) click primary on step 2 = `GET /api/v1/health` without an Authorization header; ok -> step 3; (3) fill `pair-code-input`; (4) click primary = parse payload, step 3 done; (5) fill `pair-name-input`; (6) click primary = `POST /api/v1/devices/pair { code, name }` -> 201 `{ device, token }`, store, land on Home. Merging steps is fine (fewer is better); more than 6 fails. The helper acts on whichever step is `current`.
+- Errors from the fake: pair with a wrong, used or expired code -> 400 `invalid_code`; show `pair-error`, stay on S0, no automatic retry.
+
+## State, `data-state`, banners
+`__hoard.state()` adds `paired: boolean`, `deviceName: string | null` (null when unpaired) and keeps `connection` (`unknown | online | relayed | no-tailnet | server-down | ca-untrusted | revoked`). Unpaired and not yet checked: `connection: "unknown"`, `tab: "home"`. `window.__hoard.checkConnection(): Promise<void>` is a **test hook** (documented here, like `state()`): runs the connection check now, one `GET /health` plus, when paired, one authenticated `GET /me`, and resolves after `connection` and the UI are updated. The app also re-checks on its own (on `online` and `visibilitychange` events and every <= 15 s while visible; a state change shows within 5 s of the next check, so `h3-connection` "without the hook" polls up to 20 s).
+
+| `connection` | Rule (decided where marked) | `status-dot` `data-state` | `connection-banner` (`data-state` = same) |
+| --- | --- | --- | --- |
+| online | health ok, `path: "direct"` | `online` (gold) | absent |
+| relayed | health ok, `path: "relayed"` | `relayed` (amber) | visible, text contains "relayed" |
+| no-tailnet | paired and a request fails with a network error (fetch rejects) | `no-tailnet` | text contains `Open Tailscale and connect` |
+| server-down | health answers a 5xx | `server-down` | text matches `Netting not answering · as of <time>` (U+00B7) |
+| ca-untrusted | **(decided)** the unauthenticated trust check on S0 step 2 fails with a network error (in a browser a TLS failure and an unreachable host look the same: a rejected fetch; on first contact the CA is the likely cause) | `ca-untrusted` (S0's dot) | `pair-ca-help` + `pair-error` on S0 step 2, no banner |
+| revoked | 401 on a stored token (the `/me` call or any other) | `revoked` (S0's dot) | `pair-notice` on S0 |
+
+`status-dot` colours differ between online, relayed and the failure states (computed style compared, no fixed values). `connection-banner` is in the shell on every tab, above the screen, and is absent when online. A network failure or 5xx never unpairs or wipes. Cached data keeps showing (H4+).
+
+## Settings S5 (avatar-button -> `screen-settings`; the route stays `/hoard/settings`)
+`settings-server` (text contains the origin's host and port), `settings-device-name` (contains the name), `settings-back` (returns to the tab it was opened from), `forget-phone`, `cache-size` (text like "0 B", "12 KB", "3.4 MB"), `cache-clear`, `theme-dark` / `theme-light` / `theme-system` (buttons with `aria-pressed`; choice applies at once, persists across reloads, `state().theme` follows), `about-link` (opens `about-panel`: names AGPL, a commercial licence and "licenses"). The photo-metadata rule row is H5's. All the buttons above are at least 44px high; no horizontal scroll at 360px.
+- **Forget this phone**: `forget-phone` opens `forget-dialog` (`role="dialog"` or `alertdialog`, text contains "forget") with `forget-cancel` and `forget-confirm`. Opening it changes nothing; Cancel closes it and keeps pairing, token and cache; Confirm wipes (above) and shows S0 with `paired: false`; a reload stays on S0.
+
+## Fake controls (all JSON POST, not logged, cleared by `/__fake/reset`)
+- `POST /__fake/pairing-code { ttlS?: number, code?: string }` -> `{ code, payload, expiresAt }`. Default TTL 600 s (10 min), `ttlS <= 0` mints an already expired code; `code` default is a fresh unique invented string. `payload` = `hoard-pair:v1:<origin of the request's Host header, http>:<code>`. Codes are single use; `POST /devices/pair` with a used, expired or unknown code is 400 `invalid_code`. Several codes may be live. The old fixed `PAIR-0001` keeps working (H2 tests).
+- Revoke: the existing `POST /__fake/revoke` (every token now gets 401; `/health` stays open). `DELETE /api/v1/devices/{id}` also works as the dashboard's revoke.
+- `POST /__fake/connection { state: "online" | "relayed" | "no-tailnet" | "server-down" | "ca-untrusted" }` -> `{ ok: true }`, sticky until the next call or reset:
+  - `online`: normal. `relayed`: `GET /health` reports `path: "relayed"`, everything else normal.
+  - `server-down`: **every** `/api/v1/*` request, `/health` included, answers 503 `{ code: "server_down", message }`.
+  - `no-tailnet`: **every** `/api/v1/*` request has its socket destroyed (the unreachable origin; the page and `/hoard/` assets still load).
+  - `ca-untrusted`: **(decided)** a browser cannot see a TLS failure as different from an unreachable host, and an e2e run cannot install an untrusted certificate, so the fake stands in for the TLS failure: `GET /health` **without an Authorization header** has its socket destroyed; authenticated requests are unaffected. The app's rule is the one in the table above (network error on the unauthenticated trust check = ca-untrusted).
+- Existing and used by H3: `POST /__fake/reset`, `/__fake/fail` (a 401 on pairing), `GET /__fake/log`, `GET /__fake/auth`.
+
+## Viewports
+Every e2e test runs at 390x844 and 360x800 (the two Playwright projects).

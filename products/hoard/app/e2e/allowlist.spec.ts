@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { TABS, gotoTab, openApp } from "./helpers";
+import { TABS, gotoTab } from "./helpers";
+import { openPaired } from "./helpers/pair";
 
 // H1 acceptance (SPEC Acceptance 3): the app and its service worker request nothing but the fake Netting origin.
 // Fonts are bundled, so there are no font CDN requests either. (Later tasks add *.ports.localhost port origins here.)
@@ -14,7 +15,7 @@ test("walking all four tabs requests only the fake origin; fonts are bundled", a
   context.on("request", (r) => record(r.url())); // pages and service workers
   page.on("request", (r) => record(r.url()));
 
-  await openApp(page);
+  await openPaired(page); // H3: pairing itself must also stay on the fake origin
   for (const t of TABS) await gotoTab(page, t);
   await gotoTab(page, "home");
   await page.evaluate(() => document.fonts.ready);
