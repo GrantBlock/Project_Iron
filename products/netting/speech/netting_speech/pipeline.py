@@ -3,6 +3,7 @@
 push-to-talk vs call mode and clean shutdown. Pure Python and transport-agnostic (VOICE.md "Architecture").
 All delays go through the injected `clock` (TEST-CONTRACT.md "V4")."""
 import asyncio
+import threading
 
 MODES = ("call", "push_to_talk")
 BYTES_PER_MS = 32  # 16 kHz mono pcm16 (A)
@@ -22,6 +23,10 @@ class Pipeline:
         self._reader: asyncio.Task | None = None
         self._reply: asyncio.Task | None = None
         self._ended = False
+
+    @property
+    def ended(self) -> bool:
+        return self._ended
 
     # --- lifecycle -------------------------------------------------------------------------------
     async def start(self):
@@ -206,20 +211,47 @@ class Pipeline:
             pass
 
 
+class CancelToken(threading.Event):
+    """V3 r2 cancel token (a `threading.Event`); `cancelled` reads the same flag."""
+
+    @property
+    def cancelled(self) -> bool:
+        return self.is_set()
+
+
 class QueuedTts:
-    """Wraps a sync V3 tts adapter (`stream(text)` yielding pcm) so each chunk is made on the one GPU queue at TTS priority."""
+    """Wraps a sync V3 tts adapter (`stream(text, cancel=)` yielding pcm) so each chunk is made on the one GPU queue at TTS
+    priority. Closing or cancelling the stream (barge-in, mode switch, end) sets the cancel token: a queued chunk never runs and
+    the adapter stops after the chunk in flight; no further chunk is submitted."""
 
     def __init__(self, tts, queue):
         from .gpu_queue import TTS
 
         self._tts, self._queue, self._prio = tts, queue, TTS
 
+    def _submit(self, fn, token):
+        try:
+            return self._queue.submit(self._prio, fn, cancel=token)
+        except TypeError:  # a queue without cancel tokens
+            return self._queue.submit(self._prio, fn)
+
     async def stream(self, text):
-        it = iter(self._tts.stream(text))
+        token = CancelToken()
+        try:
+            it = iter(self._tts.stream(text, cancel=token))
+        except TypeError:  # an adapter without cancel tokens
+            it = iter(self._tts.stream(text))
         done = object()
-        while True:
-            fut = self._queue.submit(self._prio, lambda: next(it, done))
-            pcm = await asyncio.wrap_future(fut)
-            if pcm is done:
-                return
-            yield pcm
+        fut = None
+        try:
+            while not token.is_set():
+                fut = self._submit(lambda: next(it, done), token)
+                pcm = await asyncio.wrap_future(fut)
+                fut = None
+                if pcm is done:
+                    return
+                yield pcm
+        finally:
+            token.set()
+            if fut is not None:
+                fut.cancel()

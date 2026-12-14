@@ -68,9 +68,11 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
       app.post<{ Params: { id: string } }>("/api/v1/voice/sessions/:id/answer", async (req, reply) => {
         const s = own(req);
         const b = req.body;
-        if (!isObj(b) || b.webrtcAnswer === undefined || b.webrtcAnswer === null) throw new HttpError(400, "bad_request", "Body must be { webrtcAnswer }");
+        const w = isObj(b) ? b.webrtcAnswer : undefined; // V8 `WebrtcAnswer` (A): { type: "answer", sdp }
+        if (!isObj(w) || w.type !== "answer" || typeof w.sdp !== "string" || !w.sdp) throw new HttpError(400, "bad_request", "Body must be { webrtcAnswer: { type: \"answer\", sdp } }");
         if (s.ended) throw new HttpError(409, "session_ended", "The voice session has ended");
-        await relay(sp.voiceAnswer && (() => sp.voiceAnswer!(s.id, b.webrtcAnswer)));
+        const sdp = w.sdp;
+        await relay(sp.voiceAnswer && (() => sp.voiceAnswer!(s.id, { type: "answer", sdp })));
         return reply.code(204).send();
       });
 

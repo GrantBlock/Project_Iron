@@ -61,7 +61,7 @@ function isLoopbackHost(hostname: string): boolean {
   return !!m && Number(m[1]) === 127 && [m[2], m[3], m[4]].every((x) => Number(x) <= 255);
 }
 
-const SID = /^[A-Za-z0-9_-]{1,64}$/;
+const SID = /^[A-Za-z0-9_-]{1,64}$/; // speech ids are uuids
 function sid(id: string): string {
   if (!SID.test(id)) throw new Error("bad voice session id");
   return id;
@@ -98,13 +98,18 @@ export function httpSpeech(baseUrl: string): SpeechAdapter {
       if (!res.ok) throw new Error(`speech service answered ${res.status}`);
       return (await res.json()) as SpeechJobState;
     },
-    // V4 (A): core-to-speech wire format, loopback only. The speech service's /voice routes are a host check for now.
+    // V4 r2 (A): core-to-speech wire format, loopback only: create { kind, path, mode }, answer { sdp } (TEST-CONTRACT V4 r2).
     async voiceCreate(a) {
-      const b = (await voiceCall("POST", "", a)) as { sessionId?: unknown; webrtcOffer?: unknown };
+      const b = (await voiceCall("POST", "", { kind: "talkthrough", path: a.path, mode: a.mode })) as { sessionId?: unknown; webrtcOffer?: unknown };
       if (typeof b?.sessionId !== "string" || !SID.test(b.sessionId)) throw new Error("speech service gave no session id");
       return { sessionId: b.sessionId, webrtcOffer: b.webrtcOffer };
     },
-    async voiceAnswer(id, answer) { await voiceCall("POST", `/${sid(id)}/answer`, { webrtcAnswer: answer }); },
+    async voiceAnswer(id, answer) {
+      // Public API (V8 `WebrtcAnswer`, A): { type: "answer", sdp }; the speech service takes { sdp } only.
+      const sdp = answer && typeof answer === "object" ? (answer as { sdp?: unknown }).sdp : undefined;
+      if (typeof sdp !== "string" || !sdp) throw new Error("bad webrtc answer");
+      await voiceCall("POST", `/${sid(id)}/answer`, { sdp });
+    },
     async voiceMode(id, mode) { await voiceCall("POST", `/${sid(id)}/mode`, { mode }); },
     async voiceEnd(id) { await voiceCall("POST", `/${sid(id)}/end`, {}); },
     async voiceState(id) { return (await voiceCall("GET", `/${sid(id)}`)) as VoiceSessionState; },
