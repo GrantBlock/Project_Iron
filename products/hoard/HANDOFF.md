@@ -1,4 +1,4 @@
-# Hoard — Run 1 Handoff (not started, `hoard/run`)
+# Hoard — Run 1 Handoff (in progress, `hoard/run`)
 
 Updated 2026-12-11 by the Planner (Claude) with Grant. **Pre-run. Nothing built.** Brief: `SPEC.md` (spec + Run 1 Planner brief). Board H1–H10 not started. **Grant 2026-12-12: "use the recommended defaults"; every OPEN item answered below; (A) items run as written. Board approved; ready for the run queue (item 4, after Distill).** The run folds in the 2026-12-12 decisions listed in `README.md` and follows the queue rules (`docs/run-queue.md`: branch from Grant's newest session branch, 9 PM – 9 AM, no new task after 8:30 AM, park and resume at a usage limit) in place of the 4 h 15 min and no-auto-resume lines.
 
@@ -56,6 +56,7 @@ Tests at the start: none (no app yet).
 
 - Branch: `hoard/run`, cut from `development` plus the latest `shatter/run` (icons in `design/app-icons/Hoard/`, the README stub). One draft pull request into `development` at the end. Grant merges.
 - Pre-run check: every OPEN answered above; branch pushed; "ready" posted on issue #2.
-- Start (UTC): [filled by the run] · Stop starting new tasks 4 h 15 min after the start or at the first usage warning.
+- Start (UTC): **2026-12-14 03:56Z** (Sun 2026-12-13 9:56 PM Central), Planner Irileth, in parallel with Distill Run 1 session 2. Queue rules apply (Grant 2026-12-13): stop starting tasks at 8:30 AM Central, finish by 9:00 AM; at a usage limit park and push.
+- Branch: `hoard/run` cut from `0f16873` with `origin/distill/run` merged (up to date), pushed 03:58Z (ISSUES 1). Run files: `PLAN.md`, `PROGRESS.md`, `ISSUES.md`, `TESTER-NOTES.md`, `tickets/H1–H13.md` (H11–H13 are the folded-in 2026-12-12 decisions, Stretch, Draft).
 - Planner Irileth (Opus 5.5), Coder Hrongar (Opus 5.5), Reviewer Farengar (Sonnet 5.5), Tester Lydia (Sonnet 5.5) (A).
 - Must-have: H1–H8, H10.

@@ -1,0 +1,1141 @@
+# Netting core API, as Hoard needs it (SPEC "Netting core APIs Hoard needs"). Hand-written OpenAPI 3.1; the zod
+# schemas in src/index.ts are the same shapes. Base /api/v1 on https://[netting-host] (placeholder). Invented
+# examples only. Lists use cursors and ETag; every POST takes Idempotency-Key; errors are { code, message }.
+openapi: 3.1.0
+info:
+  title: Netting core (Hoard contract)
+  version: 0.1.0
+  description: >-
+    Contract first (OPEN-3). Run 1 builds against the fake Netting server; Netting core implements it later.
+    Authorization is a device token sent as `Authorization: Bearer <token>`; it is never put in a URL.
+    401 and 403 are never retried by clients (fail2ban on 443).
+servers:
+  - url: /api/v1
+security:
+  - deviceToken: []
+tags:
+  - name: Devices
+  - name: Health
+  - name: Computers
+  - name: Events
+  - name: Jolt
+  - name: Frag
+  - name: Uploads
+  - name: Ports
+  - name: Transcription
+paths:
+  /devices/pair:
+    post:
+      tags: [Devices]
+      summary: Pair this phone with a one-time pairing code; returns a device token with scopes.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairRequest"
+      responses:
+        "201":
+          description: Paired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PairResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me:
+    get:
+      tags: [Devices]
+      summary: This device and its scopes.
+      responses:
+        "200":
+          description: This device.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "401":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Devices]
+      summary: Rename this device (the name the phone was given at pairing step 4).
+      description: >-
+        Draft (not yet approved by Grant): added for H3 (ISSUES 14). Idempotent: sending the same name again changes
+        nothing. The name is trimmed and must be 1 to 40 characters. Hoard sends it again from its outbox when offline.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyOptional"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRename"
+      responses:
+        "200":
+          description: The renamed device.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /devices:
+    get:
+      tags: [Devices]
+      summary: Paired devices.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: A page of devices.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevicePage"
+        "304":
+          description: Not modified (If-None-Match matched the ETag).
+        "401":
+          $ref: "#/components/responses/Error"
+  /devices/{id}:
+    delete:
+      tags: [Devices]
+      summary: Revoke a device.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /health:
+    get:
+      tags: [Health]
+      summary: Version, uptime, disk free, relay and this device's path.
+      responses:
+        "200":
+          description: Healthy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "401":
+          $ref: "#/components/responses/Error"
+  /nodes:
+    get:
+      tags: [Computers]
+      summary: Computers (Netting Agent heartbeat).
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: A page of computers.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeStatusPage"
+        "304":
+          description: Not modified.
+        "401":
+          $ref: "#/components/responses/Error"
+  /nodes/{id}:
+    get:
+      tags: [Computers]
+      summary: One computer.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: The computer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /events:
+    get:
+      tags: [Events]
+      summary: Server-sent events. Resume with Last-Event-ID (a header, never a query parameter).
+      description: >-
+        Frames are `id: N`, `event: <type>`, `data: <json>`, blank line. Ids are decimal strings and increase.
+        On resume the server replays events after Last-Event-ID; clients drop ids they already delivered.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+            const: text/event-stream
+      responses:
+        "200":
+          description: An open event stream. Each frame's data is SseEvent.data for its type.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/SseEvent"
+        "401":
+          $ref: "#/components/responses/Error"
+  /jolt/shared:
+    get:
+      tags: [Jolt]
+      summary: Browse or search Jolt Shared, or list the newest files.
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: recent
+          in: query
+          required: false
+          description: "(A, H4) The N newest files of the whole tree, folders excluded, newest first by modifiedAt, as one page."
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: A page of entries.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileEntryPage"
+        "304":
+          description: Not modified.
+        "401":
+          $ref: "#/components/responses/Error"
+  /jolt/files/{id}:
+    get:
+      tags: [Jolt]
+      summary: Download a file (Range supported).
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: >-
+            The file body. Sent with `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` and
+            `Content-Security-Policy: sandbox`, so opening the URL directly never runs a file as a page (H5 review r1).
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                contentMediaType: application/octet-stream
+        "206":
+          description: Partial content.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      tags: [Jolt]
+      summary: Save a text file. If-Match is the etag it was edited from; 412 when the server's copy changed.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/IdempotencyKeyOptional"
+      requestBody:
+        required: true
+        content:
+          text/markdown:
+            schema:
+              type: string
+          text/plain:
+            schema:
+              type: string
+      responses:
+        "200":
+          description: Saved; the new etag.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileSaved"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "412":
+          $ref: "#/components/responses/Error"
+        "428":
+          $ref: "#/components/responses/Error"
+  /jolt/files/{id}/thumb:
+    get:
+      tags: [Jolt]
+      summary: A thumbnail.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 16
+            maximum: 1024
+      responses:
+        "200":
+          description: The thumbnail image.
+          content:
+            image/*:
+              schema:
+                type: string
+                contentMediaType: image/*
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /jolt/files:
+    post:
+      tags: [Jolt]
+      summary: Create a file in a folder (a new .md, or a completed upload placed in Shared).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileCreate"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileEntry"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /jolt/clips:
+    get:
+      tags: [Jolt]
+      summary: Clips (masked by the server).
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [shared]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: A page of clips.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClipPage"
+        "304":
+          description: Not modified.
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Jolt]
+      summary: Send a text clip from the phone (Stretch).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClipCreate"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Clip"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /jolt/clips/{id}:
+    get:
+      tags: [Jolt]
+      summary: The full text of one clip, for Copy.
+      description: >-
+        (A, H5 review r1; Draft (not yet approved by Grant)): the list carries only `preview`; Copy reads the whole
+        text here. A masked clip is refused with 403 `masked`, and Hoard never asks for one.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: The clip's text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClipText"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /frag/sessions:
+    get:
+      tags: [Frag]
+      summary: Frag sessions.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: A page of sessions.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FragSessionPage"
+        "304":
+          description: Not modified.
+        "401":
+          $ref: "#/components/responses/Error"
+  /frag/sessions/{id}:
+    get:
+      tags: [Frag]
+      summary: A session's thread and summary.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: The thread.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FragThread"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /frag/sessions/{id}/notes:
+    post:
+      tags: [Frag]
+      summary: Add a note (Markdown and upload ids). Append-only.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteCreate"
+      responses:
+        "201":
+          description: The note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FragItem"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /frag/sessions/{id}/messages:
+    post:
+      tags: [Frag]
+      summary: Talk with Frag; the reply streams as frag.delta and frag.done events.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageCreate"
+      responses:
+        "201":
+          description: The message as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FragItem"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /uploads:
+    post:
+      tags: [Uploads]
+      summary: Start a resumable upload (5 MB parts).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadCreate"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadCreated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /uploads/{id}/parts/{n}:
+    put:
+      tags: [Uploads]
+      summary: Send part n (from 1). Re-sending a part replaces it.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: n
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        "200":
+          description: Part stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadPart"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /uploads/{id}/complete:
+    post:
+      tags: [Uploads]
+      summary: Finish an upload; the server checks the SHA-256 of the assembled bytes.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadComplete"
+      responses:
+        "200":
+          description: Complete.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadDone"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /ports:
+    get:
+      tags: [Ports]
+      summary: Mobile ports (Shatter creates them; Hoard only lists and opens).
+      parameters:
+        - name: mobile
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: A page of ports.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobilePortPage"
+        "304":
+          description: Not modified.
+        "401":
+          $ref: "#/components/responses/Error"
+  /ports/{id}/open:
+    post:
+      tags: [Ports]
+      summary: Open a port; sets a short-lived per-device proxy cookie for its subdomain.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Opened.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortOpened"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /uploads/{id}:
+    get:
+      tags: [Uploads]
+      summary: The bytes of a completed upload (e.g. a Frag note's audio). Bearer header only, never a token in a URL.
+      description: >-
+        Draft (not yet approved by Grant): added for H11 so an audio attachment plays on the phone (fetched into a
+        `blob:` URL). 404 `not_found` for an unknown or incomplete upload.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: The file bytes, with the upload's mime as content-type.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /transcribe:
+    post:
+      tags: [Transcription]
+      summary: Start a transcription job for a recording Netting core holds (VOICE.md, Transcription row).
+      description: >-
+        Draft (not yet approved by Grant): added for H11 from products/netting/VOICE.md. `path` is the path Netting
+        core gave the uploaded file (`/Frag/uploads/<uploadId>/<name>`, A). Honours Idempotency-Key: a replay returns
+        the same `jobId` and starts no new job. The job finishes even if the sender goes offline; when it is done the
+        change feed carries `transcript.done { path, transcriptPath }`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranscribeRequest"
+      responses:
+        "202":
+          description: Accepted; the job is queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscribeAccepted"
+        "200":
+          description: An idempotent replay (the same jobId).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscribeAccepted"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /jobs/{jobId}:
+    get:
+      tags: [Transcription]
+      summary: A transcription job's state (a fallback when the `transcript.done` event was missed).
+      description: Draft (not yet approved by Grant), added for H11 from products/netting/VOICE.md.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscribeJob"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    deviceToken:
+      type: http
+      scheme: bearer
+      description: The device token from POST /devices/pair. Never in a URL, log or note.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Same key, same answer, one change (the server stores the first response).
+      schema:
+        type: string
+        minLength: 8
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 8
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      schema:
+        type: string
+  headers:
+    ETag:
+      description: Version of the list; send it back as If-None-Match for a 304.
+      schema:
+        type: string
+  responses:
+    Error:
+      description: An error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    Timestamp:
+      type: string
+      format: date-time
+    Scope:
+      type: string
+      enum: [status, "jolt:read", "jolt:write", frag, ports]
+    Device:
+      type: object
+      required: [id, name, scopes, pairedAt, serverUrl]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        scopes:
+          type: array
+          items: { $ref: "#/components/schemas/Scope" }
+        pairedAt: { $ref: "#/components/schemas/Timestamp" }
+        serverUrl: { type: string }
+    NodeStatus:
+      type: object
+      required: [id, name, os, online, lastSeen, path, apps]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        os: { type: string }
+        online: { type: boolean }
+        lastSeen:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        path: { type: string, enum: [direct, relayed] }
+        apps:
+          type: array
+          items:
+            type: object
+            required: [app, running, version]
+            properties:
+              app: { type: string }
+              running: { type: boolean }
+              version: { type: string }
+    FileEntry:
+      type: object
+      required: [id, path, name, kind, mime, size, modifiedAt, modifiedBy, etag]
+      properties:
+        id: { type: string }
+        path: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [folder, file] }
+        mime: { type: string }
+        size: { type: integer, minimum: 0 }
+        modifiedAt: { $ref: "#/components/schemas/Timestamp" }
+        modifiedBy: { type: string }
+        etag: { type: string }
+    Clip:
+      type: object
+      required: [id, type, origin, sourcePC, createdAt, pinned, masked, preview]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [text, markdown, image, file] }
+        origin: { type: string }
+        sourcePC: { type: string }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        pinned: { type: boolean }
+        masked: { type: boolean }
+        preview: { type: string, description: "Masked clips never carry the full value." }
+    FragSession:
+      type: object
+      required: [id, title, updatedAt]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        summary: { type: string }
+    Attachment:
+      type: object
+      required: [id, name, mime, size]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        mime: { type: string }
+        size: { type: integer, minimum: 0 }
+    FragItem:
+      type: object
+      required: [id, sessionId, kind, body, attachments, fromDevice, createdAt]
+      properties:
+        id: { type: string }
+        sessionId: { type: string }
+        kind: { type: string, enum: [message, answer, note, capture] }
+        body: { type: string, description: Markdown }
+        attachments:
+          type: array
+          items: { $ref: "#/components/schemas/Attachment" }
+        fromDevice: { type: string }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+    MobilePort:
+      type: object
+      required: [id, label, project, nodeId, port, scheme, path, showOnPhones, createdBy, status, lastChecked, proxyUrl]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        project: { type: string }
+        nodeId: { type: string }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        scheme: { type: string, enum: [http, https] }
+        path: { type: string }
+        showOnPhones: { type: boolean }
+        createdBy: { type: string, enum: [shatter, hoard, cli] }
+        status: { type: string, enum: [up, down, unknown] }
+        lastChecked: { $ref: "#/components/schemas/Timestamp" }
+        proxyUrl: { type: string }
+    Health:
+      type: object
+      required: [ok, version, uptimeS, diskFreeBytes, relay, path]
+      properties:
+        ok: { const: true }
+        version: { type: string }
+        uptimeS: { type: number, minimum: 0 }
+        diskFreeBytes: { type: number, minimum: 0 }
+        relay: { description: "Relay (DERP) details; shape not fixed in Run 1." }
+        path: { type: string, enum: [direct, relayed] }
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    SseEvent:
+      type: object
+      required: [id, type, data]
+      description: One event; `data` depends on `type`.
+      properties:
+        id: { type: string, description: "Decimal string, increasing." }
+        type:
+          type: string
+          enum:
+            - node.status
+            - clip.added
+            - clip.pinned
+            - file.changed
+            - frag.note.added
+            - frag.delta
+            - frag.done
+            - frag.session.updated
+            - port.added
+            - port.status
+            - port.removed
+            - transcript.done
+        data:
+          oneOf:
+            - { $ref: "#/components/schemas/NodeStatus" }
+            - { $ref: "#/components/schemas/Clip" }
+            - { $ref: "#/components/schemas/FileChanged" }
+            - { $ref: "#/components/schemas/FragItem" }
+            - { $ref: "#/components/schemas/FragDelta" }
+            - { $ref: "#/components/schemas/FragSession" }
+            - { $ref: "#/components/schemas/MobilePort" }
+            - { $ref: "#/components/schemas/PortStatusChange" }
+            - { $ref: "#/components/schemas/PortRemoved" }
+            - { $ref: "#/components/schemas/TranscriptDone" }
+    FileChanged:
+      type: object
+      required: [id, path, etag]
+      properties:
+        id: { type: string }
+        path: { type: string }
+        etag: { type: string }
+    FragDelta:
+      type: object
+      required: [sessionId, itemId, delta]
+      properties:
+        sessionId: { type: string }
+        itemId: { type: string }
+        delta: { type: string }
+    TranscribeRequest:
+      type: object
+      required: [path]
+      description: Draft (not yet approved by Grant), H11.
+      properties:
+        path: { type: string }
+        language: { type: string, default: auto }
+    TranscribeAccepted:
+      type: object
+      required: [jobId]
+      description: Draft (not yet approved by Grant), H11.
+      properties:
+        jobId: { type: string }
+    TranscribeJob:
+      type: object
+      required: [id, path, state]
+      description: Draft (not yet approved by Grant), H11.
+      properties:
+        id: { type: string }
+        path: { type: string }
+        state: { type: string, enum: [queued, running, done, failed] }
+        transcriptPath: { type: string }
+        error: { type: string }
+    TranscriptDone:
+      type: object
+      required: [path, transcriptPath]
+      description: Draft (not yet approved by Grant), H11. Data of the `transcript.done` event.
+      properties:
+        path: { type: string }
+        transcriptPath: { type: string }
+    PortStatusChange:
+      type: object
+      required: [id, status, lastChecked]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [up, down, unknown] }
+        lastChecked: { $ref: "#/components/schemas/Timestamp" }
+    PortRemoved:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    PairRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+    DeviceRename:
+      type: object
+      description: Draft (not yet approved by Grant). Trimmed, 1 to 40 characters.
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+    PairResponse:
+      type: object
+      required: [device, token]
+      properties:
+        device: { $ref: "#/components/schemas/Device" }
+        token: { type: string }
+    FileSaved:
+      type: object
+      required: [id, etag]
+      properties:
+        id: { type: string }
+        etag: { type: string }
+    FileCreate:
+      type: object
+      required: [folder, name]
+      properties:
+        folder: { type: string }
+        name: { type: string }
+        uploadId: { type: string }
+        body: { type: string, description: "Text for a new .md file (no uploadId)." }
+    ClipText:
+      type: object
+      required: [id, body]
+      properties:
+        id: { type: string }
+        body: { type: string }
+    ClipCreate:
+      type: object
+      required: [type, body]
+      properties:
+        type: { const: text }
+        body: { type: string }
+    NoteCreate:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string }
+        uploadIds:
+          type: array
+          items: { type: string }
+    MessageCreate:
+      $ref: "#/components/schemas/NoteCreate"
+    FragThread:
+      type: object
+      required: [session, items]
+      properties:
+        session: { $ref: "#/components/schemas/FragSession" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/FragItem" }
+    UploadCreate:
+      type: object
+      required: [name, mime, size]
+      properties:
+        name: { type: string }
+        mime: { type: string }
+        size: { type: integer, minimum: 1 }
+    UploadCreated:
+      type: object
+      required: [id, partSize, partCount]
+      properties:
+        id: { type: string }
+        partSize: { type: integer, description: "5 MB (5242880)." }
+        partCount: { type: integer }
+    UploadPart:
+      type: object
+      required: [n, size]
+      properties:
+        n: { type: integer }
+        size: { type: integer }
+    UploadComplete:
+      type: object
+      required: [sha256]
+      properties:
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+    UploadDone:
+      type: object
+      required: [id, size, sha256]
+      properties:
+        id: { type: string }
+        size: { type: integer }
+        sha256: { type: string }
+    PortOpened:
+      type: object
+      required: [proxyUrl, expiresAt]
+      properties:
+        proxyUrl: { type: string }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    Page:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array }
+        nextCursor: { type: [string, "null"] }
+    DevicePage:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Device" } }
+    NodeStatusPage:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - properties:
+            items: { type: array, items: { $ref: "#/components/schemas/NodeStatus" } }
+    FileEntryPage:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - properties:
+            items: { type: array, items: { $ref: "#/components/schemas/FileEntry" } }
+    ClipPage:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Clip" } }
+    FragSessionPage:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - properties:
+            items: { type: array, items: { $ref: "#/components/schemas/FragSession" } }
+    MobilePortPage:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - properties:
+            items: { type: array, items: { $ref: "#/components/schemas/MobilePort" } }
