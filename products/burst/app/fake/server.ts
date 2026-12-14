@@ -81,11 +81,11 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 export const MAX_BODY_BYTES = 1024 * 1024;
 
 class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number;
+  // No parameter property: Node's type stripping (`pnpm fake`) rejects them.
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
