@@ -53,6 +53,7 @@
 - 2026-12-14 03:51Z: T8 done: fixes 0373f7a + a006f3d (Hrongar), review r2 PASS 186fe22 (Farengar), retest 24c57c3 (Lydia, 1102 pass; fake-jolt one-line change accepted); squash-merged into `distill/run`.
 - 2026-12-14 07:07Z: T7 in progress on `distill/T7-search`: tests 59de337 + Planner-approved stub-test rewrites ed5bc50 (ISSUES 58), build 34963b2..b7e92f5 (Hrongar), test fixes 01c9dc3 (Lydia, ISSUES 60; 59 #5 test on fresh storage), T4 selection rule restored + Create-note race 70d5a45 (Hrongar; Planner refused bending T4 rule 6 to a test), review r1 PASS 63c5a5b (Farengar); round 2 used for should-fix 1 (start-up stall with the tree visible), 3 (unreachable Local results), 4 (cache save order, temp file), 5 (T4 rule 6 guard tests): tests a47972f (Lydia); Hrongar fixing.
 - 2026-12-14 08:15Z: T7 done: round 2 fixes e9da243 (Hrongar), review r2 PASS aa132d9 (Farengar), retest 21d8ae9 (Lydia, 1,389 pass; [T7-r2-1] passed twice); squash-merged into `distill/run`.
+- 2026-12-14 ~09:45Z: usage limit hit during the T14 build (Hrongar; 8e897a8, 8dd3241 pushed on `distill/T14-settings`); reset at 09:50Z, Hrongar resumed at 09:51Z. T14 tests 3dba0e1 (Lydia). Planner (A): the real Claude key store is Electron `safeStorage` (no new dep).
 
 ## Stop note (2026-12-13 ~14:30Z, 8:30 AM Central, Planner)
 
