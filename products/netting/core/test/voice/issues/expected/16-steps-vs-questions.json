@@ -1,0 +1,18 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "Issue 1",
+      "question": "Paint now or later?",
+      "options": [],
+      "line": 6
+    },
+    {
+      "n": 2,
+      "label": "Issue 2",
+      "question": "Which colour?",
+      "options": [],
+      "line": 7
+    }
+  ]
+}

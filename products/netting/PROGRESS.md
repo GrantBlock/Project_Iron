@@ -24,7 +24,7 @@ Parked 2026-12-14 at the 5-hour usage limit (session 1). `netting/run` holds NT0
 | V2 Transcription jobs | In progress | Tests in; build running |
 | V3 Text-to-speech | Tests in | Build after V2 (shared GPU queue) |
 | V4 Live pipeline (Pipecat, WebRTC) | Not started | |
-| V5 Issue extraction and Answers writer | In review | Built (60 tests), review r1 running |
+| V5 Issue extraction and Answers writer | Done 2026-12-14 | Done (18:10Z squash): 156 V5 tests (1422 total after merge), build green; `core/src/voice/issues.ts`: linear-time parser for tables, numbered lists, headings, `Q:` bullets and `**Question N**` blocks into VOICE `IssueEntry` (short `label`: the file's id or "Issue N", Planner A), AI fallback via `voice.extract-issues` only when the parser finds nothing, validated so no invented issues, injection text treated as content; `writeAnswers` appends or replaces one trailing `## Answers` (fence-aware, byte-exact prefix, idempotent); `POST /api/v1/voice/issues/extract` (1 MB cap, 413; AI input 64 KB); 20 invented fixtures; review 2 rounds (r1: ReDoS, Answers inside code fences, no caps; r2 PASS). |
 | V6 Talk-through agent | Not started | |
 | V7 Session record to Frag storage, resume | Not started | |
 | V8 Hoard client contract + fake client | Not started | |

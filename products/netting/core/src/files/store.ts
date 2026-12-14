@@ -618,5 +618,11 @@ export function createFiles(deps: FilesDeps) {
     },
     stop() { if (timer) clearInterval(timer); timer = undefined; },
     maintenance: { run: maintenance },
+    /** V5: the current bytes of the user's live file (404 unknown/trashed/another user's, 400 folder). Read-only. */
+    readCurrent(userId: string, id: string): Buffer {
+      const r = getLive(userId, id);
+      if (r.kind === "folder") throw badRequest("A folder has no bytes");
+      try { return readFileSync(blobPath(userId, r.id, r.version)); } catch { throw notFound("File bytes"); }
+    },
   };
 }
