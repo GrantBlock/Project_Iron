@@ -4,8 +4,12 @@
 // goes to the OS credential store and nowhere else; a bad file is moved aside (`settings.bad.json`, then `-2`, `-3` …) and the
 // defaults are used with a one-time notice. A Save validates everything first, then changes the key, then writes the file; if the
 // file write fails the key is put back, so the end state is all of it or none of it. No message ever carries a key.
+// Review r1 must-fix 1 (A): a load that did not read the real file (a read error other than ENOENT, or a bad file that could not be
+// moved aside) leaves the store read-only: every Save is refused (READ_ONLY_SAVE) and touches nothing, until a load reads the file.
+// Not crash-proof (review r1 nit 1): a crash after the key step and before the rename leaves the new key with the old file; the
+// temp file is fsynced before the rename, so the file itself is always the old one or the new one, never a half one.
 import { join } from "node:path";
-import { CLAUDE_ACCOUNT, SETTINGS_FILE, copySettings, defaultSettings, parseSettings, type Settings, type SettingsError } from "./schema";
+import { CLAUDE_ACCOUNT, READ_ONLY_SAVE, READ_ONLY_TAIL, SETTINGS_FILE, copySettings, defaultSettings, parseSettings, type Settings, type SettingsError } from "./schema";
 
 export interface CredentialStore {
   get(account: string): Promise<string | null>;
@@ -31,6 +35,8 @@ export function createSettingsStore(deps: { fs: typeof import("node:fs"); settin
   const { fs, settingsDir, credentials } = deps;
   const file = join(settingsDir, SETTINGS_FILE);
   let seq = 0;
+  /** True after a load that did not read the real file; the next load that reads it clears it. */
+  let readOnly = false;
   let chain: Promise<unknown> = Promise.resolve();
   /** Loads and saves run one at a time, in the order asked. */
   const inTurn = <T>(step: () => Promise<T>): Promise<T> => {
@@ -56,13 +62,14 @@ export function createSettingsStore(deps: { fs: typeof import("node:fs"); settin
     }
   };
 
-  const readSettings = (): { settings: Settings; notice: string | null } => {
+  /** `read`: false when the real file was neither read nor kept aside (the store is then read-only). */
+  const readSettings = (): { settings: Settings; notice: string | null; read: boolean } => {
     let text: string;
     try {
       text = fs.readFileSync(file, "utf8");
     } catch (e) {
-      if (codeOf(e) === "ENOENT") return { settings: copySettings(defaultSettings), notice: null };
-      return { settings: copySettings(defaultSettings), notice: `Settings could not be read (${codeOf(e)}), so the defaults are used for now.` };
+      if (codeOf(e) === "ENOENT") return { settings: copySettings(defaultSettings), notice: null, read: true };
+      return { settings: copySettings(defaultSettings), notice: `Settings could not be read (${codeOf(e)}), so the defaults are shown and ${READ_ONLY_TAIL}`, read: false };
     }
     let raw: unknown;
     let good: boolean;
@@ -73,21 +80,39 @@ export function createSettingsStore(deps: { fs: typeof import("node:fs"); settin
       good = false;
     }
     const parsed = good ? parseSettings(raw) : null;
-    if (parsed?.ok) return { settings: parsed.settings, notice: null };
+    if (parsed?.ok) return { settings: parsed.settings, notice: null, read: true };
     const name = badName();
     try {
       fs.renameSync(file, join(settingsDir, name));
     } catch (e) {
-      return { settings: copySettings(defaultSettings), notice: `Settings could not be read, so the defaults are used. The damaged file could not be kept as ${name} (${codeOf(e)}).` };
+      return { settings: copySettings(defaultSettings), notice: `Settings could not be read, so the defaults are shown. The damaged file could not be kept as ${name} (${codeOf(e)}), so ${READ_ONLY_TAIL}`, read: false };
     }
-    return { settings: copySettings(defaultSettings), notice: `Settings could not be read, so the defaults are used. The damaged file was kept as ${name}.` };
+    return { settings: copySettings(defaultSettings), notice: `Settings could not be read, so the defaults are used. The damaged file was kept as ${name}.`, read: true };
+  };
+
+  /** Review r1 nit 2: temp files a hard kill of an earlier run left behind (never this run's own). */
+  const cleanStaleTemps = () => {
+    try {
+      for (const n of fs.readdirSync(settingsDir)) {
+        const m = /^\.settings-(\d+)-\d+\.tmp$/.exec(n);
+        if (m && Number(m[1]) !== process.pid) fs.rmSync(join(settingsDir, n), { force: true });
+      }
+    } catch {
+      /* no folder yet, or not listable: nothing to clean */
+    }
   };
 
   const writeSettings = (s: Settings) => {
     fs.mkdirSync(settingsDir, { recursive: true });
     const tmp = join(settingsDir, `.settings-${process.pid}-${++seq}.tmp`);
     try {
-      fs.writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n", "utf8");
+      const fd = fs.openSync(tmp, "w");
+      try {
+        fs.writeSync(fd, JSON.stringify(s, null, 2) + "\n", null, "utf8");
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
       fs.renameSync(tmp, file);
     } catch (e) {
       try {
@@ -103,11 +128,15 @@ export function createSettingsStore(deps: { fs: typeof import("node:fs"); settin
     load: () =>
       inTurn(async () => {
         const r = readSettings();
+        readOnly = !r.read;
+        if (r.read) cleanStaleTemps();
         return { settings: r.settings, notice: r.notice, claudeKeySet: await keySet() };
       }),
 
     save: (input) =>
       inTurn(async (): Promise<SaveResult> => {
+        // 0. Read-only (must-fix 1): the real file was not read, so a Save would write over it with what the page was shown.
+        if (readOnly) return { ok: false, errors: [{ field: "settings", message: READ_ONLY_SAVE }] };
         // 1. Validate everything first: nothing is written while any of it is wrong.
         const errors: SettingsError[] = [];
         const parsed = parseSettings(input?.settings);
@@ -120,15 +149,16 @@ export function createSettingsStore(deps: { fs: typeof import("node:fs"); settin
         if (!parsed.ok || errors.length) return { ok: false, errors };
         const settings = parsed.settings;
 
-        // 2. The key change, remembering the old key so a failed file write can put it back.
+        // 2. The key change, remembering the old key so a failed file write can put it back. An old key that cannot be read (a blob
+        //    that no longer decrypts, a damaged store; should-fix 3) counts as none: it can never be used, so it must not block a
+        //    replace or a remove, and a remove always asks the store to delete.
         let before: string | null = null;
         let changed = false;
         if (credentials && key !== undefined) {
           try {
-            before = await credentials.get(CLAUDE_ACCOUNT);
-            if (key === null) {
-              if (before !== null) await credentials.delete(CLAUDE_ACCOUNT);
-            } else await credentials.set(CLAUDE_ACCOUNT, key);
+            before = await credentials.get(CLAUDE_ACCOUNT).catch(() => null);
+            if (key === null) await credentials.delete(CLAUDE_ACCOUNT);
+            else await credentials.set(CLAUDE_ACCOUNT, key);
             changed = true;
           } catch {
             return { ok: false, errors: [{ field: "claudeKey", message: "The OS credential store refused the key. Nothing was saved." }] };

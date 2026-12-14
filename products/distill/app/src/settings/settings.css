@@ -11,7 +11,19 @@
   --status-scope-ink: #3F5858;
   --settings-w: 760px;
 }
-:root[data-app-theme="dark"] { --status-scope-ink: #A9BDBD; }
+:root[data-app-theme="dark"] {
+  --status-scope-ink: #A9BDBD;
+  /* Review r1 should-fix 4 (A): the Synced pill's dark pair, a dark slate ground with light slate text (10:1), like the conflict tokens. */
+  --pill-synced-ground: #22302F;
+  --pill-synced-ink: #CFE3DF;
+}
+/* Review r1 should-fix 1 (A): in Aura the scope badge keeps a colour of its own (not the Aura ink of the other items) with at least 4.5:1
+   on every ground, following data-aura-theme on <html> as every Aura token does: a near-black slate on the light grounds (6.4:1 or
+   more), white on the four dark ones (4.9:1 or more), and plain black on Moss and Ash, where no slate tone reaches 4.5:1 (5.2:1, 5.6:1). */
+:root { --aura-scope-slate: #102020; --aura-scope-black: #000000; --aura-scope-light: #FFFFFF; --aura-scope-ink: var(--aura-scope-slate); }
+[data-aura-theme="slate"], [data-aura-theme="umber"], [data-aura-theme="cobalt"], [data-aura-theme="olive"] { --aura-scope-ink: var(--aura-scope-light); }
+[data-aura-theme="moss"], [data-aura-theme="ash"] { --aura-scope-ink: var(--aura-scope-black); }
+:root[data-app-theme="aura"] { --status-scope-ink: var(--aura-scope-ink); }
 
 /* ---------- Status bar ---------- */
 .app > .status { height: var(--status-h); gap: var(--status-gap); padding: 0 var(--space-3); font: var(--fw-medium) var(--fs-micro)/1 var(--font-mono); letter-spacing: var(--status-track); color: var(--t2); border-top: var(--space-px) solid var(--line-2); white-space: nowrap; overflow: hidden; }
@@ -59,3 +71,5 @@ button.pill { cursor: pointer; }
 .ctl.danger { color: var(--danger); }
 .settings-notice { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-sm); border-bottom: var(--border-w) solid var(--line); }
 .appearance-status { font-size: var(--fs-xs); color: var(--danger); }
+/* Review r1 must-fix 1: the read-only notice in the Settings view. */
+.settings-readonly { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-6); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-sm); border-bottom: var(--border-w) solid var(--line); }

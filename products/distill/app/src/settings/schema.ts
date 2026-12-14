@@ -128,3 +128,12 @@ export function parseSettings(raw: unknown): { ok: true; settings: Settings } | 
   }
   return { ok: false, errors };
 }
+
+/**
+ * T14 review r1 must-fix 1 (A): a load that did not read the real settings.json leaves Settings read-only until a later load reads it.
+ * The store's notice for that case ends with READ_ONLY_TAIL, so the page knows from the load's answer alone (the reply shape is
+ * unchanged); a Save while read-only is refused on `settings` with READ_ONLY_SAVE.
+ */
+export const READ_ONLY_TAIL = "nothing is saved until the file can be read.";
+export const READ_ONLY_SAVE = "settings.json could not be read, so nothing was saved. Distill reads it again by itself; try again once it has.";
+export const isReadOnlyNotice = (n: string | null | undefined): boolean => typeof n === "string" && n.endsWith(READ_ONLY_TAIL);

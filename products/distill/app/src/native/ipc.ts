@@ -51,6 +51,8 @@ export interface IpcDeps {
 export { createFileCredentials, createSafeStorageCredentials } from "../settings/credentials";
 
 const MAX_NOTES = 5000;
+/** Review r1 must-fix 2 (A): how long `distill:libraries` waits for a Shared library's probe before it answers without it. */
+export const SHARED_WAIT_MS = 300;
 const lib = z.string().min(1).max(200);
 const relPath = z.string().max(4096);
 const bytes = z.instanceof(Uint8Array);
@@ -123,24 +125,63 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     return out.sort();
   };
 
+  /**
+   * Review r1 must-fix 2 (A): a Shared library's probe (status, then its notes) never holds up the answer for long. The answer waits
+   * at most SHARED_WAIT_MS for the probe; a slower host is answered with the last result (or, before the first one, "offline" with
+   * this PC's cached notes: not reachable yet), and the probe goes on, so the next call (the page asks every 4 s) has its result.
+   * One probe per library at a time. A fast host answers as before.
+   */
+  const probes = new Map<string, { last: SharedPart | null; running: Promise<SharedPart> | null }>();
+  type SharedPart = { reachable: boolean; status: Awaited<ReturnType<Store["status"]>>; notes: string[] };
+  const probeShared = async (l: Library): Promise<SharedPart> => {
+    const store = await storeFor(l.id);
+    const status = await store.status();
+    // T8: offline, a Shared library lists the notes of this PC's cache (none without a host).
+    const cached = () => (deps.netting ? sync.cachedNotes(l.id) : []);
+    if (status !== "online") return { reachable: false, status, notes: status === "offline" ? cached() : ([] as string[]) };
+    try {
+      const notes = await listNotes(store);
+      sync.noteListed({ id: l.id, name: l.name, root: l.root }, true);
+      return { reachable: true, status, notes };
+    } catch (e) {
+      const code = e instanceof StoreError && (e.code === "unauthorized" || e.code === "offline") ? e.code : "offline";
+      return { reachable: false, status: code, notes: code === "offline" ? cached() : ([] as string[]) };
+    }
+  };
+  const sharedView = async (l: Library): Promise<SharedPart> => {
+    const key = `${l.id}\n${l.root}`;
+    let p = probes.get(key);
+    if (!p) probes.set(key, (p = { last: null, running: null }));
+    const entry = p;
+    if (!entry.running) {
+      entry.running = probeShared(l).then(
+        (r) => {
+          entry.last = r;
+          entry.running = null;
+          return r;
+        },
+        (e: unknown) => {
+          entry.running = null;
+          throw e;
+        },
+      );
+      // A probe that ends after the answer was sent must not be an unhandled rejection.
+      entry.running.catch(() => undefined);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), SHARED_WAIT_MS)));
+    try {
+      const r = await Promise.race([entry.running, late]);
+      if (r) return r;
+    } finally {
+      clearTimeout(timer);
+    }
+    return entry.last ?? { reachable: false, status: "offline", notes: deps.netting ? sync.cachedNotes(l.id) : [] };
+  };
+
   const view = async (l: Library) => {
     const base = { id: l.id, name: l.name, scope: l.scope, isObsidianVault: l.isObsidianVault };
-    if (l.scope === "shared") {
-      // Probed on every call (the page asks every few seconds, A): "online" | "offline" | "no-host" | "unauthorized".
-      const store = await storeFor(l.id);
-      const status = await store.status();
-      // T8: offline, a Shared library lists the notes of this PC's cache (none without a host).
-      const cached = () => (deps.netting ? sync.cachedNotes(l.id) : []);
-      if (status !== "online") return { ...base, reachable: false, status, notes: status === "offline" ? cached() : ([] as string[]) };
-      try {
-        const notes = await listNotes(store);
-        sync.noteListed({ id: l.id, name: l.name, root: l.root }, true);
-        return { ...base, reachable: true, status, notes };
-      } catch (e) {
-        const code = e instanceof StoreError && (e.code === "unauthorized" || e.code === "offline") ? e.code : "offline";
-        return { ...base, reachable: false, status: code, notes: code === "offline" ? cached() : ([] as string[]) };
-      }
-    }
+    if (l.scope === "shared") return { ...base, ...(await sharedView(l)) };
     try {
       return { ...base, reachable: true, status: "local", notes: await listNotes(await storeFor(l.id)) };
     } catch {

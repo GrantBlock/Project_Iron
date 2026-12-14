@@ -16,6 +16,7 @@ import { ACCENT, report, setIndexSource, setSearchSource, setShellSource, setSid
 import { statusBarItems, statusBarText, syncPillText, type StatusBarInput } from "./shell/statusBar";
 import { applyEditorLook } from "./settings/apply";
 import { SettingsController, type InitialSettings } from "./settings/controller";
+import type { Settings } from "./settings/schema";
 import { SettingsView } from "./settings/SettingsView";
 import { RightPanel } from "./shell/RightPanel";
 import { setInAppConflictWindow } from "./platform/jolt";
@@ -61,7 +62,8 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
     }
     return c;
   }, [platform, ws]);
-  const sb = useMemo(() => new Sidebar(platform, ws), [platform, ws]);
+  const sb = useMemo(() => new Sidebar(platform, ws, { attachFirst: true }), [platform, ws]);
+  useEffect(() => sb.attach(), [sb]);
   const sc = useMemo(() => new SyncController(platform, ws), [platform, ws]);
   const search = useMemo(() => {
     const s = new SearchService(platform, ws, {
@@ -158,7 +160,8 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
 
   useEffect(() => {
     // T14: an accepted Save applies the returned settings: the look, the editor, the default scope; localStorage mirrors the theme.
-    st.onSaved = (s) => {
+    // Review r1 must-fix 1: so does a later load that read the real file after a start that could not (read-only lifted).
+    const apply = (s: Settings) => {
       savePref("theme", s.theme.mode);
       savePref("aura", s.theme.aura);
       setPrefs({ theme: s.theme.mode, aura: s.theme.aura });
@@ -166,8 +169,16 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
       ws.setEditorSettings(s.editor);
       ws.defaultScope = s.defaultScope;
     };
+    st.onSaved = apply;
+    st.onLoaded = (s) => {
+      apply(s);
+      setAppearanceStatus(null);
+    };
+    st.start();
     return () => {
+      st.stop();
       st.onSaved = null;
+      st.onLoaded = null;
     };
   }, [st, ws]);
 
@@ -194,7 +205,8 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
     const l = a ? ws.libraries.find((x) => x.id === a.library) : undefined;
     const s = sc.snapshot ?? sync;
     return {
-      scope: a?.path ? (l?.scope ?? "local") : null,
+      // Review r1 nit 4: no badge for a note whose library is not in the list (removed, or not known yet), rather than LOCAL.
+      scope: a?.path && l ? l.scope : null,
       libraryName: l?.name ?? null,
       path: a?.path ?? null,
       savedAt: a ? ws.lastSavedAt : null,
@@ -207,9 +219,15 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   setShellSource(() => ({ settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) }));
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) });
 
   const setTheme = (theme: Theme) => {
+    // Review r1 must-fix 1: while the settings are read-only the theme changes for this session only (no Save, no mirror).
+    if (st.available && st.readOnly) {
+      setPrefs((p) => ({ ...p, theme }));
+      setAppearanceStatus("For this session only: settings could not be read, so the theme is not saved.");
+      return;
+    }
     savePref("theme", theme);
     setPrefs((p) => ({ ...p, theme }));
     // T14: with a settings bridge the Appearance dialog saves the theme in the settings too (theme only, key kept).

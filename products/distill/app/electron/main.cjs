@@ -82,6 +82,7 @@ function credentialsStore(native, userData) {
   if (!app.isPackaged && process.env.DISTILL_E2E === "1") {
     const file = process.env.DISTILL_FAKE_CREDENTIALS_FILE;
     if (file && path.isAbsolute(file)) return native.createFileCredentials(fs, file);
+    if (file) return null; // refused before this is reached (fakeCredentialsRefused), never the real store in its place
   }
   // safeStorage is asked only when a key is stored or read (src/settings/credentials.ts), never at start.
   return native.createSafeStorageCredentials({ fs, settingsDir: userData, safeStorage });
@@ -241,7 +242,23 @@ function createMainWindow() {
   return win;
 }
 
+/**
+ * T14 review r1 should-fix 5: in a test run (unpackaged, DISTILL_E2E=1) a DISTILL_FAKE_CREDENTIALS_FILE that is not an absolute path
+ * is refused loudly: one error line that names the variable (never its value or a file's contents), and the app exits with code 2,
+ * so a test never quietly runs against the real store.
+ */
+function fakeCredentialsRefused() {
+  const file = process.env.DISTILL_FAKE_CREDENTIALS_FILE;
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1" || !file || path.isAbsolute(file)) return false;
+  process.stderr.write("Distill: DISTILL_FAKE_CREDENTIALS_FILE must be an absolute path; it is refused and the app stops (no credential store is used).\n");
+  return true;
+}
+
 app.whenReady().then(() => {
+  if (fakeCredentialsRefused()) {
+    app.exit(2);
+    return;
+  }
   protocol.handle(SCHEME, serveDist);
   const userData = app.getPath("userData");
   ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });

@@ -60,6 +60,11 @@ export interface LibraryState {
   scope: "local" | "shared";
   isObsidianVault: boolean;
   reachable: boolean;
+  /**
+   * T14 round 2 (must-fix 2): a Shared library's host status, so a probe that answers late shows up ("offline" until then, then
+   * "online"). Only when a host is configured: absent for Local libraries and for "no-host", which keeps T3's shape (A, ISSUES 64).
+   */
+  status?: "online" | "offline" | "unauthorized";
 }
 
 /** The slate accent (SPEC O17, ISSUES 5); the same value as --distill-accent in shell.css. */

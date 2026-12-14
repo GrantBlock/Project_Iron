@@ -5,7 +5,8 @@
 //     When the OS gives no real encryption (no keychain, or Linux's "basic_text" fallback) there is no store: a key is refused.
 //   - createFileCredentials: the fake for the Electron tests only (DISTILL_FAKE_CREDENTIALS_FILE, unpackaged with DISTILL_E2E=1),
 //     a JSON object { account: secret } in a file outside userData.
-// Neither ever logs, and no error text carries a secret.
+// Neither ever logs, and no error text carries a secret. Review r1 should-fix 3: a damaged file (not JSON, empty, not an object) never
+// blocks a set or a delete: both start again from an empty object and write a valid file; get still reports the damage.
 import { dirname, join } from "node:path";
 import type { CredentialStore } from "./store";
 
@@ -25,10 +26,21 @@ const account = (a: string) => {
   return a;
 };
 
+class DamagedStore extends Error {}
+
 /** A JSON object file of strings, written atomically (temp file in the same folder, then rename). */
 function jsonFile(fs: Fs, file: string) {
   let seq = 0;
   return {
+    /** For a set or a delete: a damaged file is replaced, so it counts as empty; a file that cannot be read at all still throws. */
+    readForWrite(): Record<string, string> {
+      try {
+        return this.read();
+      } catch (e) {
+        if (e instanceof DamagedStore) return {};
+        throw e;
+      }
+    },
     read(): Record<string, string> {
       let text: string;
       try {
@@ -44,7 +56,7 @@ function jsonFile(fs: Fs, file: string) {
         for (const [k, v] of Object.entries(o)) if (typeof v === "string") out[k] = v;
         return out;
       } catch {
-        throw new Error("The credential store is damaged.");
+        throw new DamagedStore("The credential store is damaged.");
       }
     },
     write(o: Record<string, string>) {
@@ -65,6 +77,16 @@ function jsonFile(fs: Fs, file: string) {
   };
 }
 
+/** True when the file is there but damaged (a delete then writes a valid file in its place). */
+function isDamaged(f: ReturnType<typeof jsonFile>): boolean {
+  try {
+    f.read();
+    return false;
+  } catch (e) {
+    return e instanceof DamagedStore;
+  }
+}
+
 /** The fake OS store of the Electron tests: secrets in plain JSON in `file` (the test's own folder, never userData). */
 export function createFileCredentials(fs: Fs, file: string): CredentialStore {
   const f = jsonFile(fs, file);
@@ -73,13 +95,14 @@ export function createFileCredentials(fs: Fs, file: string): CredentialStore {
       return f.read()[account(a)] ?? null;
     },
     async set(a, secret) {
-      const o = f.read();
+      const o = f.readForWrite();
       o[account(a)] = secret;
       f.write(o);
     },
     async delete(a) {
-      const o = f.read();
-      if (!(account(a) in o)) return;
+      const damaged = isDamaged(f);
+      const o = f.readForWrite();
+      if (!(account(a) in o) && !damaged) return;
       delete o[a];
       f.write(o);
     },
@@ -121,13 +144,14 @@ export function createSafeStorageCredentials(deps: { fs: Fs; settingsDir: string
       } catch {
         throw new Error("The OS credential store refused the secret.");
       }
-      const o = f.read();
+      const o = f.readForWrite();
       o[account(a)] = blob;
       f.write(o);
     },
     async delete(a) {
-      const o = f.read();
-      if (!(account(a) in o)) return;
+      const damaged = isDamaged(f);
+      const o = f.readForWrite();
+      if (!(account(a) in o) && !damaged) return;
       delete o[a];
       f.write(o);
     },

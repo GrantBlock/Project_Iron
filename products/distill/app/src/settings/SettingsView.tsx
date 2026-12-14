@@ -159,6 +159,28 @@ export function SettingsView({ ctl, platform, onClose, onLibrariesChanged }: Pro
   const [addPath, setAddPath] = useState("");
   const [addName, setAddName] = useState("");
 
+  // Review r1 nit 3 and must-fix 1: the saved settings changed under the open view. A load that lifted the read-only state replaces the
+  // whole draft (it was drawn from the defaults); any other change (the Appearance theme) is taken for each part the draft has not
+  // touched, so a Save never writes an older value back.
+  const seen = useRef({ saved: ctl.saved, loadSeq: ctl.loadSeq });
+  useEffect(() => {
+    const was = seen.current;
+    if (was.saved === ctl.saved && was.loadSeq === ctl.loadSeq) return;
+    seen.current = { saved: ctl.saved, loadSeq: ctl.loadSeq };
+    if (was.loadSeq !== ctl.loadSeq) {
+      setDraft(copySettings(ctl.saved));
+      setErrors(null);
+      setSaved(false);
+      return;
+    }
+    setDraft((d) => {
+      const n = copySettings(d);
+      const next = copySettings(ctl.saved);
+      for (const k of Object.keys(next) as (keyof Settings)[]) if (JSON.stringify(d[k]) === JSON.stringify(was.saved[k])) (n as unknown as Record<string, unknown>)[k] = next[k];
+      return n;
+    });
+  }, [ctl.saved, ctl.loadSeq]);
+
   const refreshLibs = useCallback(async () => {
     try {
       setLibs(await platform.libraryAdmin.list());
@@ -179,6 +201,7 @@ export function SettingsView({ ctl, platform, onClose, onLibrariesChanged }: Pro
   };
 
   const save = async () => {
+    if (ctl.readOnly) return;
     setBusy(true);
     try {
       const input: { settings: Settings; claudeKey?: string | null } = { settings: draft };
@@ -253,6 +276,15 @@ export function SettingsView({ ctl, platform, onClose, onLibrariesChanged }: Pro
           Close
         </button>
       </div>
+      {ctl.readOnly && (
+        <div className="settings-readonly" data-testid="settings-readonly" role="alert">
+          <span>Settings could not be read, so nothing is saved until they can be. Distill tries again by itself.</span>
+          <span className="grow" />
+          <button type="button" className="ctl" data-testid="settings-retry" onClick={() => void ctl.reload()}>
+            Try again
+          </button>
+        </div>
+      )}
       <div className="settings-body">
         <Section id="libraries" title="Libraries" hint="A change here applies at once; Save is not needed.">
           <ul className="lib-rows">
@@ -444,7 +476,7 @@ export function SettingsView({ ctl, platform, onClose, onLibrariesChanged }: Pro
         <button type="button" className="ctl" data-testid="settings-cancel" onClick={cancel}>
           Cancel
         </button>
-        <button type="button" className="ctl primary" data-testid="settings-save" disabled={!dirty || busy} onClick={() => void save()}>
+        <button type="button" className="ctl primary" data-testid="settings-save" disabled={!dirty || busy || ctl.readOnly} onClick={() => void save()}>
           Save
         </button>
       </div>
