@@ -20,7 +20,7 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 | 3 | after Frag | **Jolt Run 1** | **Yes** (Grant 2026-12-12: J1–J12 answered in `SPEC.md` "Decisions J1–J12"; board T1–T11 + T9b approved) |
 | 4a | after Jolt | **Distill Run 1** (Grant 2026-12-12: after Jolt, before Hoard) | **Yes** (Grant 2026-12-12: board T1–T16 approved; `SPEC.md` draft v5); design in `products/netting/desktop/apps/distill/` |
 | 4 | after Distill | **Hoard Run 1** | **Yes** (Grant 2026-12-12: recommended defaults; board H1–H10 approved; the run folds in the 2026-12-12 decisions in `products/hoard/README.md`) |
-| 5 | when 3–4 are not ready | **Shatter Run 2** (`products/shatter/RUN2.md`, S1–S11) | Not yet: Draft list in; waits on Grant's feedback (S9, other chat) and his approval |
+| 5 | when 3–4 are not ready | **Shatter Run 2** (`products/shatter/RUN2.md`; goal 2026-12-14: Shatter as the viewer for every Project Iron build, S12–S16) | Not yet: Draft list in; waits on Grant's approval of S12–S16, the Netting-migration split and his S9 feedback |
 | 6 | after Hoard | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | **Yes** (Grant 2026-12-12: defaults for every conflict and OPEN; brief `products/netting/HANDOFF.md`, `SPEC.md`; Run 1a core + Agent + desktop app, Run 1b voice) |
 | 7 | last (new apps go on the end, Grant 2026-12-12) | **Burst Run 1** | **Yes** (Grant 2026-12-12: O1–O14 recommended defaults, board approved; icon and `#8F8793` received) |
 
