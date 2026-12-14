@@ -25,3 +25,20 @@ Branch `burst/B08-live`. Part 1 only: the fake's live channel and back-fill, and
 
 ## Questions for Grant
 - None for part 1.
+
+## Round 2 (Hrongar, review r1 fixes)
+Fixes for `reviews/B08-review-r1.md`.
+- Must-fix 1 (`src/data/live.ts`): a back-fill now reports success. While one is pending, `hello.now` and `runs.at` do not advance `lastSeen` (held per socket); on success `lastSeen` moves to that socket's latest hello/`at`. A failed back-fill (non-ok, throw, bad body) is retried with the same backoff (`minDelayMs` → `maxDelayMs`) while the socket is open; if the socket drops, the pending back-fill carries over and the next socket retries from the unchanged `since`. Comment added on why `since` is read when the fetch starts (superset, duplicates harmless).
+- Must-fix 2 (`fake/live.ts`): `socket.on("error", () => {})` at the start of `upgrade()`, before any refusal.
+- Nits: client frames over 1 MiB (`MAX_FRAME`) close with 1009; unmasked, fragmented/continuation and reserved-bit frames close with 1002; missing or non-13 `Sec-WebSocket-Version` gets 426 with `sec-websocket-version: 13`; a client close code is echoed; the header comment says what is checked. New option `since` (time of the caller's initial `GET /api/runs`): when given, the first open back-fills from it too. `connection: upgrade` is still not checked.
+- Tests: `src/data/live.test.ts` +2 (failed back-fill kept at T1 and retried, second drop, then recovery delivers the missed event and `since` moves to the latest hello; first-open back-fill with `since`). New `fake/live.test.ts` +7 (30 clients hang up with RST mid-refusal and the fake stays up; 426 for missing/unsupported version; 1002 unmasked, 1002 reserved bits, 1002 fragmented, 1009 oversize; close code echoed). Lydia's `fake/b08-live.test.ts` untouched.
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` | 12 files, 133 tests passed |
+| `pnpm lint` | 0 problems |
+| `pnpm build` | ok |
+| `pnpm fake` | starts; a Node WebSocket client receives `hello` |
+| `pnpm e2e` (`e2e/b08-live.spec.ts`) | not run: part 2 |
+
+- (A) Part 2 passes `since` = the server time of the initial load (e.g. the fake clock via `hello`, or a response header) when wiring the grid. Question for Grant: none.

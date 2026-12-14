@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Fake Netting live channel (B08): `WS /api/live?token=` with a hand-written RFC 6455 upgrade (no dependency).
 // Text frames out, JSON `{ topic, ... }` (`hello` with the fake clock on open; `runs` carries `at`, the update time); client frames are read only for close and ping. See e2e/CONTRACT-B08.md.
+// Protocol checks (a fake, loopback only): the upgrade needs `Sec-WebSocket-Version: 13` (else 426); client frames that
+// are unmasked, fragmented (FIN clear or continuation) or set reserved bits are closed with 1002, and frames over
+// MAX_FRAME with 1009. Text, binary and pong frames are otherwise ignored.
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
@@ -8,6 +11,8 @@ import type { Duplex } from "node:stream";
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 /** How long `POST /__test/drop-live` refuses new upgrades. */
 export const DROP_REFUSE_MS = 1000;
+/** Largest client frame payload accepted (bytes); a larger declared length closes with 1009. */
+export const MAX_FRAME = 1024 * 1024;
 
 export interface LiveHub {
   /** Handles an HTTP upgrade; answers 401/404/503 and destroys the socket when refused. */
@@ -42,8 +47,8 @@ function frame(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([head, payload]);
 }
 
-function refuse(socket: Duplex, status: number, text: string): void {
-  socket.end(`HTTP/1.1 ${status} ${text}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`);
+function refuse(socket: Duplex, status: number, text: string, extra = ""): void {
+  socket.end(`HTTP/1.1 ${status} ${text}\r\nconnection: close\r\n${extra}content-length: 0\r\n\r\n`);
   socket.destroy();
 }
 
@@ -68,11 +73,19 @@ export function createLiveHub(now: () => string): LiveHub {
 
   const read = (socket: Duplex) => {
     let buf = Buffer.alloc(0);
+    let done = false;
+    const fail = (code: number) => {
+      done = true;
+      buf = Buffer.alloc(0);
+      close(socket, code);
+    };
     socket.on("data", (chunk: Buffer) => {
+      if (done) return;
       buf = Buffer.concat([buf, chunk]);
       for (;;) {
         if (buf.length < 2) return;
         const opcode = buf[0] & 0x0f;
+        if ((buf[0] & 0x70) !== 0 || (buf[0] & 0x80) === 0 || opcode === 0 || (buf[1] & 0x80) === 0) return fail(1002);
         const masked = (buf[1] & 0x80) !== 0;
         let len = buf[1] & 0x7f;
         let off = 2;
@@ -85,14 +98,19 @@ export function createLiveHub(now: () => string): LiveHub {
           len = Number(buf.readBigUInt64BE(2));
           off = 10;
         }
+        if (len > MAX_FRAME) return fail(1009);
         const maskOff = off;
         if (masked) off += 4;
         if (buf.length < off + len) return;
         const payload = Buffer.from(buf.subarray(off, off + len));
         if (masked) for (let i = 0; i < len; i++) payload[i] ^= buf[maskOff + (i % 4)];
         buf = buf.subarray(off + len);
-        if (opcode === 0x8) close(socket);
-        else if (opcode === 0x9) socket.write(frame(0xa, payload));
+        if (opcode === 0x8) {
+          // Echo the client's close code when it sent a valid one.
+          const code = payload.length >= 2 ? payload.readUInt16BE(0) : 1000;
+          done = true;
+          return close(socket, code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000);
+        } else if (opcode === 0x9) socket.write(frame(0xa, payload));
         // Text, binary and pong frames from the client are ignored.
       }
     });
@@ -103,6 +121,9 @@ export function createLiveHub(now: () => string): LiveHub {
 
   return {
     upgrade(req, socket, token) {
+      // Node removes http's error listener from an upgraded socket: without one, a client that hangs up mid-refusal
+      // (ECONNRESET/EPIPE) is an unhandled "error" event and kills the process.
+      socket.on("error", () => {});
       const u = new URL(req.url ?? "/", "http://fake.local");
       const path = u.pathname.replace(/\/+$/, "");
       if (path !== "/api/live") return refuse(socket, 404, "Not Found");
@@ -110,6 +131,7 @@ export function createLiveHub(now: () => string): LiveHub {
       if (Date.now() < refuseUntil) return refuse(socket, 503, "Service Unavailable");
       const wsKey = req.headers["sec-websocket-key"];
       if (typeof wsKey !== "string" || String(req.headers.upgrade).toLowerCase() !== "websocket") return refuse(socket, 400, "Bad Request");
+      if (req.headers["sec-websocket-version"] !== "13") return refuse(socket, 426, "Upgrade Required", "sec-websocket-version: 13\r\n");
       const accept = createHash("sha1").update(wsKey + GUID).digest("base64");
       socket.write(
         "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\n" + `sec-websocket-accept: ${accept}\r\n\r\n`,

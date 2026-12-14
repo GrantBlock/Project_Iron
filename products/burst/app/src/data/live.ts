@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Live status client (B08 part 1): `WS /api/live?token=`, exponential backoff 0.5 s -> 10 s, back-fill with
-// `GET /api/runs?since=` on every reconnect. UI wiring (grid, `state().live`) is part 2.
+// `GET /api/runs?since=` on every reconnect (and on the first open when the caller gives `since`). A back-fill that fails
+// is retried with the same backoff; `since` stays at the last point a back-fill covered until one succeeds. UI wiring (grid, `state().live`) is part 2.
 import { RunSchema, type Run } from "../model/index.ts";
 
 export type LiveStatus = "connected" | "reconnecting";
@@ -20,13 +21,16 @@ export interface LiveOptions {
   minDelayMs?: number;
   /** Retry delay cap, ms (default 10000). */
   maxDelayMs?: number;
+  /** Server time of the caller's initial `GET /api/runs`; when given, the first open back-fills from it too. */
+  since?: string;
   WebSocketImpl?: WsCtor;
   fetchImpl?: typeof fetch;
 }
 
 export interface LiveClient {
   status(): LiveStatus;
-  /** Last server time seen (the `hello` clock or a run's `at`); the `since` of the next back-fill. */
+  /** The `since` of the next back-fill: the last server time (a `hello` clock or a run's `at`) known to be covered.
+   * It does not move past a back-fill that has not succeeded yet. */
   lastSeen(): string | null;
   /** Current retry delay, ms (for tests). */
   nextDelayMs(): number;
@@ -50,12 +54,19 @@ export function connectLive(opts: LiveOptions): LiveClient {
   const wsUrl = `${base.replace(/^http/, "ws")}/api/live?token=${encodeURIComponent(opts.token)}`;
 
   let status: LiveStatus = "reconnecting";
-  let lastSeen: string | null = null;
+  let lastSeen: string | null = later(null, opts.since);
   let attempt = 0;
   let everOpened = false;
   let closed = false;
   let ws: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Back-fill state for the current socket: `gen` invalidates work from an earlier socket.
+  let gen = 0;
+  let pending = false;
+  let bfAttempt = 0;
+  let bfTimer: ReturnType<typeof setTimeout> | null = null;
+  let sockNow: string | null = null; // this socket's `hello.now`
+  let sockAt: string | null = null; // latest `at` on this socket while a back-fill was pending
 
   const setStatus = (s: LiveStatus) => {
     if (s === status) return;
@@ -68,16 +79,42 @@ export function connectLive(opts: LiveOptions): LiveClient {
     if (p.success) opts.onRun(p.data);
   };
 
-  const backfill = async (since: string | null) => {
+  const clearBf = () => {
+    if (bfTimer) clearTimeout(bfTimer);
+    bfTimer = null;
+  };
+
+  /** Resolves true when the runs changed since `since` were fetched and passed to `onRun`. */
+  const fetchSince = async (since: string | null): Promise<boolean> => {
     const q = since ? `?since=${encodeURIComponent(since)}` : "";
     try {
       const res = await doFetch(`${base}/api/runs${q}`, { headers: { Authorization: `Bearer ${opts.token}` } });
-      if (!res.ok || closed) return;
+      if (!res.ok || closed) return false;
       const runs = (await res.json()) as unknown;
-      if (Array.isArray(runs)) for (const r of runs) emit(r);
+      if (!Array.isArray(runs)) return false;
+      for (const r of runs) emit(r);
+      return true;
     } catch {
-      /* the next reconnect back-fills again */
+      return false;
     }
+  };
+
+  /** Back-fills from `lastSeen` for socket `g`; retries with backoff while that socket is the current one. */
+  const backfill = async (g: number) => {
+    const ok = await fetchSince(lastSeen);
+    if (closed || g !== gen) return; // a newer socket back-fills again from the unchanged `lastSeen`
+    if (ok) {
+      pending = false;
+      bfAttempt = 0;
+      lastSeen = later(later(lastSeen, sockNow), sockAt);
+      return;
+    }
+    const d = backoffMs(bfAttempt, min, max);
+    bfAttempt += 1;
+    bfTimer = setTimeout(() => {
+      bfTimer = null;
+      void backfill(g);
+    }, d);
   };
 
   const schedule = () => {
@@ -92,7 +129,6 @@ export function connectLive(opts: LiveOptions): LiveClient {
 
   function open(): void {
     if (closed) return;
-    const since = lastSeen;
     let sock: WebSocket;
     try {
       sock = new Ws(wsUrl);
@@ -105,9 +141,16 @@ export function connectLive(opts: LiveOptions): LiveClient {
       if (closed) return sock.close();
       attempt = 0;
       setStatus("connected");
-      // Back-fill only after a drop: the first load is the caller's GET /api/runs.
-      if (everOpened) void backfill(since);
+      gen += 1;
+      clearBf();
+      sockNow = null;
+      sockAt = null;
+      bfAttempt = 0;
+      // Back-fill after a drop, and on the first open when the caller gave the time of its initial load. `lastSeen` is
+      // read when the fetch starts, so the result is a superset of what was missed (duplicates are harmless).
+      pending = everOpened || opts.since !== undefined || pending;
       everOpened = true;
+      if (pending) void backfill(gen);
     });
     sock.addEventListener("message", (e: MessageEvent) => {
       let m: { topic?: unknown; run?: unknown; now?: unknown; at?: unknown };
@@ -116,9 +159,15 @@ export function connectLive(opts: LiveOptions): LiveClient {
       } catch {
         return;
       }
-      if (m.topic === "hello") lastSeen = later(lastSeen, m.now);
+      if (ws !== sock) return;
+      // While a back-fill is pending, live times are held back: `lastSeen` must not pass the gap it has not covered yet.
+      if (m.topic === "hello") {
+        sockNow = later(sockNow, m.now);
+        if (!pending) lastSeen = later(lastSeen, m.now);
+      }
       if (m.topic === "runs") {
-        lastSeen = later(lastSeen, m.at);
+        if (pending) sockAt = later(sockAt, m.at);
+        else lastSeen = later(lastSeen, m.at);
         emit(m.run);
       }
     });
@@ -128,6 +177,8 @@ export function connectLive(opts: LiveOptions): LiveClient {
       if (ended) return;
       ended = true;
       if (ws === sock) ws = null;
+      gen += 1; // stops this socket's back-fill retries; `pending` carries over to the next socket
+      clearBf();
       if (closed) return;
       setStatus("reconnecting");
       schedule();
@@ -152,6 +203,7 @@ export function connectLive(opts: LiveOptions): LiveClient {
       closed = true;
       if (timer) clearTimeout(timer);
       timer = null;
+      clearBf();
       ws?.close();
       ws = null;
     },
