@@ -9,16 +9,20 @@
 // RUN3 T36: storage on the server PC (Server mode): this main process is the Node side; no network port yet.
 // Updates (Grant 2026-11-17): the installed app checks Collide's release folder on Cloudflare (src/native/updates.ts;
 // electron-updater in dist-electron/updater.cjs, loaded only when this copy can update itself).
+// T8a: Frag (packages/frag) docked in the editor: the engine and the capture of Collide's own viewing area (src/frag/main.ts),
+// its IPC, and a second preload (frag-preload.cjs, window.fragHost) for Collide's pages.
 // This file only creates windows and passes Electron's modules on: the logic
 // lives in src/native/ and src/snip/crop.ts (TypeScript, unit-tested) and is
 // bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
 
-const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, protocol } = require("electron");
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, protocol, session } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { execFile } = require("node:child_process");
+// T8a: Frag's wiring lives in frag-main.cjs (engine, capture, IPC, preload), so this file still touches no file itself.
+const { setupFrag } = require("./frag-main.cjs");
 
 function loadNative() {
   try {
@@ -175,6 +179,7 @@ function putFileOnClipboard(file) {
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
+  setupFrag({ app, session, ipcMain, native, isAppUrl, getEditor: () => editor });
   // `screen` can only be used once the app is ready.
   const { screen } = require("electron");
   const decodePng = (png) => nativeImage.createFromBuffer(Buffer.from(png.buffer, png.byteOffset, png.byteLength));

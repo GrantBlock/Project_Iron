@@ -8,6 +8,12 @@ Answer the decisions in section B (add your answer in the last column) or reply 
 - **AI rule for every app:** Netting core does all AI processing (`products/netting/README.md`). With no Netting host reachable, Frag shows AI actions only if this device is connected to Claude directly; otherwise they are hidden. D1 is replaced.
 - **Collide → Frag:** Collide's markup is pasted into a Frag session, which advises on it. Distill → Collide is one way: nothing returns to Distill.
 
+**Changes after v8 (Grant, 2026-12-11, built on `frag/run`):**
+- App restarted on the Collide shell, scaffolded like Shatter T1. No left panel; Appearance and Settings sit in the top bar; the chat is the right panel and collapses.
+- **Take shot** is the main action: a button in the viewing area. It minimizes Frag, captures the screen, and brings Frag back with the shot shown in the viewing area. **The Frag circle** is an always-on-top round button shown only while Frag is minimized; pressing it takes the shot the same way. Nothing is sent until Grant asks.
+- **Sessions are the header tabs** ("Session 1", "Session 2", …; **+** starts one, closing a tab ends it). Each session keeps its own shots, photos added with **Add photo** (for context) and chat. The viewing area shows one item of the session in front, picked from a strip; Frag sees it with every question. Take shot adds to the session in front. This replaces "Never in scope: capture of anything outside a viewing area" for this button; the success criterion "the capture contains only the active viewing area" no longer holds for it. Snapshots save to Local (`<user data>/Local/captures/`).
+- D8 answered: Grant's standard icons (white on umber; black and white marks).
+
 **Changes in v8:**
 - **Characters renamed:** the octopus is now **Thud**, the dog **Batter** and the cat **Quiver** (earlier names: octopus Frag; dog Bracket/Quake; cat Rupert/Thud). Pack folders: `packs/thud/`, `packs/batter/`, `packs/quiver/`.
 - **Frag is the standard option:** the no-personality option (called Plain in v3) is now named **Frag** and uses the default Frag app icon (D8). Pack folder: `packs/frag/`. It is the default on first run (D25).

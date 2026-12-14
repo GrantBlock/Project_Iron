@@ -16,3 +16,4 @@ export { createDownloads, fileClipboardCommand } from "./downloads";
 export { createUpdates, cannotUpdate } from "./updates";
 export { UPDATE_STATUS_CHANNEL } from "./bridge";
 export { fakeCapturer } from "./fakeCapturer";
+export { createFragEngine, createFragMain, registerFragIpc, FRAG_CHANNELS, windowsSpawnPlan } from "../frag/main";
