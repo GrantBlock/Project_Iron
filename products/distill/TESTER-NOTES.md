@@ -83,3 +83,8 @@ Cloud run PASS (1102 tests, against a fake host and a fake Jolt). Checks only Gr
 - [ ] T8: the conflict window against `Conflict.dc.html` in Light, Dark and Aura: the revisions line, the Mine and Theirs panes, the overlap colours, the "Overlap n · heading" labels, the summary "N changes don't overlap · M does", the three buttons and the close button at the left of the title bar (ISSUES 55 (8)); at 100%, 125% and 150% Windows scaling. Note any difference for ISSUES.
 - [ ] T8: the pill states on the real thing: No host, Syncing, Synced, Offline (n queued), Conflict (n), Sign in again for a refused token; the pill never says "Synced" while an edit waits (a host that returns errors is the test: stop Netting's service half-way, or break the token).
 - [ ] T8: a note with a BOM or CRLF line ends from a real vault, edited offline and drained, copied, and overwritten: the host file keeps the same first bytes and line ends.
+
+## T7 (acceptance tests written, Lydia; code not yet built)
+Checks only Grant can do on Windows (the cloud measures the 1 s budget on its own runner):
+- [ ] T7: open your own big vault (thousands of notes) as a library on Windows; after the first build, a title query in Ctrl+K and a word from a note's text in Ctrl+Shift+F show their results in about a second at most, and the library folder gets no new file (the index cache is in `%APPDATA%\Distill\search-index\`).
+- [ ] T7: delete `%APPDATA%\Distill\search-index\index.json` and start Distill: search works as before (it rebuilds).
