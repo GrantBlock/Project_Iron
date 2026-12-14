@@ -1,20 +1,23 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Hose length — 15 m or 30 m?",
+      "n": 1,
+      "label": "Hose length — 15 m or 30 m?",
+      "question": "Hose length — 15 m or 30 m?",
       "options": [],
       "line": 3
     },
     {
-      "id": "2",
-      "title": "Tap type — Brass or plastic?",
+      "n": 2,
+      "label": "Tap type — Brass or plastic?",
+      "question": "Tap type — Brass or plastic?",
       "options": [],
       "line": 4
     },
     {
-      "id": "3",
-      "title": "Budget cap?",
+      "n": 3,
+      "label": "Budget cap?",
+      "question": "Budget cap?",
       "options": [],
       "line": 5
     }

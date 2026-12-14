@@ -1,8 +1,9 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Trellis material",
+      "n": 1,
+      "label": "Trellis material",
+      "question": "Trellis material",
       "options": [
         "Cedar",
         "Steel",
@@ -10,13 +11,14 @@
       ],
       "line": 1,
       "endLineAtLeast": 3,
-      "contextIncludes": [
+      "excerptIncludes": [
         "Context line about the trellis."
       ]
     },
     {
-      "id": "2",
-      "title": "Gate latch style",
+      "n": 2,
+      "label": "Gate latch style",
+      "question": "Gate latch style",
       "options": [
         "Thumb latch",
         "Magnetic"

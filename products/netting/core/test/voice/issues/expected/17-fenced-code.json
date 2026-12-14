@@ -1,8 +1,9 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Real question here?",
+      "n": 1,
+      "label": "Real question here?",
+      "question": "Real question here?",
       "options": [],
       "line": 8
     }

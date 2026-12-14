@@ -1,8 +1,9 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Do we hire a second gardener?",
+      "n": 1,
+      "label": "Do we hire a second gardener?",
+      "question": "Do we hire a second gardener?",
       "options": [
         "Yes",
         "No",
@@ -10,17 +11,18 @@
       ],
       "line": 1,
       "endLineAtLeast": 3,
-      "contextIncludes": [
+      "excerptIncludes": [
         "The budget note says one more person fits."
       ]
     },
     {
-      "id": "2",
-      "title": "Rename the shed project?",
+      "n": 2,
+      "label": "Rename the shed project?",
+      "question": "Rename the shed project?",
       "options": [],
       "line": 5,
       "endLineAtLeast": 6,
-      "contextIncludes": [
+      "excerptIncludes": [
         "Current name is confusing."
       ]
     }

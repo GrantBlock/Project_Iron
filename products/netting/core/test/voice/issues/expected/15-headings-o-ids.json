@@ -1,8 +1,9 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Merge the beds or keep them apart",
+      "n": 1,
+      "label": "Merge the beds or keep them apart",
+      "question": "Merge the beds or keep them apart",
       "options": [
         "Merge",
         "Keep apart"
@@ -11,8 +12,9 @@
       "endLineAtLeast": 3
     },
     {
-      "id": "2",
-      "title": "Sprinkler timer?",
+      "n": 2,
+      "label": "Sprinkler timer?",
+      "question": "Sprinkler timer?",
       "options": [],
       "line": 5
     }

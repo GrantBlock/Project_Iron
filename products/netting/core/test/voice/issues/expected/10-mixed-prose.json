@@ -1,14 +1,16 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Do we extend the irrigation line?",
+      "n": 1,
+      "label": "Do we extend the irrigation line?",
+      "question": "Do we extend the irrigation line?",
       "options": [],
       "line": 7
     },
     {
-      "id": "2",
-      "title": "Is the pump rated for two zones?",
+      "n": 2,
+      "label": "Is the pump rated for two zones?",
+      "question": "Is the pump rated for two zones?",
       "options": [],
       "line": 8
     }

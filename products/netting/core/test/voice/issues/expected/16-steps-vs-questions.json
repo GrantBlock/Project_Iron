@@ -1,14 +1,16 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Paint now or later?",
+      "n": 1,
+      "label": "Paint now or later?",
+      "question": "Paint now or later?",
       "options": [],
       "line": 6
     },
     {
-      "id": "2",
-      "title": "Which colour?",
+      "n": 2,
+      "label": "Which colour?",
+      "question": "Which colour?",
       "options": [],
       "line": 7
     }

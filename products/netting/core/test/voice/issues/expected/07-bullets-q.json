@@ -1,14 +1,16 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Who waters over the holiday?",
+      "n": 1,
+      "label": "Who waters over the holiday?",
+      "question": "Who waters over the holiday?",
       "options": [],
       "line": 3
     },
     {
-      "id": "2",
-      "title": "Do we buy a second hose?",
+      "n": 2,
+      "label": "Do we buy a second hose?",
+      "question": "Do we buy a second hose?",
       "options": [
         "Yes",
         "No"

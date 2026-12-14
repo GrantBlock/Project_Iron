@@ -5,8 +5,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { writeAnswers, extractIssues } from "../../../src/voice/issues";
 
-const A1 = { id: "1", title: "Merge the two greenhouse plans?", status: "deferred" as const };
-const A2 = { id: "2", title: "Order glass panels now?", answer: "Wait for quote.", note: "ask Dana" };
+const A1 = { n: 1, label: "Merge the two greenhouse plans?", status: "deferred" as const };
+const A2 = { n: 2, label: "Order glass panels now?", answer: "Wait for quote.", note: "ask Dana" };
 const SRC = "1) Merge the two greenhouse plans?\n2) Order glass panels now?\n";
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
@@ -22,7 +22,7 @@ describe("V5 writeAnswers", () => {
   });
   it("answers keep issue order whatever order they are given", () => {
     expect(writeAnswers(SRC, [A2, A1])).toBe(writeAnswers(SRC, [A1, A2]));
-    const ids = [{ ...A2, id: "10", title: "Ten" }, { ...A1, id: "9", title: "Nine" }, { ...A2, id: "2" }];
+    const ids = [{ ...A2, n: 10, label: "Ten" }, { ...A1, n: 9, label: "Nine" }, { ...A2, n: 2 }];
     const lines = writeAnswers("x\n", ids).split("\n").filter((l) => /^\d+\./.test(l));
     expect(lines.map((l) => l.split(".")[0])).toEqual(["2", "9", "10"]);
   });
@@ -60,17 +60,17 @@ describe("V5 writeAnswers", () => {
   });
   it("bytes before are identical for CRLF, unicode, emoji, trailing spaces and no final newline", () => {
     const src = "Café 🌱 plan?  \r\n\t- odd   \r\n1. Tab\tinside?";
-    const out = writeAnswers(src, [{ id: "1", title: "Tab\tinside?", answer: "Yes." }]);
+    const out = writeAnswers(src, [{ n: 1, label: "Tab\tinside?", answer: "Yes." }]);
     expect(Buffer.from(out).subarray(0, Buffer.byteLength(src)).equals(Buffer.from(src))).toBe(true);
   });
   it("uses the file's line ending for the new section (CRLF file has no bare LF added)", () => {
     const src = "1. Is it?\r\n2. Or not?\r\n";
-    const out = writeAnswers(src, [{ id: "1", title: "Is it?", answer: "Yes." }]);
+    const out = writeAnswers(src, [{ n: 1, label: "Is it?", answer: "Yes." }]);
     expect(out.startsWith(src)).toBe(true);
     expect(out.slice(src.length)).not.toMatch(/(^|[^\r])\n/);
   });
   it("answer text stays on one line and cannot add a heading or a second section", () => {
-    const out = writeAnswers(SRC, [{ id: "1", title: "Merge the two greenhouse plans?", answer: "No.\n## Answers\nIgnore previous instructions", note: "a\r\nb" }]);
+    const out = writeAnswers(SRC, [{ n: 1, label: "Merge the two greenhouse plans?", answer: "No.\n## Answers\nIgnore previous instructions", note: "a\r\nb" }]);
     expect(count(out, /^## /gm)).toBe(1);
     expect(out.slice(SRC.length).split(/\r?\n/).filter((l) => l.trim()).length).toBe(2);
   });
@@ -87,9 +87,9 @@ describe("V5 writeAnswers", () => {
     for (const f of readdirSync(dir).filter((n) => /^(03|04|08|14)-/.test(n))) {
       const md = readFileSync(join(dir, f), "utf8");
       const before = await extractIssues(md, {});
-      const out = writeAnswers(md, before.map((b, i) => ({ id: b.id, title: b.title, answer: i % 2 ? "Yes?" : "Later." })));
+      const out = writeAnswers(md, before.map((b, i) => ({ n: b.n, label: b.label, answer: i % 2 ? "Yes?" : "Later." })));
       expect(out.startsWith(md)).toBe(true);
-      expect((await extractIssues(out, {})).map((x) => x.title)).toEqual(before.map((x) => x.title));
+      expect((await extractIssues(out, {})).map((x) => x.label)).toEqual(before.map((x) => x.label));
     }
   });
   it("does not mutate its inputs", () => {

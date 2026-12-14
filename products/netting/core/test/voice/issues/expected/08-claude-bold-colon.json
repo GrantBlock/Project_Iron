@@ -1,24 +1,26 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Rain barrel size?",
+      "n": 1,
+      "label": "Rain barrel size?",
+      "question": "Rain barrel size?",
       "options": [
         "200 L",
         "400 L"
       ],
       "line": 3,
       "endLineAtLeast": 6,
-      "contextIncludes": [
+      "excerptIncludes": [
         "We have room for one barrel."
       ]
     },
     {
-      "id": "2",
-      "title": "Where does the compost go?",
+      "n": 2,
+      "label": "Where does the compost go?",
+      "question": "Where does the compost go?",
       "options": [],
       "line": 8,
-      "contextIncludes": [
+      "excerptIncludes": [
         "Behind the shed or by the fence."
       ]
     }

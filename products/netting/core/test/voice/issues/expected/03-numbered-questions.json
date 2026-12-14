@@ -1,20 +1,23 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Which fence height do we use?",
+      "n": 1,
+      "label": "Which fence height do we use?",
+      "question": "Which fence height do we use?",
       "options": [],
       "line": 3
     },
     {
-      "id": "2",
-      "title": "Is the north gate wide enough?",
+      "n": 2,
+      "label": "Is the north gate wide enough?",
+      "question": "Is the north gate wide enough?",
       "options": [],
       "line": 4
     },
     {
-      "id": "3",
-      "title": "Who signs for the delivery?",
+      "n": 3,
+      "label": "Who signs for the delivery?",
+      "question": "Who signs for the delivery?",
       "options": [],
       "line": 5
     }

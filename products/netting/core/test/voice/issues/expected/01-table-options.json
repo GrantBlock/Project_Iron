@@ -1,8 +1,9 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Should seedlings share one tray?",
+      "n": 1,
+      "label": "Should seedlings share one tray?",
+      "question": "Should seedlings share one tray?",
       "options": [
         "Yes",
         "No",
@@ -11,8 +12,9 @@
       "line": 5
     },
     {
-      "id": "2",
-      "title": "Which watering schedule?",
+      "n": 2,
+      "label": "Which watering schedule?",
+      "question": "Which watering schedule?",
       "options": [
         "Daily",
         "Every other day"
@@ -20,8 +22,9 @@
       "line": 6
     },
     {
-      "id": "3",
-      "title": "Label the pots?",
+      "n": 3,
+      "label": "Label the pots?",
+      "question": "Label the pots?",
       "options": [
         "Yes",
         "No"

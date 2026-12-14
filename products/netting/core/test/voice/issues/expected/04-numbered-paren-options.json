@@ -1,8 +1,9 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Merge the two greenhouse plans?",
+      "n": 1,
+      "label": "Merge the two greenhouse plans?",
+      "question": "Merge the two greenhouse plans?",
       "options": [
         "Merge",
         "Keep separate"
@@ -11,8 +12,9 @@
       "endLineAtLeast": 3
     },
     {
-      "id": "2",
-      "title": "Order glass panels now?",
+      "n": 2,
+      "label": "Order glass panels now?",
+      "question": "Order glass panels now?",
       "options": [
         "Yes",
         "Wait for quote",

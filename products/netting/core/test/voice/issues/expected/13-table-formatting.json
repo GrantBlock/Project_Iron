@@ -1,8 +1,9 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Use hyphens in names?",
+      "n": 1,
+      "label": "Use hyphens in names?",
+      "question": "Use hyphens in names?",
       "options": [
         "Yes",
         "No"
@@ -10,8 +11,9 @@
       "line": 3
     },
     {
-      "id": "2",
-      "title": "Keep tags short?",
+      "n": 2,
+      "label": "Keep tags short?",
+      "question": "Keep tags short?",
       "options": [
         "Yes",
         "No",

@@ -1,14 +1,16 @@
 {
   "issues": [
     {
-      "id": "1",
-      "title": "Pond liner thickness?",
+      "n": 1,
+      "label": "Pond liner thickness?",
+      "question": "Pond liner thickness?",
       "options": [],
       "line": 3
     },
     {
-      "id": "2",
-      "title": "Gravel or bark for the path",
+      "n": 2,
+      "label": "Gravel or bark for the path",
+      "question": "Gravel or bark for the path",
       "options": [],
       "line": 6
     }
