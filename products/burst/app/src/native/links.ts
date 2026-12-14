@@ -69,3 +69,36 @@ export function externalLinks(shell: ShellLike) {
     },
   };
 }
+
+export interface NavEvent {
+  preventDefault(): void;
+}
+
+/**
+ * B13: will-navigate and will-redirect guards (main.cjs wires both). Anything `isAppUrl` rejects (malformed and empty
+ * URLs included) is prevented. will-navigate also opens a valid repository link in the system browser; will-redirect
+ * never opens anything externally (a redirect is not a click).
+ */
+export function navigationGuards(shell: ShellLike, isAppUrl: (url: string) => boolean) {
+  const links = externalLinks(shell);
+  const own = (url: unknown): boolean => {
+    if (typeof url !== "string" || url === "") return false;
+    try {
+      return isAppUrl(url);
+    } catch {
+      return false;
+    }
+  };
+  return {
+    openWindow: links.openWindow,
+    willNavigate(event: NavEvent, url: string): void {
+      if (own(url)) return;
+      event.preventDefault();
+      links.open(url);
+    },
+    willRedirect(event: NavEvent, url: string): void {
+      if (own(url)) return;
+      event.preventDefault();
+    },
+  };
+}

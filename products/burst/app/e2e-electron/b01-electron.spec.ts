@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appEnv, startFake } from "./helpers/fake";
 
 // B01 acceptance (Lydia, written before the app): `xvfb-run -a pnpm e2e:electron`. See TEST-CONTRACT.md.
 // Launch: electron.launch({ args: [".", "--no-sandbox"], cwd: app folder, env BURST_E2E=1 }).
@@ -14,10 +15,8 @@ test("window title is Burst and the user-data folder is named Burst", async () =
   const home = realpathSync(mkdtempSync(join(tmpdir(), "burst-e2e-")));
   const configHome = join(home, "config");
   mkdirSync(configHome, { recursive: true });
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
-  delete env.BURST_DEV_URL;
-  env.BURST_E2E = "1";
+  const fake = await startFake();
+  const env = appEnv(fake);
   if (process.platform === "win32") env.APPDATA = configHome;
   else if (process.platform === "darwin") env.HOME = configHome;
   else env.XDG_CONFIG_HOME = configHome;
@@ -42,6 +41,7 @@ test("window title is Burst and the user-data folder is named Burst", async () =
     expect(bridge).toEqual({ burst: "object", collide: "undefined" });
   } finally {
     await app.close().catch(() => undefined);
+    await fake.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });

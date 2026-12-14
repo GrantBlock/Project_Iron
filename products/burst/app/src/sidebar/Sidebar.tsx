@@ -27,11 +27,13 @@ function Group(props: { title: string; children: ReactNode }) {
   );
 }
 
-function Check(props: { testId: string; attrs: Record<string, string>; label: string; checked: boolean; onChange: (checked: boolean) => void; swatch?: string; extra?: ReactNode }) {
+function Check(props: { testId: string; attrs: Record<string, string>; label: string; checked: boolean; onChange: (checked: boolean) => void; swatch?: string; extra?: ReactNode; indeterminate?: boolean }) {
+  // B13: `indeterminate` is a DOM property only (no attribute), so it is set on every render through the ref.
+  const mixed = !!props.indeterminate;
   return (
     <div className="sb-row">
       <label className="sb-check">
-        <input type="checkbox" data-testid={props.testId} {...props.attrs} checked={props.checked} onChange={(e) => props.onChange(e.currentTarget.checked)} />
+        <input type="checkbox" ref={(el) => { if (el) el.indeterminate = mixed; }} aria-checked={mixed ? "mixed" : undefined} data-testid={props.testId} {...props.attrs} checked={props.checked} onChange={(e) => props.onChange(e.currentTarget.checked)} />
         {props.swatch ? <span className="sb-swatch" style={{ ["--agent" as string]: props.swatch }} aria-hidden="true" /> : null}
         <span className="sb-name">{props.label}</span>
       </label>
@@ -81,9 +83,11 @@ export function Sidebar({ s, store }: { s: ShellState; store: Store }) {
         {KINDS.map((k) => {
           const agents = s.data.agents.filter((a) => a.kind === k.id);
           if (!agents.length) return null;
+          const hidden = agents.filter((a) => f.hiddenAgents.includes(a.id)).length;
+          const kindShown = !f.hiddenKinds.includes(k.id);
           return (
             <div key={k.id} className="sb-kind" data-kind-group={k.id}>
-              <Check testId="filter-kind" attrs={{ "data-kind": k.id }} label={k.label} checked={!f.hiddenKinds.includes(k.id)} onChange={(c) => setFilters({ hiddenKinds: setHidden(store.get().filters.hiddenKinds, k.id, !c) })} />
+              <Check testId="filter-kind" attrs={{ "data-kind": k.id }} label={k.label} checked={kindShown} indeterminate={kindShown && hidden > 0 && hidden < agents.length} onChange={(c) => setFilters({ hiddenKinds: setHidden(store.get().filters.hiddenKinds, k.id, !c) })} />
               <div className="sb-agents">
                 {agents.map((a) => (
                   <Check
