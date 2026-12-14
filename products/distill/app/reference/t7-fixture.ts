@@ -41,6 +41,19 @@ export const test = base.extend<T7Fixtures>({
       }
       for (const id of ["quick-palette", "quick-input", "quick-count", "quick-esc", "quick-footer", "quick-scrim"]) await page.getByTestId(id).first().waitFor({ state: "visible" });
       await expect.poll(() => page.getByTestId("quick-row").count()).toBeGreaterThanOrEqual(2);
+      if (target === "design") {
+        // The design page keeps moving while its web fonts settle (display=swap, blocked by the proxy). Wait for the fonts, then for the
+        // list's and footer's y to be equal on two reads ~100 ms apart (bounded), so no spec measures a half-settled layout (ISSUES 68).
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const ys = () => page.evaluate(() => ["quick-list", "quick-footer"].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().y ?? -1).join());
+        let prev = await ys();
+        for (let i = 0; i < 50; i++) {
+          await page.waitForTimeout(100);
+          const y = await ys();
+          if (y === prev) break;
+          prev = y;
+        }
+      }
     });
   },
   openSearch: async ({ page, target, targetUrl }, use) => {

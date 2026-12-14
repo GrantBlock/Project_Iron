@@ -13,6 +13,10 @@ export interface FakeNetting {
   setOffline(offline: boolean): void;
   /** T8 round 2 (additive): a half-open connection. While on, requests are accepted and never answered (the socket stays open); turning it off drops the hung ones. */
   setHang(hang: boolean): void;
+  /** T14 (additive): `stop()` closed the server; `start()` listens again on the same port with the same files, revisions and log (a host that was switched off and on). */
+  start(): Promise<void>;
+  /** T14 (additive): every request is answered `ms` milliseconds late (a slow host); 0 turns it off. Streams already open are not slowed. */
+  setDelay(ms: number): void;
   /** T8: `opts.pc` names the device that wrote it (the test plays another PC); default none. */
   seed(path: string, content: string | Uint8Array, opts?: { pc?: string }): string;
   externalWrite(path: string, content: string | Uint8Array, opts?: { pc?: string }): string;
@@ -61,6 +65,7 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   const sockets = new Set<Socket>();
   let offline = false;
   let hang = false;
+  let delayMs = 0;
   const hung = new Set<ServerResponse>();
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
@@ -266,7 +271,7 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       res.on("close", () => hung.delete(res));
       return;
     }
-    handle(req, res).catch(() => {
+    (delayMs > 0 ? new Promise<void>((r) => setTimeout(r, delayMs)) : Promise.resolve()).then(() => handle(req, res)).catch(() => {
       if (!res.headersSent) json(res, 500, { error: "server" });
       else res.end();
     });
@@ -298,6 +303,14 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
         killAll();
         server.close(() => r());
       }),
+    start: () =>
+      new Promise<void>((r) => {
+        if (server.listening) return r();
+        server.listen(port, "127.0.0.1", () => r());
+      }),
+    setDelay(ms) {
+      delayMs = Math.max(0, ms);
+    },
     setOffline(o) {
       offline = o;
       if (o) killAll();

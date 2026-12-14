@@ -20,10 +20,12 @@ interface T4Fixtures {
 export const test = base.extend<T4Fixtures>({
   openSidebar: async ({ page, target, targetUrl }, use) => {
     await use(async () => {
+      let design = false;
       if (target === "design") {
         await page.addInitScript({ path: `${refDir}proto-shim.js` });
         await page.addInitScript(installT4DesignShim);
         await page.goto(targetUrl);
+        design = true;
       } else {
         await page.addInitScript(installFakeBridge4, t4Seed());
         await page.goto(targetUrl);
@@ -31,6 +33,19 @@ export const test = base.extend<T4Fixtures>({
       }
       for (const id of ["col-left", "app-header", "new-note", "quick-open", "library-list", "tags-heading", "collapse-left"]) await page.getByTestId(id).first().waitFor({ state: "attached" });
       await page.getByTestId("library-header").first().waitFor({ state: "visible" });
+      if (design) {
+        // The design page keeps moving while its web fonts settle (display=swap, blocked by the proxy), so a baseline read
+        // right here can be a few px off. Wait for the fonts, then for the header's y to be equal on two reads ~100 ms apart (bounded).
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const yOf = () => page.getByTestId("library-header").first().evaluate((el) => el.getBoundingClientRect().y);
+        let prev = await yOf();
+        for (let i = 0; i < 50; i++) {
+          await page.waitForTimeout(100);
+          const y = await yOf();
+          if (y === prev) break;
+          prev = y;
+        }
+      }
     });
   },
 });
