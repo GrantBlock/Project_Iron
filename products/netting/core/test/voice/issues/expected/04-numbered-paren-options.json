@@ -1,0 +1,25 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Merge the two greenhouse plans?",
+      "options": [
+        "Merge",
+        "Keep separate"
+      ],
+      "line": 1,
+      "endLineAtLeast": 3
+    },
+    {
+      "id": "2",
+      "title": "Order glass panels now?",
+      "options": [
+        "Yes",
+        "Wait for quote",
+        "Ask Dana"
+      ],
+      "line": 4,
+      "endLineAtLeast": 7
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Rain barrel size?",
+      "options": [
+        "200 L",
+        "400 L"
+      ],
+      "line": 3,
+      "endLineAtLeast": 6,
+      "contextIncludes": [
+        "We have room for one barrel."
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Where does the compost go?",
+      "options": [],
+      "line": 8,
+      "contextIncludes": [
+        "Behind the shed or by the fence."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Which fence height do we use?",
+      "options": [],
+      "line": 3
+    },
+    {
+      "id": "2",
+      "title": "Is the north gate wide enough?",
+      "options": [],
+      "line": 4
+    },
+    {
+      "id": "3",
+      "title": "Who signs for the delivery?",
+      "options": [],
+      "line": 5
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Who waters over the holiday?",
+      "options": [],
+      "line": 3
+    },
+    {
+      "id": "2",
+      "title": "Do we buy a second hose?",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "line": 4,
+      "endLineAtLeast": 6
+    }
+  ]
+}

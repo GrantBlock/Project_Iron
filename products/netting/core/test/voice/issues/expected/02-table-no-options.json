@@ -1,0 +1,16 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Compost bin location",
+      "options": [],
+      "line": 5
+    },
+    {
+      "id": "2",
+      "title": "Shed roof repair",
+      "options": [],
+      "line": 6
+    }
+  ]
+}

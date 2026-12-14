@@ -1,0 +1,20 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Merge the beds or keep them apart",
+      "options": [
+        "Merge",
+        "Keep apart"
+      ],
+      "line": 1,
+      "endLineAtLeast": 3
+    },
+    {
+      "id": "2",
+      "title": "Sprinkler timer?",
+      "options": [],
+      "line": 5
+    }
+  ]
+}

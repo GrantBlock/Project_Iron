@@ -1,0 +1,16 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Paint now or later?",
+      "options": [],
+      "line": 6
+    },
+    {
+      "id": "2",
+      "title": "Which colour?",
+      "options": [],
+      "line": 7
+    }
+  ]
+}

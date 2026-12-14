@@ -1,0 +1,16 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Which fence height do we use?",
+      "options": [],
+      "line": 3
+    },
+    {
+      "id": "2",
+      "title": "Is the post spacing right?",
+      "options": [],
+      "line": 4
+    }
+  ]
+}

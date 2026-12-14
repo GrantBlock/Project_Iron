@@ -1,0 +1,22 @@
+{
+  "issues": [
+    {
+      "id": "1",
+      "title": "Should the bees be moved?",
+      "options": [],
+      "line": 1
+    },
+    {
+      "id": "2",
+      "title": "Need a permit?",
+      "options": [],
+      "line": 4
+    },
+    {
+      "id": "3",
+      "title": "Hive inspection frequency",
+      "options": [],
+      "line": 7
+    }
+  ]
+}
