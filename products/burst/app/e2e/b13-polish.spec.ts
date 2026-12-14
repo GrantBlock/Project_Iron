@@ -86,13 +86,12 @@ for (const view of ["day", "week"] as const) {
     await load(page, `${q}&now=${encodeURIComponent("2027-03-16T12:00:00Z")}`);
     const block = page.locator(`[data-testid="block"][data-run-id="${run!.id}"]`).first();
     await block.scrollIntoViewIfNeeded();
-    const col = page.locator('[data-testid="day-col"][data-date="2027-03-14"]').first();
-    const rowBox = (await col.locator('[data-testid="hour-row"][data-hour="5"]').first().boundingBox())!;
+    const rowBox = (await page.locator('[data-testid="hour-row"][data-hour="5"]').first().boundingBox())!;
     const pxPerHour = rowBox.height;
     const b = (await block.boundingBox())!;
     expect(Math.abs(b.height - (minutes / 60) * pxPerHour), `height ${b.height} vs ${(minutes / 60) * pxPerHour}`).toBeLessThanOrEqual(2);
     // And its top matches its Central start (04:44 CDT) from the hour rows.
-    const row4 = (await col.locator('[data-testid="hour-row"][data-hour="4"]').first().boundingBox())!;
+    const row4 = (await page.locator('[data-testid="hour-row"][data-hour="4"]').first().boundingBox())!;
     expect(Math.abs(b.y - (row4.y + (44 / 60) * pxPerHour))).toBeLessThanOrEqual(2);
   });
 }
