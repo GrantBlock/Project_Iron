@@ -7,6 +7,7 @@ import { createClient, ApiError } from "./client";
 import { resolveConfig } from "./config";
 import { addDays, isDate, localOf, mondayOf, weekLabel, windowOf } from "./time";
 import { parseStart } from "../shell/url";
+import { dayBlocks, defaultState, rangeOf, weekBlocks, snapshot, type ShellState } from "../shell/store";
 
 const run = (p: Partial<Run> & { id: string }): Run => ({
   agentId: "a", deviceId: "d", status: "succeeded", trigger: "schedule", logRef: "log", outputs: [], scope: "shared", ...p,
@@ -64,6 +65,28 @@ describe("blocks", () => {
     const x = blocks.find((b) => b.id === "x")!;
     expect([x.date, x.minute, x.minutes]).toEqual(["2026-12-16", 4 * 60 + 44, 60]);
     expect(countByStatus(blocks)).toEqual({ succeeded: 2 });
+  });
+
+  it("r2: a Sunday 23:30 to Monday 00:30 Central run viewed on Monday is continued in Day and Week, not counted", () => {
+    const sun = run({ id: "sun", startedAt: "2026-12-14T05:30:00Z", endedAt: "2026-12-14T06:30:00Z" });
+    const base = defaultState("light", "2026-12-16T15:00:00.000Z", true);
+    for (const view of ["day", "week"] as const) {
+      const s0: ShellState = { ...base, view, date: "2026-12-14", week: "2026-12-14" };
+      const loaded = rangeOf(s0);
+      expect(loaded.first).toBe("2026-12-13");
+      const s: ShellState = { ...s0, data: { ...s0.data, status: "ready", schedules: [sched], loaded, runs: [sun], occurrences: [] } };
+      const blocks = view === "day" ? dayBlocks(s) : weekBlocks(s);
+      expect(blocks.map((b) => [b.id, b.date, b.minute, b.minutes, !!b.cont])).toEqual([["sun", "2026-12-14", 0, 30, true]]);
+      expect(snapshot(s).blocks).toEqual({});
+    }
+  });
+
+  it("r2: a block longer than 24 hours is continued on every shown day it covers", () => {
+    const items = mergeAll([], [run({ id: "long", startedAt: "2026-12-14T18:00:00Z", endedAt: "2026-12-17T08:00:00Z" })], "2026-12-18T00:00:00Z");
+    const b = buildBlocks(items, [sched], ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"], Date.parse("2026-12-18T00:00:00Z"));
+    expect(b.map((x) => [x.date, x.minute, x.minutes, !!x.cont])).toEqual([
+      ["2026-12-14", 12 * 60, 12 * 60, false], ["2026-12-15", 0, 1440, true], ["2026-12-16", 0, 1440, true], ["2026-12-17", 0, 120, true],
+    ]);
   });
 
   it("a running run reaches at least now; no end falls back to the expected duration", () => {

@@ -64,7 +64,7 @@ export function buildBlocks(
   schedules: Schedule[],
   dates: string[],
   nowMs: number,
-  opts: { minMinutes?: number; tz?: string } = {},
+  opts: { minMinutes?: number; tz?: string; layout?: boolean } = {},
 ): Block[] {
   const tz = opts.tz ?? VIEW_TZ;
   const minMin = opts.minMinutes ?? 0;
@@ -74,34 +74,22 @@ export function buildBlocks(
   for (const i of items) {
     const { start, end } = spanOf(i, sch, nowMs);
     const { date, minute } = localOf(start, tz);
-    if (!shown.has(date)) continue;
-    const dayEnd = startOfDay(addDays(date, 1), tz);
-    const minutes = Math.max(0, (Math.min(end, dayEnd) - start) / MIN);
-    const next = addDays(date, 1);
-    if (end > dayEnd && shown.has(next)) {
-      const nextEnd = startOfDay(addDays(next, 1), tz);
-      out.push({
-        id: idOf(i), run: isRun(i) ? i : null, status: i.status, agentId: i.agentId, deviceId: i.deviceId, scheduleId: i.scheduleId,
-        start, end, date: next, minute: 0, minutes: (Math.min(end, nextEnd) - dayEnd) / MIN, lane: 0, lanes: 1, cont: true,
-      });
+    const base = { id: idOf(i), run: isRun(i) ? i : null, status: i.status, agentId: i.agentId, deviceId: i.deviceId, scheduleId: i.scheduleId, start, end };
+    if (shown.has(date)) {
+      const dayEnd = startOfDay(addDays(date, 1), tz);
+      out.push({ ...base, date, minute, minutes: Math.max(0, (Math.min(end, dayEnd) - start) / MIN), lane: 0, lanes: 1 });
     }
-    out.push({
-      id: idOf(i),
-      run: isRun(i) ? i : null,
-      status: i.status,
-      agentId: i.agentId,
-      deviceId: i.deviceId,
-      scheduleId: i.scheduleId,
-      start,
-      end,
-      date,
-      minute,
-      minutes,
-      lane: 0,
-      lanes: 1,
-    });
+    // B05 r2: continue the block on every shown day after its start day that it still covers (also > 24 h, and
+    // also when the start day itself is not shown, e.g. a Sunday-night run viewed on Monday).
+    for (const d of dates) {
+      if (d <= date) continue;
+      const from = startOfDay(d, tz);
+      if (end <= from) continue;
+      const to = startOfDay(addDays(d, 1), tz);
+      out.push({ ...base, date: d, minute: 0, minutes: (Math.min(end, to) - from) / MIN, lane: 0, lanes: 1, cont: true });
+    }
   }
-  for (const d of dates) layoutSideBySide(out.filter((b) => b.date === d), minMin);
+  if (opts.layout !== false) for (const d of dates) layoutSideBySide(out.filter((b) => b.date === d), minMin);
   return out;
 }
 

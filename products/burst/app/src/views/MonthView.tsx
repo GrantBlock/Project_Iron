@@ -5,7 +5,7 @@
 import type { KeyboardEvent } from "react";
 import { blocksByDate } from "../data/blocks";
 import { clockLabel, dateWords, localOf, monthGrid } from "../data/time";
-import { blocksOf, type ShellState, type Store } from "../shell/store";
+import { blocksOf, viewPatch, type ShellState, type Store } from "../shell/store";
 import { STATUS_WORD } from "./columns";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -17,11 +17,11 @@ const COUNT_MARK: [string, string][] = [
 
 export function MonthView({ s, store }: { s: ShellState; store: Store }) {
   const dates = monthGrid(s.date);
-  const byDate = blocksByDate(blocksOf(s, dates));
+  const byDate = blocksByDate(blocksOf(s, dates, { layout: false }));
   const agents = new Map(s.data.agents.map((a) => [a.id, a]));
   const month = s.date.slice(0, 7);
   const today = localOf(Date.parse(s.now)).date;
-  const open = (date: string) => store.set({ view: "day", date, week: dates.length ? weekOf(dates, date) : s.week });
+  const open = (date: string) => store.set({ ...viewPatch({ ...s, date }, "day"), date });
   const key = (date: string) => (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -44,7 +44,7 @@ export function MonthView({ s, store }: { s: ShellState; store: Store }) {
           const cls = `month-cell${d.slice(0, 7) !== month ? " other" : ""}${d === today ? " today" : ""}`;
           return (
             <div key={d} className={cls} data-testid="month-cell" data-date={d} role="button" tabIndex={0}
-              aria-label={`Open ${d}`} onClick={() => open(d)} onKeyDown={key(d)}>
+              aria-label={cellLabel(d, counts)} onClick={() => open(d)} onKeyDown={key(d)}>
               <div className="month-top">
                 <b className="month-day">{Number(dateWords(d).day)}</b>
                 <span className="month-counts">
@@ -74,5 +74,9 @@ export function MonthView({ s, store }: { s: ShellState; store: Store }) {
   );
 }
 
-/** The Monday of date's row in the grid. */
-const weekOf = (dates: string[], date: string): string => dates[Math.floor(dates.indexOf(date) / 7) * 7] ?? date;
+/** Cell label for screen readers: long date, then the counts, e.g. "Open Mon Dec 14, 2 succeeded, 1 failed". */
+function cellLabel(date: string, counts: Map<string, number>): string {
+  const w = dateWords(date);
+  const parts = COUNT_MARK.filter(([st]) => counts.has(st)).map(([st]) => `${counts.get(st)} ${STATUS_WORD[st] ?? st}`);
+  return [`Open ${w.weekday} ${w.month} ${Number(w.day)}`, ...parts].join(", ");
+}

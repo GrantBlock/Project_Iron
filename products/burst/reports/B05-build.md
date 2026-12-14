@@ -26,3 +26,10 @@ Changes outside the new view files: `App.tsx` (imports, `move`/`rangeLabel`, vie
 ## Questions for Grant
 1. ISSUES 15 (A): Week → Day opens today when it is in the shown week, else Monday; Month counts include the grey days of the neighbouring months. Keep?
 2. Lanes in Week: every day shows all lanes of the week (empty ones too) so lanes line up across days. Keep, or only the lanes of that day?
+
+## Round 2 (Hrongar, review r1 fixes)
+
+- Must-fix 1: `rangeOf` now loads one extra local day before the range for Day (`[date-1, date]`) and Week (`[Mon-1, Sun]`); `loaded` matches what was fetched. `buildBlocks` continues a block on every shown day after its start day that it covers, also when the start day is not shown, so a Sunday 23:30 to Monday 00:30 Central run shows `block-continued` on Monday in Day and Week. Continuations stay uncounted.
+- Unit test: that Sunday-night run viewed on Monday, Day and Week, counts `{}`; plus a block longer than 24 h continued on every day.
+- Nits: Month cell `aria-label` is the long date plus counts ("Open Mon Dec 14, 2 succeeded, 1 failed"); redundant `weekOf` dropped (uses `viewPatch`); blocks longer than 24 h continue across every day; Month skips side-by-side layout (`layout: false`); Day loads only its day plus the day before.
+- Checks: `pnpm test` 147 passed, `pnpm lint` clean, `pnpm build` ok (dev-token check ok), `pnpm e2e` 35 passed (ports 4335/1435), `xvfb-run -a pnpm e2e:electron` 1 passed. Lydia's tests untouched.

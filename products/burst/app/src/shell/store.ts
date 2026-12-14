@@ -32,7 +32,7 @@ export interface ShellState {
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 
-/** What the data layer has loaded. `runs` and `occurrences` are for `window` (a week's local dates). */
+/** What the data layer has loaded. `runs` and `occurrences` are for the local dates `loaded` (`rangeOf`). */
 export interface DataState {
   status: LoadStatus;
   error: string | null;
@@ -69,13 +69,17 @@ export const defaultState = (theme: ThemeLook = "light", now: string = new Date(
 export const HOUR_PX = 48;
 export const MIN_BLOCK_PX = 8;
 
-/** B05: the local dates the view needs loaded: the month grid (Month) or the week (Day and Week). */
+/**
+ * B05: the local dates the view needs loaded: the month grid (Month), the week (Week) or the day (Day). Day and Week
+ * also load the day before, so a run crossing midnight into the first shown day is continued from 00:00 (r1 must-fix).
+ */
 export function rangeOf(s: Pick<ShellState, "view" | "week" | "date">): { first: string; last: string } {
   if (s.view === "month") {
     const g = monthGrid(s.date);
     return { first: g[0], last: g[g.length - 1] };
   }
-  return { first: s.week, last: addDays(s.week, 6) };
+  if (s.view === "day") return { first: addDays(s.date, -1), last: s.date };
+  return { first: addDays(s.week, -1), last: addDays(s.week, 6) };
 }
 
 /** True when the loaded data covers every one of dates. */
@@ -84,15 +88,15 @@ export const covers = (d: DataState, dates: string[]): boolean =>
 
 const blockCache = new WeakMap<DataState, Map<string, Block[]>>();
 /** The blocks of the given dates (memoised on the data object, dates and clock); [] until those dates are loaded. */
-export function blocksOf(s: ShellState, dates: string[]): Block[] {
+export function blocksOf(s: ShellState, dates: string[], opts: { layout?: boolean } = {}): Block[] {
   if (!covers(s.data, dates)) return [];
-  const key = `${dates.join(",")}|${s.now}`;
+  const key = `${dates.join(",")}|${s.now}|${opts.layout !== false}`;
   let cache = blockCache.get(s.data);
   if (!cache) blockCache.set(s.data, (cache = new Map()));
   const hit = cache.get(key);
   if (hit) return hit;
   const items = mergeAll(s.data.occurrences, s.data.runs, s.now);
-  const blocks = buildBlocks(items, s.data.schedules, dates, Date.parse(s.now), { minMinutes: (MIN_BLOCK_PX / HOUR_PX) * 60 });
+  const blocks = buildBlocks(items, s.data.schedules, dates, Date.parse(s.now), { minMinutes: (MIN_BLOCK_PX / HOUR_PX) * 60, layout: opts.layout });
   if (cache.size > 16) cache.clear();
   cache.set(key, blocks);
   return blocks;
@@ -101,12 +105,8 @@ export function blocksOf(s: ShellState, dates: string[]): Block[] {
 /** The blocks of the shown week, used by the Week view and the hook alike. */
 export const weekBlocks = (s: ShellState): Block[] => blocksOf(s, weekDates(s.week));
 
-/** B05: the Day view's blocks: the day's own blocks plus the continuation of blocks crossing in from the day before. */
-export function dayBlocks(s: ShellState): Block[] {
-  const prev = addDays(s.date, -1);
-  const dates = covers(s.data, [prev]) ? [prev, s.date] : [s.date];
-  return blocksOf(s, dates).filter((b) => b.date === s.date);
-}
+/** B05: the Day view's blocks: the day's own blocks plus the continuation of blocks crossing in from earlier days. */
+export const dayBlocks = (s: ShellState): Block[] => blocksOf(s, [s.date]);
 
 /** B05: switching view keeps one anchor: Day/Month from Week take `now`'s date when in the shown week (A), else its Monday. */
 export function viewPatch(s: ShellState, view: View): Partial<ShellState> {
@@ -170,7 +170,7 @@ export function snapshot(s: ShellState): BurstHookState {
     columns: { left: s.columns.left, right: s.columns.right },
     week: { start: s.week },
     date: s.date,
-    blocks: countByStatus(s.view === "day" ? dayBlocks(s) : s.view === "month" ? blocksOf(s, monthGrid(s.date)) : weekBlocks(s)),
+    blocks: countByStatus(s.view === "day" ? dayBlocks(s) : s.view === "month" ? blocksOf(s, monthGrid(s.date), { layout: false }) : weekBlocks(s)),
     selectedRunId: s.selectedRunId,
   };
 }
