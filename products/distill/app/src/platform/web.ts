@@ -34,4 +34,8 @@ export const web: Platform = {
     resolve: () => notOnWeb("Sync"),
   },
   jolt: { resolveConflict: () => notOnWeb("Jolt's conflict window") },
+  searchCache: {
+    load: async () => notOnWeb("The search cache"),
+    save: async () => notOnWeb("The search cache"),
+  },
 };

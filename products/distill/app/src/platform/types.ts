@@ -68,6 +68,13 @@ export interface PlatformJolt {
   resolveConflict(req: ConflictRequest): Promise<ConflictResolution | null>;
 }
 
+/** T7: the search index cache text, `<userData>/search-index/index.json` (test/T7-CONTRACT.md "The cache"). */
+export interface PlatformSearchCache {
+  /** The file's text as it is, or null when there is none (or the bridge has no cache). */
+  load(): Promise<string | null>;
+  save(text: string): Promise<void>;
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -88,4 +95,6 @@ export interface Platform {
   sync: PlatformSync;
   /** T8. */
   jolt: PlatformJolt;
+  /** T7. Web: both members reject "not available on web". */
+  searchCache: PlatformSearchCache;
 }

@@ -35,6 +35,8 @@ export interface DistillBridge {
   };
   /** T8: the real Jolt (through the Netting Agent, later) or a test's fake; absent => the in-app window. */
   jolt?: { resolveConflict(req: ConflictRequest): Promise<unknown> };
+  /** T7: Electron's preload; absent on the browser tests' fake bridges (no cache: the index is built from the files). */
+  searchCache?: { load(): Promise<unknown>; save(text: string): Promise<unknown> };
 }
 
 declare global {
@@ -132,6 +134,16 @@ export const desktop: Platform = {
       const j = typeof window !== "undefined" ? window.distill?.jolt : undefined;
       if (j && typeof j.resolveConflict === "function") return joltAnswer.parse(await j.resolveConflict(req));
       return joltAnswer.parse(await askInAppWindow(req));
+    },
+  },
+  searchCache: {
+    load: async () => {
+      const c = bridge().searchCache;
+      return c ? z.string().nullable().parse(await c.load()) : null;
+    },
+    save: async (text) => {
+      const c = bridge().searchCache;
+      if (c) await c.save(z.string().parse(text));
     },
   },
   onFlushRequest: (flush) => {

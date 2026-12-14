@@ -13,6 +13,7 @@ import { StoreError, type Store, type Watcher } from "../store/types";
 import { createSyncEngine, type DrainStep, type SyncEngine } from "../sync/engine";
 import { conflictResolution, type SyncSnapshot } from "../sync/types";
 import { hostname } from "node:os";
+import { join } from "node:path";
 
 type Fs = typeof import("node:fs");
 type Reply = { ok: true; value: unknown } | { ok: false; error: string };
@@ -252,6 +253,33 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   });
   handle("distill:sync:conflict", z.tuple([lib, relPath]), ([l, p]) => sync.conflict(l, p));
   handle("distill:sync:resolve", z.tuple([lib, relPath, conflictResolution]), ([l, p, r]) => sync.resolve(l, p, r));
+
+  // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
+  // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a
+  // rename); the renderer builds the index and judges the text (version, damage).
+  const cacheDir = join(deps.settingsDir, "search-index");
+  const cacheFile = join(cacheDir, "index.json");
+  let cacheSeq = 0;
+  handle("distill:search-cache:load", z.tuple([]), async () => {
+    try {
+      return await fs.promises.readFile(cacheFile, "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw e;
+    }
+  });
+  handle("distill:search-cache:save", z.tuple([z.string().max(512 * 1024 * 1024)]), async ([text]) => {
+    await fs.promises.mkdir(cacheDir, { recursive: true });
+    const tmp = join(cacheDir, `.index-${process.pid}-${++cacheSeq}.tmp`);
+    try {
+      await fs.promises.writeFile(tmp, text, "utf8");
+      await fs.promises.rename(tmp, cacheFile);
+    } catch (e) {
+      await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
+      throw e;
+    }
+    return null;
+  });
 
   return {
     closeAll() {
