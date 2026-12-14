@@ -6,6 +6,8 @@ import { settingsSchema } from "../settings/schema";
 import type { LibraryRecord, LibraryView, Platform, PlatformInfo, StoreEntry, StoreWatchEvent, StoreWriteResult, TrashItem } from "./types";
 import { conflictRequest, conflictResolution, resolveResult, syncSnapshot, type ConflictRequest, type ConflictResolution } from "../sync/types";
 import { askInAppWindow } from "./jolt";
+import { fragSessionInfo, hostClip, hostFragSession, integrationStatus, isFlagged, joltPick, pickRequest } from "../integrations/schema";
+import type { Clip, FragSession, IntegrationStatus } from "./types";
 
 export interface DistillBridge {
   info(): Promise<PlatformInfo>;
@@ -47,6 +49,14 @@ export interface DistillBridge {
     remove(id: string): Promise<unknown>;
     rename(id: string, name: string): Promise<unknown>;
     pick(): Promise<unknown>;
+  };
+  /** T9: Electron's preload and the T9 browser fake; absent on the older fake bridges and the web build. */
+  integrations?: {
+    status(): Promise<unknown>;
+    jolt: { pick(req: { types: string[] }): Promise<unknown>; reveal(req: { library: string; path: string }): Promise<unknown> };
+    apps: { open(req: { app: "collide"; library: string; path: string }): Promise<unknown> };
+    clips(limit: number): Promise<unknown>;
+    frag: { sessions(): Promise<unknown>; session(id: string): Promise<unknown> };
   };
 }
 
@@ -108,6 +118,49 @@ const scrubbed = (e: unknown, key: string | null | undefined): Error => {
   const m = e instanceof Error ? e.message : String(e);
   return new Error(key ? m.split(key).join("[key]") : m);
 };
+// T9: the integrations member. Every reply is checked; a clip flagged secret never gets past here (A, defence in depth).
+const integrationsOf = () => {
+  const i = typeof window !== "undefined" ? window.distill?.integrations : undefined;
+  if (!i) throw new Error("Jolt, Collide and Frag are not available in this window (no Netting integrations)");
+  return i;
+};
+const fromBase64 = (b64: string): Uint8Array => {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+const clipList = z.array(z.unknown());
+function toClips(reply: unknown): Clip[] {
+  const out: Clip[] = [];
+  for (const raw of clipList.parse(reply)) {
+    if (isFlagged(raw)) continue;
+    const c = hostClip.parse(raw);
+    const clip: Clip = { id: c.id, kind: c.kind, app: c.app, device: c.device, createdAt: c.createdAt };
+    if (c.text !== undefined) clip.text = c.text;
+    if (c.mime !== undefined) clip.mime = c.mime;
+    if (c.kind === "image") clip.bytes = fromBase64(c.dataBase64!);
+    out.push(clip);
+  }
+  return out;
+}
+function toSession(reply: unknown): FragSession {
+  const s = hostFragSession.parse(reply);
+  return {
+    id: s.id,
+    title: s.title,
+    startedAt: s.startedAt,
+    ...(s.endedAt !== undefined ? { endedAt: s.endedAt } : {}),
+    device: s.device,
+    summary: s.summary,
+    shots: s.shots.map((x) => ({ id: x.id, name: x.name, mime: x.mime, bytes: fromBase64(x.dataBase64) })),
+  };
+}
+const revealArg = z.object({ library: z.string().min(1), path: z.string() });
+const openArg = z.object({ app: z.literal("collide"), library: z.string().min(1), path: z.string().min(1) });
+const clipLimit = z.number().int().min(1).max(500);
+const fragId = z.string().min(1).max(200);
+
 const watchEvent = z.object({ type: z.enum(["create", "change", "delete"]), path: z.string() });
 
 export const desktop: Platform = {
@@ -219,6 +272,41 @@ export const desktop: Platform = {
       return libraryRecord.parse(await adminOf().rename(i, n));
     },
     pick: async () => z.string().nullable().parse(await adminOf().pick()),
+  },
+  integrations: {
+    status: async (): Promise<IntegrationStatus> => {
+      try {
+        const i = typeof window !== "undefined" ? window.distill?.integrations : undefined;
+        if (!i) return { agent: false, host: false };
+        const r = integrationStatus.safeParse(await i.status());
+        return r.success ? { agent: r.data.agent, host: r.data.host } : { agent: false, host: false };
+      } catch {
+        return { agent: false, host: false };
+      }
+    },
+    jolt: {
+      pick: async (req) => {
+        const { types } = pickRequest.parse(req);
+        const p = joltPick.nullable().parse(await integrationsOf().jolt.pick({ types }));
+        return p === null ? null : { scope: p.scope, path: p.path, name: p.name, ...(p.device !== undefined ? { device: p.device } : {}) };
+      },
+      reveal: async (req) => {
+        const { library, path } = revealArg.parse(req);
+        await integrationsOf().jolt.reveal({ library, path });
+      },
+    },
+    apps: {
+      open: async (req) => {
+        const { library, path } = openArg.parse(req);
+        // One way (O12): the answer is not read.
+        await integrationsOf().apps.open({ app: "collide", library, path });
+      },
+    },
+    clips: async (limit = 50) => toClips(await integrationsOf().clips(clipLimit.parse(limit))),
+    frag: {
+      sessions: async () => z.array(fragSessionInfo).parse(await integrationsOf().frag.sessions()).map((s) => ({ ...s })),
+      session: async (id) => toSession(await integrationsOf().frag.session(fragId.parse(id))),
+    },
   },
   onFlushRequest: (flush) => {
     const b = bridge();

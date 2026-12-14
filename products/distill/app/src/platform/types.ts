@@ -95,6 +95,41 @@ export interface PlatformLibraryAdmin {
   pick(): Promise<string | null>;
 }
 
+/** T9 (test/T9-CONTRACT.md "The platform"): which integration backends answer now. */
+export interface IntegrationStatus { agent: boolean; host: boolean }
+/** T9: a file chosen in Jolt's picker; `path` is the Jolt path after the scheme (no "..", no "\\", not empty). */
+export interface JoltPick { scope: "local" | "shared"; path: string; name: string; device?: string }
+/** T9: a Jolt clip; never carries `secret` (flagged clips are dropped before the page sees them). */
+export interface Clip {
+  id: string;
+  kind: "text" | "markdown" | "code" | "image";
+  /** The clip's text, or an image clip's caption. */
+  text?: string;
+  mime?: string;
+  /** Image clips only. */
+  bytes?: Uint8Array;
+  app: string;
+  device: string;
+  createdAt: string;
+}
+export interface FragSessionInfo { id: string; title: string; startedAt: string; endedAt?: string; device: string; shots: number }
+export interface FragSession { id: string; title: string; startedAt: string; endedAt?: string; device: string; summary: string; shots: { id: string; name: string; mime: string; bytes: Uint8Array }[] }
+/** T9: Jolt and Collide through the Netting Agent, clips and Frag through the Netting core (main process). */
+export interface PlatformIntegrations {
+  /** Never throws: no bridge member, a rejection or a wrong shape is { agent: false, host: false }. */
+  status(): Promise<IntegrationStatus>;
+  jolt: {
+    /** null = Jolt's window closed with no choice. */
+    pick(req: { types: string[] }): Promise<JoltPick | null>;
+    reveal(req: { library: string; path: string }): Promise<void>;
+  };
+  /** One way (O12): resolves undefined whatever the bridge answers. */
+  apps: { open(req: { app: "collide"; library: string; path: string }): Promise<void> };
+  /** Default limit 50; flagged secrets dropped here as well (A). */
+  clips(limit?: number): Promise<Clip[]>;
+  frag: { sessions(): Promise<FragSessionInfo[]>; session(id: string): Promise<FragSession> };
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -121,4 +156,6 @@ export interface Platform {
   settings: PlatformSettings;
   /** T14. Web: every member rejects "not available on web". */
   libraryAdmin: PlatformLibraryAdmin;
+  /** T9. Web: status() answers { agent: false, host: false }, every other member rejects "not available on web". */
+  integrations: PlatformIntegrations;
 }

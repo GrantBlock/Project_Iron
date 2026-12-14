@@ -49,4 +49,11 @@ export const web: Platform = {
     rename: async () => notOnWeb("Library settings"),
     pick: async () => notOnWeb("Library settings"),
   },
+  integrations: {
+    status: async () => ({ agent: false, host: false }),
+    jolt: { pick: async () => notOnWeb("Jolt"), reveal: async () => notOnWeb("Jolt") },
+    apps: { open: async () => notOnWeb("Send to Collide") },
+    clips: async () => notOnWeb("Jolt clips"),
+    frag: { sessions: async () => notOnWeb("Frag"), session: async () => notOnWeb("Frag") },
+  },
 };
