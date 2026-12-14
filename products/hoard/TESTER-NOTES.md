@@ -37,6 +37,13 @@ Cloud: lint, build, 223 Vitest, 109 e2e (1 skipped by design) pass against the f
 - [ ] Revoke the phone in the dashboard; the next action in Hoard returns to Pair
 - [ ] Settings > Forget this phone asks first, then returns to Pair
 
+### H4 (retest, Lydia)
+Cloud: lint, build, 245 Vitest, 169 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Turn a PC off: Home shows it offline (grey) within 5 s while the app is open; turn it on and it goes gold again
+- [ ] On mobile data (DERP relay): the computer shows amber "relayed"
+- [ ] Airplane mode, then open Hoard: Home shows the cached computers with "Offline · as of [time]"
+- [ ] Tap a computer: detail shows status, last seen, direct or relayed, and its apps with versions
+
 ### H5 (retest, Lydia)
 Cloud: lint, build, 251 Vitest, 209 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
 - [ ] Upload an iPhone (HEIC) photo in Jolt: the row shows "Location not removed (HEIC)" (the location is kept, ISSUES 19)
@@ -45,3 +52,4 @@ Cloud: lint, build, 251 Vitest, 209 e2e (1 skipped by design) pass against the f
 - [ ] Jolt Files: open a PDF and a photo in 2 taps or fewer; the PDF opens in the viewer or by Open/Download
 - [ ] Clipboard: copy a clip from a PC and paste it in a phone app; a masked clip shows only "Masked clip"
 - [ ] Share out a file and a photo from the preview to another phone app
+

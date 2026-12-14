@@ -67,9 +67,10 @@ export async function pairViaUi(page: Page, payload: string, name = PHONE_NAME):
 }
 
 /** Fresh fake state, a fresh code, the app opened and paired. Lands on Home with the status dot Online. */
-export async function openPaired(page: Page, opts: { name?: string; path?: string } = {}) {
+export async function openPaired(page: Page, opts: { name?: string; path?: string; reset?: boolean } = {}) {
   const request = page.request;
-  await resetFake(request);
+  // reset: false keeps fake data a spec set up before pairing (its beforeEach resets) — Planner, ISSUES 16.
+  if (opts.reset !== false) await resetFake(request);
   const minted = await mintCode(request);
   await openApp(page, opts.path);
   await expect(page.getByTestId("screen-pair")).toBeVisible();

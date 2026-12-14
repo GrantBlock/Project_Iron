@@ -5,6 +5,8 @@ import { nextId } from "../state.mjs";
 import { ensureFolders } from "./joltFake.mjs";
 import { publicFile, sendPage } from "./lists.mjs";
 
+/** Largest `recent` the fake accepts (matches SharedQuery in netting-api). */
+const RECENT_MAX = 50;
 const now = () => new Date().toISOString();
 /** A clip as the list sends it: the fake-only full `body` stays behind (GET /jolt/clips/{id} sends it). */
 const publicClip = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== "body"));
@@ -24,6 +26,15 @@ export const joltRoutes = [
     method: "GET",
     path: "/api/v1/jolt/shared",
     handle: (a) => {
+      // H4: ?recent=N -> the N newest files of the whole tree (folders excluded), newest first by modifiedAt.
+      const recent = a.url.searchParams.get("recent");
+      if (recent !== null) {
+        const n = Number(recent);
+        if (!Number.isInteger(n) || n < 1 || n > RECENT_MAX) throw httpError(400, "bad_request", `recent must be 1..${RECENT_MAX}`);
+        const files = a.state.files.filter((f) => f.kind === "file").sort((x, y) => y.modifiedAt.localeCompare(x.modifiedAt));
+        sendPage(a, files.slice(0, n).map(publicFile));
+        return;
+      }
       const path = (a.url.searchParams.get("path") || "/Shared").replace(/\/+$/, "") || "/";
       const q = (a.url.searchParams.get("q") ?? "").trim().toLowerCase();
       const list = q
