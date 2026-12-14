@@ -95,3 +95,10 @@ Tests: `core/test/files/{crud,writes,trash,uploads,quota-admin,security}.test.ts
 - **Export stub:** `POST /files/{id}/export { target, purpose }` -> 501 or 2xx `{ status: "stub" }` (A); unknown id 404; body without `target` and `purpose` 400.
 - **Not tested here:** thumbnails (`/files/{id}/thumb`), `.assets/` moves (`withAssets`), real export renderers, the Storage tab, mirror failure handling on the host, 5,000-file listing performance (NT14), the Agent's conflict window and Hoard's conflict copy (apps).
 - **(A) items:** all marked above, plus: `If-Match` is the bare version number; `currentVersion`, `missing`, `sha_mismatch`, `missing_parts`, `quota_exceeded`, `stale` and `missing_if_match` are the code/field names; `sourceApp` comes from the POST body.
+
+## NT06 r2 (Lydia; review r1 B1, B2; Hrongar implements, never edits these tests)
+
+Tests: `core/test/files/r2.test.ts`.
+
+- **NT06 r2 B1:** every download (`GET /files/{id}` full and Range, after PUT and version restore, uploaded files, by-path bytes if served) sends `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` (A). `Content-Disposition: attachment` for every type not on the inline allowlist (A: `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `application/pdf`, `text/plain`), so `.html`, `.svg`, `.xml`, `.js`, unknown extensions are never inline. An uploaded `.html`/`.svg` is never served inline as `text/html` or `image/svg+xml`.
+- **NT06 r2 B2:** `core.maintenance.run()` removes uploads still `open` 24 h (A) after creation (fake clock; at 24 h - 1 ms they stay): the upload is gone (part PUT and complete give 404/410/409) and its part bytes are freed (dataDir size drops). Declared size of open uploads is reserved against the user's quota at `POST /uploads` (413 `quota_exceeded` if it does not fit; per user; freed on expiry). Max **20** open uploads per user (A): the 21st `POST /uploads` is **429**; other users unaffected; expiry frees slots.
