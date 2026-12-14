@@ -161,7 +161,9 @@ def test_default_model_list_names_the_three_models_and_holds_no_weights():
     import pathlib
     import netting_speech
     from netting_speech.install import MODELS
-    assert {m.name for m in MODELS} == {"parakeet-tdt-0.6b-v3", "kokoro-82m", "silero"}
+    names = [m.name for m in MODELS]
+    assert {"parakeet-tdt-0.6b-v3", "kokoro-82m", "silero"} <= set(names)  # V3 r2 adds kokoro-82m/{config,voices,g2p} entries
+    assert len(names) == len(set(names))
     for m in MODELS:
         assert m.url.startswith("https://") and len(m.sha256) == 64 and int(m.sha256, 16) >= 0
     big = [p for p in pathlib.Path(netting_speech.__file__).parent.rglob("*") if p.is_file() and p.stat().st_size > 1_000_000]
