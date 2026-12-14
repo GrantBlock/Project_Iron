@@ -317,7 +317,7 @@ Draft (not yet approved by Grant, ISSUES 6). The H13 tests are the definition of
 
 ## Fake controls (JSON POST/GET, not logged, cleared by `/__fake/reset`; the Coder builds them in `app/fake/`)
 - `POST /__fake/distill { installed: boolean }` -> `{ ok: true }`. Default after reset: `installed: true`.
-- Installed: `GET /hoard/distill/` (and `/hoard/distill`, with or without `index.html`) answers 200 HTML containing `<h1 id="distill-marker">Distill fake build</h1>`; it is a plain page of its own (no Hoard shell, no SPA fallback). Not installed: every GET under `/hoard/distill/` answers **404** (never the Hoard `index.html` fallback). Both are served before the `/hoard/` static and SPA fallback.
+- Installed: `GET /hoard/distill/` (and `/hoard/distill/index.html`) answers 200 HTML; `/hoard/distill` without the slash is Hoard's own route and gets the SPA (Planner, ISSUES 41) containing `<h1 id="distill-marker">Distill fake build</h1>`; it is a plain page of its own (no Hoard shell, no SPA fallback). Not installed: every GET under `/hoard/distill/` answers **404** (never the Hoard `index.html` fallback). Both are served before the `/hoard/` static and SPA fallback.
 - `GET /__fake/distill-log` -> `{ requests: [{ n, method, url, status, headers }] }` of every request under `/hoard/distill/` (headers lower-case, as received; cleared by reset).
 
 ## Tests (counts at hand-over)
