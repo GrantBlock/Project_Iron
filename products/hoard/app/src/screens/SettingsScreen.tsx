@@ -1,8 +1,9 @@
 // S5 Settings, minimal (H3): server and device name, Forget this phone (asks first), cache size and Clear, theme,
-// About and licenses (AGPLv3 + commercial, (A) until OPEN-10 is decided). The photo-metadata rule row is H5's.
+// About and licenses (AGPLv3 + commercial, (A) until OPEN-10 is decided), and the photo rule (H5, OPEN-9 A).
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon } from "../components/Icon";
+import { forgetListings } from "../jolt/files";
 import { cacheBytes, clearCache, formatBytes, wipe } from "../pairing/session";
 import type { ThemeChoice } from "../shell/useTheme";
 
@@ -76,11 +77,21 @@ export function SettingsScreen({
           className="settings__button"
           data-testid="cache-clear"
           onClick={() => {
+            forgetListings();
             void clearCache().finally(refresh);
           }}
         >
           Clear cache
         </button>
+      </div>
+
+      <div className="settings__group">
+        <div className="settings__row">
+          <span className="settings__label">Photos</span>
+          <span className="settings__value" data-testid="settings-photo-rule">
+            Location removed before upload; date, camera and orientation kept
+          </span>
+        </div>
       </div>
 
       <div className="settings__group">

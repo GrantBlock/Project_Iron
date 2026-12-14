@@ -132,6 +132,9 @@ export const FileChanged = z.object({ id: Id, path: z.string(), etag: z.string()
 export const FileSaved = z.object({ id: Id, etag: z.string() });
 export const FileCreate = z.object({ folder: z.string(), name: z.string().min(1), uploadId: Id.optional(), body: z.string().optional() });
 export const ClipCreate = z.object({ type: z.literal("text"), body: z.string() });
+/** GET /jolt/clips/{id} (A, H5 review r1): the full text of a clip, for Copy. A masked clip is refused (403). */
+export const ClipText = z.object({ id: Id, body: z.string() });
+export type ClipText = z.infer<typeof ClipText>;
 export const NoteCreate = z.object({ body: z.string(), uploadIds: z.array(Id).optional() });
 export const MessageCreate = NoteCreate;
 export const FragThread = z.object({ session: FragSession, items: z.array(FragItem) });

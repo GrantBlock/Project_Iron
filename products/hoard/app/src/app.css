@@ -1380,3 +1380,21 @@ a {
   font-size: 1rem;
   cursor: pointer;
 }
+
+.composer__attachment-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.composer__attachment-note {
+  font-size: 0.625rem;
+  color: var(--text-muted);
+}
+
+.composer__error {
+  margin: 0;
+  padding-left: 8px;
+  color: var(--status-down);
+  font-size: 0.8125rem;
+}

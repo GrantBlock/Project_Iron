@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { photoError, preparePhoto, type PreparedPhoto } from "../frag/photos";
 import { Icon } from "./Icon";
 
 export type ComposerMode = "ask" | "note";
 
-type Picked = { file: File; url: string | null };
+type Picked = { file: File; url: string | null; prepared: PreparedPhoto };
 
 const thumb = (f: File) => {
   try {
@@ -25,13 +26,14 @@ export type ComposerProps = {
   onMode: (m: ComposerMode) => void;
   /** No target session: nothing can be sent. */
   disabled?: boolean;
-  onSend: (text: string, files: File[], mode: ComposerMode) => void;
+  onSend: (text: string, photos: PreparedPhoto[], mode: ComposerMode) => void;
 };
 
 /** The light island, shared by Home and the Frag thread (H6): Ask / Note switch, text, Add photo, Send. */
 export function MobileComposer({ context, mode, askAvailable, onMode, disabled = false, onSend }: ComposerProps) {
   const [draft, setDraft] = useState("");
   const [photos, setPhotos] = useState<Picked[]>([]);
+  const [pickError, setPickError] = useState<string | null>(null);
   const inputId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const live = useRef(photos);
@@ -42,17 +44,29 @@ export function MobileComposer({ context, mode, askAvailable, onMode, disabled =
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!canSend) return;
-    const files = photos.map((p) => p.file);
+    const files = photos.map((p) => p.prepared);
     photos.forEach(drop);
     setPhotos([]);
     setDraft("");
+    setPickError(null);
     if (fileRef.current) fileRef.current.value = "";
     onSend(draft.trim(), files, mode);
   };
-  const pick = (list: FileList | null) => {
-    const added = [...(list ?? [])].map((file) => ({ file, url: thumb(file) }));
-    if (added.length) setPhotos((cur) => [...cur, ...added]);
+  // Each photo is cleaned (location removed, H5) when picked, so its notice shows before it is sent.
+  const pick = async (list: FileList | null) => {
+    const files = [...(list ?? [])];
     if (fileRef.current) fileRef.current.value = "";
+    const added: Picked[] = [];
+    let error: string | null = null;
+    for (const file of files) {
+      try {
+        added.push({ file, url: thumb(file), prepared: await preparePhoto(file) });
+      } catch (e) {
+        error = photoError(e);
+      }
+    }
+    setPickError(error);
+    if (added.length) setPhotos((cur) => [...cur, ...added]);
   };
   const remove = (i: number) =>
     setPhotos((cur) => {
@@ -71,7 +85,12 @@ export function MobileComposer({ context, mode, askAvailable, onMode, disabled =
           {photos.map((p, i) => (
             <li key={p.url ?? `${p.file.name}-${i}`} className="composer__attachment" data-testid="composer-attachment">
               {p.url ? <img src={p.url} alt="" className="composer__thumb" /> : null}
-              <span className="composer__attachment-name">{p.file.name || "Photo"}</span>
+              <span className="composer__attachment-text">
+                <span className="composer__attachment-name">{p.file.name || "Photo"}</span>
+                <span className="composer__attachment-note" data-testid="composer-attachment-note">
+                  {p.prepared.note}
+                </span>
+              </span>
               <button
                 type="button"
                 className="composer__attachment-remove"
@@ -84,6 +103,11 @@ export function MobileComposer({ context, mode, askAvailable, onMode, disabled =
             </li>
           ))}
         </ul>
+      ) : null}
+      {pickError ? (
+        <p className="composer__error" role="alert" data-testid="composer-photo-error">
+          {pickError}
+        </p>
       ) : null}
       <form className="composer__island" onSubmit={submit}>
         <div className="composer__modes" role="group" aria-label="Composer mode">
@@ -118,7 +142,7 @@ export function MobileComposer({ context, mode, askAvailable, onMode, disabled =
           tabIndex={-1}
           aria-hidden="true"
           data-testid="composer-photo-input"
-          onChange={(e) => pick(e.target.files)}
+          onChange={(e) => void pick(e.target.files)}
         />
         <button type="button" className="composer__icon-button" data-testid="composer-add-photo" aria-label="Add photo" onClick={() => fileRef.current?.click()}>
           <Icon name="camera" size={22} strokeWidth={1.8} />

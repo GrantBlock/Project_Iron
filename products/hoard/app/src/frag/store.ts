@@ -12,7 +12,7 @@ import { FragItem, FragThread, type FragSession } from "@hoard/netting-api";
 import { forgetUpload, isTransient, uploadFile, type Client, type NotePayload, type Settled, type StreamState } from "@hoard/netting-client";
 import { appStorage, getClient } from "../client";
 import { session as pairing } from "../pairing/session";
-import { preparePhoto } from "./photos";
+import type { PreparedPhoto } from "./photos";
 
 export type FragMode = "ask" | "note";
 export const K_LAST = "frag/last";
@@ -298,7 +298,7 @@ export function hostBack() {
 }
 
 /** Send from a composer (thread or Home): a Note through the outbox, or an Ask straight to Netting. */
-export async function send(sessionId: string, mode: FragMode, text: string, files: File[]): Promise<void> {
+export async function send(sessionId: string, mode: FragMode, text: string, prepared: PreparedPhoto[]): Promise<void> {
   const r = run;
   if (!r) return;
   remember(sessionId);
@@ -309,7 +309,7 @@ export async function send(sessionId: string, mode: FragMode, text: string, file
     sessionId,
     kind: mode === "note" ? "note" : "message",
     body,
-    photos: files.map((f) => f.name || "photo"),
+    photos: prepared.map((p) => p.input.name),
     fromDevice: deviceLabel(),
     createdAt: new Date().toISOString(),
     state: "pending",
@@ -317,7 +317,7 @@ export async function send(sessionId: string, mode: FragMode, text: string, file
   set({ locals: [...data.locals, local] });
   const fail = () => run === r && set({ locals: data.locals.map((l) => (l.key === key ? { ...l, state: "failed" } : l)) });
   try {
-    const photos = await Promise.all(files.map(preparePhoto));
+    const photos = prepared.map((p) => p.input);
     if (mode === "note") {
       await r.client.outbox.enqueue("note", { sessionId, body, photos }, { idempotencyKey: key });
       return;
