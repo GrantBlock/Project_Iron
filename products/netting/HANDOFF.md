@@ -1,6 +1,6 @@
 # Netting — Run 1 Starting Handoff (planning, ready for the queue)
 
-Updated 2026-12-14 by Irileth (Planner): **Run 1a built** (NT01–NT16, see "Run 1a result" below). Earlier: 2026-12-12 by the plan chat (Grant). Brief: `SPEC.md` (this folder). **Grant answered every conflict (C1–C28) and open decision (N1–N26) with "use defaults"** *(Grant 2026-12-12)*; the answers are in `SPEC.md` §9. **Board approved** with those answers. Queue slot: `docs/run-queue.md` item 6, unchanged *(Grant 2026-12-12: do not change the queue order)*. The run cuts `tickets/NT01.md`–`NT16.md` and `V1.md`–`V9.md`, `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
+Updated 2026-12-14 by Irileth (Planner): **Run 1a built** (NT01–NT16) and **Run 1b built** (V1–V9); see "Run 1a result" and "Run 1b result" below. Earlier: 2026-12-12 by the plan chat (Grant). Brief: `SPEC.md` (this folder). **Grant answered every conflict (C1–C28) and open decision (N1–N26) with "use defaults"** *(Grant 2026-12-12)*; the answers are in `SPEC.md` §9. **Board approved** with those answers. Queue slot: `docs/run-queue.md` item 6, unchanged *(Grant 2026-12-12: do not change the queue order)*. The run cuts `tickets/NT01.md`–`NT16.md` and `V1.md`–`V9.md`, `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
 
 ## Goal
 
@@ -178,6 +178,14 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 2. Run 1b V1–V9.
 3. Follow-ups from the reviews (`TESTER-NOTES.md` "Known follow-ups", ISSUES rows marked Open).
 
+## Run 1b result (2026-12-14, V9)
+
+- **Board:** V1–V8 Done, V9 this handoff. Every task: Lydia's tests first → Hrongar's build → Farengar's review (V2–V7 took 2 rounds; V1 and V8 PASS in 1 and 2) → Lydia's retest; squash-merged into `netting/run`. Details in `PROGRESS.md`, `reports/V*-build.md`, `reviews/V*-review-*.md`.
+- **What exists:** Python speech service `speech/` (loopback only; Parakeet, Silero, Kokoro, Pipecat behind adapters with fakes; one GPU queue with TTS first, aging and cancel tokens; ffmpeg with a protocol whitelist and caps; model download with fail-closed checksums); core voice in `core/src/voice/` (status proxy, transcription jobs + `transcript.done`, issue extraction + Answers writer, live sessions relay, talk-through agent with explicit-yes writes, Frag `.jolt` records and resume after a dropped call or restart); Hoard contract `docs/VOICE-CLIENT.md` + voice schemas in `@netting/api` + scripted client.
+- **Tests:** 1806 Vitest + 16 `it.todo`, 283 pytest (`pnpm test:speech`, venv `~/.venvs/netting-speech`), build green. No flakes in three runs after the events-test hardening.
+- **Acceptance NA10 (`VOICE.md` criteria 1–8):** met against fakes and fake clocks in the cloud; real-model, GPU, WebRTC and phone checks are in `TESTER-NOTES.md` "Run 1b (voice)".
+- **Before the host check:** real model checksums (ISSUES 43 placeholders), the speech service's `ai`-scope token issued at host setup (install step to add), and the NA1 `.deb` precondition (core and speech programs in the package).
+
 ## Run setup (filled when the queue starts it)
 
 - **Parked 2026-12-14 (session 1; superseded — resumed ~9:00 AM, Run 1a finished, see "Run 1a result")** at the 5-hour usage limit (Opus coders stopped about 6:10 AM Central); this close-out ran at about 9:00 AM after a worker restart, so no task work after 7:00 AM. **On `netting/run`:** NT01–NT07, NT09, NT13 (748 tests, build green). **Review passed, waiting for the squash:** NT10, NT14, NT15 (their branches). **Open:** NT08 (r2 tests in, fix not started), NT11 and NT12 (tests in, partial WIP builds, unreviewed), NT16, then Run 1b V1–V9. **Resume:** squash NT10, NT14, NT15 into `netting/run` (conflicts only in `ISSUES.md`/`TEST-CONTRACT.md`: keep both, renumber), then NT08 r2, NT11, NT12, NT16. Two local stashes on the old container (an aborted NT04 squash, an unfinished NT10 squash) hold nothing that isn't on the branches.
@@ -204,6 +212,8 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 - The host `.deb` doesn't yet ship the core and speech programs; NT16 makes that a precondition of the NA1 host check.
 - NT08: append-only violations are 409 `append_only`; items 64 KiB, session body 5 MB; no inline images (images go through `/files`) (31).
 - NT11: the one-time VNC password is returned once to the requesting client (`vncPassword` in `POST /remote/sessions`), never logged or stored in plain; all remote and port targets are tailnet-only (37–40). Alternative: core does the VNC login itself.
+- V7: `summary.md` is built deterministically; a new AI action `voice.summary` is Draft (not yet approved by Grant) (ISSUES 54). A dropped call's audio is kept as a second asset (`audio-2.opus`) (A).
+- V6: deferred issues are written only in the final Answers write (A); the agent writes only after an explicit yes.
 - V5: an issue's short `label` is the file's own id (Q3, O2, N12, #4) when present, else "Issue N"; the full text is `question` (Planner A, reviewer's suggestion).
 - V4: the speech service calls core's AI router with its own `ai`-scope device token, created at host setup (install step to add, A); real WebRTC (Pipecat SmallWebRTC) is a host check.
 - V3: the one fixed voice is Kokoro "af_heart" (A).

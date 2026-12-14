@@ -88,3 +88,50 @@ The cloud used fakes for Headscale, nvidia-smi, Windows Credential Manager, libs
 - D2 launcher button, icons and active bars skipped; D4 Add device is a code only (no QR or CA profile); D5 first-run and D7 conflict window absent; D8 This PC and Remote are placeholders; tray lacks this PC's name; `amber` unused; pairing body hard-codes `[pc-1]` and `windows`; Playwright and reference screenshots for NA13 not in the suite; `app/test/desktop-app.test.tsx` lacks the SPDX header.
 
 **Not tested at all in the cloud:** the real UltraVNC, x11vnc and wayvnc binaries; NA9 per-app suites exist but real-core runs by each app wait for their change runs; NA10 is Run 1b.
+
+## Run 1b (voice): real-hardware checks (Grant; NA10, VOICE.md success criteria 1-8)
+Lydia (V9). The cloud used fakes for models, GPU, ffmpeg media, Pipecat/WebRTC, Kokoro, the tailnet and the speech `ai` token. Placeholders: `[netting-host]`, `[phone]`, `[pc-1]`, `[hoard-url]`, `[placeholder]` hashes. Boxx = RTX A4000. Target figures marked (A) are VOICE.md assumptions. Never paste keys or real transcripts into the repo or chat.
+
+**Setup first (V1, V4; ISSUES 43)**
+- [ ] Models: run the speech installer on the Boxx; Parakeet, Kokoro and the VAD model download. The three sha256 in `MODELS` are `[placeholder]` `000...0`: it must refuse them. Pin the real hashes (ISSUES 43), re-run: checksums match; flip one byte of a model file, re-run: `ChecksumError`, nothing replaced. Tell Lydia/Hrongar the real hashes and the config key for `httpSpeech` in `main.ts` (still unwired). Models live outside `speech/.venv` (ISSUES 44).
+- [ ] Align `install/host/systemd/netting-speech.service` (runs `node .../speech/main.js --bind 127.0.0.1:3810`) with the real `python -m netting_speech` on 8765 (V1 review nit 4); `systemctl status netting-speech` is green on the hub Services tab.
+- [ ] `ai`-scope token: at host setup issue a device/app token with scope `ai` for the speech service (V4 review). Without it `CoreLlm` fails: a reply turn gives 503. With it, one turn works and `journalctl -u netting-core` holds ids only, no prompt or reply text. Revoke it: the next turn fails cleanly.
+
+**Speech on the GPU (V1-V3; criteria 2, 7)**
+- [ ] `nvidia-smi` shows Parakeet and Kokoro resident on the A4000, idle VRAM sane.
+- [ ] Parakeet: a 60 s clip transcribes with timed segments; note real-time factor. `POST /tts` first audio chunk under 300 ms (A) over 20 runs (record median and worst). Transcription running in the background does not stall TTS beyond that (TTS has priority over BATCH; no aging, V3 review).
+- [ ] ffmpeg: real `.m4a` (phone voice memo) and `.webm` (browser recording) transcribe; `.wav`, `.mp3`, `.ogg`, `.flac` too. A file renamed to the wrong extension is refused (forced demuxer, V2 r2 B1). A 500 MB+ upload gets 413 before the body is read.
+- [ ] Kokoro offline (criterion 8; V3 r1 blocker): unplug or firewall the Boxx WAN, restart speech, synthesize: it works. Meanwhile run `sudo tcpdump -ni any 'not (host [netting-host] or net 100.64.0.0/10 or net 127.0.0.0/8)'` and `ss -tnp | grep -v 127.0.0.1` during a full talk-through: no outbound packet from the speech process (no HF or misaki fetch).
+
+**Hoard to Boxx over the tailnet (V4, V8; criteria 1-3, 5)**
+- [ ] Real Pipecat SmallWebRTC from Hoard on `[phone]` (tailnet, private CA trusted, no browser certificate warning) and from `[pc-1]`: Talk through on an issues file; the first open issue is spoken within 3 s (A).
+- [ ] Push to talk: hold, speak, release; confirm aloud ("O6: Merge. Correct?"); "no" writes nothing. Call mode: the reply starts under 1.5 s (A) after you finish a sentence (stopwatch or recording, 10 turns, note median); interrupt mid-sentence: audio stops under 300 ms (A). Switch modes mid-call both ways.
+- [ ] Answers: an `## Answers` section appears at the end of the same file; the pasted text above is byte-identical (diff against a copy); Distill and `[pc-1]` show it within 5 s (criterion 4).
+- [ ] Dropped call: on cellular, start a call, answer two issues, switch the phone to airplane mode for 30 s, then back on. The confirmed answers are in the file; `resumeFrom` resumes at the next open issue, not the start (criterion 5). Close Hoard mid-call: same.
+- [ ] Wrong cases: a second user cannot reach your session (404); a scope-less device gets 403; end a session twice (204 both).
+
+**Record and Frag (V7; criterion 6)**
+- [ ] After End, a `.jolt` Frag session appears in Shared: audio, timed transcript, summary, decided/deferred/flagged. Open it in Frag on a PC (`[pc-1]`); audio plays, transcript timing lines up. A resumed call updates the same record (one `.jolt`, not two). A failed record never blocks End.
+
+**Distill T16 (V2; criterion 7)**
+- [ ] In Distill, send a recording for transcription: timed transcript file returns. Turn the sender's network off mid-job; the job finishes and the transcript lands anyway. Restart core during a job: it becomes failed and can be re-sent (jobs are in memory, A).
+
+**Leak check (criterion 8)**
+- [ ] `ss`/`tcpdump` on the Boxx during a full session shows traffic only to the configured AI service (text for the LLM step, O10) and the tailnet. No audio or transcript leaves.
+
+## Known follow-ups (1b): nits left open (not blocking)
+**Speech (V1-V3)**
+- `download` fetches the whole file before it fails on a placeholder hash; refuse earlier and stream (V1). `localhost` bind trusts the resolver; use 127.0.0.1. TOCTOU between `_target` and `os.replace` (root-owned dir only).
+- Core `httpSpeech` has no AbortSignal or response cap (V1). `main.ts` wiring and config key wait on ISSUES 43.
+- Idempotency-Key map and core jobs are unbounded and in memory (V2). `_media_file` symlink resolve (V2 N2).
+- `POST /tts`: unbounded `request.body()` before the 2000-char check, no cancel on client drop, `torch.inference_mode()` missing, WAV built in memory, `FakeTts.stream` signature drift (V3 r1/r2). BATCH has no aging; a long transcription is one queue item that blocks TTS. A running render cannot be cancelled (barge-in relies on V4's own stop).
+**Session and pipeline (V4)**
+- Core `sessions` map never pruned and sessions never answered never time out; both services leak a never-ended session (V4 nits 1, 2). `end()` swallows transport close errors; push to talk `stop` during a reply can run two turns; pcm format assumed 16 kHz mono; e2e CoreLlm assertion is weak (`or "doors" in`).
+**Issues and agent (V5, V6)**
+- A trailing `# Answers` (non-`##`) gets a second section appended (V5). User text after a trailing `## Answers` is replaced by design. Duplicate `n`: last wins. Size check after full read. A bare `Q7: Why?` line is not an issue.
+- Non-412 store failure returns "down" after one attempt although the contract says 2 (V6 N1: align one). First `/turn` text is ignored. Call-mode notes are uncapped. Hand-edited answers are overwritten by a rewrite. Call mode has no route feeding speech into `turn()` (host wiring). No timer retry of a failed end (only a later `/end`; V7 flushes on resume).
+**Client (V8)**
+- `start()` leaves an orphan server session if `createAnswer` throws (Hoard H12 must end it). `V8-build.md` cites ISSUES 45/46; rows are 47/48. `PendingWrite.issueId` type vs `currentIssueId` string. openapi 503 only on start; doc wording. 
+**Tests to fix (Lydia/ISSUES 41, 42, 45, 47, 48, 49, 50)** are tracked in `ISSUES.md`; check they are closed before the host run.
+
+**Cloud suite runs (V9)**: Lydia ran `pnpm test` x3 on V6 + V7 r1 (1800 passed, 16 todo) and `pnpm test:speech` x3 (278 passed), no flake. After V7 r2 the merged `netting/run` has 1806 Vitest + 16 todo and 283 pytest, all green (Planner, V9 review r1 correction).
