@@ -36,6 +36,13 @@ Sources for every row: `START.md` (D10, D15, D17, D34, R14, "Run 2 adds"), `prod
 - **Apache Guacamole for RDP** (START.md) is left out; it stays a later option.
 - **Netting naming:** Shatter's host on 3600 stays until Netting core exists (Hoard OPEN-3). The real Netting host replaces it in a later run.
 
+## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
+
+- **This list (S1–S11): on hold.** Item 5 in `docs/run-queue.md` stays not ready.
+- **S5 (clipboard to Jolt):** run it in Run 2, not after Netting core.
+- **S8 (UltraVNC):** add the Settings field for the `ultravnc.ini` path; Grant still provides the file or its path.
+- **D15:** dropped from Shatter; Hoard takes over phone access.
+
 ## Questions for Grant
 
 1. Approve this list once your feedback is in S9, or change it in the feedback chat.

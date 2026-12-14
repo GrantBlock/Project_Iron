@@ -76,6 +76,12 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 - **Windows checks:** Grant tests this week (`TESTER-NOTES.md`).
 - **Still open:** demo installer user-data folder (ISSUES 26); other unmerged `claude/*` branches (ISSUES 1).
 
+## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
+
+- **Demo installer folder (ISSUES 26):** separate "Jolt Demo" user-data folder (next-run ticket T12).
+- **Flame icons:** open (Grant asked what they are; explained in chat).
+- **Picker:** Grant will redline it, but asked what the picker is; open until he confirms after the explanation in chat.
+
 ## Next step
 
 Grant: review the draft pull request `jolt/run` → `development`, answer the (A) list above, try the Windows checks. Next queue item: Distill Run 1 (`docs/run-queue.md`, item 4a).
