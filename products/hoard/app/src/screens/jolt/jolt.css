@@ -709,3 +709,224 @@
   font-weight: 600;
   color: var(--status-relayed);
 }
+
+/* ---- New .md prompt (H8) ---- */
+
+.new-md {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-raised);
+}
+
+.new-md__label {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.new-md__input {
+  min-height: var(--touch);
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-app);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.new-md__hint,
+.new-md__error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.new-md__error {
+  color: var(--text);
+}
+
+.new-md__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* ---- S2b Markdown editor (H8): design/screens/Markdown.dc.html ---- */
+
+.md-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.md-editor__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.md-editor__back {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text);
+}
+
+.md-editor__names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.md-editor__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-editor__meta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.md-editor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.md-editor__tabs {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.md-editor__save {
+  min-width: var(--touch);
+  min-height: 48px;
+  padding: 3px 18px 0;
+  border: none;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.md-editor__save:disabled {
+  background: var(--surface-raised-2);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.md-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.md-banner--warn {
+  border-color: rgba(214, 178, 94, 0.4);
+  background: var(--accent-soft);
+}
+
+.md-banner__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.md-banner__reload {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 3px 12px 0;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.md-editor__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.md-editor__edit[hidden] {
+  display: none;
+}
+
+.md-editor__tools {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(var(--touch), 1fr));
+  gap: 6px;
+}
+
+.md-editor__tool {
+  min-height: var(--touch);
+  border: none;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.md-editor__text {
+  width: 100%;
+  min-width: 0;
+  height: max(10rem, calc(100dvh - 26rem));
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  resize: none;
+}
+
+.md-editor__preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

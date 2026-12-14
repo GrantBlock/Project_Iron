@@ -3,8 +3,10 @@
 // flush() is one in-order pass that stops at the first transient failure; start() is the replay loop with backoff.
 // Review r1 (Planner): an item the server refuses for good (a 4xx other than 401/403/408/425/429) is marked
 // `rejected` (kept in storage with its code, counted in `rejectedCount`, skipped so the queue moves on); a 412 is
-// rejected with `conflict: true` until H8 maps it to the conflict copy (A). Every answer is zod-checked: a 2xx
-// without the expected shape counts as a transient failure and is retried.
+// rejected with `conflict: true`, except an md-save that knows its folder and name (H8): its 412 becomes the conflict
+// copy `<base> (phone conflict).md` next to the file (POST /jolt/files, key `<key>:conflict`), nothing overwritten,
+// and the item is done. Every answer is zod-checked: a 2xx without the expected shape counts as a transient failure
+// and is retried.
 import { Clip, Device, FileEntry, FileSaved, FragItem } from "@hoard/netting-api";
 import { backoffDelay } from "./backoff";
 import type { Core } from "./core";
@@ -15,7 +17,8 @@ import { forgetUpload, runUpload } from "./upload";
 export type OutboxKind = "note" | "upload" | "md-save" | "clip" | "rename";
 export type NotePayload = { sessionId: string; body: string; uploadIds?: string[] };
 export type ClipPayload = { type: "text"; body: string };
-export type MdSavePayload = { fileId: string; body: string; etag: string };
+/** `folder` and `name` (H8) let a 412 become the conflict copy; without them a 412 is rejected with `conflict: true`. */
+export type MdSavePayload = { fileId: string; body: string; etag: string; folder?: string; name?: string };
 /** PATCH /me { name } (Draft, ISSUES 14). */
 export type RenamePayload = { name: string };
 export type UploadPayload = { name: string; mime: string; data: Uint8Array; folder?: string };
@@ -32,9 +35,16 @@ export type OutboxItem = {
   /** Set when rejected: the server's error code, and whether it was a stale-version conflict (412). */
   rejected?: { status: number; code: string; conflict: boolean };
 };
+/** What happened to an item that left the queue (or was rejected): `result` is the server's answer (FileSaved for an
+ *  md-save, the conflict copy's FileEntry for `conflict`). */
+export type OutboxSettled = { item: OutboxItem; outcome: "sent" | "conflict" | "rejected"; result?: unknown };
 export type FlushResult = { sent: number; remaining: number; blocked: null | "network" | "auth" };
 
 const PREFIX = "outbox/";
+
+/** The name of a phone conflict copy (SPEC "Offline" conflicts): "notes.md" -> "notes (phone conflict).md". */
+export const conflictCopyName = (name: string) => `${name.replace(/\.(md|markdown)$/i, "")} (phone conflict).md`;
+const copyTarget = (p: MdSavePayload) => typeof p.folder === "string" && !!p.folder && typeof p.name === "string" && !!p.name;
 const pad = (n: number) => String(n).padStart(12, "0");
 type Record_ = { seq: number; item: OutboxItem };
 
@@ -45,6 +55,7 @@ export class Outbox {
   private count = 0;
   private rejectedN = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly settledListeners = new Set<(s: OutboxSettled) => void>();
   private inFlight: Promise<FlushResult> | null = null;
   private sending: string | null = null;
   // replay loop
@@ -73,6 +84,22 @@ export class Outbox {
   onChange(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** Called when an item is sent, turned into a conflict copy, or rejected (H8 shows the result for the open file). */
+  onSettled(fn: (s: OutboxSettled) => void): () => void {
+    this.settledListeners.add(fn);
+    return () => this.settledListeners.delete(fn);
+  }
+
+  private settle(s: OutboxSettled) {
+    for (const fn of [...this.settledListeners]) {
+      try {
+        fn(s);
+      } catch {
+        // ignore listener errors
+      }
+    }
   }
 
   private setCount(n: number, rejected = this.rejectedN) {
@@ -162,8 +189,17 @@ export class Outbox {
       // Another client may have sent and removed it meanwhile.
       if ((await this.storage.get(row.key)) === undefined) continue;
       this.sending = row.item.id;
+      let result: unknown;
+      let outcome: "sent" | "conflict" = "sent";
       try {
-        await this.send(row.item);
+        try {
+          result = await this.send(row.item);
+        } catch (e) {
+          // H8: a stale md-save becomes the conflict copy beside the file (the original is untouched).
+          if (!isConflict(e) || row.item.kind !== "md-save" || !copyTarget(row.item.payload as MdSavePayload)) throw e;
+          result = await this.conflictCopy(row.item);
+          outcome = "conflict";
+        }
       } catch (e) {
         this.sending = null;
         if (isAuthError(e)) return { sent, remaining: await remaining(), blocked: "auth" };
@@ -171,8 +207,10 @@ export class Outbox {
         if (isPermanent(e)) {
           const err = e as NettingError;
           const rejected = { status: err.status, code: String(err.code), conflict: err.status === 412 };
-          await this.storage.set(row.key, { seq: row.seq, item: { ...item, state: "rejected", rejected } });
+          const next: OutboxItem = { ...item, state: "rejected", rejected };
+          await this.storage.set(row.key, { seq: row.seq, item: next });
           await this.load();
+          this.settle({ item: { ...next }, outcome: "rejected" });
           continue;
         }
         await this.storage.set(row.key, { seq: row.seq, item });
@@ -183,11 +221,26 @@ export class Outbox {
       if (row.item.kind === "upload") await forgetUpload(this.storage, row.item.idempotencyKey);
       sent++;
       this.setCount(Math.max(0, this.count - 1));
+      this.settle({ item: { ...row.item }, outcome, result });
     }
     return { sent, remaining: await remaining(), blocked: null };
   }
 
-  private async send(item: OutboxItem): Promise<void> {
+  /** POST /jolt/files { folder, name: "<base> (phone conflict).md", body } with the phone's text (idempotent: a
+   *  replay after a lost answer gets the same copy, never a second one). */
+  private conflictCopy(item: OutboxItem): Promise<FileEntry> {
+    const p = item.payload as MdSavePayload;
+    return this.core.request({
+      method: "POST",
+      path: "/jolt/files",
+      body: { folder: p.folder, name: conflictCopyName(p.name!), body: p.body },
+      idempotencyKey: `${item.idempotencyKey}:conflict`,
+      retries: 0,
+      schema: FileEntry,
+    });
+  }
+
+  private async send(item: OutboxItem): Promise<unknown> {
     const key = item.idempotencyKey;
     const core = this.core;
     switch (item.kind) {
@@ -215,7 +268,7 @@ export class Outbox {
       }
       case "md-save": {
         const p = item.payload as MdSavePayload;
-        await core.request({
+        return await core.request({
           method: "PUT",
           path: `/jolt/files/${encodeURIComponent(p.fileId)}`,
           body: p.body,
@@ -224,7 +277,6 @@ export class Outbox {
           retries: 0,
           schema: FileSaved,
         });
-        return;
       }
       case "upload": {
         const p = item.payload as UploadPayload;
@@ -250,6 +302,13 @@ export class Outbox {
   start(): void {
     this.started = true;
     this.kick();
+  }
+
+  /** Try now (Netting answers again): ends a backoff sleep and flushes at once. */
+  wake(): void {
+    if (!this.started) return;
+    this.stop();
+    this.start();
   }
 
   stop(): void {
@@ -311,6 +370,8 @@ export class Outbox {
     this.loopRun = run;
   }
 }
+
+const isConflict = (e: unknown) => (e as { status?: number } | null)?.status === 412;
 
 /** A 4xx the server will not change its mind about (not auth, not 408/425/429). bad_response (a 2xx with the wrong
  *  shape, e.g. a captive portal page) and network errors are transient. */

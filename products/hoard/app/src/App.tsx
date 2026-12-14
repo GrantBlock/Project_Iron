@@ -140,6 +140,7 @@ export default function App() {
       // Netting answers (again): confirm what is shown.
       void refreshNodes();
       void refreshRecent();
+      getClient().outbox.wake(); // queued saves and notes go now, not after the backoff sleep (H8)
     }
   }, [s.paired, offline, reachable]);
   const nodeCached = offline || !home.live;

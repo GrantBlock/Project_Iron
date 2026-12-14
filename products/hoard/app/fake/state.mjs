@@ -22,7 +22,7 @@ export function freshRuntime() {
     events: [],
     streams: new Set(),
     eventOverlap: 0,
-    seq: 0,
+    seq: 1000, // H8: past the seed ids (file-1, file-2, ...), so a new "file-N" never takes a seed's id
     /** H3: forced connection state (POST /__fake/connection): online | relayed | no-tailnet | server-down | ca-untrusted. */
     connection: "online",
     /** H3: pairing codes minted by POST /__fake/pairing-code: code -> { expiresAt (ms), used }. */

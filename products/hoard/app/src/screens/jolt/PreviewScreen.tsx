@@ -1,13 +1,13 @@
 // S2a File preview (H5): image, PDF (the browser's own viewer in a frame where it has one, else Open / Download; no
 // pdf.js), Markdown (rendered, raw HTML shown as text), text (textContent). Download, Share out (navigator.share with
-// the file when present, else Download). On .md: Edit (disabled until H8). On images: the "Open in Collide" note.
+// the file when present, else Download). On .md: Edit opens S2b (H8). On images: the "Open in Collide" note.
 // The file is read with the bearer token through the client (LRU body cache); the page only sees blob: URLs.
 import { useEffect, useMemo, useState } from "react";
 import type { FileEntry } from "@hoard/netting-api";
 import { Icon } from "../../components/Icon";
 import { blobType, confirmedView, fileBytes, PREVIEW_MAX_BYTES, sniffImage, viewKind, type ViewKind } from "../../jolt/files";
 import { Markdown } from "../../jolt/markdown";
-import { closePreview } from "../../jolt/store";
+import { closePreview, openEditor } from "../../jolt/store";
 
 type Loaded = { bytes: Uint8Array; url: string; blob: Blob; view: ViewKind };
 
@@ -121,7 +121,7 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
           <span>Share</span>
         </button>
         {named === "markdown" ? (
-          <button type="button" className="jolt-action" data-testid="preview-edit" disabled title="Editing on the phone comes in a later update">
+          <button type="button" className="jolt-action" data-testid="preview-edit" onClick={() => openEditor(file, "preview")}>
             <Icon name="doc" size={18} strokeWidth={2} />
             <span>Edit</span>
           </button>
