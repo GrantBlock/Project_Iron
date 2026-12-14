@@ -146,7 +146,7 @@ export function createCore(opts: CoreOptions): Core {
   createSpeech({ speech, timeoutMs: opts.speechTimeoutMs }).register(app);
   const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs, maxBytes: opts.speechMaxBytes });
   transcribe.register(app);
-  createVoiceSessions({ speech, files }).register(app);
+  createVoiceSessions({ speech, files, ai: aiRouter, clock }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
