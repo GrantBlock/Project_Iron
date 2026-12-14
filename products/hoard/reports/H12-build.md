@@ -19,4 +19,12 @@ ISSUES 52 (screen and history, held opening turns, no Interrupt button: barge-in
 - 53: the offline test opens a never-listed Jolt folder offline; fix proposed and checked with a scratch copy.
 
 ## Test results
-See the commit message / final run for the numbers; filled in below.
+All with `HOARD_FAKE_PORT=4328`.
+- `pnpm build` (tsc + vite): pass. `pnpm test`: 315/315 passed (38 files).
+- `pnpm lint`: 1 error, in the Tester's `e2e/helpers/talk.ts:25` (ISSUES 51); 0 in the app, fake or packages.
+- H12 spec: 20/22 passed; the 2 failures are the offline test (ISSUES 53). With the proposed two-line fix in a scratch copy (deleted after): 2/2 pass.
+- H6 specs (`h6-frag`, `h6r1-coder`): all pass (in the full run).
+- Full e2e: 481 passed, 2 failed (ISSUES 53, both projects), 1 skipped (ref, 360 by design), 23.4 min.
+
+## Left for the Planner
+ISSUES 50 (adopt the voice paths/events into the SPEC tables and Tester checks), 51 (lint line in the helper), 53 (offline test setup).
