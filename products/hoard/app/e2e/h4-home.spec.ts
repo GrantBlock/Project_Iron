@@ -12,7 +12,7 @@ test.afterEach(async ({ request }) => resetFake(request));
 
 /** Paired, on Home, with the seeded computers drawn (so the cache holds them). */
 async function homeReady(page: Page) {
-  await openPaired(page);
+  await openPaired(page, { reset: false });
   await expect(tid(page, "computers-strip")).toBeVisible();
   await expect(chip(page, "pc-1")).toBeVisible();
   await expect(chip(page, "pc-2")).toBeVisible();
@@ -102,7 +102,7 @@ test.describe("Computers strip", () => {
 test.describe("Netting health line", () => {
   test("shows version, disk free and relay from GET /health", async ({ page, request }) => {
     await patchHealth(request, { version: "7.8.9", diskFreeBytes: 53_687_091_200 });
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     const line = tid(page, "netting-health");
     await expect(line).toBeVisible();
     await expect(tid(page, "health-version")).toContainText("7.8.9");
@@ -111,7 +111,7 @@ test.describe("Netting health line", () => {
   });
 
   test("relay reads relayed when the device path is relayed", async ({ page, request }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await setConnection(request, "relayed");
     await checkConnection(page);
     await expect(tid(page, "health-relay")).toContainText(/relayed/i);
@@ -124,7 +124,7 @@ test.describe("Netting health line", () => {
 test.describe("Recent in Shared", () => {
   test("lists at most 5 files, newest first, from GET /jolt/shared?recent=5", async ({ page, request }) => {
     await addRecent(request, [1, 2, 3, 4, 5, 6, 7].map((n) => ({ name: `h4-recent-${n}.md`, modifiedAt: `2030-01-0${n}T10:00:00.000Z`, mime: "text/markdown" })));
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     const items = tid(page, "recent-item");
     await expect(items).toHaveCount(5);
     const texts = await items.allInnerTexts();
@@ -135,7 +135,7 @@ test.describe("Recent in Shared", () => {
   });
 
   test("folders are not listed; with few files it lists what there is", async ({ page }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await expect.poll(() => tid(page, "recent-item").count()).toBeGreaterThan(0);
     expect(await tid(page, "recent-item").count()).toBeLessThanOrEqual(5);
     const texts = (await tid(page, "recent-item").allInnerTexts()).join("\n");
@@ -143,7 +143,7 @@ test.describe("Recent in Shared", () => {
   });
 
   test("a new file shows at the top the next time Home is opened", async ({ page, request }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await addRecent(request, [{ name: "h4-fresh.png", modifiedAt: "2031-05-05T10:00:00.000Z", mime: "image/png" }]);
     await gotoTab(page, "jolt");
     await gotoTab(page, "home");
@@ -265,7 +265,7 @@ test.describe("Computer detail S1a", () => {
   });
 
   test("tapping a chip opens it: status, last seen, path, apps with versions, mobile ports", async ({ page }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await chip(page, "pc-1").click();
     const screen = tid(page, "screen-computer");
     await expect(screen).toBeVisible();
@@ -290,7 +290,7 @@ test.describe("Computer detail S1a", () => {
   test("relayed and offline computers say so; a never-seen computer says never", async ({ page, request }) => {
     await setNode(request, { id: "pc-1", online: true, path: "relayed" });
     await setNode(request, { id: "pc-9", name: "[pc-9]", os: "linux", online: false, path: "direct", lastSeen: null, apps: [] });
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await chip(page, "pc-1").click();
     await expect(tid(page, "computer-status")).toHaveAttribute("data-state", "relayed");
     await expect(tid(page, "computer-path")).toContainText(/relayed/i);
@@ -304,7 +304,7 @@ test.describe("Computer detail S1a", () => {
   });
 
   test("back returns to Home on the Home tab", async ({ page }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await chip(page, "pc-1").click();
     await expect(tid(page, "screen-computer")).toBeVisible();
     await tid(page, "computer-back").click();
@@ -313,7 +313,7 @@ test.describe("Computer detail S1a", () => {
   });
 
   test("the open detail follows the fake within 5 s (status and app version)", async ({ page, request }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await chip(page, "pc-1").click();
     await expect(tid(page, "computer-status")).toHaveAttribute("data-state", "online");
     await setNode(request, { id: "pc-1", online: false, apps: [{ app: "shatter", running: false, version: "2.4.0" }] });
@@ -323,7 +323,7 @@ test.describe("Computer detail S1a", () => {
   });
 
   test("a reload on /hoard/computers/pc-1 stays on the detail", async ({ page }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await openApp(page, "/hoard/computers/pc-1");
     await expect(tid(page, "screen-computer")).toBeVisible();
     await expect(tid(page, "computer-name")).toContainText("[pc-1]");
@@ -331,7 +331,7 @@ test.describe("Computer detail S1a", () => {
   });
 
   test("offline open: the detail draws from the cache with 'as of'", async ({ page, request }) => {
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await chip(page, "pc-1").click();
     await expect(tid(page, "computer-app-shatter")).toContainText("2.3.4");
     await setConnection(request, "server-down");
@@ -343,7 +343,7 @@ test.describe("Computer detail S1a", () => {
 
   test("no horizontal scroll with long names at 200% text size", async ({ page, request }) => {
     await setNode(request, { id: "pc-1", name: "[pc-1] workstation with a very long descriptive name for the shop floor", apps: [{ app: "a-long-application-name-for-wrapping", running: true, version: "10.20.30-beta.40+build.50" }] });
-    await openPaired(page);
+    await openPaired(page, { reset: false });
     await page.addStyleTag({ content: "html { font-size: 200% }" });
     await chip(page, "pc-1").click();
     await expect(tid(page, "screen-computer")).toBeVisible();
