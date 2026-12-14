@@ -17,8 +17,8 @@ export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results",
   timeout: 120_000,
-  // One shared fake Netting: specs reset it in beforeEach, so two workers wipe each other's state mid-test (B08 r3:
-  // b04's reset erased b08's event posted while the socket was down, before the reconnect back-fill read it).
+  // One worker (B07, B08 r3): every spec shares the one fake server, and a spec's POST /__test/reset in another worker
+  // would wipe this spec's recorded calls, or b08's event posted while the socket was down, mid-test.
   workers: 1,
   use: {
     baseURL: appUrl,

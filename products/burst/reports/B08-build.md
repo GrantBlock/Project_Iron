@@ -58,13 +58,13 @@ Merged `origin/burst/run` (B01–B04, B11); one conflict, `app/vitest.config.ts`
 | `pnpm test` | 17 files, 160 tests passed |
 | `pnpm lint` | 0 problems |
 | `pnpm build` | ok (check-no-dev-token ok) |
-| `pnpm e2e` (4338/1438) | 19 passed, 2 failed: both `b08-live.spec.ts` tests, at "post running" (ISSUES 15: spec's `ts` is not a date) |
+| `pnpm e2e` (4338/1438) | 19 passed, 2 failed: both `b08-live.spec.ts` tests, at "post running" (ISSUES 19, was 15: spec's `ts` is not a date) |
 | same 2 tests, `ts` fixed in a throwaway copy | 2 passed |
 | `xvfb-run -a pnpm e2e:electron` | 1 passed |
 
 ## Questions for Grant
-- ISSUES 15: Lydia to fix the `ts` in `e2e/b08-live.spec.ts`.
-- ISSUES 14: is the `x-netting-now` header the right way for the real core to give its clock?
+- ISSUES 19 (was 15): Lydia to fix the `ts` in `e2e/b08-live.spec.ts`.
+- ISSUES 18 (was 14): is the `x-netting-now` header the right way for the real core to give its clock?
 
 ## Round 3 (Hrongar, review r2 + Lydia's retest)
 - **r2 must-fix 1** (`src/data/sync.ts`): `newerRun` ranks statuses planned/queued/missed (0) < running/parked (1) < succeeded/failed/cancelled/skipped (2). A higher rank wins, so a terminal run is never replaced by a non-terminal one; at equal rank the later `endedAt ?? startedAt` wins, a tie or a missing time takes the incoming. `upsertRun` (live and back-fill) and `reload()` (same week: `mergeRuns` of the fetched list against `data.runs`, current runs the list lacks are kept; a different week still replaces) go through it. The fake's `at` is not passed to `onRun` (A: endedAt/startedAt are enough for the fake; the real core may need a version field [burst-port]).

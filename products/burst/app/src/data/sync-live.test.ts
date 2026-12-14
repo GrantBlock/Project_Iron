@@ -22,6 +22,8 @@ function stubClient(serverNow: string | null): Client {
     run: async () => run({ id: "r1" }),
     occurrences: async () => [],
     getText: async () => "",
+    log: async () => [],
+    openInJolt: async () => {}, openInShatter: async () => {}, sendToDistill: async () => {},
   };
 }
 

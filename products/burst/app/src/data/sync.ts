@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Keeps the store's data in step with the shown week (B04): devices, agents and schedules once, then runs and
 // occurrences for the week's local window [Mon 00:00, next Mon 00:00) Central whenever `week` changes. A newer week
-// wins over a slower older answer. `upsertRun` is the entry point for live updates (B08).
+// wins over a slower older answer. B05: the window is the view's range (`rangeOf`: the week, or the month grid).
+// `upsertRun` is the entry point for live updates (B08).
 // B08 part 2: after the first successful load the live channel starts, with `since` = the server clock of that load
 // (`x-netting-now`), so changes between the load and the socket opening are back-filled. Each changed run goes through
-// `upsertRun`; the channel's state is `store.live`.
+// `upsertRun`; the channel's state is `store.live`. Live updates land in `data.runs`, so Day, Week and Month all show them.
 import type { Run } from "../model";
-import type { Store } from "../shell/store";
+import { rangeOf, type Store } from "../shell/store";
 import type { Client } from "./client";
-import { addDays, windowOf } from "./time";
+import { windowOf } from "./time";
 import { connectLive, type LiveClient } from "./live";
 
 export interface Sync {
@@ -58,16 +59,17 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
       return;
     }
     const mine = ++seq;
-    const week = store.get().week;
+    const range = rangeOf(store.get());
     patchData({ status: "loading", error: null });
     try {
-      const w = windowOf(week, addDays(week, 6));
+      const w = windowOf(range.first, range.last);
       const [, got, occurrences] = await Promise.all([loadBase(), client.runsAt(w), client.occurrences(w)]);
       if (mine !== seq) return;
-      // Same week: merge through `newerRun`, so a list taken before a live event cannot put a run back (review r2).
+      // Same range: merge through `newerRun`, so a list taken before a live event cannot put a run back (review r2).
       const cur = store.get().data;
-      const runs = cur.loadedWeek === week ? mergeRuns(cur.runs, got.runs) : got.runs;
-      patchData({ status: "ready", loadedWeek: week, runs, occurrences });
+      const same = cur.loaded !== null && cur.loaded.first === range.first && cur.loaded.last === range.last;
+      const runs = same ? mergeRuns(cur.runs, got.runs) : got.runs;
+      patchData({ status: "ready", loaded: range, runs, occurrences });
       startLive(got.serverNow);
     } catch (e) {
       if (mine !== seq) return;
@@ -75,11 +77,15 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
     }
   }
 
-  let lastWeek = store.get().week;
+  const keyOf = () => {
+    const r = rangeOf(store.get());
+    return `${r.first}|${r.last}`;
+  };
+  let lastKey = keyOf();
   const unsub = store.subscribe(() => {
-    const w = store.get().week;
-    if (w !== lastWeek) {
-      lastWeek = w;
+    const k = keyOf();
+    if (k !== lastKey) {
+      lastKey = k;
       void reload();
     }
   });
