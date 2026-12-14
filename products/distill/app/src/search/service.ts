@@ -10,12 +10,15 @@ import type { Workspace } from "../editor/workspace";
 import type { IndexFeed } from "../index/appIndex";
 import { fileNameFor, parseNote, stampForSave } from "../model";
 import type { LibraryView, Platform } from "../platform/types";
+import { noteStem, unreachableText } from "../sidebar/model";
 import { createSearchIndex, loadSearchIndex, type NoteKey, type QuickHit, type SearchFilters, type SearchHit, type SearchIndex } from "./engine";
 
 /** The Search panel draws at most this many notes (A); the count says how many matched. */
 export const RENDER_LIMIT = 100;
 /** Quick open lists at most this many rows (A). */
 export const QUICK_LIMIT = 20;
+/** While the index is first built, the views hear of new notes at most this often (round 2, A; keys and clicks at once). */
+const BUILD_EMIT_MS = 250;
 /** The cache is written this long after the last change (debounced, A). */
 const SAVE_DEBOUNCE_MS = 2000;
 /** ... and at the latest this long after the first unsaved change. */
@@ -90,6 +93,7 @@ export class SearchService implements IndexFeed {
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private firstUnsaved = 0;
   private pending = false;
+  private soon: ReturnType<typeof setTimeout> | null = null;
   private hasCache = true;
 
   // ---- the panel ------------------------------------------------------------------------------------------------
@@ -97,12 +101,16 @@ export class SearchService implements IndexFeed {
   query = "";
   form: FilterForm = { ...EMPTY_FORM };
   active = 0;
+  /** Round 2: why a result was not opened (its Local library is not reachable); cleared by the next query or open. */
+  searchNotice: string | null = null;
   /** Bumped when the panel's box should take the focus (open, a tag click). */
   focusPanel = 0;
   // ---- the palette ----------------------------------------------------------------------------------------------
   paletteOpen = false;
   quickQuery = "";
   selected = 0;
+  /** Round 2: the same for a Quick open row. */
+  quickNotice: string | null = null;
   private returnFocus: HTMLElement | null = null;
 
   private memo: { key: string; hits: SearchHit[] } | null = null;
@@ -124,11 +132,20 @@ export class SearchService implements IndexFeed {
     this.pending = true;
     queueMicrotask(() => {
       this.pending = false;
-      this.version++;
-      for (const fn of this.listeners) fn();
+      this.emitNow();
     });
   }
+  /**
+   * Round 2 (review r1 should-fix 1): a note the first build adds is told within `BUILD_EMIT_MS`, so a 5,000-note build is a few
+   * dozen renders of the views, not one per note. After the build, as `emit`.
+   */
+  private emitSoon() {
+    if (this.built) return this.emit();
+    this.soon ??= setTimeout(() => this.emitNow(), BUILD_EMIT_MS);
+  }
   private emitNow() {
+    if (this.soon) clearTimeout(this.soon);
+    this.soon = null;
     this.version++;
     for (const fn of this.listeners) fn();
   }
@@ -165,6 +182,8 @@ export class SearchService implements IndexFeed {
   stop(): void {
     if (this.ws.index.feed === this) this.ws.index.feed = null;
     if (this.saveTimer) clearTimeout(this.saveTimer);
+    if (this.soon) clearTimeout(this.soon);
+    this.soon = null;
   }
 
   // ---- the feed (src/index/appIndex.ts) -------------------------------------------------------------------------
@@ -207,7 +226,7 @@ export class SearchService implements IndexFeed {
         this.libs = new Map(o.libraries.map((l) => [l.id, l]));
         // A library no longer in the settings is gone from the index (a cached one too).
         for (const id of this.index.libraryIds()) if (!this.libs.has(id)) this.index.removeLibrary(id);
-        // A note kept under the other scope (a library's scope changed) follows the list.
+        // A note kept under the other scope (a library's scope changed) is healed on its next read (`update` compares scope).
         this.everListed = true;
         break;
       }
@@ -227,7 +246,7 @@ export class SearchService implements IndexFeed {
     this.memo = null;
     this.quickMemo = null;
     if (this.built) this.scheduleSave();
-    this.emit();
+    this.emitSoon();
   }
   private checkBuilt() {
     if (this.built || !this.cacheReady || !this.everListed || !this.ws.index.allLoaded()) return;
@@ -272,6 +291,20 @@ export class SearchService implements IndexFeed {
   /** The libraries filter's options, in list order. */
   libraryChoices(): { id: string; name: string }[] {
     return this.ws.libraries.map((l) => ({ id: l.id, name: l.name }));
+  }
+  /**
+   * Round 2 (review r1 should-fix 3): a note of a Local library whose folder is missing or unreadable. Its notes stay in the
+   * index (flagged `unreachable`); opening one says why instead of opening a tab. Never together with `offline` (Shared only).
+   */
+  unreachable(library: string): boolean {
+    const l = this.ws.libraries.find((x) => x.id === library) ?? this.libs.get(library);
+    return !!l && l.scope === "local" && !l.reachable;
+  }
+  /** The notice for a note `unreachable` says no to, or null when it can be opened. */
+  private refusal(library: string, path: string, title: string): string | null {
+    if (!this.unreachable(library)) return null;
+    const l = this.library(library)!;
+    return unreachableText(l, `“${title || noteStem(path)}” cannot be opened`);
   }
   /** A Shared note whose host cannot be reached (the tree's `offline` flag). */
   offline(library: string): boolean {
@@ -329,6 +362,7 @@ export class SearchService implements IndexFeed {
   // ---- the panel ------------------------------------------------------------------------------------------------
   openPanel() {
     if (!this.panelOpen) this.active = 0;
+    this.searchNotice = null;
     this.panelOpen = true;
     this.paletteOpen = false;
     this.host.expandLeft();
@@ -338,6 +372,7 @@ export class SearchService implements IndexFeed {
   closePanel() {
     if (!this.panelOpen) return;
     this.panelOpen = false;
+    this.searchNotice = null;
     this.emitNow();
   }
   togglePanel() {
@@ -347,6 +382,7 @@ export class SearchService implements IndexFeed {
   setQuery(q: string) {
     this.query = q;
     this.active = 0;
+    this.searchNotice = null;
     this.emitNow();
   }
   setForm(patch: Partial<FilterForm>) {
@@ -375,13 +411,21 @@ export class SearchService implements IndexFeed {
   openActive(newTab: boolean) {
     const h = this.results()[this.active];
     if (!h) return;
+    if (this.refuse(h)) return;
     void this.ws.open(h.library, h.path, undefined, newTab, h.matches[0]?.line);
   }
   openHit(h: SearchHit, line?: number) {
     const i = this.results().indexOf(h);
     if (i >= 0 && i < RENDER_LIMIT) this.active = i;
-    void this.ws.open(h.library, h.path, undefined, false, line);
+    if (!this.refuse(h)) void this.ws.open(h.library, h.path, undefined, false, line);
     this.emitNow();
+  }
+  /** The panel's notice for a hit that cannot be opened; true when it was refused. */
+  private refuse(h: SearchHit): boolean {
+    const why = this.refusal(h.library, h.path, h.title);
+    this.searchNotice = why;
+    if (why) this.emitNow();
+    return why !== null;
   }
 
   // ---- the palette ----------------------------------------------------------------------------------------------
@@ -390,6 +434,7 @@ export class SearchService implements IndexFeed {
     const a = typeof document !== "undefined" ? document.activeElement : null;
     this.returnFocus = a instanceof HTMLElement && a !== document.body ? a : null;
     this.paletteOpen = true;
+    this.quickNotice = null;
     this.quickQuery = "";
     this.selected = 0;
     this.emitNow();
@@ -410,6 +455,7 @@ export class SearchService implements IndexFeed {
   setQuickQuery(q: string) {
     this.quickQuery = q;
     this.selected = 0;
+    this.quickNotice = null;
     this.emitNow();
   }
   /** The rows: the hits, then Create note when offered. */
@@ -428,6 +474,13 @@ export class SearchService implements IndexFeed {
     const q = this.quick();
     const h = q.hits[i];
     if (h) {
+      const why = this.refusal(h.library, h.path, h.title);
+      if (why) {
+        // Not reachable: the palette stays, with the reason, and no tab opens.
+        this.quickNotice = why;
+        this.emitNow();
+        return;
+      }
       this.closePalette(false);
       void this.ws.open(h.library, h.path, undefined, newTab);
       return;

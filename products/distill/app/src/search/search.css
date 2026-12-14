@@ -76,3 +76,8 @@
 .result-snippet { display: block; font-size: var(--fs-snippet); line-height: 1.5; color: var(--search-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result-more { font-size: var(--fs-xs, 12px); color: var(--t4); }
 .result-group .result-path { font: var(--fs-mono-s) var(--font-mono-ui); color: var(--search-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+
+/* Round 2 (review r1 should-fix 3): a note of a Local library that is not reachable, and the notice a click on it gives. */
+.result-group.unreachable .result-title { color: var(--search-muted); }
+.search-notice, .quick-notice { flex: none; margin: 0 var(--space-2) var(--space-1-5); padding: var(--space-1-5) var(--space-2); border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--t1); font-size: var(--fs-snippet); overflow-wrap: anywhere; }
+.quick-notice { margin: var(--space-1-5) var(--space-2) 0; }

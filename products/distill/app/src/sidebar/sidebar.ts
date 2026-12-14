@@ -6,7 +6,7 @@ import type { Workspace } from "../editor/workspace";
 import { renameWithLinks, undoBatch, type BatchResult, type LinkBatch } from "../index/batch";
 import type { LibraryView, Platform, StoreEntry, StoreWatchEvent } from "../platform/types";
 import type { CreateTarget, SearchService } from "../search/service";
-import { baseNameOf, compareItems, dirOf, joinPath, loadMemory, noteStem, pushRecent, rekey, saveMemory, sidebarKey, splitSidebarKey, type SidebarMemory } from "./model";
+import { baseNameOf, compareItems, dirOf, joinPath, loadMemory, noteStem, pushRecent, rekey, saveMemory, sidebarKey, splitSidebarKey, unreachableText, type SidebarMemory } from "./model";
 
 export interface TreeItem {
   name: string;
@@ -497,8 +497,7 @@ export class Sidebar {
     this.ws.newNote({ library: local?.id ?? null, folder: "" });
   }
   private unreachableText(l: LibraryView, what: string): string {
-    const why = l.status === "offline" ? "the Netting host is offline" : l.status === "unauthorized" ? "sign in again to the Netting host" : l.status === "no-host" ? "there is no Netting host" : "it cannot be reached";
-    return `${what}: ${l.name} is not reachable (${why}).`;
+    return unreachableText(l, what);
   }
 
   // ---- context menu --------------------------------------------------------------------------------------------

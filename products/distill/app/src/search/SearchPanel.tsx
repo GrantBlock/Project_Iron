@@ -113,14 +113,21 @@ export function SearchPanel({ search }: { search: SearchService }) {
           </button>
         </div>
       </div>
+      {search.searchNotice && (
+        <p className="search-notice" data-testid="search-notice" role="status" title={search.searchNotice}>
+          {search.searchNotice}
+        </p>
+      )}
       <div className="search-results" data-testid="search-results" ref={list} role="list" aria-label="Results">
         {asked && hits.length === 0 && (
           <div className="search-empty" data-testid="search-empty">
             No notes match. Try a #tag or fewer words.
           </div>
         )}
-        {shown.map((h, i) => (
-          <div key={`${h.library}:${h.path}`} className="result-group" data-testid="result-group" role="listitem" data-library={h.library} data-path={h.path} data-active={i === active ? "true" : "false"}>
+        {shown.map((h, i) => {
+          const unreachable = search.unreachable(h.library);
+          return (
+          <div key={`${h.library}:${h.path}`} className={`result-group${unreachable ? " unreachable" : ""}`} data-testid="result-group" role="listitem" data-library={h.library} data-path={h.path} data-active={i === active ? "true" : "false"} data-unreachable={unreachable ? "true" : undefined}>
             <div className="result-head">
               <button type="button" className="result-title" data-testid="result-title" onClick={() => search.openHit(h)}>
                 <Marked text={h.title} ranges={h.titleRanges} />
@@ -131,6 +138,11 @@ export function SearchPanel({ search }: { search: SearchService }) {
               {search.offline(h.library) && (
                 <span className="flag" data-testid="offline-flag">
                   offline
+                </span>
+              )}
+              {unreachable && (
+                <span className="flag" data-testid="unreachable-flag">
+                  unreachable
                 </span>
               )}
             </div>
@@ -150,7 +162,8 @@ export function SearchPanel({ search }: { search: SearchService }) {
               {search.library(h.library)?.name ?? h.library}/{h.path}
             </span>
           </div>
-        ))}
+          );
+        })}
         {hits.length > RENDER_LIMIT && (
           <div className="search-truncated" data-testid="search-truncated">
             Showing the first {RENDER_LIMIT} of {hits.length} notes. Add a word or a filter to narrow it down.

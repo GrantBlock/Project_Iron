@@ -273,6 +273,23 @@ interface QBest {
   matched: string;
   ranges: Range[];
 }
+/**
+ * `[at, at + n)` in the lower-cased `sl` as a range of the original `s` (review r1 nit 1): a letter whose lower case is longer
+ * (dotted `İ` is `i` + a combining dot) shifts every offset after it.
+ */
+function originalRange(s: string, sl: string, at: number, n: number): Range {
+  if (s.length === sl.length) return [at, at + n];
+  let li = 0;
+  let start = -1;
+  for (let i = 0; i < s.length; ) {
+    const ch = String.fromCodePoint(s.codePointAt(i)!);
+    if (start < 0 && li >= at) start = i;
+    if (li >= at + n) return [start, i];
+    li += ch.toLowerCase().length;
+    i += ch.length;
+  }
+  return [start < 0 ? s.length : start, s.length];
+}
 function strengthOf(sl: string, q: string, qChars: string): { strength: number; at: number } | null {
   if (sl === q) return { strength: 0, at: 0 };
   if (sl.startsWith(q)) return { strength: 1, at: 0 };
@@ -290,7 +307,7 @@ function bestOf(e: Entry, q: string, qChars: string): QBest | null {
     if (!r) return;
     // (A, ISSUES) a path ranks as "contains" at best: the folder part helps find a note, the title is what a person types first.
     const strength = field === "path" ? Math.max(r.strength, 2) : r.strength;
-    const cand: QBest = { strength, field, matched: s, ranges: r.at >= 0 ? [[r.at, r.at + q.length]] : [] };
+    const cand: QBest = { strength, field, matched: s, ranges: r.at >= 0 ? [originalRange(s, sl, r.at, q.length)] : [] };
     if (!best || strength < best.strength || (strength === best.strength && (FIELD_RANK[field] < FIELD_RANK[best.field] || (field === best.field && s.length < best.matched.length)))) best = cand;
   };
   tryOne(e.title, e.titleL, "title");
@@ -430,9 +447,24 @@ class Index implements SearchIndex {
       for (const e of this.entries.values()) if (passes(e, f, tags)) ranked.push({ e, cls: 0, score: 0 });
       ranked.sort((a, b) => cmp(a.e.titleL, b.e.titleL) || cmp(a.e.path, b.e.path) || cmp(a.e.library, b.e.library));
     }
+    // Round 2 (review r1 should-fix 2): a hit's match lines are worked out when they are first read (the panel draws the first
+    // `RENDER_LIMIT` hits), not for every hit: the count of hits needs only the match, and a big note is scanned only if shown.
     return ranked.map(({ e }) => {
-      const lines = words.length ? matchLines(e, words) : { matches: [], matchCount: 0 };
-      return { library: e.library, path: e.path, scope: e.scope, title: e.title, titleRanges: rangesOf(e.title, words), matches: lines.matches, matchCount: lines.matchCount };
+      let lines: { matches: MatchLine[]; matchCount: number } | null = null;
+      const get = () => (lines ??= words.length ? matchLines(e, words) : { matches: [], matchCount: 0 });
+      return {
+        library: e.library,
+        path: e.path,
+        scope: e.scope,
+        title: e.title,
+        titleRanges: rangesOf(e.title, words),
+        get matches() {
+          return get().matches;
+        },
+        get matchCount() {
+          return get().matchCount;
+        },
+      };
     });
   }
 

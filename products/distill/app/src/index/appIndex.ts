@@ -33,6 +33,9 @@ export interface IndexFeed {
   gone(library: string): void;
 }
 
+/** How often, at most, a full read of a library is told to the listeners (round 2, A). */
+export const BUILD_EMIT_MS = 250;
+
 const isNote = (p: string) => /\.md$/i.test(p) && !p.split("/").some((s) => s.startsWith(".") || /\.assets$/i.test(s));
 
 export class AppIndex {
@@ -41,6 +44,7 @@ export class AppIndex {
   private order: LibraryView[] = [];
   private listeners = new Set<() => void>();
   private pending = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   /** When the app itself last changed a library's files (a libraries list fetched before that is stale for the diff). */
   private lastOwn = new Map<string, number>();
   private cached: Counts | null = null;
@@ -63,15 +67,27 @@ export class AppIndex {
     return () => void this.listeners.delete(fn);
   };
   getVersion = () => this.version;
+  /**
+   * Round 2 (review r1 should-fix 1): while a library is read in full, the listeners (the shell, and so the whole window)
+   * hear of it at most once per `BUILD_EMIT_MS`, not once per note read: a 5,000-note read is a few dozen renders, not
+   * 5,000. Otherwise once per task, as before. The end of a read is told at once (`load` emits with no read under way).
+   */
   private emit() {
     this.cached = null;
     if (this.pending) return;
+    if ([...this.libs.values()].some((l) => l.loading)) {
+      this.timer ??= setTimeout(() => this.flush(), BUILD_EMIT_MS);
+      return;
+    }
     this.pending = true;
-    queueMicrotask(() => {
-      this.pending = false;
-      this.version++;
-      for (const fn of this.listeners) fn();
-    });
+    queueMicrotask(() => this.flush());
+  }
+  private flush() {
+    this.pending = false;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.version++;
+    for (const fn of this.listeners) fn();
   }
 
   /** The reachable libraries in list order, with their index (the ones the app shows and resolves in). */

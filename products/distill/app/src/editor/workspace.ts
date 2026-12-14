@@ -249,7 +249,10 @@ export class Workspace {
     if (!this.enabled) return;
     const startedAt = Date.now();
     try {
-      this.libraries = await this.platform.libraries();
+      const next = await this.platform.libraries();
+      // Round 2 (review r1 should-fix 1): the same list as before (the 4 s poll, most of the time) keeps its identity, so the views
+      // that follow it (the library tree) are not drawn again for nothing.
+      if (JSON.stringify(next) !== JSON.stringify(this.libraries)) this.libraries = next;
     } catch {
       // The list failed (review r1 must-fix 1): the last one stays, but the index does not trust it until a list arrives,
       // so no link is read as "to nothing" and no click makes a note meanwhile.

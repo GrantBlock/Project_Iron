@@ -2,7 +2,7 @@
 // The left sidebar's view (T4, LeftNav.dc.html in the spec's structure): New note, Quick open, Search, the notice,
 // Recent, Pinned, LOCAL / SHARED with each library's tree, Tags, the footer (Appearance, Trash) and the overlays
 // (context menu, confirm, Trash). State lives in `Sidebar` (sidebar.ts); ids: test/T4-CONTRACT.md.
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { LibraryView } from "../platform/types";
 import { visibleRows } from "../index/tags";
 import { noteStem, sidebarKey, splitSidebarKey } from "./model";
@@ -362,6 +362,23 @@ function TrashDialog({ sb }: { sb: Sidebar }) {
 }
 
 /** T6: every tag of the reachable libraries as a tree with note counts; a click opens the Search panel with that tag (T7). */
+/**
+ * Round 2 (review r1 should-fix 1): the library tree and the Tags list are drawn again only when what they show can have
+ * changed: the sidebar's own state (`sv`, its version), the libraries list (`libs`, kept by identity) and, for the Tags, the
+ * link index (`iv`). A key press in Quick open or a note read by the index no longer redraws a 5,000-row tree.
+ */
+const LibraryList = memo(function LibraryList({ sb, libs }: { sb: Sidebar; libs: LibraryView[]; sv: number }) {
+  return (
+    <div data-testid="library-list" className="library-list">
+      <Group sb={sb} scope="local" libs={libs.filter((l) => l.scope === "local")} />
+      <Group sb={sb} scope="shared" libs={libs.filter((l) => l.scope === "shared")} />
+    </div>
+  );
+});
+const TagsListMemo = memo(function TagsListMemo({ sb }: { sb: Sidebar; sv: number; iv: number }) {
+  return <TagsList sb={sb} />;
+});
+
 function TagsList({ sb }: { sb: Sidebar }) {
   const tree = sb.index.tagTree();
   const rows = visibleRows(tree, (t) => sb.isTagOpen(t));
@@ -469,12 +486,9 @@ export function SidebarView({ sb, footer, search }: { sb: Sidebar; footer: React
             sb.pinned.map((k) => <KeyRow key={k} sb={sb} k={k} testid="pinned-item" />)
           )}
         </section>
-        <div data-testid="library-list" className="library-list">
-          <Group sb={sb} scope="local" libs={libs.filter((l) => l.scope === "local")} />
-          <Group sb={sb} scope="shared" libs={libs.filter((l) => l.scope === "shared")} />
-        </div>
+        <LibraryList sb={sb} libs={libs} sv={sb.getVersion()} />
       </div>
-      <TagsList sb={sb} />
+      <TagsListMemo sb={sb} sv={sb.getVersion()} iv={sb.index.getVersion()} />
         </>
       )}
       <div className="col-foot">

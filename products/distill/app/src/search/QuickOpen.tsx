@@ -59,9 +59,15 @@ export function QuickOpen({ search }: { search: SearchService }) {
             Esc
           </kbd>
         </div>
+        {search.quickNotice && (
+          <p className="quick-notice" data-testid="quick-notice" role="status">
+            {search.quickNotice}
+          </p>
+        )}
         <div className="quick-list" data-testid="quick-list" id="quick-list" role="listbox" aria-label="Notes" ref={list}>
           {hits.map((h, i) => {
             const lib = search.library(h.library);
+            const unreachable = search.unreachable(h.library);
             return (
               <div
                 key={`${h.library}:${h.path}`}
@@ -73,6 +79,7 @@ export function QuickOpen({ search }: { search: SearchService }) {
                 data-path={h.path}
                 data-via={h.via}
                 data-recent={h.recent ? "true" : "false"}
+                data-unreachable={unreachable ? "true" : undefined}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => search.chooseQuick(i, e.ctrlKey || e.metaKey)}
               >
@@ -86,6 +93,11 @@ export function QuickOpen({ search }: { search: SearchService }) {
                   {search.offline(h.library) && (
                     <span className="flag" data-testid="offline-flag">
                       offline
+                    </span>
+                  )}
+                  {unreachable && (
+                    <span className="flag" data-testid="unreachable-flag">
+                      unreachable
                     </span>
                   )}
                 </span>

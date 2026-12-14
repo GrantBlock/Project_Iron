@@ -259,26 +259,50 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   // rename); the renderer builds the index and judges the text (version, damage).
   const cacheDir = join(deps.settingsDir, "search-index");
   const cacheFile = join(cacheDir, "index.json");
+  // Round 2 (review r1 should-fix 4): loads and saves run one at a time in the order they were asked, so the last save asked is
+  // the text on disk (a big earlier save can no longer rename after a later small one), and a load never removes the temp file
+  // of a save in flight. A save that a later save has already replaced is not written at all (the later one wins anyway). A
+  // failed step never stops the ones after it.
   let cacheSeq = 0;
-  handle("distill:search-cache:load", z.tuple([]), async () => {
-    try {
-      return await fs.promises.readFile(cacheFile, "utf8");
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw e;
-    }
-  });
-  handle("distill:search-cache:save", z.tuple([z.string().max(512 * 1024 * 1024)]), async ([text]) => {
-    await fs.promises.mkdir(cacheDir, { recursive: true });
-    const tmp = join(cacheDir, `.index-${process.pid}-${++cacheSeq}.tmp`);
-    try {
-      await fs.promises.writeFile(tmp, text, "utf8");
-      await fs.promises.rename(tmp, cacheFile);
-    } catch (e) {
-      await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
-      throw e;
-    }
-    return null;
+  let lastSave = 0;
+  let cacheChain: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(step: () => Promise<T>): Promise<T> => {
+    const run = cacheChain.then(step, step);
+    cacheChain = run.catch(() => undefined);
+    return run;
+  };
+  const isTemp = (name: string) => /^\.index-.*\.tmp$/.test(name);
+  handle("distill:search-cache:load", z.tuple([]), () =>
+    inTurn(async () => {
+      // A `.index-*.tmp` is a save that never got its rename (a crash): never loaded, removed here.
+      try {
+        for (const name of await fs.promises.readdir(cacheDir)) if (isTemp(name)) await fs.promises.rm(join(cacheDir, name), { force: true }).catch(() => undefined);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+      try {
+        return await fs.promises.readFile(cacheFile, "utf8");
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw e;
+      }
+    }),
+  );
+  handle("distill:search-cache:save", z.tuple([z.string().max(512 * 1024 * 1024)]), ([text]) => {
+    const mine = ++lastSave;
+    return inTurn(async () => {
+      if (mine !== lastSave) return null; // a later save was asked: it writes the newer text
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      const tmp = join(cacheDir, `.index-${process.pid}-${++cacheSeq}.tmp`);
+      try {
+        await fs.promises.writeFile(tmp, text, "utf8");
+        await fs.promises.rename(tmp, cacheFile);
+      } catch (e) {
+        await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
+        throw e;
+      }
+      return null;
+    });
   });
 
   return {
