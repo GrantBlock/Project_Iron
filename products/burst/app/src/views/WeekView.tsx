@@ -7,6 +7,7 @@ import type { Agent } from "../model";
 import type { Block } from "../data/blocks";
 import { clockLabel, dateWords, hourLabel, localOf, weekDates } from "../data/time";
 import { HOUR_PX, MIN_BLOCK_PX, weekBlocks, type ShellState, type Store } from "../shell/store";
+import { DayEvents, useWeekEvents } from "../events/EventsLayer";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const STATUS_WORD: Record<string, string> = {
@@ -55,6 +56,7 @@ export function WeekView({ s, store }: { s: ShellState; store: Store }) {
   const now = localOf(Date.parse(s.now));
   const body = useRef<HTMLDivElement>(null);
   const select = (id: string) => store.set({ selectedRunId: id });
+  const events = useWeekEvents(s.week); // B10: personal events layer
 
   // Open scrolled to an hour before the earliest block of the week (or 6 AM), once per week shown.
   const scrolledFor = useRef<string | null>(null);
@@ -89,6 +91,7 @@ export function WeekView({ s, store }: { s: ShellState; store: Store }) {
           <div className="week-cols">
             {dates.map((d) => (
               <div key={d} className={`day-col${d === now.date ? " today" : ""}`} data-testid="day-col" data-date={d}>
+                <DayEvents items={events.get(d)} />
                 {blocks
                   .filter((b) => b.date === d)
                   .map((b) => (

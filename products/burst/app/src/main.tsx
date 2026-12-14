@@ -16,6 +16,7 @@ import { parseStart } from "./shell/url";
 import { createClient } from "./data/client";
 import { pageSources, resolveConfig } from "./data/config";
 import { startSync } from "./data/sync";
+import { eventsStore } from "./events/store";
 
 const look = systemLook();
 applyTheme(look);
@@ -25,7 +26,10 @@ const store = createStore(start.week ? { ...initial, week: start.week } : initia
 installHook(store);
 // The clock ticks every 30 s unless ?now= pinned it (now-line, planned vs missed).
 if (!store.get().nowPinned) setInterval(() => store.set({ now: new Date().toISOString() }), 30_000);
-void resolveConfig(pageSources()).then((cfg) => startSync(store, cfg ? createClient(cfg) : null));
+void resolveConfig(pageSources()).then((cfg) => {
+  startSync(store, cfg ? createClient(cfg) : null);
+  void eventsStore.load(cfg); // B10: personal events (CalDAV REPORT on the same Netting origin)
+});
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App store={store} />

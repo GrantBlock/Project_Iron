@@ -7,6 +7,7 @@ import { BurstMark } from "./ds";
 import type { ColumnState, Lanes, Scope, Store, View } from "./shell/store";
 import { addDays, localOf, mondayOf, weekLabel } from "./data/time";
 import { WeekView } from "./views/WeekView";
+import { CalendarToggles } from "./events/CalendarToggles";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "day", label: "Day" },
@@ -74,6 +75,7 @@ export function App({ store }: { store: Store }) {
           <div className="col-body">
             <div className="label">Where</div>
             <Switch label="Where" items={SCOPES} value={s.scope} onChange={(scope) => store.set({ scope })} testPrefix="scope" />
+            <CalendarToggles />
           </div>
         </aside>
         <main className="col view" data-col="view" aria-label="Planner">
