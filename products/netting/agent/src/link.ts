@@ -43,6 +43,16 @@ export class AgentLink {
     if (ws) { ws.removeAllListeners(); ws.on("error", () => {}); ws.terminate(); }
   }
 
+  /** Re-arms a stopped (e.g. revoked) link after a fresh enrolment and connects with the current token. */
+  restart() {
+    this.stop();
+    this.stopped = false;
+    this.state = "idle";
+    this.attempt = 0;
+    this.everyMs = this.o.heartbeatMs;
+    this.start();
+  }
+
   private async connect() {
     this.state = "connecting";
     const token = await this.o.token();
