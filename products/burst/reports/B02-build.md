@@ -27,3 +27,11 @@ ISSUES row 9 (A): conflict rule ids, 404 on events for unknown runs, default clo
 ## Questions for Grant
 1. Add `busy?: boolean` to the personal `Event` so the "busy event" conflict rule has data (ISSUES 9)?
 2. Should `links.branch` be a branch name (as now) or a full URL?
+
+## Round 2 (Hrongar, review r1 fixes)
+- Must-fix 1 (repo URL in fixture): not changed, per Planner (Irileth): github.com/grantblock/project_iron is this public repository and SPEC/B07 require links to it; Irileth logs it in ISSUES.
+- Must-fix 2: `POST /api/run-events` validates a `status` event's `payload.status` against `RunStatusSchema` → 400 (event not recorded as seen; `applyEvent` also ignores invalid values). Request bodies are capped at 1 MB (`MAX_BODY_BYTES`) → 413, connection closed.
+- Should-fix: malformed `%` escape in an id → 400; log `tail` must be a positive integer → 400; invalid `status` filter on `/api/runs` → 400; `access-control-allow-origin` now only on non-`/__test` routes (kept for `/api/*`).
+- Reverted the unrelated `win.target` reformat in `package.json`.
+- Six new unit tests in `fake/fake-extras.test.ts`; Lydia's tests unchanged. `pnpm test` 63 passed (was 57), `pnpm lint` clean, `pnpm build` ok.
+- Not done (noted for B03): `/api/schedules`, `/agents`, `/devices` query filters; `engines.node`.

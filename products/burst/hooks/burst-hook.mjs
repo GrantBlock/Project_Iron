@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // B11: Claude Code hook -> Netting Agent RunEvents. Node 22, no dependencies. See README.md and CONTRACT-B11.md.
 // Reads the hook JSON on stdin (SessionStart, Stop), and only for projects with `.burst-opt-in` in the payload's cwd
+// or a parent folder up to the git root (a `.git` entry) or the filesystem root,
 // posts one RunEvent to `${BURST_AGENT_URL}/api/run-events` with `Authorization: Bearer ${BURST_TOKEN}`.
 // Never fails the session: always exits 0, writes problems to stderr, gives up on the server after REQUEST_TIMEOUT_MS.
 import { existsSync, realpathSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REQUEST_TIMEOUT_MS = 2500;
@@ -45,8 +46,20 @@ export function toRunEvent(hook, now = new Date()) {
   return { runId: hook.session_id, seq: m.seq, ts: now.toISOString().replace(/\.\d{3}Z$/, "Z"), type: m.type, payload };
 }
 
+/**
+ * True when `.burst-opt-in` is in `cwd` or a parent folder. The walk stops at the git root (the first folder with a
+ * `.git` entry, checked itself) or at the filesystem root, so a repo is never opted in by a folder above it.
+ */
 export function optedIn(cwd) {
-  return typeof cwd === "string" && cwd !== "" && existsSync(join(cwd, OPT_IN_FILE));
+  if (typeof cwd !== "string" || cwd === "") return false;
+  let dir = resolve(cwd);
+  for (;;) {
+    if (existsSync(join(dir, OPT_IN_FILE))) return true;
+    if (existsSync(join(dir, ".git"))) return false;
+    const parent = dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
 }
 
 async function main() {

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Coder tests (Hrongar, B11): the hook's pure mapping.
+// Coder tests (Hrongar, B11): the hook's pure mapping and the opt-in walk.
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 // @ts-expect-error plain .mjs without type declarations
-import { toRunEvent } from "./burst-hook.mjs";
+import { optedIn, toRunEvent } from "./burst-hook.mjs";
 
 const now = new Date("2026-12-16T15:31:00.123Z");
 
@@ -19,4 +22,34 @@ it("ignores other hook events and payloads without a session id", () => {
   expect(toRunEvent({ hook_event_name: "PreToolUse", session_id: "s1" }, now)).toBeNull();
   expect(toRunEvent({ hook_event_name: "Stop" }, now)).toBeNull();
   expect(toRunEvent(null, now)).toBeNull();
+});
+
+describe("opt-in walk", () => {
+  const roots: string[] = [];
+  afterEach(() => roots.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
+  const repo = () => {
+    const d = mkdtempSync(join(tmpdir(), "burst-optin-"));
+    roots.push(d);
+    return d;
+  };
+
+  it("finds .burst-opt-in in a parent folder up to the git root", () => {
+    const root = repo();
+    mkdirSync(join(root, ".git"));
+    writeFileSync(join(root, ".burst-opt-in"), "");
+    const sub = join(root, "packages", "a");
+    mkdirSync(sub, { recursive: true });
+    expect(optedIn(sub)).toBe(true);
+    expect(optedIn(root)).toBe(true);
+  });
+
+  it("stops at the git root: an opt-in file above the repo does not count", () => {
+    const outer = repo();
+    writeFileSync(join(outer, ".burst-opt-in"), "");
+    const inner = join(outer, "repo", "src");
+    mkdirSync(inner, { recursive: true });
+    mkdirSync(join(outer, "repo", ".git"));
+    expect(optedIn(inner)).toBe(false);
+    expect(optedIn("")).toBe(false);
+  });
 });
