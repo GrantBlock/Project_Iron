@@ -4,7 +4,20 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
-  "scripts": { "build": "tsc --noEmit -p tsconfig.json" },
-  "dependencies": { "fastify": "^5.4.0", "zod": "^3.25.0" },
-  "devDependencies": { "@types/node": "^22.15.0", "typescript": "^5.8.3", "vitest": "^3.2.4" }
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/websocket": "^11.3.8",
+    "@netting/api": "workspace:*",
+    "fastify": "^5.4.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4",
+    "ws": "^8.23.2"
+  }
 }
