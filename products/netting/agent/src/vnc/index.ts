@@ -21,26 +21,52 @@ export function selectVncServer(o: { platform: string; sessionType?: string }): 
 
 const isWildcard = (h: string) => { const x = h.trim().toLowerCase(); return x === "" || x === "::" || x === "[::]" || /^0+(\.0+){0,3}$/.test(x) || /^[0:]+$/.test(x); };
 
+type SpawnFn = (cmd: string, args: string[], opts: { stdio: ["pipe", "ignore", "ignore"]; env?: NodeJS.ProcessEnv }) => ChildProcess;
+export const VNC_BASE_PORT = 5900;
+
 /**
- * Default process adapter (A, not exercised by tests): spawns the chosen server on a per-session port from 5900.
- * Mode changes restart nothing; (A) view-only is fixed at start for UltraVNC and wayvnc, x11vnc gets `-viewonly`.
+ * Default process adapter (r2 B2, fail closed). The one-time password goes to the server on stdin only (never argv,
+ * never a file on disk); a start without a password of 8+ chars rejects and spawns nothing. Ports are the lowest free
+ * from 5900; an exited or failed server frees its port. (A) Server flags are unverified on real binaries:
+ * x11vnc reads `-passwdfile /dev/stdin`; wayvnc reads its config (address, port, auth, password) from `--config=/dev/stdin`
+ * and gets `--disable-input` for view-only; UltraVNC is started through `winvnc -run` with the password on stdin.
  */
-export function processVnc(kind: VncServerKind): VncAdapter {
+export function processVnc(kind: VncServerKind, o: { spawn?: SpawnFn } = {}): VncAdapter {
+  const doSpawn: SpawnFn = o.spawn ?? ((c, a, opts) => spawn(c, a, opts));
   const procs = new Map<string, { child: ChildProcess; port: number }>();
-  let nextPort = 5900;
+  const freePort = () => { const used = new Set([...procs.values()].map((p) => p.port)); let p = VNC_BASE_PORT; while (used.has(p)) p++; return p; };
   return {
     async start({ sessionId, mode, bind, password }) {
-      const port = nextPort++;
-      const args = kind === "x11vnc"
-        ? ["-listen", bind, "-rfbport", String(port), "-passwdfile", "/dev/stdin", "-once", "-shared", ...(mode === "view-only" ? ["-viewonly"] : [])]
-        : kind === "wayvnc" ? [bind, String(port)] : ["-run"];
-      const child = spawn(kind === "ultravnc" ? "winvnc" : kind, args, { stdio: ["pipe", "ignore", "ignore"] });
-      child.stdin?.end(password + "\n");
-      child.on("error", () => procs.delete(sessionId));
-      procs.set(sessionId, { child, port });
+      if (typeof password !== "string" || password.length < 8) throw new Error("A one-time password of 8+ characters is required");
+      if (typeof bind !== "string" || isWildcard(bind)) throw new Error("A concrete tailnet bind is required");
+      if (procs.has(sessionId)) throw new Error("Session already running");
+      const port = freePort();
+      const viewOnly = mode === "view-only";
+      let cmd: string, args: string[], stdin: string;
+      if (kind === "x11vnc") {
+        cmd = "x11vnc";
+        args = ["-listen", bind, "-rfbport", String(port), "-passwdfile", "/dev/stdin", "-once", "-shared", ...(viewOnly ? ["-viewonly"] : [])];
+        stdin = password + "\n";
+      } else if (kind === "wayvnc") {
+        cmd = "wayvnc";
+        args = ["--config=/dev/stdin", ...(viewOnly ? ["--disable-input"] : []), bind, String(port)];
+        stdin = `# netting session (${viewOnly ? "view-only" : "control"})\naddress=${bind}\nport=${port}\nenable_auth=true\nusername=netting\npassword=${password}\n`;
+      } else {
+        cmd = "winvnc";
+        args = ["-run", "-listen", bind, "-port", String(port), "-password-stdin", ...(viewOnly ? ["-viewonly"] : [])];
+        stdin = password + "\n";
+      }
+      const child = doSpawn(cmd, args, { stdio: ["pipe", "ignore", "ignore"] });
+      const entry = { child, port };
+      procs.set(sessionId, entry);
+      const free = () => { if (procs.get(sessionId) === entry) procs.delete(sessionId); };
+      child.on("exit", free);
+      child.on("error", free);
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(stdin);
       return { port };
     },
-    async stop(sessionId) { procs.get(sessionId)?.child.kill(); procs.delete(sessionId); },
+    async stop(sessionId) { const p = procs.get(sessionId); procs.delete(sessionId); p?.child.kill(); },
     async setMode() { /* (A) applied at the next start */ },
   };
 }

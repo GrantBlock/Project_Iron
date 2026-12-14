@@ -15,6 +15,7 @@ import type { PublishInput } from "../events";
 import type { RelayResult } from "../devices/registry";
 import type { Bridge, WebsockifyAdapter } from "./websockify";
 import { refuseUpgrade } from "./raw";
+import { targetCheck, type TargetCheck } from "./targets";
 
 export const TICKET_TTL_MS = 60_000;
 export const IDLE_MS = 30 * 60_000;
@@ -37,13 +38,11 @@ const notFound = (m = "Remote session not found") => new HttpError(404, "not_fou
 const badRequest = (m: string) => new HttpError(400, "bad_request", m);
 const agentFailed = (m = "The Agent could not start VNC") => new HttpError(502, "agent_error", m);
 
-/** A bind the core accepts from the Agent: a concrete address, never a wildcard (SPEC 2.9 tailnet only). */
-export function acceptableTarget(d: unknown): { host: string; port: number } | undefined {
+/** A bind the core accepts from the Agent: a tailnet address only (SPEC 2.9; r2 B1), never a wildcard or hostname. */
+export function acceptableTarget(d: unknown, allowed: TargetCheck = targetCheck()): { host: string; port: number } | undefined {
   if (!d || typeof d !== "object") return undefined;
   const { host, port } = d as { host?: unknown; port?: unknown };
-  if (typeof host !== "string" || !/^[A-Za-z0-9.:-]{1,253}$/.test(host)) return undefined;
-  const h = host.toLowerCase();
-  if (h === "0.0.0.0" || h === "::" || h === "[::]" || /^0+(\.0+){0,3}$/.test(h) || /^[0:]+$/.test(h)) return undefined;
+  if (typeof host !== "string" || !allowed(host)) return undefined;
   if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return undefined;
   return { host, port };
 }
@@ -54,6 +53,8 @@ export interface RemoteDeps {
   publish(e: PublishInput): unknown;
   relay(deviceId: string, name: string, args: unknown): Promise<RelayResult>;
   websockify: WebsockifyAdapter;
+  /** r2 B1: which hosts the bridge may target (default tailnet only). */
+  targetAllowed?: TargetCheck;
 }
 
 export function createRemote(deps: RemoteDeps) {
@@ -164,7 +165,7 @@ export function createRemote(deps: RemoteDeps) {
         throw e instanceof HttpError ? e : agentFailed();
       }
       sessions.set(s.id, s);
-      const target = res.ok ? acceptableTarget(res.data) : undefined;
+      const target = res.ok ? acceptableTarget(res.data, deps.targetAllowed) : undefined;
       if (!target) {
         s.state = "failed"; s.endReason = "error"; s.endedAt = now();
         publish(s);
@@ -181,7 +182,8 @@ export function createRemote(deps: RemoteDeps) {
       }
       s.state = "live";
       publish(s);
-      return reply.code(201).send({ ...json(s), ticket });
+      // Planner (A) r2: the one-time VNC password goes to the requesting client once, here; never stored, listed or logged.
+      return reply.code(201).send({ ...json(s), ticket, vncPassword: password, wsPath: `/api/v1/remote/sessions/${s.id}/ws` });
     });
 
     app.get("/api/v1/remote/sessions", async (req) => {

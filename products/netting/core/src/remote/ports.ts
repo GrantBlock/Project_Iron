@@ -3,7 +3,7 @@
 // TEST-CONTRACT NT11). Probes go through the ports adapter every 15 s; the proxy needs a per-port-host cookie
 // (host-only, HttpOnly, Secure) issued by POST /ports/{id}/open and bound to the issuing device.
 import { randomBytes } from "node:crypto";
-import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import http, { type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
@@ -14,6 +14,7 @@ import { z } from "zod";
 import { HttpError, sha256hex, type Clock } from "../identity";
 import type { PublishInput } from "../events";
 import { refuseUpgrade } from "./raw";
+import { targetCheck, type TargetCheck } from "./targets";
 
 export const PROBE_EVERY_MS = 15_000;
 export const COOKIE_NAME = "netting_port";
@@ -40,6 +41,17 @@ export function defaultPorts(): PortsAdapter {
       });
     },
   };
+}
+
+/** r2 B3: upstream Set-Cookie is host-only (Domain removed) and may never set core's own cookie. */
+export function hostOnlyCookies(h: IncomingHttpHeaders): IncomingHttpHeaders {
+  const sc = h["set-cookie"];
+  if (!sc) return h;
+  const out = sc
+    .filter((c) => c.split(";")[0].split("=")[0].trim().toLowerCase() !== COOKIE_NAME)
+    .map((c) => c.split(";").filter((part, i) => i === 0 || !/^\s*domain\s*=/i.test(part)).join(";"));
+  const { "set-cookie": _drop, ...rest } = h;
+  return out.length ? { ...rest, "set-cookie": out } : rest;
 }
 
 export function migratePorts(db: DatabaseSync): void {
@@ -82,6 +94,8 @@ export interface PortsDeps {
   publish(e: PublishInput): unknown;
   adapter: PortsAdapter;
   publicHost: string;
+  /** r2 B1: which hosts the proxy and probes may reach (default tailnet only). */
+  targetAllowed?: TargetCheck;
 }
 
 export function createPorts(deps: PortsDeps) {
@@ -89,6 +103,13 @@ export function createPorts(deps: PortsDeps) {
   const suffix = `.ports.${deps.publicHost.toLowerCase()}`;
   const nextProbe = new Map<string, number>();
   const inFlight = new Set<string>();
+  const allowed = deps.targetAllowed ?? targetCheck();
+  /** resolveHost, fail closed: anything but an allowed (tailnet) address is undefined. */
+  async function targetHost(deviceId: string): Promise<string | undefined> {
+    let h: string | undefined;
+    try { h = await deps.adapter.resolveHost(deviceId); } catch { return undefined; }
+    return typeof h === "string" && allowed(h) ? h : undefined;
+  }
 
   function auth(req: FastifyRequest, read = false) {
     const a = req.auth;
@@ -125,7 +146,7 @@ export function createPorts(deps: PortsDeps) {
       if (!p) return;
       let up = false;
       try {
-        const host = await deps.adapter.resolveHost(p.device_id);
+        const host = await targetHost(p.device_id);
         up = host ? await deps.adapter.probe({ deviceId: p.device_id, host, port: p.port, scheme: p.scheme, path: p.path }) === true : false;
       } catch { up = false; }
       const cur = get(id);
@@ -239,15 +260,14 @@ export function createPorts(deps: PortsDeps) {
     const row = deps.db().prepare(`SELECT c.port_id FROM port_cookies c JOIN devices d ON d.id = c.device_id
       WHERE c.hash = ? AND c.expires_ms > ? AND d.revoked_at IS NULL`).get(sha256hex(ours), deps.clock.now()) as { port_id: string } | undefined;
     if (!row || row.port_id !== p.id) return { status: 401 };
-    let host: string | undefined;
-    try { host = await deps.adapter.resolveHost(p.device_id); } catch { host = undefined; }
+    const host = await targetHost(p.device_id);
     if (!host) return { status: 502 };
     return { p, host, cookie: rest };
   }
   function fwdHeaders(req: IncomingMessage, target: string, cookie: string) {
     const h: Record<string, string | string[]> = {};
     for (const [k, v] of Object.entries(req.headers)) {
-      if (v === undefined || k === "cookie" || k === "authorization" || k === "host") continue;
+      if (v === undefined || k === "cookie" || k === "authorization" || k === "proxy-authorization" || k === "host" || k === "te") continue;
       h[k] = v;
     }
     h.host = target;
@@ -269,7 +289,7 @@ export function createPorts(deps: PortsDeps) {
       if ("status" in c) { req.resume(); sendStatus(res, c.status); return; }
       const mod = c.p.scheme === "https" ? https : http;
       const up = mod.request({ host: c.host, port: c.p.port, method: req.method, path: req.url, headers: fwdHeaders(req, `${c.host}:${c.p.port}`, c.cookie) }, (ur) => {
-        res.writeHead(ur.statusCode ?? 502, ur.headers);
+        res.writeHead(ur.statusCode ?? 502, hostOnlyCookies(ur.headers));
         ur.pipe(res);
       });
       up.on("error", () => { if (!res.headersSent) sendStatus(res, 502); else res.destroy(); });
@@ -286,7 +306,7 @@ export function createPorts(deps: PortsDeps) {
       let c;
       try { c = await check(req, id); } catch { c = { status: 502 }; }
       if ("status" in c) { refuseUpgrade(socket, c.status); return; }
-      const target = c.p.scheme === "https" ? tls.connect(c.p.port, c.host, { servername: c.host }) : net.connect(c.p.port, c.host);
+      const target = c.p.scheme === "https" ? tls.connect(c.p.port, c.host) : net.connect(c.p.port, c.host);
       target.on("error", () => { refuseUpgrade(socket, 502); });
       const lines = [`${req.method} ${req.url} HTTP/1.1`];
       for (const [k, v] of Object.entries(fwdHeaders(req, `${c.host}:${c.p.port}`, c.cookie))) {

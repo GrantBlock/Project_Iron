@@ -11,3 +11,10 @@
 
 ## Result
 - Agent 83/83. Core remote: 28/35; 7 fail on a test-helper cursor clash (ISSUES 31). Assumptions: ISSUES 32.
+
+## r2 (review r1 CHANGES)
+- B1: `core/src/remote/targets.ts`: bridge, proxy and probes reach only 100.64.0.0/10 (or fd7a:115c:a1e0::/48); anything else fails the session (502) / proxy 502 / port down without probing. `testAllowTargets` only with `testHook`.
+- B2: `processVnc(kind, { spawn })`: password on stdin for all three servers, never argv or disk; < 8 chars rejects, nothing spawned; lowest free port, freed on exit.
+- B3: upstream `Set-Cookie` loses `Domain`; upstream `netting_port` dropped; `proxy-authorization`/`te` not forwarded.
+- Planner (A): 201 returns `vncPassword` once (plus `wsPath`); not in GET, DB, events or logs.
+- Tests: 1182 passed, 1 failed on a contradicted old assertion (ISSUES 35). Assumptions: ISSUES 36.

@@ -11,6 +11,7 @@ import type { RelayResult } from "../devices/registry";
 import { createRemote } from "./sessions";
 import { createPorts, defaultPorts, migratePorts, type PortsAdapter } from "./ports";
 import { createWebsockify, type WebsockifyAdapter } from "./websockify";
+import { targetCheck } from "./targets";
 
 export { migratePorts };
 export interface RemoteModuleDeps {
@@ -22,11 +23,15 @@ export interface RemoteModuleDeps {
   ports?: PortsAdapter;
   publicHost?: string;
   tickMs?: number;
+  /** Test-only exact hosts added to the tailnet target check (ignored unless testHook). */
+  testAllowTargets?: string[];
+  testHook?: boolean;
 }
 
 export function createRemoteModule(deps: RemoteModuleDeps) {
-  const remote = createRemote({ ...deps, websockify: deps.websockify ?? createWebsockify() });
-  const ports = createPorts({ ...deps, adapter: deps.ports ?? defaultPorts(), publicHost: deps.publicHost ?? "netting.localhost" });
+  const targetAllowed = targetCheck(deps.testHook === true ? deps.testAllowTargets ?? [] : []);
+  const remote = createRemote({ ...deps, targetAllowed, websockify: deps.websockify ?? createWebsockify() });
+  const ports = createPorts({ ...deps, adapter: deps.ports ?? defaultPorts(), targetAllowed, publicHost: deps.publicHost ?? "netting.localhost" });
   let timer: NodeJS.Timeout | undefined;
 
   function register(app: FastifyInstance) {

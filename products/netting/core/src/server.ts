@@ -44,6 +44,8 @@ export interface CoreOptions {
   publicHost?: string;
   /** NT11: ticker for idle stop and port probes (default 1000 ms). */
   tickMs?: number;
+  /** NT11 r2 test-only: exact hosts the remote/ports target check also accepts (ignored unless testHook). */
+  testAllowTargets?: string[];
   /** Host header names served (no port; exact, case-insensitive). Anything else is 421. Default: host plus localhost (A). */
   allowedHosts?: string[];
   /** Fastify logger (default off). Authorization is redacted; bodies and query strings are never logged. */
@@ -116,6 +118,7 @@ export function createCore(opts: CoreOptions): Core {
   const remote = createRemoteModule({
     db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a),
     websockify: opts.adapters?.websockify, ports: opts.adapters?.ports, publicHost: opts.publicHost, tickMs: opts.tickMs,
+    testHook: opts.testHook === true, testAllowTargets: opts.testAllowTargets,
   });
   remote.register(app);
   app.addHook("preClose", async () => events.closeAll());
