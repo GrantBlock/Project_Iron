@@ -159,6 +159,13 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
 
       app.post<{ Params: { id: string } }>("/api/v1/voice/sessions/:id/end", async (req, reply) => {
         const s = own(req);
+        // r2 B1: write confirmed answers still pending (best effort; a failure keeps them for the next end).
+        const agent = s.agent;
+        if (agent) {
+          const flush = (s.busy ?? Promise.resolve()).catch(() => {}).then(() => agent.flush());
+          s.busy = flush;
+          await flush.catch(() => {});
+        }
         if (!s.ended) {
           await relay(sp.voiceEnd && (() => sp.voiceEnd!(s.id)));
           s.ended = true;
@@ -171,6 +178,8 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         const st = await relay(sp.voiceState && (() => sp.voiceState!(s.id)));
         const o: Record<string, unknown> = isObj(st) ? { ...st } : {};
         if (s.agent) { const a = s.agent.state(); o.currentIssueId = a.currentIssueId; o.answered = a.answered; o.deferred = a.deferred; }
+        // r2 B1 (A): unwritten PendingWrites, without the answer text.
+        const pending = s.agent ? s.agent.pending().filter((p) => !p.written).map(({ text: _t, ...p }) => p) : [];
         const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
         return {
           sessionId: s.id,
@@ -179,6 +188,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
           currentIssueId: typeof o.currentIssueId === "string" ? o.currentIssueId : null,
           answered: list(o.answered),
           deferred: list(o.deferred),
+          pending,
         };
       });
     },
