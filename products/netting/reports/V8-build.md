@@ -9,8 +9,9 @@ Branch `netting/V8-hoard-contract`, on Lydia's tests `e3b6c525`.
 
 ## Results
 - netting-api: 586/587; the one failure is ISSUES 45 (`ISO` undefined in the test; also breaks api `tsc`, so `pnpm build` is red).
-- netting-client: voice-client 1/21 as written (ISSUES 46: invalid URL in the test's fake server); 21/21 on a temporary corrected copy (not committed).
+- netting-client: voice-client 1/21 as written (ISSUES 46: invalid URL in the test's fake server; the test also fails client `tsc`); 21/21 on a temporary corrected copy (not committed).
 - Everything else unchanged.
 
 ## Assumptions (A)
 - `currentIssueId` any string; `fragSessionId` optional; clip ids `clip-<n>`; `pushToTalk` takes the stop mark from the clock after the hold; `end()` sends `{}`; a second `start` while live is refused locally.
+- Not V8: `core/test/events/feed.test.ts` "retention default is 1000 events" times out (5 s) here, alone too; no core files changed.
