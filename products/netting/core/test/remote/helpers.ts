@@ -54,12 +54,14 @@ export async function closeAll() {
 }
 
 export interface RemEnv extends Env { url: string; hs: FakeHeadscale2; clock: FakeClock; ws: ReturnType<typeof spyWebsockify>; ports: ReturnType<typeof fakePorts> }
-export async function startRemEnv(): Promise<RemEnv> {
+/** `strict: true` runs core with no test allow-list (NT11 r2, B1): only 100.64.0.0/10 targets pass. Default allows 127.0.0.1 for the echo/upstream fixtures. */
+export async function startRemEnv(o: { strict?: boolean } = {}): Promise<RemEnv> {
   const dataDir = mkdtempSync(join(tmpdir(), "nt11-"));
   const hs = fakeHeadscale2(), clock = fakeClock(), ws = spyWebsockify(), ports = fakePorts();
   const core = createCore({
     dataDir, host: "127.0.0.1", port: 0, testHook: true, bootstrapAdmin: true, tickMs: 20, publicHost: PUBLIC_HOST,
     adapters: { headscale: hs, websockify: ws, ports }, clock,
+    ...(o.strict ? {} : { testAllowTargets: ["127.0.0.1"] }), // (A) test-only hook (NT11 r2 B1): extra exact hosts the target check accepts
   } as any);
   cores.push(core);
   const { url } = await core.listen();
@@ -172,13 +174,13 @@ export function httpReq(url: string, o: { method?: string; path: string; host?: 
 }
 
 /** Fake upstream web app on a PC: HTTP (records requests) plus a WebSocket echo at any path. */
-export async function startUpstream() {
+export async function startUpstream(o: { setCookie?: string[] } = {}) {
   const u = { port: 0, seen: [] as Array<{ method: string; url: string; host?: string; cookie?: string; auth?: string; body: string }>, close: async () => {} };
   const srv = http.createServer((req, res) => {
     const ch: Buffer[] = []; req.on("data", (c) => ch.push(c));
     req.on("end", () => {
       u.seen.push({ method: req.method!, url: req.url!, host: req.headers.host, cookie: req.headers.cookie, auth: req.headers.authorization, body: Buffer.concat(ch).toString() });
-      res.writeHead(200, { "content-type": "text/plain", "x-upstream": "yes" }); res.end("hello from [app-1] " + req.url);
+      res.writeHead(200, { "content-type": "text/plain", "x-upstream": "yes", ...(o.setCookie ? { "set-cookie": o.setCookie } : {}) }); res.end("hello from [app-1] " + req.url);
     });
   });
   const wss = new WebSocketServer({ server: srv });
