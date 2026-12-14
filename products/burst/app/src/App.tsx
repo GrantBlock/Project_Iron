@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The Burst window frame (B01), after products/netting/desktop/apps/burst/Main.dc.html: the header / tab bar (mark,
+// name, Today, previous / next, Day | Week | Month, Lanes Off | Agent | Device), the left sidebar (Local | Shared), the
+// planner canvas and the right sidebar (Run detail). Behaviour: collapse and the switches only; content comes in B03+.
+import { useSyncExternalStore } from "react";
+import { BurstMark } from "./ds";
+import type { ColumnState, Lanes, Scope, Store, View } from "./shell/store";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "day", label: "Day" },
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+];
+const LANES: { id: Lanes; label: string }[] = [
+  { id: "off", label: "Off" },
+  { id: "agent", label: "Agent" },
+  { id: "device", label: "Device" },
+];
+const SCOPES: { id: Scope; label: string }[] = [
+  { id: "local", label: "Local" },
+  { id: "shared", label: "Shared" },
+];
+
+const toggle = (c: ColumnState): ColumnState => (c === "expanded" ? "collapsed" : "expanded");
+
+function Switch<T extends string>(props: { label: string; items: { id: T; label: string }[]; value: T; onChange: (v: T) => void; testPrefix?: string }) {
+  return (
+    <div className="seg" role="group" aria-label={props.label}>
+      {props.items.map((it) => (
+        <button
+          key={it.id}
+          type="button"
+          className="seg-btn"
+          aria-pressed={props.value === it.id}
+          data-testid={props.testPrefix ? `${props.testPrefix}-${it.id}` : undefined}
+          onClick={() => props.onChange(it.id)}
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function App({ store }: { store: Store }) {
+  const s = useSyncExternalStore(store.subscribe, store.get);
+  const { left, right } = s.columns;
+  return (
+    <div className="app">
+      <header className="top" aria-label="Burst">
+        <div className="brand">
+          <BurstMark />
+          <span>Burst</span>
+        </div>
+        <div className="nav">
+          <button type="button" className="ctl">Today</button>
+          <button type="button" className="ctl icon" aria-label="Previous">‹</button>
+          <button type="button" className="ctl icon" aria-label="Next">›</button>
+        </div>
+        <div className="grow" />
+        <Switch label="View" items={VIEWS} value={s.view} onChange={(view) => store.set({ view })} testPrefix="view" />
+        <Switch label="Lanes" items={LANES} value={s.lanes} onChange={(lanes) => store.set({ lanes })} testPrefix="lanes" />
+      </header>
+      <div className="cols">
+        <aside className={`col left ${left}`} data-col="left" aria-label="Left sidebar">
+          <div className="col-top">
+            <button type="button" className="ctl icon" data-testid="collapse-left" aria-expanded={left === "expanded"} aria-label={left === "expanded" ? "Collapse left sidebar" : "Expand left sidebar"} onClick={() => store.set({ columns: { left: toggle(left), right } })}>
+              {left === "expanded" ? "«" : "»"}
+            </button>
+          </div>
+          <div className="col-body">
+            <div className="label">Where</div>
+            <Switch label="Where" items={SCOPES} value={s.scope} onChange={(scope) => store.set({ scope })} testPrefix="scope" />
+          </div>
+        </aside>
+        <main className="col view" data-col="view" aria-label="Planner">
+          <p className="empty-view">No runs loaded</p>
+        </main>
+        <aside className={`col right ${right}`} data-col="right" aria-label="Right sidebar">
+          <div className="col-top">
+            <button type="button" className="ctl icon" data-testid="collapse-right" aria-expanded={right === "expanded"} aria-label={right === "expanded" ? "Collapse right sidebar" : "Expand right sidebar"} onClick={() => store.set({ columns: { left, right: toggle(right) } })}>
+              {right === "expanded" ? "»" : "«"}
+            </button>
+          </div>
+          <div className="col-body">
+            <div className="label">Run detail</div>
+            <p className="empty-line">Select a run on the planner to see when it runs and what it produced.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
