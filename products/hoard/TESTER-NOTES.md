@@ -23,3 +23,8 @@ Cloud: lint, build, 22 Vitest, 29 e2e pass (390x844, 360x800, fake server). Phon
 - [ ] Install to home screen (iOS Share, Android Install): the icon on the home screen is the gold Hoard icon, and it opens full screen at `/hoard/`
 - [ ] Theme follows the system: switch the phone between Dark and Light; Hoard follows (dark is the default)
 - [ ] Text size 200% (iOS Larger Text / Android font size at maximum): no sideways scrolling, nothing cut off, tab bar still tappable
+
+### H2 (retest, Lydia)
+Cloud: lint, build, 202 Vitest (incl. soak and review-r1), 35 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Airplane mode: add a note in Hoard (it shows as pending), then reconnect; the note is sent once and appears once on a PC (no duplicate)
+- [ ] After a session on a flaky network (walk between Wi-Fi and mobile data for a few minutes), the fail2ban log on the host shows no ban for the phone
