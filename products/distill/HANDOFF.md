@@ -60,7 +60,7 @@
 - 2026-12-14 15:47Z: T14 done: review r2 PASS f525893 (Farengar), retest fdf2d34 + palette wait 4fc9ff5 (Lydia, 1,597 pass; ISSUES 65, 68 fixed test-side, Planner-approved); squash-merged into `distill/run`. All Must tasks done.
 - 2026-12-14 16:29Z: Grant (10:28 AM Central, via the planning session): only one session at a time; Distill parked so Netting core can run; resume after 2:00 PM Central. T9 tests committed as work in progress (d5bce4b).
 - 2026-12-14 20:10Z: resumed (Grant: one session at a time; window from 2:00 PM Central). Merged origin/claude/wizardly-mccarthy-8aivw6 (effe1fe4).
-- 2026-12-14 22:40Z: T9 done: built by Hrongar, review r1 changes requested, r2 approved 72f6de14 (Farengar), retest 8c12419c (Lydia, 1,737 pass); squash-merged into `distill/run`.
+- 2026-12-14 22:28Z: T9 done: built by Hrongar, review r1 changes requested, r2 approved 72f6de14 (Farengar), retest 8c12419c (Lydia, 1,737 pass); squash-merged into `distill/run`.
 
 ## Stop note (2026-12-14 14:59Z, session 2)
 
