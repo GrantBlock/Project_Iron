@@ -4,6 +4,8 @@
 
 ## Goal (Grant 2026-12-14)
 
+**Highest priority of Run 2 (Grant 2026-12-14):** a basic Shatter in which every current Project Iron app runs and can be demoed (S12, S13, S14, S16, then the S10 build), to keep Grant's schedule. Everything else comes after it.
+
 Shatter is Grant's viewer for ports and for every current Project Iron build: he runs Frag, Hoard and Distill (then Jolt, Burst and the Netting desktop app) inside Shatter, demos them and gives feedback from there. Run 2 is built around that goal first; S12–S16 serve it.
 
 ## How each build shows in Shatter
@@ -29,9 +31,9 @@ Sources for every row: `START.md` (D10, D15, D17, D34, R14, "Run 2 adds"), `prod
 | --- | --- | --- | --- | --- |
 | S1 | Headscale server address as a Settings field `[headscale-url]`. Connect passes it to the Tailscale client (`--login-server`), so a PC that is not signed in yet can join (D17) | Fake CLI tests check that `--login-server` is passed; the value persists; an empty value keeps today's behaviour | — | Must |
 | S2 | Collide as a tab type in the viewing area (D34), with the Collide version pinned (R14, Frag D23) | Open a `.collide`/snip/Markdown file as a Collide tab; save goes back through Collide's own code; Frag captures the Collide tab's viewing area | — | Must |
-| S3 | Live/Mark (D10, improvement 3): freeze the live view (VNC or web) and mark it up with Collide callouts in the same tab | Freeze → callouts → Save/Copy work like Collide; Live returns to the stream; Frag can ask about the marked frame | S2 | Must |
+| S3 | ~~Live/Mark (D10, improvement 3): freeze the live view (VNC or web) and mark it up with Collide callouts in the same tab~~ **Moved to Shatter Run 3 as the Collide sidebar in Shatter (Grant 2026-12-14).** | — | — | Run 3 |
 | S4 | ~~Mobile ports for Hoard. Open port gets a **Show on phones** toggle, and the `shatter` command an option for it. `PortConnection` gains `showOnPhones`. The port is registered with Netting through the Draft contract (Hoard `packages/netting-api`, against a fake), and Shatter opens the same Netting proxy URL Hoard uses~~ **Moved to Shatter Run 3 (Netting change run) as SH5 (Grant 2026-12-14).** | — | — | Run 3 |
-| S5 | **Placement to confirm (see Decisions 2).** Clipboard moves to Jolt (J10, J11). Clipboard and Copies read through `@netting/jolt-client` (`list`, `subscribe`, `pin`, Pull). Shatter stops capturing clips itself and drops its port-3600 clip store; the old store's clips are migrated or left read-only (A) | The sidebar shows the fake Agent's clips; Pin goes to the fake Netting core; no clip capture code runs in Shatter; masked clips never show | Jolt Run 1 T8 (client kit) | Must if Jolt Run 1 is done, else Stretch |
+| S5 | ~~Clipboard moves to Jolt (J10, J11). Clipboard and Copies read through `@netting/jolt-client` (`list`, `subscribe`, `pin`, Pull). Shatter stops capturing clips itself and drops its port-3600 clip store; the old store's clips are migrated or left read-only (A)~~ **Moved to Shatter Run 3 as SH3 (Grant 2026-12-14).** | — | — | Run 3 |
 | S6 | AI rule (2026-12-12). Frag in Shatter shows AI actions only through Netting core or a direct Claude connection, and hides them otherwise; Shatter D31's wording is updated | With neither reachable (fake), Frag's AI actions are hidden in Shatter; with the fake Netting core, requests go only there | — | Must |
 | S7 | ~~Character picker in Shatter's Frag header (Frag ISSUES 22: "Collide/Shatter pickers Run 2")~~ **Dropped:** default builds have no Frag characters and no picker (Frag T15, Grant 2026-12-14). | — | — | Dropped |
 | S8 | UltraVNC on Windows (ISSUES 16): Settings field for the `ultravnc.ini` path; the helper starts UltraVNC with it | Fake helper test; Windows check in `TESTER-NOTES.md` | — | Stretch |
@@ -44,13 +46,13 @@ Sources for every row: `START.md` (D10, D15, D17, D34, R14, "Run 2 adds"), `prod
 | S10 | Windows test build 0.2.0 (offline installer, `resedit`, no Wine; as T11) | Installer and portable exe with the icon and version checked; not uploaded | All attempted | Must |
 | S11 | Handoff | `HANDOFF.md` matches the board; draft PR into `development` | All attempted | Must |
 
-**Order (Grant 2026-12-14):** S12, S13, S14 (Hoard and Frag can be demoed), then S15, S6, S16 (feedback through Collide), then S3, then the approved S9 rows, then S2, S1, S8, then S5 if it stays in Run 2 (Decisions 2), then S10 and S11. S4 is in Run 3; S7 is dropped.
+**Order (Grant 2026-12-14):** S12, S13, S14, S16 (every app runs and can be demoed; highest priority), S10 early build check, then S15, S6, the approved S9 rows, S2, S1, S8, then S10 (final build) and S11. In Run 3: S3 (Collide sidebar), S4 (SH5), S5 (SH3) and the rest of the Netting change list.
 
 ## Decisions (Grant 2026-12-14, "approved on all")
 
 1. **S12–S16** approved (S15 rewritten the same day: feedback goes through Grant's Collide app from the Collide side panel), with the ports (Hoard 4318, Frag 4401, Distill 4402, Jolt 4403, Burst 4404, Netting desktop 4405) and the device sizes (Phone 412 × 915, Tablet 834 × 1194, Fit).
 2. **Run 2 keeps the Shatter host on 3600** and does the demo goal. Retiring the host and the Netting change list (SH1–SH8 in `docs/netting-app-changes.md`, with S4 → SH5) become **Shatter Run 3**, once Netting core is installed on the Boxx. S1 (Headscale field) stays in Run 2.
-   - **Open (see Questions 1): S5.** In the voice Q&A earlier on 2026-12-14 Grant put S5 (clipboard to Jolt) in Run 2; the Run 3 approval above also covered S5. Until Grant answers, S5 stays on the Run 2 board, built last before S10. It is built against Jolt's client kit and fakes, and it must leave Shatter's clipboard working on Grant's PCs while the Netting Agent is not installed (A).
+   - **S5 moves to Run 3** with SH3 (Grant 2026-12-14). **S3 moves to Run 3** as the Collide sidebar in Shatter (Grant 2026-12-14).
 3. **Open port stays mesh-only** (T9, ISSUES 18). Demo servers on the same PC open through the T7 web view.
 4. **The run edits no other product's folder.** The launcher calls each app's existing scripts. Anything an app lacks goes to that app's own run.
 5. **Distill builds its web version (Distill T13) next** in Distill Run 1, before T15, so Distill can be shown in Shatter and inside Hoard.
@@ -72,7 +74,4 @@ Sources for every row: `START.md` (D10, D15, D17, D34, R14, "Run 2 adds"), `prod
 
 ## Questions for Grant
 
-0. **S3 (Live/Mark) vs. your S15 rule:** S3 puts Collide callouts on a frozen frame inside Shatter's tab. With "no functions in Shatter unless in the Collide side panel", should S3 move into the Collide side panel (freeze + mark there), become Send to Collide only (drop S3), or stay as written?
-
-1. **S5:** keep it in Run 2 (your voice Q&A answer, built last against fakes), or move it to Run 3 with the rest of the Netting change list?
-2. Your S9 feedback on Shatter 0.1.0, one area at a time.
+1. Your S9 feedback on Shatter 0.1.0, one area at a time.

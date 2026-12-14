@@ -30,7 +30,7 @@ Every row is **Draft (not yet approved by Grant)** unless marked *(Grant)*. Each
 | SH7 | **Mesh:** the Headscale address comes from the Netting hub's pairing; drop Shatter's own Tailscale control if the Agent owns it (A) | T3, RUN2 S1 | Agent `/agent/status` |
 | SH8 | **Frag in Shatter:** the Frag panel uses core sessions and the Scramble-assigned agent, the same as Frag (FR1–FR3 below); a pinned answer goes to `/pins` instead of `runtime.clips.add` | Frag T8b adapter | — |
 
-Run 2 keeps S1 (Headscale field; SH7 may replace it), S2, S3 and S6 (→ C4). S4 → SH5 moves to Run 3. S5 → SH3: Run 2 or Run 3 is open (RUN2.md Questions 1).
+Run 2 keeps S1 (Headscale field; SH7 may replace it), S2, S3 and S6 (→ C4). S4 → SH5 moves to Run 3. S5 → SH3 moves to Run 3 too, and S3 becomes the Collide sidebar in Shatter in Run 3 (Grant 2026-12-14).
 
 ## Collide (AGPL) · Collide's next run (Grant is working on it himself)
 
