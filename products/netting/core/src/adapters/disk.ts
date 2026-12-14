@@ -8,7 +8,7 @@ export interface DiskAdapter {
   status(): Promise<DiskStatus>;
 }
 
-/** Default (A): used/total of the filesystem holding `dir`; mirror always "ok" until the real RAID reader lands. */
+/** Default (A): used/total of the filesystem holding `dir`; mirror "ok" (or "degraded" if statfs fails) until the real RAID reader lands. */
 export function localDisk(dir: string): DiskAdapter {
   return {
     async status() {
@@ -17,7 +17,7 @@ export function localDisk(dir: string): DiskAdapter {
         const total = s.blocks * s.bsize;
         return { used: total - s.bfree * s.bsize, total, mirror: "ok" };
       } catch {
-        return { used: 0, total: 0, mirror: "ok" };
+        return { used: 0, total: 0, mirror: "degraded" }; // (A) an unreadable disk is not green
       }
     },
   };
