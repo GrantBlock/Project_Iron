@@ -16,7 +16,7 @@ export function TalkScreen({ d, onEnd }: { d: TalkData; onEnd: () => void }) {
     if (el) el.scrollTop = el.scrollHeight; // newest at the bottom
   }, [d.turns.length]);
   const denied = d.state === "denied";
-  const live = d.sessionId !== null && d.state !== "failed";
+  const live = d.sessionId !== null && d.state !== "failed" && d.state !== "lost";
   const call = d.mode === "call";
   const callState = d.state === "listening" || d.state === "speaking" || d.state === "interrupted" ? d.state : "listening";
   const end = () => {

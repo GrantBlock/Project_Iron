@@ -13,7 +13,10 @@ export type VoiceTransport = {
   startClip(sessionId: string): void | Promise<void>;
   stopClip(sessionId: string): void | Promise<void>;
   setMode(mode: VoiceMode): void;
+  /** Release the mic and the peer connection. Idempotent; a getMic still pending afterwards stops its tracks. */
   close(): void;
+  /** Optional: called when the link to Netting fails mid-session (the app ends the session). */
+  onError?(fn: () => void): void;
 };
 
 declare global {
@@ -33,6 +36,11 @@ export function createWebRtcTransport(): VoiceTransport {
   let channel: RTCDataChannel | null = null;
   let audio: HTMLAudioElement | null = null;
   let mode: VoiceMode = "push_to_talk";
+  let closed = false;
+  let onError: (() => void) | null = null;
+  const stopAll = (s: MediaStream | null) => {
+    for (const t of s?.getTracks() ?? []) t.stop();
+  };
   const track = () => stream?.getAudioTracks()[0] ?? null;
   const live = (on: boolean) => {
     const t = track();
@@ -45,12 +53,22 @@ export function createWebRtcTransport(): VoiceTransport {
   return {
     async getMic() {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("No microphone API", "NotAllowedError");
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (closed) {
+        // Review r1: End/Back/unmount came first; the mic must not stay on.
+        stopAll(got);
+        throw new DOMException("Closed before the microphone was granted", "AbortError");
+      }
+      stream = got;
       live(false);
     },
     async connect(offer) {
+      if (closed) throw new DOMException("Closed", "AbortError");
       pc = new RTCPeerConnection();
       const conn = pc;
+      conn.onconnectionstatechange = () => {
+        if (!closed && (conn.connectionState === "failed" || conn.connectionState === "disconnected")) onError?.();
+      };
       for (const t of stream?.getTracks() ?? []) conn.addTrack(t, stream!);
       conn.ondatachannel = (e) => {
         channel = e.channel;
@@ -74,6 +92,7 @@ export function createWebRtcTransport(): VoiceTransport {
           }
         });
       });
+      if (closed) throw new DOMException("Closed", "AbortError");
       const local = conn.localDescription;
       return { answer: { type: "answer", sdp: local?.sdp ?? "" } };
     },
@@ -90,8 +109,12 @@ export function createWebRtcTransport(): VoiceTransport {
       live(next === "call");
       if (audio) audio.muted = next !== "call";
     },
+    onError(fn) {
+      onError = fn;
+    },
     close() {
-      for (const t of stream?.getTracks() ?? []) t.stop();
+      closed = true;
+      stopAll(stream);
       channel?.close();
       pc?.close();
       if (audio) audio.srcObject = null;

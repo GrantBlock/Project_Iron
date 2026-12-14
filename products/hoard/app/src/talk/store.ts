@@ -18,7 +18,7 @@ import { session } from "../pairing/session";
 import { getTransport, type VoiceTransport } from "./transport";
 
 export type TalkSource = { kind: "frag"; sessionId: string } | { kind: "preview"; path: string };
-export type TalkPhase = "connecting" | "ready" | "recording" | CallState | "denied" | "failed";
+export type TalkPhase = "connecting" | "ready" | "recording" | CallState | "denied" | "failed" | "lost";
 export type TalkData = {
   source: TalkSource;
   path: string;
@@ -55,8 +55,47 @@ export const talkStore = {
 /** What `window.__hoard.state().talk` shows. */
 export const talkHookState = (d: TalkData | null = data) => (d ? { sessionId: d.sessionId, mode: d.mode, state: d.state } : null);
 
-type Run = { client: Client; transport: VoiceTransport; off: () => void; pending: VoiceTurn[]; ended: boolean };
+type Run = {
+  client: Client;
+  transport: VoiceTransport;
+  off: () => void;
+  pending: VoiceTurn[];
+  /** Set once the run is over (End, Back, unmount, failure, host lost): nothing it awaited may act after this. */
+  ended: boolean;
+  /** The session to end on Netting, once known. */
+  sessionId: string | null;
+  endPosted: boolean;
+  offWatch: () => void;
+};
 let run: Run | null = null;
+
+/** Review r1: release everything a run holds, once: the event stream, the host watch, the mic and the peer
+ *  connection (transport.close stops the tracks), and the Netting session (POST /end). Safe to call again. */
+function release(r: Run) {
+  const first = !r.ended;
+  r.ended = true;
+  if (first) {
+    r.off();
+    r.offWatch();
+    try {
+      r.transport.close();
+    } catch {
+      // nothing to release
+    }
+  }
+  if (r.sessionId && !r.endPosted) {
+    r.endPosted = true;
+    void r.client.request({ method: "POST", path: `/voice/sessions/${encodeURIComponent(r.sessionId)}/end`, schema: Ok }).catch(() => undefined);
+  }
+}
+
+/** The host went away (connection left online/relayed, the browser went offline, or the transport failed): the
+ *  session ends, the mic is released, and the screen says so; End leaves. */
+function lose(r: Run) {
+  if (run !== r || r.ended) return;
+  release(r);
+  patch({ state: "lost", notice: "Lost the connection to Netting, so the talk-through ended and the microphone is off. End to go back." });
+}
 
 /** Append turns not seen yet (by id), in arrival order; other sessions' turns are ignored. */
 function addTurns(incoming: VoiceTurn[]) {
@@ -75,18 +114,33 @@ export async function startTalk(source: TalkSource, title: string) {
   const path = source.kind === "frag" ? `frag:${source.sessionId}` : source.path;
   const client = getClient();
   const transport = getTransport();
-  const r: Run = { client, transport, off: () => undefined, pending: [], ended: false };
+  const r: Run = { client, transport, off: () => undefined, pending: [], ended: false, sessionId: null, endPosted: false, offWatch: () => undefined };
   run = r;
   set({ source, path, title, sessionId: null, mode: "push_to_talk", state: "connecting", turns: [], notice: null });
   const mine = () => run === r && !r.ended;
+  r.offWatch = watchHost(() => lose(r));
+  transport.onError?.(() => lose(r));
 
   try {
     await transport.getMic();
   } catch {
-    if (mine()) patch({ state: "denied" });
+    if (mine()) {
+      release(r);
+      patch({ state: "denied" });
+    }
     return;
   }
-  if (!mine()) return;
+  // Review r1: a mic granted after End/Back/unmount is released at once (close() again; the transport also stops
+  // a stream that arrives after close()).
+  if (!mine()) {
+    release(r);
+    try {
+      transport.close();
+    } catch {
+      // already closed
+    }
+    return;
+  }
 
   // Listen before the session exists, so its opening turns are not missed; the GET below catches any that were.
   let opened: () => void = () => undefined;
@@ -111,9 +165,10 @@ export async function startTalk(source: TalkSource, title: string) {
   try {
     const created = await client.request({ method: "POST", path: "/voice/sessions", body: { kind: "talkthrough", path, mode: "push_to_talk" }, schema: VoiceSessionCreated, retries: 1 });
     sessionId = created.sessionId;
-    if (run !== r) {
+    r.sessionId = sessionId;
+    if (!mine()) {
       // Ended while the session was being made: end it on Netting too.
-      void client.request({ method: "POST", path: `/voice/sessions/${encodeURIComponent(sessionId)}/end`, schema: Ok }).catch(() => undefined);
+      release(r);
       return;
     }
     patch({ sessionId });
@@ -125,7 +180,10 @@ export async function startTalk(source: TalkSource, title: string) {
     addTurns(r.pending);
     r.pending = [];
   } catch {
-    if (mine()) patch({ state: "failed", notice: "Netting couldn't start the talk-through. End and try again." });
+    // Review r1: a failed connect or answer stops the mic and closes the transport (and ends the session on Netting).
+    const was = mine();
+    release(r);
+    if (was) patch({ state: "failed", notice: "Netting couldn't start the talk-through. End and try again." });
     return;
   }
   try {
@@ -171,18 +229,9 @@ export async function switchMode(mode: VoiceMode) {
 /** End the talk-through (also when it never started) and leave the screen. */
 export function endTalk() {
   const r = run;
-  const sid = data?.sessionId ?? null;
   run = null;
   set(null);
-  if (!r) return;
-  r.ended = true;
-  r.off();
-  try {
-    r.transport.close();
-  } catch {
-    // nothing to release
-  }
-  if (sid) void r.client.request({ method: "POST", path: `/voice/sessions/${encodeURIComponent(sid)}/end`, schema: Ok }).catch(() => undefined);
+  if (r) release(r);
 }
 
 const browserOnline = () => typeof navigator === "undefined" || navigator.onLine !== false;
@@ -200,6 +249,15 @@ const subscribeReachable = (fn: () => void) => {
     window.removeEventListener("offline", fn);
   };
 };
+
+/** Calls `onLost` when the host stops being reachable (it must be reachable now; "unknown" never counts as lost). */
+function watchHost(onLost: () => void) {
+  const check = () => {
+    const c = session.get().connection;
+    if (!browserOnline() || (c !== "online" && c !== "relayed" && c !== "unknown")) onLost();
+  };
+  return subscribeReachable(check);
+}
 
 /** AI rule: Talk through shows only while a host answers (removed, not disabled, otherwise). */
 export const useTalkAvailable = () => useSyncExternalStore(subscribeReachable, reachable);
