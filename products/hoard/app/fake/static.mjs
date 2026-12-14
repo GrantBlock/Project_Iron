@@ -46,6 +46,11 @@ export function createStatic(distDir, base) {
       send(res, file, req.method);
       return true;
     }
+    // A missing file (a path with an extension) is a 404, so tests can tell a missing asset from a client route.
+    if (extname(rel)) {
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found\n");
+      return true;
+    }
     const index = join(root, "index.html");
     if (!existsSync(index)) {
       res.writeHead(503, { "content-type": "text/plain; charset=utf-8" }).end("dist/ not built: run pnpm build\n");

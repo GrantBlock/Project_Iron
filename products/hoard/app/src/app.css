@@ -255,7 +255,7 @@ a {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.25;
-  color: rgba(255, 255, 255, 0.88);
+  color: inherit; /* solid white: AA contrast on the gold (review r1) */
 }
 
 /* ---- empty states and Settings ---- */

@@ -18,6 +18,13 @@ export const sendError = (res, status, code, message) => sendJson(res, status, {
 /** Read a request body as JSON (empty body -> undefined). Rejects with a 400-tagged error on bad JSON or > 1 MB. */
 export function readJson(req, limit = 1024 * 1024) {
   return new Promise((resolve, reject) => {
+    // Only application/json bodies: a browser must preflight those, and the fake sends no CORS headers, so other
+    // pages cannot reach /__fake/ with simple requests.
+    const hasBody = Number(req.headers["content-length"] ?? 0) > 0 || req.headers["transfer-encoding"] !== undefined;
+    if (hasBody && !/^application\/json\b/i.test(req.headers["content-type"] ?? "")) {
+      reject(Object.assign(new Error("content-type must be application/json"), { status: 415 }));
+      return;
+    }
     const chunks = [];
     let size = 0;
     req.on("data", (c) => {

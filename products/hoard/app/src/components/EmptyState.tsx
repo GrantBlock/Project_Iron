@@ -6,7 +6,7 @@ export function EmptyState({ icon, title, children }: { icon: IconName; title: s
       <span className="empty-state__icon">
         <Icon name={icon} size={28} />
       </span>
-      <h2 className="empty-state__title">{title}</h2>
+      <h1 className="empty-state__title">{title}</h1>
       <p className="empty-state__body">{children}</p>
     </div>
   );

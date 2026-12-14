@@ -34,6 +34,11 @@ export function createRouter(routes, ctx) {
       sendError(res, 405, "method_not_allowed", `${req.method} not allowed on ${url.pathname}`);
       return true;
     }
+    // Test control only takes JSON (even an empty POST), which a browser must preflight: no CORS, so no other page can.
+    if (r.path.startsWith("/__fake/") && req.method !== "GET" && !/^application\/json\b/i.test(req.headers["content-type"] ?? "")) {
+      sendError(res, 415, "unsupported_media_type", "content-type must be application/json");
+      return true;
+    }
     const m = r.re.exec(url.pathname);
     const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
     try {
@@ -45,7 +50,7 @@ export function createRouter(routes, ctx) {
       });
     } catch (e) {
       const status = typeof e?.status === "number" ? e.status : 500;
-      if (!res.headersSent) sendError(res, status, status === 500 ? "internal" : "bad_request", String(e?.message ?? e));
+      if (!res.headersSent) sendError(res, status, status === 500 ? "internal" : status === 415 ? "unsupported_media_type" : "bad_request", String(e?.message ?? e));
     }
     return true;
   };
