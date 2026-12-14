@@ -31,8 +31,12 @@ SPEC: React, Vite, zod, Vitest, Playwright and a PWA plugin. Pre-approved (A; MI
 - H3: QR decoding in tests uses the QR payload string directly; camera QR scanning uses the browser `BarcodeDetector` where present, with paste/typing of the code as the fallback (no QR library) (A).
 - H5: PDF preview uses the browser's own viewer in a frame or Open/Download (no pdf.js) (A).
 - H8: Markdown preview renderer: `marked` (MIT) with HTML escaped, or an in-house renderer; Coder picks and records it here.
+  - 2026-12-14 (Coder, H5): **in-house** (`app/src/jolt/markdown.tsx`): it builds React elements, never an HTML string, so raw HTML is always text; no dependency added. H8 reuses it for the editor's Preview.
 - 2026-12-14 (Planner, H1): `@eslint/js`, `@types/node` (lint config and Node types for the fake server).
 Any other dependency: a row in `ISSUES.md` first.
+
+## Later (not Run 1)
+- 2026-12-14 (Coder, H5 review r1, Draft (not yet approved by Grant)): previews (PDF frame, "Open PDF", images) run as `blob:` URLs in the app's own origin. Real isolation is a separate preview origin (e.g. `preview.[netting-host]`) serving files with `Content-Security-Policy: sandbox`; until then the app only frames bytes that start `%PDF-` and only shows sniffed PNG/JPEG/GIF/WebP.
 
 ## Branches
 Task branches `hoard/H<n>-<slug>` from `hoard/run`, squash-merged back by the Planner; commit messages start with the task ID. One draft pull request `hoard/run` → `development` at the end. No agent merges into `development` or `main`; no force-push; no branch deleted.

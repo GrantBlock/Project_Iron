@@ -1,10 +1,11 @@
 // The fake's route table, one module per area (H3–H9 extend these or add one module and one line here).
-import { controlRoutes } from "./control.mjs";
+import { controlRoutes as baseControlRoutes } from "./control.mjs";
 import { deviceRoutes } from "./devices.mjs";
 import { eventRoutes } from "./events.mjs";
 import { fragRoutes } from "./frag.mjs";
 import { healthRoutes } from "./health.mjs";
 import { joltRoutes } from "./jolt.mjs";
+import { joltFakeRoutes } from "./joltFake.mjs";
 import { nodeRoutes } from "./nodes.mjs";
 import { portRoutes } from "./ports.mjs";
 import { uploadRoutes } from "./uploads.mjs";
@@ -21,5 +22,6 @@ export const apiRoutes = [
   ...portRoutes,
 ];
 
-export { controlRoutes };
+/** /__fake/* test controls (not logged, never part of the contract). */
+export const controlRoutes = [...baseControlRoutes, ...joltFakeRoutes];
 export const routes = [...apiRoutes, ...controlRoutes];

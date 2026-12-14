@@ -10,7 +10,9 @@ import { homeStore, markStale, refreshNodes, refreshRecent, startHome } from "./
 import { ComputerScreen } from "./screens/ComputerScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
-import { FragScreen, JoltScreen, PortsScreen } from "./screens/PlaceholderScreens";
+import { FragScreen, PortsScreen } from "./screens/PlaceholderScreens";
+import { JoltScreen } from "./screens/jolt/JoltScreen";
+import { jolt, joltHookState, resetJolt } from "./jolt/store";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { useHoardHook } from "./shell/hook";
 import { parseRoute, routePath, type Route } from "./shell/route";
@@ -119,6 +121,7 @@ export default function App() {
   const { theme, choice, setChoice } = useTheme();
   const s = useSyncExternalStore(session.subscribe, session.get);
   const outbox = useOutboxCounts();
+  useSyncExternalStore(jolt.subscribe, jolt.get); // re-render so __hoard.state().jolt stays current
 
   useEffect(() => {
     void loadSession();
@@ -148,7 +151,10 @@ export default function App() {
   // Forget or revoke: the next pairing starts on Home, not on the screen the phone was on.
   const wasPaired = useRef(false);
   useEffect(() => {
-    if (wasPaired.current && !s.paired) navigate({ tab: "home", settings: false });
+    if (wasPaired.current && !s.paired) {
+      resetJolt();
+      navigate({ tab: "home", settings: false });
+    }
     wasPaired.current = s.paired;
   }, [s.paired, navigate]);
 
@@ -162,6 +168,7 @@ export default function App() {
       outbox,
       paired: s.paired,
       deviceName: s.deviceName,
+      jolt: joltHookState(),
       nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
     },
     checkAndPaint,
