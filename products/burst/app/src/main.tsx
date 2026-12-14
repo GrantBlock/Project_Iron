@@ -9,6 +9,7 @@ import "@design-system/tokens/typography.css";
 import "@design-system/tokens/spacing.css";
 import "@design-system/tokens/effects.css";
 import "./shell/shell.css";
+import "./sidebar/sidebar.css";
 import { App } from "./App";
 import { createStore, defaultState, installHook } from "./shell/store";
 import { applyTheme, systemLook } from "./shell/theme";
@@ -16,18 +17,32 @@ import { parseStart } from "./shell/url";
 import { createClient } from "./data/client";
 import { pageSources, resolveConfig } from "./data/config";
 import { startSync } from "./data/sync";
+import { pageBackend, startPersist, withSettings } from "./shell/persist";
+import { pickThisDevice } from "./sidebar/thisDevice";
 
-const look = systemLook();
-applyTheme(look);
-const start = parseStart(window.location.search);
-const initial = defaultState(look, start.now ?? new Date().toISOString(), start.now !== null);
-const store = createStore(start.week ? { ...initial, week: start.week } : initial);
-installHook(store);
-// The clock ticks every 30 s unless ?now= pinned it (now-line, planned vs missed).
-if (!store.get().nowPinned) setInterval(() => store.set({ now: new Date().toISOString() }), 30_000);
-void resolveConfig(pageSources()).then((cfg) => startSync(store, cfg ? createClient(cfg) : null));
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App store={store} />
-  </React.StrictMode>,
-);
+type ShellConfig = { config?: () => Promise<{ thisDeviceId?: string | null } | null> };
+
+async function boot() {
+  const look = systemLook();
+  applyTheme(look);
+  const start = parseStart(window.location.search);
+  // B06: saved view / lanes / scope / filters, and "this device", before the store and the hook exist.
+  const backend = pageBackend();
+  const bridge = (window as unknown as { burst?: ShellConfig }).burst;
+  const [saved, shell] = await Promise.all([backend.load(), bridge?.config ? bridge.config().catch(() => null) : Promise.resolve(null)]);
+  const thisDeviceId = pickThisDevice({ search: window.location.search, shell: shell?.thisDeviceId, env: import.meta.env.VITE_BURST_THIS_DEVICE as string | undefined });
+  const initial = withSettings({ ...defaultState(look, start.now ?? new Date().toISOString(), start.now !== null), thisDeviceId }, saved);
+  const store = createStore(start.week ? { ...initial, week: start.week } : initial);
+  installHook(store);
+  startPersist(store, backend);
+  // The clock ticks every 30 s unless ?now= pinned it (now-line, planned vs missed).
+  if (!store.get().nowPinned) setInterval(() => store.set({ now: new Date().toISOString() }), 30_000);
+  void resolveConfig(pageSources()).then((cfg) => startSync(store, cfg ? createClient(cfg) : null));
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <App store={store} />
+    </React.StrictMode>,
+  );
+}
+
+void boot();

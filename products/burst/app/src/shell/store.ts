@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The shell's state (B01): one small external store read by the React frame (useSyncExternalStore) and by the
-// read-only test hook window.__burst.state() (reference/HOOK.md). No persistence in B01 (settings are B06).
+// read-only test hook window.__burst.state() (reference/HOOK.md). B06: filters, scope and this device (src/sidebar/),
+// saved by src/shell/persist.ts.
 // B04 adds the shown week, the clock (pinned by ?now=), the selected run and the loaded data (src/data/).
 import type { Agent, Device, Occurrence, Run, Schedule } from "../model";
 import { buildBlocks, countByStatus, mergeAll, type Block } from "../data/blocks";
 import { localOf, mondayOf, weekDates } from "../data/time";
+import { applyFilters, defaultFilters, filterKey, type Filters } from "../sidebar/filters";
 
 export type View = "day" | "week" | "month";
 export type Lanes = "off" | "agent" | "device";
@@ -25,6 +27,10 @@ export interface ShellState {
   nowPinned: boolean;
   selectedRunId: string | null;
   data: DataState;
+  /** B06: the sidebar filters. */
+  filters: Filters;
+  /** B06: the device that counts as "this device" (Local scope); "" = the first device Netting lists (A). */
+  thisDeviceId: string;
 }
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
@@ -59,7 +65,15 @@ export const defaultState = (theme: ThemeLook = "light", now: string = new Date(
   nowPinned,
   selectedRunId: null,
   data: emptyData(),
+  filters: defaultFilters(),
+  thisDeviceId: "",
 });
+
+/** B06: "this device": the configured id, else the first device of the loaded list (A), else "". */
+export const thisDevice = (s: ShellState): string => s.thisDeviceId || s.data.devices[0]?.id || "";
+
+/** B06: the filter context of a state (filters, scope, this device, agents for kinds). */
+export const filterContext = (s: ShellState) => ({ filters: s.filters, scope: s.scope, thisDeviceId: thisDevice(s), agents: s.data.agents });
 
 /** Rows of 60 minutes each are this many px tall (15-minute lines inside); the minimum block height is 8 px. */
 export const HOUR_PX = 48;
@@ -69,10 +83,11 @@ const blockCache = new WeakMap<DataState, { key: string; blocks: Block[] }>();
 /** The blocks of the shown week (memoised on the data object, week and clock), used by the view and the hook alike. */
 export function weekBlocks(s: ShellState): Block[] {
   if (s.data.loadedWeek !== s.week) return [];
-  const key = `${s.week}|${s.now}`;
+  const ctx = filterContext(s);
+  const key = `${s.week}|${s.now}|${filterKey(ctx)}`;
   const hit = blockCache.get(s.data);
   if (hit && hit.key === key) return hit.blocks;
-  const items = mergeAll(s.data.occurrences, s.data.runs, s.now);
+  const items = applyFilters(mergeAll(s.data.occurrences, s.data.runs, s.now), ctx);
   const blocks = buildBlocks(items, s.data.schedules, weekDates(s.week), Date.parse(s.now), { minMinutes: (MIN_BLOCK_PX / HOUR_PX) * 60 });
   blockCache.set(s.data, { key, blocks });
   return blocks;
@@ -112,6 +127,8 @@ export interface BurstHookState {
   week: { start: string };
   blocks: Record<string, number>;
   selectedRunId: string | null;
+  thisDeviceId: string;
+  filters: Filters;
 }
 
 /** A fresh plain object each call, so changing it changes nothing in the app. */
@@ -128,6 +145,14 @@ export function snapshot(s: ShellState): BurstHookState {
     week: { start: s.week },
     blocks: countByStatus(weekBlocks(s)),
     selectedRunId: s.selectedRunId,
+    thisDeviceId: thisDevice(s),
+    filters: {
+      hiddenAgents: [...s.filters.hiddenAgents],
+      solo: s.filters.solo,
+      hiddenKinds: [...s.filters.hiddenKinds],
+      hiddenDevices: [...s.filters.hiddenDevices],
+      hiddenStatuses: [...s.filters.hiddenStatuses],
+    },
   };
 }
 

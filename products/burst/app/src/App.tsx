@@ -2,11 +2,13 @@
 // The Burst window frame (B01), after products/netting/desktop/apps/burst/Main.dc.html: the header / tab bar (mark,
 // name, Today, previous / next, Day | Week | Month, Lanes Off | Agent | Device), the left sidebar (Local | Shared), the
 // planner canvas and the right sidebar (Run detail). B04: Today ‹ › move the week, the canvas shows the Week view.
+// B06: the left sidebar is src/sidebar/ (mini month, Local | Shared, filters).
 import { useSyncExternalStore } from "react";
 import { BurstMark } from "./ds";
-import type { ColumnState, Lanes, Scope, Store, View } from "./shell/store";
+import type { ColumnState, Lanes, Store, View } from "./shell/store";
 import { addDays, localOf, mondayOf, weekLabel } from "./data/time";
 import { WeekView } from "./views/WeekView";
+import { Sidebar } from "./sidebar/Sidebar";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "day", label: "Day" },
@@ -18,11 +20,6 @@ const LANES: { id: Lanes; label: string }[] = [
   { id: "agent", label: "Agent" },
   { id: "device", label: "Device" },
 ];
-const SCOPES: { id: Scope; label: string }[] = [
-  { id: "local", label: "Local" },
-  { id: "shared", label: "Shared" },
-];
-
 const toggle = (c: ColumnState): ColumnState => (c === "expanded" ? "collapsed" : "expanded");
 
 function Switch<T extends string>(props: { label: string; items: { id: T; label: string }[]; value: T; onChange: (v: T) => void; testPrefix?: string }) {
@@ -72,8 +69,7 @@ export function App({ store }: { store: Store }) {
             </button>
           </div>
           <div className="col-body">
-            <div className="label">Where</div>
-            <Switch label="Where" items={SCOPES} value={s.scope} onChange={(scope) => store.set({ scope })} testPrefix="scope" />
+            <Sidebar s={s} store={store} />
           </div>
         </aside>
         <main className="col view" data-col="view" aria-label="Planner">
