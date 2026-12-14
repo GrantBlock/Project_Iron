@@ -19,7 +19,8 @@
     "fake": "node --experimental-strip-types --disable-warning=ExperimentalWarning fake/cli.ts",
     "e2e:electron": "pnpm build && playwright test -c playwright.electron.config.ts",
     "dist": "pnpm build && electron-builder --win nsis --x64",
-    "dist:linux-dir": "pnpm build && electron-builder --linux dir"
+    "dist:linux-dir": "pnpm build && electron-builder --linux dir",
+    "shots": "playwright test -c playwright.shots.config.ts"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -13,7 +13,12 @@ export default defineConfig({
   clearScreen: false,
   // public/favicon.svg (a byte copy of electron/icons/favicon.svg) is served at /favicon.svg and copied into dist/.
   base: "./",
+  // B12: pre-bundle the page's dependencies and transform the entry at start, so the first page load on a cold dev
+  // server never triggers Vite's "new dependencies optimized, reloading" full reload (the flaky first b01-shell test,
+  // "Execution context was destroyed").
+  optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "zod"] },
   server: {
+    warmup: { clientFiles: ["./src/main.tsx"] },
     port: 1420,
     strictPort: true,
     fs: { allow: ["../.."] },
