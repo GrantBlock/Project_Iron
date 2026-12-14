@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The main process's logic (B01), bundled to dist-electron/native.cjs by `pnpm build` (vite.electron.config.ts) and
+// required by electron/main.cjs. Electron's modules are passed in, never imported, so this file runs in unit tests.
+
+export interface IpcMainLike {
+  handle(channel: string, fn: (event: { senderFrame?: { url?: string } | null }, ...args: unknown[]) => unknown): void;
+  removeHandler(channel: string): void;
+}
+
+export interface IpcDeps {
+  ipcMain: IpcMainLike;
+  version: string;
+  /** True when the URL is the app's own page. */
+  isAppUrl: (url: string | undefined) => boolean;
+  /** B04: the Netting origin and device token the page reads data with (null when none is configured). */
+  netting?: { url: string; token: string } | null;
+}
+
+/** B04: the one Netting origin the app may reach. Dev builds (not packaged): BURST_NETTING_URL if it is plain http on
+ *  this machine, else the fake's fixed port http://127.0.0.1:4317; the token comes from BURST_NETTING_TOKEN (main.cjs). Packaged: none until the real
+ *  core's port and device pairing exist (ISSUES). Returns the origin (scheme://host:port) or null. */
+export function nettingOrigin(raw: string | undefined, packaged: boolean): string | null {
+  if (packaged) return null;
+  try {
+    const u = new URL(raw || "http://127.0.0.1:4317");
+    if (u.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** The page's Content-Security-Policy: only the app itself, plus connect-src to the Netting origin when there is one. */
+export function contentSecurityPolicy(netting: string | null): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    `connect-src 'self'${netting ? ` ${netting}` : ""}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+export type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
+
+export const CHANNELS = { info: "burst:info", config: "burst:config" } as const;
+
+/** Registers the handlers; every handler checks event.senderFrame's URL. Returns closeAll() for window-all-closed. */
+export function registerIpc(deps: IpcDeps): { closeAll(): void } {
+  deps.ipcMain.handle(CHANNELS.info, (event): Reply<{ name: "Burst"; version: string }> => {
+    if (!deps.isAppUrl(event.senderFrame?.url)) return { ok: false, error: "forbidden" };
+    return { ok: true, value: { name: "Burst", version: deps.version } };
+  });
+  deps.ipcMain.handle(CHANNELS.config, (event): Reply<{ nettingUrl: string | null; token: string | null }> => {
+    if (!deps.isAppUrl(event.senderFrame?.url)) return { ok: false, error: "forbidden" };
+    return { ok: true, value: { nettingUrl: deps.netting?.url ?? null, token: deps.netting?.token ?? null } };
+  });
+  return {
+    closeAll() {
+      for (const c of Object.values(CHANNELS)) deps.ipcMain.removeHandler(c);
+    },
+  };
+}
