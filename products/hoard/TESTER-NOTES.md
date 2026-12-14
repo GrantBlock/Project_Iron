@@ -36,3 +36,12 @@ Cloud: lint, build, 223 Vitest, 109 e2e (1 skipped by design) pass against the f
 - [ ] Pair in 6 steps or fewer from first opening Hoard to Home showing Online
 - [ ] Revoke the phone in the dashboard; the next action in Hoard returns to Pair
 - [ ] Settings > Forget this phone asks first, then returns to Pair
+
+### H5 (retest, Lydia)
+Cloud: lint, build, 251 Vitest, 209 e2e (1 skipped by design) pass against the fake server. Phone checks for Grant:
+- [ ] Upload an iPhone (HEIC) photo in Jolt: the row shows "Location not removed (HEIC)" (the location is kept, ISSUES 19)
+- [ ] Upload an Android (JPEG) photo: open it on the PC and check it has no location (date, camera and orientation remain)
+- [ ] The uploaded photo shows in Collide's Recent on a PC within 10 s and opens there
+- [ ] Jolt Files: open a PDF and a photo in 2 taps or fewer; the PDF opens in the viewer or by Open/Download
+- [ ] Clipboard: copy a clip from a PC and paste it in a phone app; a masked clip shows only "Masked clip"
+- [ ] Share out a file and a photo from the preview to another phone app
