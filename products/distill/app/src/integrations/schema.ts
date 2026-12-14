@@ -8,7 +8,7 @@ export const joltPath = z
   .string()
   .min(1)
   .max(4096)
-  .refine((p) => !p.includes("\\") && !p.includes("\0") && !p.split("/").some((s) => s === ".."), "not a Jolt path");
+  .refine((p) => !p.startsWith("/") && !p.includes("\\") && !p.includes("\0") && !p.split("/").some((s) => s === ".."), "not a Jolt path");
 export const joltPick = z.object({ scope: z.enum(["local", "shared"]), path: joltPath, name: z.string().min(1).max(1024), device: z.string().max(200).optional() });
 export const pickReply = z.object({ pick: joltPick.nullable() });
 export const pickRequest = z.object({ types: z.array(z.string().min(1).max(100)).min(1).max(50) });

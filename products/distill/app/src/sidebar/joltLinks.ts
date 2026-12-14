@@ -47,7 +47,7 @@ export function findJoltLinks(text: string): JoltLink[] {
     const from = m.index;
     const to = from + m[0].length;
     if (code.some(([a, b]) => from < b && to > a)) continue;
-    out.push({ target: m[2], scope: m[3] as "local" | "shared", label: m[1], from, to });
+    out.push({ target: m[2], scope: m[3] as "local" | "shared", label: m[1].replace(/\\(.)/g, "$1"), from, to });
   }
   return out;
 }

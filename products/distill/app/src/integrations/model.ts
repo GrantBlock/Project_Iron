@@ -65,5 +65,7 @@ export function fragSource(sessionId: string): { app: "frag"; ref: string } {
 
 /** New note from a Frag session (A: the summary only, no shots): "# <title>", a blank line, the quote, a final newline. */
 export function fragNoteBody(i: { title: string; summary: string }): string {
-  return lines(i.summary) === "" ? `# ${i.title}\n` : `# ${i.title}\n\n${summaryQuote(i.summary)}\n`;
+  // Review r1 should-fix 5: the host's title is one heading line; a line break in it becomes a space.
+  const title = i.title.replace(/\r\n?|\n/g, " ");
+  return lines(i.summary) === "" ? `# ${title}\n` : `# ${title}\n\n${summaryQuote(i.summary)}\n`;
 }

@@ -116,7 +116,11 @@ export class Integrations {
       const before = this.status;
       if (s.agent === before.agent && s.host === before.host) return;
       this.status = { agent: s.agent, host: s.host };
-      if (!s.host) this.clips = { ...this.clips, list: null, hidden: 0, error: null };
+      if (!s.host) {
+        // Review r1 should-fix 3: a fetch still in flight cannot fill the list again once the host is gone.
+        this.fetchSeq++;
+        this.clips = { ...this.clips, list: null, hidden: 0, error: null };
+      }
       this.emit();
       // A host that came back: an open section lists again at once.
       if (s.host && !before.host && this.clips.open) void this.fetchClips();
@@ -148,8 +152,12 @@ export class Integrations {
     const seq = ++this.fetchSeq;
     try {
       const r = await this.platform.integrations.listClips(50);
-      if (seq !== this.fetchSeq) return;
-      this.clips = { ...this.clips, list: r.clips, hidden: r.hidden, error: null };
+      if (seq !== this.fetchSeq || !this.status.host) return;
+      // Review r1 nit 1: the same clips as before keep the list (and its thumbnails), so a refresh does not redraw them.
+      const same = (a: Clip[], b: Clip[]) => a.length === b.length && a.every((c, i) => c.id === b[i].id && c.createdAt === b[i].createdAt && c.text === b[i].text);
+      const list = this.clips.list && same(this.clips.list, r.clips) ? this.clips.list : r.clips;
+      if (list === this.clips.list && r.hidden === this.clips.hidden && this.clips.error === null) return;
+      this.clips = { ...this.clips, list, hidden: r.hidden, error: null };
     } catch (e) {
       if (seq !== this.fetchSeq) return;
       this.clips = { ...this.clips, list: null, hidden: 0, error: `The clips could not be read from the Netting host: ${errText(e)}` };
