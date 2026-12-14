@@ -13,3 +13,10 @@
 ## Notes (A)
 - `PublishInput.topic` is typed `string` (runtime-checked) because the test passes a plain string; unknown topic throws.
 - Per-topic scope checks not done (contract: any `status` token may subscribe).
+
+## r2 (review r1: B1 + nits)
+**Result:** NT05 tests 20/20 (3 runs, no flakes); full suite 71/71; `pnpm build` green. Lydia's tests not edited.
+- **B1:** `Last-Event-ID` above 2^63-1 is 400 before `hijack()`. After hijack, `close`/`error` listeners are registered first; header write, back-fill and subscribe run in try/catch that calls `end()`; the heartbeat timer is created last, only on success.
+- **N1 (A):** a cursor above the newest id is clamped to "from now".
+- **N2:** empty/whitespace `Last-Event-ID` is ignored. **N3 (A):** a stream with over 1 MiB unsent is dropped. **N4:** insert + prune in one transaction. **N5:** backlog filters `topic IN (...)` in SQL. **N6:** recorded in `ISSUES.md` (A). **N7:** `res.on("error")` ends the stream.
+- New: `core.events.openStreams(): number`.
