@@ -18,11 +18,13 @@ const plainImportMetaUrl: Plugin = {
 
 export default defineConfig({
   plugins: [react(), plainImportMetaUrl],
+  // B11: the hook's tests live beside the hook in ../hooks (outside this folder).
+  server: { fs: { allow: [".."] } },
   test: {
     css: false,
     // Fake-server tests run in Node (B08): under jsdom, Node's WebSocket (undici) rejects jsdom's Event class.
     projects: [
-      { extends: true, test: { name: "app", environment: "jsdom", include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.ts"] } },
+      { extends: true, test: { name: "app", environment: "jsdom", include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.ts", "../hooks/**/*.test.ts"] } },
       { extends: true, test: { name: "fake", environment: "node", include: ["fake/**/*.test.ts"] } },
     ],
   },

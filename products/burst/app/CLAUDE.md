@@ -11,12 +11,14 @@ Burst is an Electron app (React 18, TypeScript strict, Vite, pnpm), scaffolded i
 | `pnpm build` | `tsc --noEmit`, `dist/` (page), `dist-electron/native.cjs` (main-process TS) |
 | `pnpm test` | Vitest (jsdom; node per file where marked) |
 | `pnpm lint` | ESLint flat config |
-| `pnpm e2e` | Playwright, Chromium, against the dev server (uses `/opt/pw-browsers/chromium` when present; never `playwright install`) |
+| `pnpm e2e` | Playwright, Chromium: starts the fake (`pnpm fake`, port 4317) and the dev server with `VITE_BURST_FAKE_URL`; specs get `BURST_FAKE_URL` (uses `/opt/pw-browsers/chromium` when present; never `playwright install`) |
+| `pnpm fake` | the fake Netting server (`BURST_FAKE_PORT`, token `test-token`) |
 | `xvfb-run -a pnpm e2e:electron` | builds, then Playwright Electron tests |
 | `pnpm dist` | Windows NSIS installer `Burst-Setup-${version}.exe` (not run by agents) |
 
 ## Layout
 - `electron/main.cjs` main process (burst:// origin, CSP, window "Burst", user data `Burst`); `electron/preload.cjs` exposes `window.burst`; `electron/icons/` byte copies of `design/app-icons/Burst/white-on-mauve/`.
+- `src/data/` data client, config, time helpers, blocks (merge + side-by-side layout), week sync (B04); `src/views/` planner views (Week, B04).
 - `src/main.tsx` entry; `src/App.tsx` window frame; `src/ds/` design-system pieces (`BurstMark`, inline, `currentColor`); `src/shell/` tokens (`shell.css`), store and hook (`store.ts`), look (`theme.ts`); `src/native/` main-process logic, Electron modules passed in, never imported.
 - Design tokens: `@design-system` alias to `../../collide/design-system/` (read only).
 - `reference/HOOK.md` the test hook `window.__burst.state()`.

@@ -44,19 +44,15 @@ function distFile(url) {
   return file.startsWith(DIST + path.sep) ? file : null;
 }
 
-// A minimal Content-Security-Policy on the app's pages: only the app's own scripts, styles and images; no network.
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
+// The main process's logic is TypeScript (src/native/ipc.ts), bundled to dist-electron/native.cjs by `pnpm build`.
+const { registerIpc, nettingOrigin, contentSecurityPolicy } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
+
+// B04: the one Netting origin the page may reach (dev: loopback only, BURST_NETTING_URL or the fake's 127.0.0.1:4317;
+// packaged: none yet). The CSP allows only the app itself plus that origin for connect-src; no other network.
+const NETTING = nettingOrigin(process.env.BURST_NETTING_URL, app.isPackaged);
+const CSP = contentSecurityPolicy(NETTING);
+// Dev only: the Netting token comes from BURST_NETTING_TOKEN (e.g. the fake's token); never a literal, never when packaged.
+const DEV_TOKEN = app.isPackaged ? null : process.env.BURST_NETTING_TOKEN || null;
 
 async function serveDist(request) {
   const file = distFile(request.url);
@@ -91,8 +87,6 @@ app.on("web-contents-created", (_event, contents) => {
   });
 });
 
-// The main process's logic is TypeScript (src/native/ipc.ts), bundled to dist-electron/native.cjs by `pnpm build`.
-const { registerIpc } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
 let ipc = null;
 
 function createMainWindow() {
@@ -120,7 +114,7 @@ function createMainWindow() {
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serveDist);
-  ipc = registerIpc({ ipcMain, version: app.getVersion(), isAppUrl: isAppPage });
+  ipc = registerIpc({ ipcMain, version: app.getVersion(), isAppUrl: isAppPage, netting: NETTING && DEV_TOKEN ? { url: NETTING, token: DEV_TOKEN } : null });
   createMainWindow();
 });
 
