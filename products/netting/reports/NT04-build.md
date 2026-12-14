@@ -10,4 +10,4 @@
 - `events.ts`: optional `?watch=<nodeId>` registers a watcher (`onWatch` hook); `server.ts` wires it. `ws`/`@types/ws` devDeps.
 
 ## Notes (A)
-See `ISSUES.md` row 10.
+See `ISSUES.md` row 16.

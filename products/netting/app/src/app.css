@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* (A) Shatter look, tokens copied from desktop/os/shell.css; Aura Lichen ground. */
+:root{--ink:#0B0B0A;--mark:#F3F2EF;--desk:#9CA49C;--line:#2A2B29;--muted:#C9CBC6;--ok:#7FB39B;--warn:#D9B45A;--bad:#C8553D;
+  --chrome:#D7DAD5;--chrome-on:#ECEDEA;--chrome-line:#B4BAB4;--font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body,#root{margin:0;height:100%}
+body{font:13px/1.4 var(--font);color:var(--ink);background:var(--desk)}
+.netting-shell{display:flex;flex-direction:column;height:100%}
+.netting-tabbar{flex:none;background:var(--chrome);border-bottom:1px solid var(--chrome-line);padding:4px 8px}
+.netting-tabbar [role=tablist]{display:flex;gap:4px;overflow-x:auto}
+.netting-tabbar [role=tab]{border:0;border-radius:999px;padding:6px 12px;background:transparent;font:inherit;color:var(--ink);cursor:pointer}
+.netting-tabbar [role=tab][aria-selected=true]{background:var(--ink);color:var(--mark)}
+.netting-banner{display:flex;gap:12px;align-items:center;padding:8px 12px;background:var(--bad);color:#fff}
+.netting-view{flex:1;overflow:auto;padding:16px;background:var(--chrome-on)}
+.netting-list{list-style:none;padding:0;margin:0}
+.netting-list li{padding:8px 0;border-bottom:1px solid var(--chrome-line)}
+.netting-pill{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid currentColor}
+[data-online=true]{color:#2F6B4F}[data-online=false]{color:#6B6B6B}
+[data-severity=red] .netting-pill{color:#9E2F1C}[data-severity=green] .netting-pill{color:#2F6B4F}[data-severity=amber] .netting-pill{color:#8A6A12}
+.netting-taskbar-wrap{flex:none;height:48px;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--ink);color:var(--mark)}
+.netting-taskbar{display:flex;gap:4px}
+.netting-taskbar button{height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
+.netting-taskbar button[aria-current=true]{background:var(--line);color:var(--mark);box-shadow:inset 0 -3px 0 var(--ok)}
+.netting-taskbar button:focus-visible,.netting-tabbar [role=tab]:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.netting-tray{margin-left:auto;display:flex;gap:14px;font-size:12px;color:var(--muted);white-space:nowrap}
+.netting-pairing{max-width:420px;margin:15vh auto;padding:24px;background:var(--chrome-on);border-radius:10px}
+.netting-pairing form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.netting-dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px}

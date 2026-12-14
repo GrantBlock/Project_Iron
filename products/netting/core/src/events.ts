@@ -11,6 +11,10 @@ export type Topic = (typeof TOPICS)[number];
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const MAX_HEARTBEAT_MS = 25_000;
 export const DEFAULT_MAX_EVENTS = 1000;
+/** SQLite INTEGER is int64: Last-Event-ID must be in 0..2^63-1 (NT05 r2, B1). */
+export const MAX_EVENT_ID = 9223372036854775807n;
+/** Drop a stream whose unsent buffer exceeds this (slow client, N3) (A). */
+export const MAX_BUFFERED_BYTES = 1 << 20;
 
 export interface FeedEvent {
   id: string; topic: Topic; type: string; at: string; userId: string;
@@ -21,7 +25,7 @@ export type PublishInput = Omit<FeedEvent, "id" | "at" | "topic"> & { topic: str
 
 interface Sub {
   userId: string; deviceId: string; topics: Set<string>; lastSent: bigint;
-  res: ServerResponse; timer: NodeJS.Timeout; closed: boolean;
+  res: ServerResponse; timer?: NodeJS.Timeout; closed: boolean;
   /** NT04: releases this stream's `?watch=<nodeId>` registration. */
   release?: () => void;
 }
@@ -46,17 +50,28 @@ export function createEvents(deps: EventsDeps) {
   function end(s: Sub) {
     if (s.closed) return;
     s.closed = true;
-    clearInterval(s.timer);
+    if (s.timer) clearInterval(s.timer);
     subs.delete(s);
     s.release?.();
-    s.res.end();
+    try { s.res.end(); } catch { /* socket already gone */ }
+  }
+
+  function write(s: Sub, chunk: string) {
+    if (s.closed) return;
+    s.res.write(chunk);
+    if (s.res.writableLength > MAX_BUFFERED_BYTES) end(s);
+  }
+
+  function maxId(): bigint {
+    const row = deps.db().prepare("SELECT seq FROM sqlite_sequence WHERE name = 'events'").get() as { seq: number | bigint } | undefined;
+    return row ? BigInt(row.seq) : 0n;
   }
 
   function send(s: Sub, e: FeedEvent) {
     const id = BigInt(e.id);
     if (s.closed || id <= s.lastSent) return; // never a duplicate
     s.lastSent = id;
-    s.res.write(frame(e));
+    write(s, frame(e));
   }
 
   /** Store the event (synchronously) and push it to matching live streams. */
@@ -66,23 +81,28 @@ export function createEvents(deps: EventsDeps) {
     const at = new Date(deps.clock.now()).toISOString();
     const body = { topic: input.topic, type: input.type, at, userId: input.userId, subject: input.subject, payload: input.payload ?? null };
     // AUTOINCREMENT never reuses an id, even after retention deletes rows or a restart.
-    const r = db.prepare("INSERT INTO events (topic, user_id, body) VALUES (?, ?, ?)").run(body.topic, body.userId, JSON.stringify(body));
-    const id = String(r.lastInsertRowid);
-    db.prepare("DELETE FROM events WHERE id <= ?").run(BigInt(id) - BigInt(maxEvents));
+    let id: string;
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const r = db.prepare("INSERT INTO events (topic, user_id, body) VALUES (?, ?, ?)").run(body.topic, body.userId, JSON.stringify(body));
+      id = String(r.lastInsertRowid);
+      db.prepare("DELETE FROM events WHERE id <= ?").run(BigInt(id) - BigInt(maxEvents));
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
     const ev = { id, ...body } as FeedEvent;
     for (const s of subs) if (s.userId === ev.userId && s.topics.has(ev.topic)) send(s, ev);
     return ev;
   }
 
   function backlog(userId: string, topics: Set<string>, after: bigint): FeedEvent[] {
-    const rows = deps.db().prepare("SELECT id, body FROM events WHERE id > ? AND user_id = ? ORDER BY id")
-      .all(after, userId) as Array<{ id: number | bigint; body: string }>;
-    const out: FeedEvent[] = [];
-    for (const r of rows) {
-      const b = JSON.parse(r.body);
-      if (topics.has(b.topic)) out.push({ id: String(r.id), ...b });
-    }
-    return out;
+    const list = [...topics];
+    const rows = deps.db()
+      .prepare(`SELECT id, body FROM events WHERE id > ? AND user_id = ? AND topic IN (${list.map(() => "?").join(", ")}) ORDER BY id`)
+      .all(after, userId, ...list) as Array<{ id: number | bigint; body: string }>;
+    return rows.map((r) => ({ id: String(r.id), ...JSON.parse(r.body) }));
   }
 
   function parseTopics(raw: unknown): Set<string> {
@@ -99,39 +119,48 @@ export function createEvents(deps: EventsDeps) {
       const topics = parseTopics(req.query.topics);
       const lei = req.headers["last-event-id"];
       let after: bigint | undefined;
-      if (lei !== undefined) {
-        const v = Array.isArray(lei) ? lei[0] : lei;
-        if (!/^\d{1,19}$/.test(v.trim())) throw badRequest("Malformed Last-Event-ID");
-        after = BigInt(v.trim());
+      const raw = (Array.isArray(lei) ? lei[0] : lei)?.trim();
+      // An empty header is ignored (N2). Everything is validated before hijack (B1).
+      if (raw) {
+        if (!/^\d{1,19}$/.test(raw)) throw badRequest("Malformed Last-Event-ID");
+        after = BigInt(raw);
+        if (after > MAX_EVENT_ID) throw badRequest("Last-Event-ID out of range");
       }
       reply.hijack();
       const res = reply.raw;
-      res.writeHead(200, {
-        "content-type": "text/event-stream; charset=utf-8",
-        "cache-control": "no-cache, no-transform",
-        connection: "keep-alive",
-        "x-accel-buffering": "no",
-      });
-      res.flushHeaders();
-      const s: Sub = {
-        userId: auth.user.id, deviceId: auth.device.id, topics, lastSent: 0n, res, closed: false,
-        timer: setInterval(() => { if (!s.closed) res.write(": ping\n\n"); }, heartbeatMs),
-      };
-      // Back-fill and subscribe in one synchronous step: publish() cannot interleave, so no gap
-      // and no duplicate. Without Last-Event-ID the stream starts live from the newest id.
-      if (after !== undefined) {
-        for (const e of backlog(s.userId, topics, after)) send(s, e);
-        if (s.lastSent < after) s.lastSent = after;
-      } else {
-        const row = deps.db().prepare("SELECT seq FROM sqlite_sequence WHERE name = 'events'").get() as { seq: number | bigint } | undefined;
-        s.lastSent = row ? BigInt(row.seq) : 0n;
-      }
-      subs.add(s);
-      const watch = req.query.watch;
-      if (typeof watch === "string" && watch.length > 0 && watch.length <= 200 && deps.onWatch) {
-        s.release = deps.onWatch(watch, { userId: s.userId, deviceId: s.deviceId });
-      }
+      const s: Sub = { userId: auth.user.id, deviceId: auth.device.id, topics, lastSent: 0n, res, closed: false };
+      // Listeners first, so any failure below still ends the stream and clears the timer.
       res.on("close", () => end(s));
+      res.on("error", () => end(s));
+      try {
+        res.writeHead(200, {
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+          "x-accel-buffering": "no",
+        });
+        res.flushHeaders();
+        // Back-fill and subscribe in one synchronous step: publish() cannot interleave, so no gap
+        // and no duplicate. Without Last-Event-ID, or one above the newest id (N1, A), the
+        // stream starts live from the newest id.
+        const newest = maxId();
+        if (after !== undefined && after < newest) {
+          for (const e of backlog(s.userId, topics, after)) send(s, e);
+          if (s.lastSent < after) s.lastSent = after;
+        } else {
+          s.lastSent = newest;
+        }
+        if (s.closed) return;
+        subs.add(s);
+        const watch = req.query.watch;
+        if (typeof watch === "string" && watch.length > 0 && watch.length <= 200 && deps.onWatch) {
+          s.release = deps.onWatch(watch, { userId: s.userId, deviceId: s.deviceId });
+        }
+        s.timer = setInterval(() => write(s, ": ping\n\n"), heartbeatMs);
+      } catch (err) {
+        req.log.error({ err }, "event stream setup failed");
+        end(s);
+      }
     });
   }
 
@@ -143,7 +172,10 @@ export function createEvents(deps: EventsDeps) {
     for (const s of [...subs]) end(s);
   }
 
-  return { publish, register, closeDevice, closeAll };
+  /** Number of currently open SSE streams (NT05 r2). */
+  const openStreams = () => subs.size;
+
+  return { publish, register, closeDevice, closeAll, openStreams };
 }
 
 export type Events = ReturnType<typeof createEvents>;

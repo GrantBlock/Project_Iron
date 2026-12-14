@@ -9,6 +9,8 @@ import { createIdentity, type Clock } from "./identity";
 import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
 import { createDevices, migrateDevices } from "./devices/registry";
+import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
+import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 
 export interface CoreOptions {
   dataDir: string;
@@ -18,7 +20,9 @@ export interface CoreOptions {
   testHook?: boolean;
   /** With testHook: create an admin user and bootstrap device; GET /__netting/bootstrap returns its token. */
   bootstrapAdmin?: boolean;
-  adapters?: { headscale?: HeadscaleAdapter };
+  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter };
+  /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
+  aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
   /** SSE heartbeat interval (default 15000, capped at 25000). */
   sseHeartbeatMs?: number;
@@ -31,7 +35,7 @@ export interface Core {
   listen(): Promise<{ url: string }>;
   close(): Promise<void>;
   /** In-process publisher for the event feed (SPEC 3.2). */
-  events: { publish(e: PublishInput): FeedEvent };
+  events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
 }
 
 export function isLoopback(host: string): boolean {
@@ -61,6 +65,8 @@ export function createCore(opts: CoreOptions): Core {
     onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
   });
   identity.register(app);
+  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
+    .register(app, { testHook: opts.testHook === true });
   events.register(app);
   devices.register(app);
   app.addHook("preClose", async () => events.closeAll());
@@ -87,12 +93,13 @@ export function createCore(opts: CoreOptions): Core {
 
   return {
     app,
-    events: { publish: (e) => events.publish(e) },
+    events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
       migrateDevices(db);
+      ensureAiTables(db);
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();
