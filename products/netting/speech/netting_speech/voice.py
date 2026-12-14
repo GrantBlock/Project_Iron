@@ -26,6 +26,7 @@ def _unavailable():
 class _Session:
     def __init__(self, sid, kind, transport, pipeline):
         self.id, self.kind, self.transport, self.pipeline = sid, kind, transport, pipeline
+        self.audio_taken = False  # V7 (A): the recording is deleted from the service once core has fetched it
 
     @property
     def ended(self):
@@ -158,7 +159,37 @@ def register(app: FastAPI, voice: VoiceSessions):
         s, e = _find(sid)
         if e:
             return e
-        return {"sessionId": s.id, "mode": s.pipeline.mode, "state": "ended" if s.ended else "live",
+        return {"sessionId": s.id, "mode": s.pipeline.mode, "state": ("dropped" if s.pipeline.dropped else "ended") if s.ended else "live",
                 "currentIssueId": None, "answered": [], "deferred": []}
 
-    
+    @app.get("/voice/sessions/{sid}/audio")
+    async def audio(sid: str):
+        """V7 (A): the Opus recording of an ended or dropped (partial) session, for core only (loopback). Served once, then deleted."""
+        s, e = _find(sid)
+        if e:
+            return e
+        if not s.ended:
+            return _err(409, "session_live", "The recording is ready when the session has ended")
+        rec = getattr(s.transport, "recording", None)
+        data = None
+        if not s.audio_taken and callable(rec):
+            try:
+                data = await rec() if _isasync(rec) else rec()
+            except Exception:
+                data = None
+        if not isinstance(data, (bytes, bytearray)) or not data:
+            return _err(404, "no_recording", "No recording for this session")
+        s.audio_taken = True
+        clear = getattr(s.transport, "drop_recording", None)
+        if callable(clear):
+            try:
+                clear()
+            except Exception:
+                pass
+        return Response(content=bytes(data), media_type="audio/ogg")
+
+
+def _isasync(fn):
+    import inspect
+
+    return inspect.iscoroutinefunction(fn)

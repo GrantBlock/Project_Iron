@@ -125,12 +125,12 @@ def test_unknown_or_malformed_ids_are_404_and_error_bodies_carry_no_internals():
                 assert r.status_code in (404, 400, 405) and "Traceback" not in r.text
 
 
-def test_peer_hang_up_ends_the_session_and_releases_the_transport():
+def test_peer_hang_up_drops_the_session_and_releases_the_transport():
     c, f = client()
     with c:
         sid = make(c).json()["sessionId"]
         f.made[0].hang_up()
-        assert wait_for(lambda: c.get(f"/voice/sessions/{sid}").json()["state"] == "ended")
+        assert wait_for(lambda: c.get(f"/voice/sessions/{sid}").json()["state"] == "dropped")  # V7 r2: no /end -> dropped
         assert f.made[0].closed
 
 
