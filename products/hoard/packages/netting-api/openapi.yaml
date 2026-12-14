@@ -22,6 +22,8 @@ tags:
   - name: Frag
   - name: Uploads
   - name: Ports
+  - name: Voice
+    description: Draft (H12, VOICE.md V8); operations under x-draft-paths.
 paths:
   /devices/pair:
     post:
@@ -648,6 +650,116 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+# H12 Talk through (netting VOICE.md V8). Draft (not yet approved by Grant). These operations sit under
+# `x-draft-paths` (an OpenAPI extension), not `paths`, until the Planner adds them to the SPEC table and to
+# test/openapi.test.ts (ISSUES 50); moving them is a cut and paste. Same auth, base and Idempotency-Key rules.
+x-draft-paths:
+  /voice/sessions:
+    post:
+      tags: [Voice]
+      summary: Start a talk-through (Push to talk or Call). Answers with Netting's WebRTC offer.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoiceSessionCreate"
+      responses:
+        "201":
+          description: Started. The agent's opening turns (issue, options) follow as `voice.turn` events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceSessionCreated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /voice/sessions/{id}:
+    get:
+      tags: [Voice]
+      summary: The session's state (current issue, answered, deferred) and its text turns so far.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceSession"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /voice/sessions/{id}/answer:
+    post:
+      tags: [Voice]
+      summary: Hoard's WebRTC answer to the session's offer.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoiceAnswer"
+      responses:
+        "200":
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /voice/sessions/{id}/mode:
+    post:
+      tags: [Voice]
+      summary: Switch mode mid-session; the session, its issue list and the answers carry over.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoiceModeChange"
+      responses:
+        "200":
+          description: Switched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /voice/sessions/{id}/end:
+    post:
+      tags: [Voice]
+      summary: End the session (Netting saves it as a Frag session).
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     deviceToken:
@@ -1027,3 +1139,79 @@ components:
         - { $ref: "#/components/schemas/Page" }
         - properties:
             items: { type: array, items: { $ref: "#/components/schemas/MobilePort" } }
+    # ---- H12 Talk through (Draft (not yet approved by Grant); VOICE.md V8) ----
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, const: true }
+    VoiceMode: { type: string, enum: [push_to_talk, call] }
+    SessionDescription:
+      type: object
+      required: [type, sdp]
+      properties:
+        type: { type: string, enum: [offer, answer] }
+        sdp: { type: string }
+    VoiceSessionCreate:
+      type: object
+      required: [kind, path, mode]
+      properties:
+        kind: { type: string, const: talkthrough }
+        path: { type: string, minLength: 1, description: "The issues file's Jolt path, or (A) frag:<sessionId>." }
+        mode: { $ref: "#/components/schemas/VoiceMode" }
+    VoiceSessionCreated:
+      type: object
+      required: [sessionId, webrtcOffer]
+      properties:
+        sessionId: { type: string }
+        webrtcOffer: { $ref: "#/components/schemas/SessionDescription" }
+    VoiceAnswer:
+      type: object
+      required: [answer]
+      properties:
+        answer: { $ref: "#/components/schemas/SessionDescription" }
+    VoiceModeChange:
+      type: object
+      required: [mode]
+      properties:
+        mode: { $ref: "#/components/schemas/VoiceMode" }
+    VoiceTurn:
+      type: object
+      required: [sessionId, id, role, text]
+      properties:
+        sessionId: { type: string }
+        id: { type: string }
+        role: { type: string, enum: [issue, options, user, agent] }
+        text: { type: string }
+    VoiceState:
+      type: object
+      required: [sessionId, state]
+      properties:
+        sessionId: { type: string }
+        state: { type: string, enum: [listening, speaking, interrupted] }
+    VoiceSession:
+      type: object
+      required: [id, kind, mode, issuesPath, state, startedAt, currentIssueId, answered, deferred, turns]
+      properties:
+        id: { type: string }
+        kind: { type: string, const: talkthrough }
+        mode: { $ref: "#/components/schemas/VoiceMode" }
+        issuesPath: { type: string }
+        state: { type: string, enum: [live, paused, ended] }
+        startedAt: { $ref: "#/components/schemas/Timestamp" }
+        endedAt: { $ref: "#/components/schemas/Timestamp" }
+        currentIssueId: { type: [string, "null"] }
+        answered: { type: array, items: { type: string } }
+        deferred: { type: array, items: { type: string } }
+        turns: { type: array, items: { $ref: "#/components/schemas/VoiceTurn" } }
+    VoiceSseEvent:
+      type: object
+      required: [id, type, data]
+      description: Draft events on the same /events stream (H12); not yet in SseEvent (ISSUES 50).
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [voice.turn, voice.state] }
+        data:
+          oneOf:
+            - { $ref: "#/components/schemas/VoiceTurn" }
+            - { $ref: "#/components/schemas/VoiceState" }

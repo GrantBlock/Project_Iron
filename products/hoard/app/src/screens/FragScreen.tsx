@@ -4,6 +4,7 @@ import { Icon } from "../components/Icon";
 import { closeThread, fragStore, openThread, removeFailed, retry, streamsOf, type FragData, type LocalItem } from "../frag/store";
 import { Markdown } from "../jolt/markdown";
 import { asOfTime, whenText } from "../home/format";
+import { startTalk, useTalkAvailable } from "../talk/store";
 
 export type FragProps = {
   /** The session whose thread is open (route `/hoard/frag/<id>`), or none for the list. */
@@ -109,6 +110,7 @@ function FragThread({ id, d, onBack, offline, deviceName }: { id: string; d: Fra
     const main = ref.current?.closest(".shell__main");
     if (main) main.scrollTop = main.scrollHeight;
   }, [list.length, streamLen, streams.length, id]);
+  const talk = useTalkAvailable(); // AI rule: removed with no host (H12)
   const meta = thread?.fromCache || offline ? `Saved on this phone · as of ${asOfTime(thread?.asOf ?? null)}` : null;
   return (
     <div className="frag-thread" data-testid="frag-thread" ref={ref}>
@@ -122,6 +124,12 @@ function FragThread({ id, d, onBack, offline, deviceName }: { id: string; d: Fra
           </h1>
           {meta ? <p className="frag-thread__meta">{meta}</p> : null}
         </div>
+        {talk ? (
+          <button type="button" className="talk-entry" data-testid="frag-talk-through" onClick={() => void startTalk({ kind: "frag", sessionId: id }, title)}>
+            <Icon name="mic" size={18} strokeWidth={2} />
+            <span>Talk through</span>
+          </button>
+        ) : null}
       </header>
       {summary ? (
         <p className="frag-summary" data-testid="frag-summary">

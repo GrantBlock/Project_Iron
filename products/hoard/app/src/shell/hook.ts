@@ -26,6 +26,8 @@ export type HoardState = {
   nodes: { id: string; online: boolean; path: "direct" | "relayed" }[];
   /** H6: the last-used Frag session (null before sessions load), the composer mode, an answer streaming now. */
   frag: { sessionId: string | null; mode: "ask" | "note"; streaming: boolean };
+  /** H12: the open Talk through screen (null when none): the voice session id (null until it exists), mode, state. */
+  talk: null | { sessionId: string | null; mode: "push_to_talk" | "call"; state: string };
 };
 /** `checkConnection` is a test hook (TEST-CONTRACT H3): run the connection check now. */
 export type HoardHook = { state: () => HoardState; checkConnection: () => Promise<void> };
@@ -54,6 +56,7 @@ export function useHoardHook(state: HoardState, checkConnection: () => Promise<v
           frag: { ...s.frag },
           ports: s.ports.map((p) => ({ ...p })),
           portView: s.portView ? { ...s.portView } : null,
+          talk: s.talk ? { ...s.talk } : null,
         };
       },
       checkConnection: () => check.current(),

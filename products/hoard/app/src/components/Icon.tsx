@@ -36,6 +36,7 @@ const ICONS = {
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   share: <path d="M12 15V4M8 8l4-4 4 4M6 12v8h12v-8" />,
   copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,
+  mic: <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;
