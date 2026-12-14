@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from .adapters.convert import ConvertError
+from .gpu_queue import BATCH
 
 ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
 FORMATS = {"m4a", "webm", "wav", "mp3", "ogg", "opus", "flac", "mp4"}  # (A)
@@ -158,7 +159,8 @@ class JobQueue:
             self._update(jid, state="failed", error=ERR_CONVERT)
             return
         try:
-            segments = clean_segments(self.cfg.stt.transcribe(wav, language))
+            # STT runs on the shared GPU queue at BATCH priority, so TTS can go ahead of it (V3)
+            segments = clean_segments(self.cfg.queue.submit(BATCH, lambda: self.cfg.stt.transcribe(wav, language)).result())
         except Exception:
             self._update(jid, state="failed", error=ERR_STT)
             return
