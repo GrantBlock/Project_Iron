@@ -9,6 +9,7 @@ import { blobType, confirmedView, fileBytes, PREVIEW_MAX_BYTES, sniffImage, view
 import { Markdown } from "../../jolt/markdown";
 import { hasDraft } from "../../jolt/mdEdit";
 import { closePreview, openEditor } from "../../jolt/store";
+import { startTalk, useTalkAvailable } from "../../talk/store";
 
 type Loaded = { bytes: Uint8Array; url: string; blob: Blob; view: ViewKind };
 
@@ -31,6 +32,7 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
   const [note, setNote] = useState<string | null>(null);
   const named = viewKind(file);
   const [draft, setDraft] = useState(false);
+  const talk = useTalkAvailable(); // AI rule: removed with no host (H12)
   useEffect(() => {
     let live = true;
     if (named === "markdown") void hasDraft(file.id).then((d) => live && setDraft(d));
@@ -133,6 +135,12 @@ export function PreviewScreen({ file }: { file: FileEntry }) {
           <button type="button" className="jolt-action" data-testid="preview-edit" onClick={() => openEditor(file, "preview")}>
             <Icon name="doc" size={18} strokeWidth={2} />
             <span>Edit</span>
+          </button>
+        ) : null}
+        {named === "markdown" && talk ? (
+          <button type="button" className="jolt-action" data-testid="preview-talk-through" onClick={() => void startTalk({ kind: "preview", path: file.path }, file.name)}>
+            <Icon name="mic" size={18} strokeWidth={2} />
+            <span>Talk through</span>
           </button>
         ) : null}
       </div>

@@ -1834,3 +1834,219 @@ a {
 .distill-view .port-view__frame {
   background: var(--surface-app);
 }
+
+/* ---- H12 Talk through (entry buttons and screen-talk) ---- */
+.talk-entry {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 2px 12px 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: var(--surface-raised-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+}
+
+.talk__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.talk__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.talk__title {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.talk__context {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk__end {
+  flex: none;
+  min-width: 64px;
+  min-height: var(--touch);
+  padding: 2px 16px 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: var(--status-down);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+}
+
+.talk__modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+
+.talk__mode {
+  min-height: var(--touch);
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 700;
+}
+
+.talk__mode[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.talk__mode:disabled {
+  opacity: 0.6;
+}
+
+.talk__notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.talk__transcript {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.talk-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.talk-turn--user {
+  align-self: flex-end;
+  background: var(--accent-soft);
+}
+
+.talk-turn--issue {
+  max-width: 100%;
+  font-weight: 700;
+}
+
+.talk-turn__who {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.talk__foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+
+.talk__hold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 64px;
+  border: none;
+  border-radius: var(--radius-l);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.talk__hold[data-state="recording"] {
+  background: var(--status-down);
+}
+
+.talk__hold:disabled {
+  opacity: 0.55;
+}
+
+.talk__call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+  font-weight: 700;
+}
+
+.talk__call-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--status-online);
+}
+
+.talk__call[data-state="speaking"] .talk__call-dot {
+  background: var(--accent-bright);
+  box-shadow: 0 0 0 6px var(--accent-soft);
+}
+
+.talk__call[data-state="interrupted"] .talk__call-dot {
+  background: var(--status-relayed);
+}
+
+.talk__call-hint {
+  color: var(--text-muted);
+  font-weight: 400;
+}

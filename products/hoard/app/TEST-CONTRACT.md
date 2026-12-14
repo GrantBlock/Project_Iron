@@ -361,6 +361,52 @@ The H9 tests are the definition of done. Do not edit them; ask for a change in `
 ## Not tested here
 Real keyboard and long-press paste on a phone; masked or pinned state of a sent clip (the server decides).
 
+# H12 test contract (Lydia -> Hrongar)
+
+The H12 tests are the definition of done; do not edit them, ask in `ISSUES.md`. Test: `e2e/h12-talk-through.spec.ts`; helpers `e2e/helpers/talk.ts`. Both phone projects (390x844, 360x800); use `HOARD_FAKE_PORT` if the default port is busy. Choices left open are **(decided)**. Contract source: `products/netting/VOICE.md` (V8, Talk-through and Mode switch rows). No real audio: the tests never call `getUserMedia` or `RTCPeerConnection`.
+
+## Entry points (both **removed**, not disabled, while `connection` is not `online`/`relayed`: AI rule, hidden with no host; they come back when the host answers)
+- `frag-talk-through`: a button in the `frag-thread` header (Frag session thread).
+- `preview-talk-through`: a button on `screen-preview` for `.md` files only (none on png, pdf, txt).
+- Either opens `screen-talk` (a screen of its own; `tab-bar` need not show) and starts a session in **Push to talk** at once. Wire: `POST /voice/sessions { kind: "talkthrough", path, mode: "push_to_talk" }` -> `{ sessionId, webrtcOffer }`, then `POST /voice/sessions/{id}/answer` with the answer the transport made. `path` = the file's path for a preview (`/Shared/Hoard/Projects/notes.md`); for a Frag session **(A)** `frag:<sessionId>` (tests only require it to contain the session id).
+
+## Injectable transport (WebRTC stub)
+The app reads `window.__hoardVoiceTransport` when it starts a session (a stub set before app scripts by `page.addInitScript`); with none it uses the real WebRTC/getUserMedia one. Interface (all the app may call):
+- `getMic(): Promise<void>`: called **before** any POST; rejects with a `DOMException` named `NotAllowedError` when denied.
+- `connect(offer): Promise<{ answer }>`: the app posts that `answer` to `/answer`.
+- `startClip(sessionId)` / `stopClip(sessionId): Promise<void>`: the held clip's start/stop marks (Push to talk). The stub's `stopClip` tells the fake (`POST /__fake/voice/clip`), which then plays the next scripted exchange.
+- `setMode(mode)`: called on a mode switch (`"call"` / `"push_to_talk"`). `close()`: called on End.
+- Text turns and call state do **not** come from the transport: they arrive over the existing SSE stream (below).
+
+## SSE (new events on the existing stream; the Coder builds them in `app/fake/routes/voice.mjs`)
+- `voice.turn { sessionId, id, role: "issue" | "options" | "user" | "agent", text }`: appended to the transcript in arrival order; ignore events of other sessions; no duplicate for a repeated `id`.
+- `voice.state { sessionId, state: "listening" | "speaking" | "interrupted" }`: the Call state.
+
+## Screen testids (`screen-talk`)
+- `talk-mode-push`, `talk-mode-call` (buttons, `aria-pressed`, >= 44px): the mode switch. Push to talk is on at start.
+- `talk-hold` (Push to talk only; **absent** in Call): hold = pointerdown, release = pointerup. `data-state` `idle` | `recording` (while held; `recording` also in `state().talk.state`). Disabled when the mic is denied. >= 44px.
+- `talk-transcript` holds one `talk-turn` per turn (`data-role` `issue | options | user | agent`, `data-id` = the event's `id`, text in the element), oldest first, newest at the bottom; the list scrolls inside itself (no page scroll). The agent opens with an `issue` turn and an `options` turn. A user turn appears on release (not before), then the agent's reply.
+- `talk-call-state` (Call only; **absent** in Push to talk): `data-state` = `listening | speaking | interrupted`, its text names the state.
+- `talk-end` (button, >= 44px): `POST /voice/sessions/{id}/end`, calls `transport.close()`, returns to the source screen (`frag-thread` or `screen-preview`); `screen-talk` gone. Also leaves the screen when the mic was denied.
+- `talk-mic-denied` (only in that state): text contains "microphone". Nothing is POSTed to the fake.
+- All of `talk-hold`, `talk-mode-*`, `talk-end`, `talk-call-state` in the viewport at both sizes; no horizontal scroll, also with 12 long turns.
+
+## Mode switch
+Tapping the other mode: `POST /voice/sessions/{id}/mode { mode }` once, `transport.setMode(mode)`, the **same** `sessionId` (no new `POST /voice/sessions`), the transcript untouched (same turns, same ids, same order). Switching back works the same.
+
+## `window.__hoard.state().talk`
+`null` when no talk screen is open (also after End); else `{ sessionId: string | null, mode: "push_to_talk" | "call", state: string }`. `sessionId` is `null` until the session exists (and with the mic denied). `state`: `connecting`, `ready` (Push to talk idle), `recording` (held), `listening | speaking | interrupted` (Call, from `voice.state`), `denied`.
+
+## Fake controls (JSON POST, not logged, cleared by `/__fake/reset`; real routes need the device token)
+- Real: `POST /voice/sessions`, `/voice/sessions/{id}/answer`, `/mode`, `/end`, `GET /voice/sessions/{id}` per VOICE.md. A new session emits, in order, `voice.turn` `issue` and `options` from the script.
+- `POST /__fake/voice/script { issue, options, exchanges: [{ user, agent }] }`: what a new session opens with and what each clip answers (the next exchange per clip; past the end, a canned pair).
+- `POST /__fake/voice/clip { sessionId }`: a held clip ended: emits `voice.turn` `user` (the exchange's `user`), then `agent`; records `{ sessionId, userText }`.
+- `POST /__fake/voice/state { sessionId?, state }` -> `voice.state`; `POST /__fake/voice/turn { sessionId?, role, text }` -> a `voice.turn` with a new id. No `sessionId` = the latest session.
+- `GET /__fake/voice` -> `{ sessions: [{ id, kind, path, mode, answered, ended, modeSwitches: string[] }], clips: [{ sessionId, userText }] }` (`mode` is the current mode; `answered` and `ended` count the POSTs).
+
+## Not tested here
+Real audio, real WebRTC, the agent's behaviour (VOICE.md V6), writing answers back into the file, offline loss of the host mid-session.
+
 ---
 
 # H11 test contract (Lydia -> Hrongar)
