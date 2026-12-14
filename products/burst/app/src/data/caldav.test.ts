@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { calendarDataOf, expandEvents, fetchCalendar, parseICalendar, type CalEvent } from "./caldav";
 import { DAV_EVENTS, multistatus } from "../../fake/dav";
 import { weekDates } from "./time";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CalendarToggles } from "../events/CalendarToggles";
+import { createEventsStore } from "../events/store";
 
 const all = (): CalEvent[] => calendarDataOf(multistatus("/dav/calendars/test/personal/")).flatMap((t) => parseICalendar(t, "personal"));
 
@@ -45,6 +49,61 @@ describe("caldav", () => {
     expect(expandEvents(parseICalendar(ics("RRULE:FREQ=WEEKLY;INTERVAL=2"), "c"), weekDates("2026-03-16"))).toHaveLength(1);
     expect(expandEvents(parseICalendar(ics("RRULE:FREQ=DAILY", "EXDATE;TZID=America/Chicago:20260310T090000\r\n"), "c"), weekDates("2026-03-09")).map((i) => i.date))
       .toEqual(["2026-03-09", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14", "2026-03-15"]);
+  });
+
+  it("unescapes TEXT in one pass", () => {
+    const ev = parseICalendar("BEGIN:VEVENT\r\nUID:t\r\nDTSTART:20261214T150000Z\r\nSUMMARY:C:\\\\new\\, x\r\nLOCATION:a\\;b\\Nc\\nd\r\nEND:VEVENT", "c");
+    expect(ev[0].title).toBe("C:\\new, x");
+    expect(ev[0].location).toBe("a;b\nc\nd");
+  });
+
+  it("repeats a UTC (Z) DTSTART at a fixed UTC time across DST", () => {
+    const ev = parseICalendar("BEGIN:VEVENT\r\nUID:u\r\nDTSTART:20260302T150000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT", "c");
+    expect(ev[0].tz).toBe("UTC");
+    expect(expandEvents(ev, weekDates("2026-03-02")).map((i) => i.minute)).toEqual([540]); // 9:00 CST
+    expect(expandEvents(ev, weekDates("2026-03-09")).map((i) => [i.id, i.minute])).toEqual([["u@2026-03-09", 600]]); // 10:00 CDT
+  });
+
+  it("splits name and value at the first colon outside quotes, fast on long lines", () => {
+    const ev = parseICalendar('BEGIN:VEVENT\r\nUID:q\r\nDTSTART:20261214T150000Z\r\nLOCATION;ALTREP="http://x:1/a":Room: 4\r\nEND:VEVENT', "c");
+    expect(ev[0].location).toBe("Room: 4");
+    const long = `X-LONG;P=${'"a:b";'.repeat(20000)}Q=1:v`;
+    const t = Date.now();
+    expect(parseICalendar(`BEGIN:VEVENT\r\nUID:l\r\nDTSTART:20261214T150000Z\r\n${long}\r\nEND:VEVENT`, "c")).toHaveLength(1);
+    expect(Date.now() - t).toBeLessThan(500);
+  });
+
+  it("handles nested components and keeps later events after an unclosed VALARM", () => {
+    const a = "BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261214T150000Z\r\nBEGIN:VALARM\r\nSUMMARY:alarm\r\nUID:wrong\r\nEND:VALARM\r\nSUMMARY:A\r\nEND:VEVENT";
+    const b = "BEGIN:VEVENT\r\nUID:b\r\nDTSTART:20261214T150000Z\r\nBEGIN:VALARM\r\nTRIGGER:-PT5M\r\nEND:VEVENT";
+    const c = "BEGIN:VEVENT\r\nUID:c\r\nDTSTART:20261214T150000Z\r\nSUMMARY:C\r\nEND:VEVENT";
+    const ev = parseICalendar(`BEGIN:VCALENDAR\r\n${a}\r\n${b}\r\n${c}\r\nEND:VCALENDAR`, "c");
+    expect(ev.map((e) => [e.id, e.title])).toEqual([["a", "A"], ["b", ""], ["c", "C"]]);
+  });
+
+  it("expands from the window start: old daily events, COUNT after a jump, and long all-day events", () => {
+    const daily = (rule: string) => parseICalendar(`BEGIN:VEVENT\r\nUID:d\r\nDTSTART;TZID=America/Chicago:19500102T090000\r\nDURATION:PT30M\r\n${rule}\r\nEND:VEVENT`, "c");
+    expect(expandEvents(daily("RRULE:FREQ=DAILY"), weekDates("2026-12-14"))).toHaveLength(7);
+    expect(expandEvents(daily("RRULE:FREQ=DAILY;INTERVAL=3"), weekDates("2026-12-14")).map((i) => i.date)).toEqual(["2026-12-16", "2026-12-19"]); // 28105 days to Dec 14, so Dec 16 is a multiple of 3
+    // 1950-01-02 is a Monday: weekly MO,WE with COUNT = 2 * weeks up to and including the week of 2026-12-14.
+    const weeks = Math.round((Date.parse("2026-12-14") - Date.parse("1950-01-02")) / 86_400_000 / 7) + 1;
+    const wk = (count: number) => parseICalendar(`BEGIN:VEVENT\r\nUID:w\r\nDTSTART;TZID=America/Chicago:19500102T090000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=${count}\r\nEND:VEVENT`, "c");
+    expect(expandEvents(wk(2 * weeks), weekDates("2026-12-14")).map((i) => i.date)).toEqual(["2026-12-14", "2026-12-16"]);
+    expect(expandEvents(wk(2 * weeks - 1), weekDates("2026-12-14")).map((i) => i.date)).toEqual(["2026-12-14"]);
+    expect(expandEvents(wk(2 * weeks - 2), weekDates("2026-12-14"))).toEqual([]);
+    expect(expandEvents(daily("RRULE:FREQ=DAILY;COUNT=3"), weekDates("2026-12-14"))).toEqual([]);
+    const long = parseICalendar("BEGIN:VEVENT\r\nUID:z\r\nDTSTART;VALUE=DATE:20000101\r\nDTEND;VALUE=DATE:99991231\r\nEND:VEVENT", "c");
+    const t = Date.now();
+    expect(expandEvents(long, weekDates("2026-12-14")).map((i) => i.date)).toEqual(weekDates("2026-12-14"));
+    expect(Date.now() - t).toBeLessThan(200);
+  });
+
+  it("shows a small Calendar unavailable line only when loading failed", async () => {
+    const store = createEventsStore();
+    expect(renderToStaticMarkup(createElement(CalendarToggles, { store }))).not.toContain("Calendar unavailable");
+    await store.load({ baseUrl: "http://x", token: "t" }, (async () => new Response("", { status: 500 })) as unknown as typeof fetch);
+    expect(store.get().status).toBe("error");
+    expect(renderToStaticMarkup(createElement(CalendarToggles, { store }))).toContain("Calendar unavailable");
   });
 
   it("skips invalid and cancelled events", () => {

@@ -86,13 +86,24 @@ interface Prop {
   value: string;
 }
 
+/** Index of the first ':' not inside a quoted parameter value (one linear scan), or -1. */
+function firstColonOutsideQuotes(line: string): number {
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') quoted = !quoted;
+    else if (c === ":" && !quoted) return i;
+  }
+  return -1;
+}
+
 /** Content lines, unfolded (RFC 5545 3.1). */
 function lines(text: string): Prop[] {
   const unfolded = text.replace(/\r\n|\r/g, "\n").replace(/\n[ \t]/g, "");
   const out: Prop[] = [];
   for (const line of unfolded.split("\n")) {
     if (!line.trim()) continue;
-    const colon = line.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+    const colon = firstColonOutsideQuotes(line);
     if (colon < 0) continue;
     const [name, ...ps] = line.slice(0, colon).split(";");
     const params: Record<string, string> = {};
@@ -105,7 +116,8 @@ function lines(text: string): Prop[] {
   return out;
 }
 
-const unescapeText = (s: string) => s.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
+/** RFC 5545 3.3.11 TEXT unescape in one pass (\\\\ \\n \\N \\, \\;), so an escaped backslash never starts another escape. */
+const unescapeText = (s: string) => s.replace(/\\([nN,;\\])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c));
 const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const ymd = (v: string) => `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
 
@@ -119,7 +131,8 @@ function parseWhen(p: Prop, fallbackTz: string): { date: string } | { ms: number
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/.exec(v);
   if (!m) throw new Error(`bad DATE-TIME ${v}`);
   const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
-  if (m[7]) return { ms: Date.UTC(y, mo - 1, d, h, mi, s), tz: p.params.TZID ?? fallbackTz };
+  // A UTC time repeats at a fixed UTC time (RFC 5545 3.3.5), not at the viewer's wall clock.
+  if (m[7]) return { ms: Date.UTC(y, mo - 1, d, h, mi, s), tz: "UTC" };
   const tz = p.params.TZID ?? fallbackTz;
   return { ms: zonedToUtc(y, mo, d, h, mi, tz) + s * 1000, tz };
 }
@@ -153,21 +166,24 @@ const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 export function parseICalendar(text: string, calendarId: string, viewerTz = VIEW_TZ): CalEvent[] {
   const out: CalEvent[] = [];
   let cur: Prop[] | null = null;
-  let depth = 0;
+  let depth = 0; // nested components (VALARM, ...) inside the current VEVENT
   for (const p of lines(text)) {
-    if (p.name === "BEGIN" && p.value.toUpperCase() === "VEVENT" && !cur) {
+    const comp = p.value.trim().toUpperCase();
+    if (p.name === "BEGIN" && comp === "VEVENT" && !cur) {
       cur = [];
       depth = 0;
       continue;
     }
     if (!cur) continue;
-    if (p.name === "BEGIN") depth++;
-    else if (p.name === "END" && depth > 0) depth--;
-    else if (p.name === "END" && p.value.toUpperCase() === "VEVENT") {
+    if (p.name === "END" && comp === "VEVENT") {
+      // Always closes the event, even when a nested component was left unclosed, so later events survive.
       const e = toEvent(cur, calendarId, viewerTz);
       if (e) out.push(e);
       cur = null;
-    } else if (depth === 0) cur.push(p);
+      depth = 0;
+    } else if (p.name === "BEGIN") depth++;
+    else if (p.name === "END") depth = Math.max(0, depth - 1);
+    else if (depth === 0) cur.push(p);
   }
   return out;
 }
@@ -230,6 +246,7 @@ function toEvent(props: Prop[], calendarId: string, viewerTz: string): CalEvent 
 // ---------- Expansion ----------
 
 const MAX_STEPS = 20_000;
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 /** Start dates (in the event's zone) of every occurrence up to and including `last`, honouring COUNT and UNTIL. */
 function occurrenceDates(e: CalEvent, first: string, last: string): string[] {
@@ -239,7 +256,24 @@ function occurrenceDates(e: CalEvent, first: string, last: string): string[] {
   const out: string[] = [];
   let n = 0;
   const startMonday = addDays(startDate, -((weekdayOf(startDate) + 6) % 7));
-  for (let i = 0, d = startDate; i < MAX_STEPS && d <= last; i++, d = addDays(d, 1)) {
+  // Jump ahead by whole intervals to just before the window, counting the skipped occurrences for COUNT.
+  let from = startDate;
+  const periodDays = r.freq === "DAILY" ? r.interval : 7 * r.interval;
+  const anchor = r.freq === "DAILY" ? startDate : startMonday;
+  const skip = Math.floor(daysBetween(anchor, first) / periodDays) - 1;
+  const countable = r.count === undefined || r.freq === "WEEKLY" || !r.byday.length;
+  if (skip > 0 && countable) {
+    from = addDays(anchor, skip * periodDays);
+    if (r.count !== undefined) {
+      if (r.freq === "DAILY") n = skip;
+      else {
+        const firstWeek = r.byday.filter((b) => addDays(startMonday, (b + 6) % 7) >= startDate).length + (r.byday.includes(weekdayOf(startDate)) ? 0 : 1);
+        n = firstWeek + (skip - 1) * r.byday.length;
+      }
+      if (n >= r.count) return [];
+    }
+  }
+  for (let i = 0, d = from; i < MAX_STEPS && d <= last; i++, d = addDays(d, 1)) {
     const days = Math.round((Date.parse(d) - Date.parse(startDate)) / 86_400_000);
     let hit: boolean;
     if (r.freq === "DAILY") hit = days % r.interval === 0 && (!r.byday.length || r.byday.includes(weekdayOf(d)));
@@ -279,7 +313,8 @@ export function expandEvents(events: CalEvent[], dates: string[], viewerTz = VIE
       const id = e.rrule ? `${e.id}@${e.allDay ? d : localOf(instantOf(e, d), viewerTz).date}` : e.id;
       const base = { id, uid: e.id, calendarId: e.calendarId, title: e.title };
       if (e.allDay) {
-        for (let k = 0; k < e.length; k++) {
+        // Only the days of this occurrence inside the window (a very long all-day event costs at most a week).
+        for (let k = Math.max(0, daysBetween(d, first)), end = Math.min(e.length, daysBetween(d, last) + 1); k < end; k++) {
           const day = addDays(d, k);
           if (want.has(day)) out.push({ ...base, allDay: true, date: day, minute: 0, minutes: 0 });
         }

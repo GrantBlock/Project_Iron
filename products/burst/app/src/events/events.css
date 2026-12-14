@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Personal events layer (B10): quiet, behind the blocks; design tokens only. */
 .event { position: absolute; left: 1px; right: 1px; box-sizing: border-box; overflow: hidden; z-index: 1; pointer-events: none;
-  padding: 1px 4px 0; font-size: 10.5px; line-height: 13px; border-radius: 4px; color: var(--t2);
+  padding: 1px 4px 0; font-size: var(--label-size); line-height: 13px; border-radius: 4px; color: var(--t2);
   background: var(--sunk); border: var(--border-w) solid var(--line-2); }
 .event.all-day { background: var(--raised); border-color: var(--line-2); font-weight: 600; }
 .event-text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -11,3 +11,4 @@
 .cal-toggle[aria-pressed="false"] { color: var(--t4); }
 .cal-dot { width: 9px; height: 9px; border-radius: 2px; background: var(--t3); border: var(--border-w) solid var(--t3); }
 .cal-toggle[aria-pressed="false"] .cal-dot { background: transparent; }
+.cal-status { padding: 3px 6px; color: var(--t4); font-size: var(--label-size); }

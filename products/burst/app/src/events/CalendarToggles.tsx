@@ -18,6 +18,11 @@ export function CalendarToggles({ store = eventsStore }: { store?: EventsStore }
           );
         })}
       </div>
+      {st.status === "error" && (
+        <div className="cal-status" data-testid="calendar-status" role="status">
+          Calendar unavailable
+        </div>
+      )}
     </>
   );
 }

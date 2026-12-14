@@ -51,4 +51,4 @@ export function createEventsStore(calendars: CalendarRef[] = DEFAULT_CALENDARS):
 /** The app's one events store (main.tsx loads it once the Netting config is known). */
 export const eventsStore = createEventsStore();
 
-export const useEvents = (store: EventsStore = eventsStore): EventsState => useSyncExternalStore(store.subscribe, store.get);
+export const useEvents = (store: EventsStore = eventsStore): EventsState => useSyncExternalStore(store.subscribe, store.get, store.get);
