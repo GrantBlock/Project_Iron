@@ -24,7 +24,7 @@ async function pickPlannedRun(request: APIRequestContext): Promise<Run> {
 async function postStatus(request: APIRequestContext, runId: string, seq: number, status: string, type: string) {
   const res = await request.post(`${FAKE}/api/run-events`, {
     headers: { Authorization: "Bearer test-token" },
-    data: { runId, seq, ts: `2026-12-16T15:0${seq}:00Z`, type, payload: { status } },
+    data: { runId, seq, ts: new Date(Date.UTC(2026, 11, 16, 15, 0, 0) + seq * 1000).toISOString(), type, payload: { status } },
   });
   expect(res.ok(), `post ${status}`).toBeTruthy();
 }
