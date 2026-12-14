@@ -130,7 +130,8 @@ export function createCore(opts: CoreOptions): Core {
     quotaBytes: opts.defaultQuotaBytes, publish: (e) => events.publish(e),
   });
   files.register(app);
-  createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter }).register(app);
+  const sessionStore = createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter });
+  sessionStore.register(app);
   registerVoiceIssues(app, { files, ai: aiRouter });
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
   const schedules = createSchedules({ db: getDb, clock, publish: (e) => events.publish(e) });
@@ -146,7 +147,7 @@ export function createCore(opts: CoreOptions): Core {
   createSpeech({ speech, timeoutMs: opts.speechTimeoutMs }).register(app);
   const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs, maxBytes: opts.speechMaxBytes });
   transcribe.register(app);
-  createVoiceSessions({ speech, files, ai: aiRouter, clock }).register(app);
+  createVoiceSessions({ speech, files, ai: aiRouter, clock, records: sessionStore.voice }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 

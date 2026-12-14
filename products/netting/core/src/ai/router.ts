@@ -15,6 +15,8 @@ export const AI_ACTIONS = [
   "frag.ask", "distill.summarize", "distill.extract-actions", "distill.condense-frag",
   "distill.suggest-title-tags", "distill.selection", "voice.extract-issues", "voice.turn",
 ] as const;
+/** V7 (A) Draft (not yet approved by Grant): in-process only, not listed or callable through /ai; SPEC 2.6 line pending. */
+export const CORE_AI_ACTIONS = ["voice.summary"] as const;
 export const AI_QUEUE_PER_USER = 2;
 
 export interface AiLogEntry {
@@ -206,7 +208,7 @@ export function createAiRouter(deps: AiDeps) {
    * per-user queue and the same request log. Returns undefined when the user has no AI service configured.
    */
   function hasConfig(userId: string) { return getConfig(userId) !== undefined; }
-  async function* run(who: { userId: string; deviceId: string }, action: (typeof AI_ACTIONS)[number], input: unknown, appName: string): AsyncGenerator<string> {
+  async function* run(who: { userId: string; deviceId: string }, action: (typeof AI_ACTIONS)[number] | (typeof CORE_AI_ACTIONS)[number], input: unknown, appName: string): AsyncGenerator<string> {
     const c = getConfig(who.userId);
     if (!c) throw notConfigured();
     const apiKey = (await deps.secrets.get(c.credential_ref)) ?? "";

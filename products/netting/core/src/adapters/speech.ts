@@ -27,11 +27,13 @@ export interface SpeechAdapter {
   voiceMode?(id: string, mode: string): Promise<void>;
   voiceEnd?(id: string): Promise<void>;
   voiceState?(id: string): Promise<VoiceSessionState>;
+  /** V7 (A): the finished Opus recording of a session, over loopback. Rejects when there is none. */
+  voiceAudio?(id: string): Promise<Buffer>;
 }
 
 /** V4 (A): what the speech service reports about a live session. */
 export interface VoiceSessionState {
-  state: "live" | "ended";
+  state: "live" | "ended" | "dropped"; // V7 (A): dropped = the peer vanished without /end
   mode?: string;
   currentIssueId?: string | null;
   answered?: string[];
@@ -113,6 +115,11 @@ export function httpSpeech(baseUrl: string): SpeechAdapter {
     async voiceMode(id, mode) { await voiceCall("POST", `/${sid(id)}/mode`, { mode }); },
     async voiceEnd(id) { await voiceCall("POST", `/${sid(id)}/end`, {}); },
     async voiceState(id) { return (await voiceCall("GET", `/${sid(id)}`)) as VoiceSessionState; },
+    async voiceAudio(id) {
+      const res = await fetch(`${base}/voice/sessions/${sid(id)}/audio`, { method: "GET", redirect: "error" });
+      if (!res.ok) throw new Error(`speech service answered ${res.status}`);
+      return Buffer.from(await res.arrayBuffer());
+    },
   };
 
   async function voiceCall(method: string, sub: string, body?: unknown): Promise<unknown> {

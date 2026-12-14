@@ -6,7 +6,8 @@ import { HttpError } from "../identity";
 import type { SpeechAdapter } from "../adapters/speech";
 import { checkPath } from "../files/paths";
 import { createTalkthrough, type Talkthrough } from "./agent";
-import { extractIssues } from "./issues";
+import { extractIssues, type IssueEntry } from "./issues";
+import { newChain, writeRecord, type Chain, type RecordFiles, type RecordStore } from "./record";
 
 export const VOICE_MODES = new Set(["call", "push_to_talk"]);
 
@@ -15,12 +16,14 @@ export interface SessionFiles {
   /** V6: the file with its version, and a write guarded by If-Match (rejects with status 412). */
   readVersionByPath?(userId: string, path: string): { bytes: Buffer; version: number } | undefined;
   writeIfMatch?(c: { userId: string; deviceId: string }, path: string, data: Buffer, ifMatch: number): { version: number };
+  /** V7: writes the Frag `.jolt` into the user's Shared store. */
+  writeByPath?: RecordFiles["writeByPath"];
 }
 
 /** V6: the NT09 router, for `voice.turn` and the V5 `voice.extract-issues` fallback. */
 export interface SessionAi {
   hasConfig(userId: string): boolean;
-  run(who: { userId: string; deviceId: string }, action: "voice.turn" | "voice.extract-issues", input: unknown, app: string): AsyncIterable<string>;
+  run(who: { userId: string; deviceId: string }, action: "voice.turn" | "voice.extract-issues" | "voice.summary", input: unknown, app: string): AsyncIterable<string>;
 }
 
 export interface VoiceSessionDeps {
@@ -28,11 +31,17 @@ export interface VoiceSessionDeps {
   files: SessionFiles;
   ai?: SessionAi;
   clock?: { now(): number };
+  /** V7: the NT08 store's core-only `voice` records. */
+  records?: RecordStore;
 }
 
 export const MAX_TURN_CHARS = 2000; // (A)
 
-interface Session { id: string; userId: string; deviceId: string; path: string; mode: string; ended: boolean; agent?: Talkthrough; busy?: Promise<unknown> }
+interface Session {
+  id: string; userId: string; deviceId: string; path: string; mode: string; ended: boolean; agent?: Talkthrough; busy?: Promise<unknown>;
+  /** V7: the talk-through this call belongs to, the issues it walks, the dropped call's snapshot, whether this call is recorded. */
+  chain: Chain; issues?: IssueEntry[]; snapshot?: unknown; recorded?: Promise<void>; resumedBy?: string;
+}
 
 const unavailable = () => new HttpError(503, "speech_unavailable", "The speech service is not available");
 const isObj = (b: unknown): b is Record<string, unknown> => !!b && typeof b === "object" && !Array.isArray(b);
@@ -56,6 +65,8 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
   }
 
   /** V6: the talk-through agent for a session, built on first use from the session's file (V5 extract, NT06 store, NT09 AI). */
+  const clock = deps.clock ?? { now: () => Date.now() };
+
   async function buildAgent(s: Session): Promise<Talkthrough> {
     const who = { userId: s.userId, deviceId: s.deviceId };
     const files = deps.files;
@@ -76,7 +87,9 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
     try {
       issues = await extractIssues(f.bytes.toString("utf8"), deps.ai?.hasConfig(s.userId) ? { ai: { run: (r) => aiRun(r.action, r.input) } } : {});
     } catch { issues = []; }
+    s.issues = issues;
     return createTalkthrough({
+      ...(s.snapshot !== undefined ? { snapshot: s.snapshot } : {}),
       issues,
       ai: { run: (r) => aiRun(r.action, r.input) },
       clock: deps.clock ?? { now: () => Date.now() },
@@ -89,6 +102,37 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         },
       },
     });
+  }
+
+  /** V7: records this call once (audio fetched once), then writes the chain's `.jolt` and record. A failure never fails /end. */
+  function record(s: Session): Promise<void> {
+    s.recorded ??= (async () => {
+      await (s.busy ?? Promise.resolve()).catch(() => {});
+      const files = deps.files, records = deps.records;
+      if (!files.writeByPath || !records) return;
+      try { if (sp.voiceAudio) s.chain.audio.push(Buffer.from(await sp.voiceAudio(s.id))); } catch { /* recorded without audio */ }
+      try {
+        let issues = s.issues;
+        if (!issues) {
+          const f = files.readVersionByPath?.(s.userId, s.path);
+          try { issues = f ? await extractIssues(f.bytes.toString("utf8"), {}) : []; } catch { issues = []; }
+        }
+        const snap = (s.agent?.snapshot() ?? s.snapshot ?? {}) as { answers?: Array<[number, { answer: string; note?: string }]>; deferred?: number[] };
+        const who = { userId: s.userId, deviceId: s.deviceId };
+        await writeRecord({
+          who, issuesPath: s.path, issues, chain: s.chain, now: clock.now(), files: { writeByPath: files.writeByPath }, records,
+          view: { answers: snap.answers ?? [], deferred: snap.deferred ?? [] },
+          summarize: async (input) => {
+            const ai = deps.ai;
+            if (!ai || !ai.hasConfig(s.userId)) throw new Error("No AI service configured");
+            let out = "";
+            for await (const c of ai.run(who, "voice.summary", input, "voice")) out += c;
+            return out;
+          },
+        });
+      } catch { /* (A) the record is best effort; the call has ended either way */ }
+    })();
+    return s.recorded;
   }
 
   async function relay<T>(fn: (() => Promise<T>) | undefined): Promise<T> {
@@ -110,9 +154,25 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         if (!got) throw new HttpError(404, "not_found", "File not found");
         if (got.kind === "folder") throw new HttpError(400, "not_a_file", "The path is a folder");
         const mode = b.mode;
+        let prev: Session | undefined;
+        if (b.resumeFrom !== undefined) {
+          if (typeof b.resumeFrom !== "string") throw new HttpError(400, "bad_request", "resumeFrom must be a voice session id");
+          prev = sessions.get(b.resumeFrom);
+          if (!prev || prev.userId !== a.user.id) throw new HttpError(404, "not_found", "Voice session not found");
+          const st = prev.ended || prev.resumedBy ? undefined : await relay(sp.voiceState && (() => sp.voiceState!(prev!.id)));
+          if (!isObj(st) || st.state !== "dropped") throw new HttpError(409, "not_resumable", "Only a dropped call can be resumed");
+          if (prev.path !== path) throw new HttpError(400, "bad_path", "A resume must use the dropped session's file");
+        }
         const r = await relay(sp.voiceCreate && (() => sp.voiceCreate!({ mode, path, userId: a.user.id })));
         if (!isObj(r) || typeof r.sessionId !== "string" || !r.sessionId || sessions.has(r.sessionId)) throw unavailable();
-        sessions.set(r.sessionId, { id: r.sessionId, userId: a.user.id, deviceId: a.device.id, path, mode, ended: false });
+        const next: Session = { id: r.sessionId, userId: a.user.id, deviceId: a.device.id, path, mode, ended: false, chain: prev?.chain ?? newChain() };
+        if (prev) {
+          prev.resumedBy = next.id;
+          await (prev.busy ?? Promise.resolve()).catch(() => {});
+          next.snapshot = prev.agent?.snapshot();
+          await record(prev); // the dropped call is recorded; the resumed call's end updates the same record
+        }
+        sessions.set(r.sessionId, next);
         return reply.code(201).send({ sessionId: r.sessionId, webrtcOffer: r.webrtcOffer });
       });
 
@@ -151,6 +211,11 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
           const first = !s.agent;
           const agent = s.agent ?? (s.agent = await buildAgent(s));
           const out = first || !agent.started ? await agent.start() : await agent.turn(text);
+          if (first) await agent.flush(); // V7: a resumed call retries the dropped one's PendingWrites once
+          if (text) s.chain.transcript.push(`**You:** ${text}`);
+          for (const r of out.replies) s.chain.transcript.push(`**Agent:** ${r}`);
+          const at = new Date(clock.now()).toISOString();
+          for (const n of agent.state().answered) if (!s.chain.confirmedAt.has(Number(n))) s.chain.confirmedAt.set(Number(n), at);
           return { replies: out.replies, state: agent.state() };
         });
         s.busy = run;
@@ -163,6 +228,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
           await relay(sp.voiceEnd && (() => sp.voiceEnd!(s.id)));
           s.ended = true;
         }
+        await record(s);
         return reply.code(204).send();
       });
 
@@ -175,10 +241,11 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         return {
           sessionId: s.id,
           mode: s.mode,
-          state: s.ended || o.state === "ended" ? "ended" : "live",
+          state: s.ended || o.state === "ended" ? "ended" : o.state === "dropped" ? "dropped" : "live",
           currentIssueId: typeof o.currentIssueId === "string" ? o.currentIssueId : null,
           answered: list(o.answered),
           deferred: list(o.deferred),
+          fragSessionId: s.chain.fragId ?? null,
         };
       });
     },
