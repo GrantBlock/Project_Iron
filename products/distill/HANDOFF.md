@@ -56,6 +56,7 @@
 - 2026-12-14 ~09:45Z: usage limit hit during the T14 build (Hrongar; 8e897a8, 8dd3241 pushed on `distill/T14-settings`); reset at 09:50Z, Hrongar resumed at 09:51Z. T14 tests 3dba0e1 (Lydia). Planner (A): the real Claude key store is Electron `safeStorage` (no new dep).
 - 2026-12-14 10:52Z: T14 build done (8e897a8, 8dd3241, 08e2a16, 6494aae; Hrongar), review r1 CHANGES REQUESTED fae1785 (a failed load then Save overwrites the real settings with defaults; start-up waits on Shared probes; Aura contrast; sidebar listing never retried; damaged credentials block the key; relative fake-credentials path), round 2 tests f583ea1 (Lydia); Hrongar fixing. Planner (A): a failed load makes settings read-only until a load succeeds; start-up must not wait on Shared probes (ready ≤ 1.5 s).
 - 2026-12-14 ~13:00Z: usage limit hit during T14 review round 2 (Farengar); resets 14:50Z, after the 8:30 AM Central stop for new work. T14 parked. Session stopped 14:59Z (8:59 AM Central).
+- 2026-12-14 15:00Z: Grant (~8:55 AM Central, via the planning session): daytime run approved; wrap up, then continue the board. Distill part added as a reply to the window's summary (issue #2 comment 7703338633). T14 review round 2 resumed (Farengar).
 
 ## Stop note (2026-12-14 14:59Z, session 2)
 
