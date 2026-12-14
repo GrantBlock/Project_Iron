@@ -661,6 +661,14 @@ export class Workspace {
       if (this.view === view) this.view = null;
     };
   }
+  /** T7: focus back in the editor with its own selection (a plain DOM focus would put the caret at the top). */
+  focusEditor(): boolean {
+    const v = this.view;
+    if (!v) return false;
+    v.focus();
+    v.dispatch({ selection: v.state.selection });
+    return true;
+  }
   get editorView(): EditorView | null {
     return this.view;
   }

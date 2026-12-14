@@ -402,7 +402,9 @@ export class SearchService implements IndexFeed {
     this.returnFocus = null;
     if (restore && el && el.isConnected)
       setTimeout(() => {
-        if (!this.paletteOpen && el.isConnected) el.focus();
+        if (this.paletteOpen || !el.isConnected) return;
+        if (el.closest(".cm-editor") && this.ws.focusEditor()) return;
+        el.focus();
       }, 0);
   }
   setQuickQuery(q: string) {
