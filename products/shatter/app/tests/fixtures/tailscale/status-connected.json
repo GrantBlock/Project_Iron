@@ -1,0 +1,55 @@
+{
+  "Version": "1.76.6-placeholder",
+  "TUN": true,
+  "BackendState": "Running",
+  "HaveNodeKey": true,
+  "AuthURL": "",
+  "TailscaleIPs": ["100.64.0.1", "fd7a:115c:a1e0::1"],
+  "Self": {
+    "ID": "n-self-placeholder",
+    "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000001",
+    "HostName": "pc-1",
+    "DNSName": "pc-1.example-tailnet.ts.net.",
+    "OS": "windows",
+    "UserID": 1,
+    "TailscaleIPs": ["100.64.0.1", "fd7a:115c:a1e0::1"],
+    "Relay": "placeholder",
+    "Online": true,
+    "ExitNode": false,
+    "Active": true
+  },
+  "Health": [],
+  "MagicDNSSuffix": "example-tailnet.ts.net",
+  "CurrentTailnet": { "Name": "example-tailnet", "MagicDNSSuffix": "example-tailnet.ts.net", "MagicDNSEnabled": true },
+  "CertDomains": null,
+  "Peer": {
+    "nodekey:0000000000000000000000000000000000000000000000000000000000000003": {
+      "ID": "n-3-placeholder",
+      "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000003",
+      "HostName": "pc-3",
+      "DNSName": "pc-3.example-tailnet.ts.net.",
+      "OS": "windows",
+      "UserID": 1,
+      "TailscaleIPs": ["100.64.0.3", "fd7a:115c:a1e0::3"],
+      "Relay": "placeholder",
+      "Online": false,
+      "ExitNode": false,
+      "Active": false,
+      "LastSeen": "2026-12-01T10:00:00Z"
+    },
+    "nodekey:0000000000000000000000000000000000000000000000000000000000000002": {
+      "ID": "n-2-placeholder",
+      "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000002",
+      "HostName": "pc-2",
+      "DNSName": "pc-2.example-tailnet.ts.net.",
+      "OS": "linux",
+      "UserID": 1,
+      "TailscaleIPs": ["100.64.0.2", "fd7a:115c:a1e0::2"],
+      "Relay": "placeholder",
+      "Online": true,
+      "ExitNode": false,
+      "Active": true
+    }
+  },
+  "User": { "1": { "ID": 1, "LoginName": "user@example.invalid", "DisplayName": "[user]" } }
+}
