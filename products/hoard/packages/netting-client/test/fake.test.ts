@@ -25,7 +25,7 @@ const post = (path: string, body: unknown, key?: string, extra: Record<string, s
 describe("H2 fake: auth and errors", () => {
   it("/health needs no token; everything else answers 401 { code, message } without or with a wrong token", async () => {
     expect((await fetch(fake.baseUrl + "/api/v1/health")).status).toBe(200);
-    for (const headers of [{}, { authorization: "Bearer nope" }, { authorization: "Basic abc" }]) {
+    for (const headers of [{}, { authorization: "Bearer nope" }, { authorization: "Basic abc" }] as Array<Record<string, string>>) {
       const res = await fetch(fake.baseUrl + "/api/v1/nodes", { headers });
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ code: "unauthorized", message: expect.any(String) });
@@ -149,7 +149,7 @@ describe("H2 fake: idempotency, If-Match, uploads", () => {
     expect(partSize).toBe(5 * 1024 * 1024);
     expect(partCount).toBe(2);
     const part = (n: number, bytes: Uint8Array) =>
-      req(`/uploads/${id}/parts/${n}`, { method: "PUT", body: bytes, headers: { "content-type": "application/octet-stream" } });
+      req(`/uploads/${id}/parts/${n}`, { method: "PUT", body: bytes as BodyInit, headers: { "content-type": "application/octet-stream" } });
     expect((await part(1, data.subarray(0, partSize))).status).toBe(200);
     expect((await post(`/uploads/${id}/complete`, { sha256: "0".repeat(64) }, "c-0")).status).toBe(422); // part 2 missing
     expect((await part(2, data.subarray(partSize))).status).toBe(200);

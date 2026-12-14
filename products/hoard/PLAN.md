@@ -15,6 +15,9 @@ Must: H1–H8, H10. Stretch: H9, then the folded-in 2026-12-12 tasks H11–H13 (
 - **Distill inside Hoard** → **H13** (Stretch): a Hoard screen that mounts Distill's web build (Distill T13, not built yet) at `/hoard/distill/` from the Netting origin; Run 1 builds the mount, entry point and a fake Distill build for tests. OPEN-14 "tablets: same layout, scaled" needs a second look because Distill is the full app on iPad: Run 1 keeps phone layout scaled for Hoard's own screens and gives the Distill screen the full viewport (A, ISSUES 6).
 - **Jolt J1–J12 and `.jolt` items:** folded into H5. `.jolt` (`application/vnd.netting.jolt+zip`) and `.zip` show in Files as openable folders when the fake lists their entries (A); preview of entries uses the normal previews. The "Jolt brief doesn't exist" dependency is gone; the contract follows Jolt `SPEC.md` names where they overlap.
 
+## Stop time (Grant 2026-12-13 10:10 PM, `docs/agentic-dev-plan.md` 5b28856)
+Parallel runs are for tonight only. Hoard stops starting tasks at **6:45 AM Central** (12:45Z) and by **7:00 AM** parks, pushes, updates `HANDOFF.md`, opens/updates the draft pull request `hoard/run` → `development` and adds its part to the window's sprint summary on issue #2. Nothing after 7:00 AM. This replaces the 8:30/9:00 AM times above; H10 starts by 5:45 AM Central (A).
+
 ## Lanes (Team A only)
 `products/hoard/**`: `app/` (the PWA), `packages/netting-api`, `packages/netting-client` (see ISSUES 2), run files, `tickets/`, `reports/`, `reviews/`. Read only: `products/netting/`, `products/jolt/`, `products/frag/`, `products/shatter/`, `products/collide/`, `products/distill/`, `design/app-icons/Hoard/`.
 

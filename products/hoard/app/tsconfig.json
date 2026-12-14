@@ -50,8 +50,5 @@
     "vite.config.ts",
     "vitest.config.ts",
     "playwright.config.ts"
-  ],
-  "exclude": [
-    "../packages/netting-client/test/fake.test.ts"
   ]
 }
