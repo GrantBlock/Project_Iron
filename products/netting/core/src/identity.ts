@@ -95,6 +95,8 @@ export interface IdentityDeps {
   db: () => DatabaseSync;
   clock: Clock;
   headscale: HeadscaleAdapter;
+  /** Called after a device is revoked (NT05 closes its event streams). */
+  onRevoke?: (deviceId: string) => void;
 }
 
 /** Paths reachable without a token. Everything else under /api/v1 needs one (checked before routing). */
@@ -297,6 +299,7 @@ export function createIdentity(deps: IdentityDeps) {
       const now = iso();
       db.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").run(now, d.id);
       db.prepare("UPDATE device_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL").run(now, d.id);
+      deps.onRevoke?.(d.id);
       try {
         await deps.headscale.expireNode(d.headscale_node_id);
       } catch {
