@@ -38,7 +38,12 @@ Branch `hoard/H6-frag`, with `origin/hoard/run` (H5) merged in. The ticket is `t
 - Photos are cleaned when they are picked, so the notice shows before sending. Bytes of queued notes are kept in the outbox (IndexedDB) until they are confirmed.
 
 ## Results
-RESULTS_PLACEHOLDER
+- `pnpm build` and `pnpm lint` pass. `pnpm test`: 278 passed.
+- Full `pnpm e2e` (port 4318): **331 passed, 1 skipped** (ref, by design), **4 failed**. The 4 failures are 2 tests that can't pass as written, each in both projects:
+  - `h6-frag.spec.ts:289` (ISSUES 25)
+  - `shell.spec.ts:66` (ISSUES 26)
+- Scratch copy of the H6 spec with only the ISSUES 25 timeout added (deleted after): it passes in both projects.
+- Every other H6 test passes (31 of 33 per project), and all H4 tests pass.
 
 ## For the Planner
 - ISSUES 25: `h6-frag.spec.ts:289` can't pass: `innerText()` has no timeout once `frag-streaming` is removed. The proposed fix is `{ timeout: 250 }`, checked with a scratch copy.
