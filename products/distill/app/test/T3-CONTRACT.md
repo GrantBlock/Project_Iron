@@ -99,6 +99,7 @@ Revisions are unique per write (A: a counter or hash). HTTP (A, behind the one a
 ## `__distill.state()` (version stays 1; two fields added/changed in `src/shell/refState.ts`)
 ```ts
 libraries: { id: string; name: string; scope: "local" | "shared"; isObsidianVault: boolean; reachable: boolean }[]   // `reachable`: Local = root readable; Shared = host answered
+// T14 (ISSUES 67 (3), Farengar's ruling): `status` ("online" | "offline" | "unauthorized") appears ONLY on a Shared library with a host configured; it is absent on Local libraries and on Shared libraries with no host ("no-host"). T3's exact comparison of the list stays valid.
 syncState: "no-host" | "online" | "offline"      // T1 had the literal "no-host"; now: no Shared library or no host configured => "no-host"
 ```
 No host configured: `syncState "no-host"`, Shared libraries `reachable: false`, Local `reachable: true`.
