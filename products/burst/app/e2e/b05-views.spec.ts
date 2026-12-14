@@ -72,7 +72,6 @@ function mergeBlocks(rawRuns: Run[], occs: Occ[]): Run[] {
 
 let rawRuns: Run[];
 let runs: Run[]; // merged blocks (runs + predicted occurrences)
-let agents: Agent[];
 let schedules: Map<string, Schedule>;
 
 test.beforeEach(async ({ request }) => {
@@ -82,7 +81,7 @@ test.beforeEach(async ({ request }) => {
   const occs = await api<Occ[]>(request, `/api/occurrences?from=${encodeURIComponent("2026-11-01T00:00:00Z")}&to=${encodeURIComponent("2027-02-01T00:00:00Z")}`);
   runs = mergeBlocks(rawRuns, occs);
   expect(runs.some((r) => r.predicted), "fixture predicts occurrences with no run").toBe(true);
-  agents = await api<Agent[]>(request, "/api/agents");
+  await api<Agent[]>(request, "/api/agents");
   schedules = new Map((await api<Schedule[]>(request, "/api/schedules")).map((s) => [s.id, s]));
 });
 

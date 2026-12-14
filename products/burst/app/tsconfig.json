@@ -33,8 +33,5 @@
     "playwright.electron.config.ts",
     "e2e",
     "e2e-electron"
-  ],
-  "exclude": [
-    "e2e/b05-views.spec.ts"
   ]
 }

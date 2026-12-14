@@ -28,9 +28,4 @@ export default tseslint.config(
     files: ["**/*.test.{ts,tsx}", "e2e/**/*.ts", "e2e-electron/**/*.ts"],
     rules: { "@typescript-eslint/no-explicit-any": "off" },
   },
-  {
-    // ISSUES 14: Lydia's B05 spec declares an unused `agents`; off for that file (and out of tsc) until it is removed.
-    files: ["e2e/b05-views.spec.ts"],
-    rules: { "@typescript-eslint/no-unused-vars": "off" },
-  },
 );
