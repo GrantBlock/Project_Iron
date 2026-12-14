@@ -1,0 +1,11 @@
+# Netting core — Issues
+
+(A) = assumption the run uses until Grant answers (Grant 2026-12-13: use the (A) defaults for now). Each is also listed in `HANDOFF.md` "For Grant".
+
+| # | Raised by | Task | Issue | State |
+|---|---|---|---|---|
+| 1 | Planner (Irileth) | Run | SQLite library (N3 leaves it to `PLAN.md`): Node's built-in `node:sqlite`, wrapped in one module. | (A) |
+| 2 | Planner (Irileth) | Run | HTTP framework Fastify 5; one pnpm workspace in `products/netting/` that also holds the root `packages/netting-api` and `packages/netting-client`. | (A) |
+| 3 | Planner (Irileth) | NT02 | `packages/netting-client` at the repo root is a new package started from Hoard's `products/hoard/packages/netting-client` (copied, Hoard's folder untouched). Two clients exist until Hoard's Netting change run switches to the root one (`SPEC.md` §10). | (A) |
+| 4 | Planner (Irileth) | NT13 | Electron isn't launched in the cloud; the smoke test covers the main-process module and the browser build. The Electron build is a Windows/Linux check in `TESTER-NOTES.md`. | (A) |
+| 5 | Planner (Irileth) | Run | Tonight's window is 5:27–7:00 AM Central only; the run parks after the tasks that fit and continues on a later night. | Info |

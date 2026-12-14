@@ -165,6 +165,8 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 
 ## Run setup (filled when the queue starts it)
 
+- **Started 2026-12-14 11:27Z (Monday 5:27 AM Central)** by Irileth (Planner), session "Netting core Run 1 — session 1", tonight in parallel with Distill and Hoard (Grant 2026-12-13); park by 7:00 AM Central. `netting/run` cut from `claude/wizardly-mccarthy-8aivw6` (5b28856) with `distill/run`, `hoard/run`, `burst/run` merged in. Tickets, `PLAN.md`, `PROGRESS.md`, `ISSUES.md`, `TESTER-NOTES.md` cut at the start.
+
 - Brief: `SPEC.md`; tickets cut at the start; board in `PROGRESS.md`; plan in `PLAN.md`.
 - Queue rules (`docs/run-queue.md`): 9:00 PM – 9:00 AM Central, no new task after 8:30 AM, park and push at a usage limit. Planner and Coder Opus 5.5, Tester and Reviewer Sonnet.
 - Branch: `netting/run`, cut from Grant's newest session branch (this one or newer). Task branches `netting/NT<nn>-<slug>` and `netting/V<n>-<slug>`. One draft pull request into `development` at the end of 1a and of 1b. Grant merges.
