@@ -8,7 +8,10 @@ import { CORE_VERSION } from "./version";
 import { createIdentity, type Clock } from "./identity";
 import { createEvents, type FeedEvent, type PublishInput } from "./events";
 import { noopHeadscale, type HeadscaleAdapter } from "./adapters/headscale";
+import { localDisk, type DiskAdapter } from "./adapters/disk";
+import { createFiles } from "./files/store";
 import { createDevices, migrateDevices } from "./devices/registry";
+import { createClips, migrateClips } from "./clips/clips";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
 
@@ -20,7 +23,7 @@ export interface CoreOptions {
   testHook?: boolean;
   /** With testHook: create an admin user and bootstrap device; GET /__netting/bootstrap returns its token. */
   bootstrapAdmin?: boolean;
-  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter };
+  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter };
   /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
   aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
@@ -28,6 +31,8 @@ export interface CoreOptions {
   sseHeartbeatMs?: number;
   /** Event backlog retention (A): newest `maxEvents` per core (default 1000). */
   eventRetention?: { maxEvents?: number };
+  /** NT06: each user's Shared quota in bytes (default 50 GiB (A)). */
+  defaultQuotaBytes?: number;
 }
 
 export interface Core {
@@ -36,6 +41,8 @@ export interface Core {
   close(): Promise<void>;
   /** In-process publisher for the event feed (SPEC 3.2). */
   events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
+  /** NT06: purges expired Trash with the injected clock (an hourly timer calls it too). */
+  maintenance: { run(): Promise<void> };
 }
 
 export function isLoopback(host: string): boolean {
@@ -69,6 +76,12 @@ export function createCore(opts: CoreOptions): Core {
     .register(app, { testHook: opts.testHook === true });
   events.register(app);
   devices.register(app);
+  const files = createFiles({
+    db: getDb, clock, dataDir: opts.dataDir, disk: opts.adapters?.disk ?? localDisk(opts.dataDir),
+    quotaBytes: opts.defaultQuotaBytes, publish: (e) => events.publish(e),
+  });
+  files.register(app);
+  createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -94,12 +107,15 @@ export function createCore(opts: CoreOptions): Core {
   return {
     app,
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
+    maintenance: files.maintenance,
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
       migrateDevices(db);
+      migrateClips(db);
       ensureAiTables(db);
+      files.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();
@@ -108,6 +124,7 @@ export function createCore(opts: CoreOptions): Core {
       return { url: `http://${urlHost}:${actualPort}` };
     },
     async close() {
+      files.stop();
       await app.close();
       db?.close();
       db = undefined;
