@@ -129,6 +129,8 @@ export class Sidebar {
     return () => void this.listeners.delete(fn);
   };
   getVersion = () => this.version;
+  /** Folders whose listing failed and that had nothing listed (sidebar keys); cleared when the libraries change. */
+  private unlistable = new Set<string>();
   private emit() {
     this.version++;
     for (const fn of this.listeners) fn();
@@ -290,6 +292,7 @@ export class Sidebar {
     const libs = this.ws.libraries;
     if (libs === this.lastLibs) return;
     this.lastLibs = libs;
+    this.unlistable.clear();
     let changed = false;
     for (const l of libs) {
       if (!this.mem.known.includes(l.id)) {
@@ -316,6 +319,7 @@ export class Sidebar {
       const walk = (folder: string) => {
         const items = this.folders.get(sidebarKey(l.id, folder));
         if (!items) {
+          if (this.unlistable.has(sidebarKey(l.id, folder))) return;
           this.relist(l.id, folder);
           return;
         }
@@ -349,6 +353,9 @@ export class Sidebar {
         }
       } catch (e) {
         if (codeOf(e) === "not-found" && folder) this.folders.delete(key);
+        // T14: a folder that cannot be listed is not asked again until the libraries change (a library whose root is gone
+        // would otherwise be listed again at once, forever).
+        if (!this.folders.has(key)) this.unlistable.add(key);
       } finally {
         const again = this.loading.get(key);
         this.loading.delete(key);
@@ -443,6 +450,9 @@ export class Sidebar {
     const selLib = sel ? this.library(sel.library) : undefined;
     if (sel && selLib?.reachable) return { library: selLib.id, folder: isNotePath(sel.path) ? dirOf(sel.path) : sel.path };
     const libs = this.ws.libraries;
+    // T14: default scope Local sends it to the first reachable Local library, no notice (A).
+    const localFirst = this.ws.defaultScope === "local" ? libs.find((l) => l.scope === "local" && l.reachable) : undefined;
+    if (localFirst) return { library: localFirst.id, folder: "" };
     const shared = libs.find((l) => l.scope === "shared" && l.reachable);
     if (shared) return { library: shared.id, folder: "" };
     const local = libs.find((l) => l.scope === "local" && l.reachable);
@@ -459,7 +469,8 @@ export class Sidebar {
   // ---- New note ------------------------------------------------------------------------------------------------
   /**
    * Button, Ctrl+N, New tab: in the selected folder (or the selected note's folder) if its library can take a note;
-   * else the first reachable Shared library's root (O3); else the first Local library's root with a one-line notice (A).
+   * else the first reachable Shared library's root (O3); else the first Local library's root with a one-line notice (A). T14: with
+   * the default scope Local, the first reachable Local library's root, no notice (A).
    */
   newNote() {
     const sel = this.mem.selected ? splitSidebarKey(this.mem.selected) : null;
@@ -483,6 +494,12 @@ export class Sidebar {
       return;
     }
     const libs = this.ws.libraries;
+    // T14: default scope Local sends it to the first reachable Local library, no notice (A).
+    const localFirst = this.ws.defaultScope === "local" ? libs.find((l) => l.scope === "local" && l.reachable) : undefined;
+    if (localFirst) {
+      this.ws.newNote({ library: localFirst.id, folder: "" });
+      return;
+    }
     const shared = libs.find((l) => l.scope === "shared" && l.reachable);
     if (shared) {
       this.ws.newNote({ library: shared.id, folder: "" });

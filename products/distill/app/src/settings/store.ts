@@ -65,7 +65,7 @@ export function createSettingsStore(deps: { fs: typeof import("node:fs"); settin
       return { settings: copySettings(defaultSettings), notice: `Settings could not be read (${codeOf(e)}), so the defaults are used for now.` };
     }
     let raw: unknown;
-    let good = false;
+    let good: boolean;
     try {
       raw = JSON.parse(text);
       good = true;

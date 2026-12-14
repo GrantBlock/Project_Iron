@@ -35,7 +35,7 @@ function jsonFile(fs: Fs, file: string) {
         text = fs.readFileSync(file, "utf8");
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
-        throw new Error("The credential store could not be read.");
+        throw new Error("The credential store could not be read.", { cause: e });
       }
       try {
         const o = JSON.parse(text) as unknown;
