@@ -19,6 +19,7 @@ O1 view-only · O3 opt-in hooks · O4 CalDAV read-only · O6 America/Chicago, Mo
 
 ## Dependencies approved by the Planner (A)
 React 18, Vite, TypeScript, zod, Vitest, jsdom, testing-library, Playwright, ESLint + typescript-eslint, Electron, electron-builder (as Collide/Distill); `cron-parser` (MIT), `rrule` (BSD), `date-fns-tz` (MIT) (SPEC); `ws` (MIT) for the fake's WebSocket; `tsdav` (MIT) for B10. Any other: a row in `ISSUES.md` first.
+- [Coder] 2026-12-14 (Hrongar, B03): occurrence expansion is in-house over `Intl` (`app/src/model/occurrences.ts`): cron 5-field and the RRULE subset Burst needs (DAILY/WEEKLY/MONTHLY with BYDAY/BYHOUR/BYMINUTE/BYMONTH/BYMONTHDAY, no DTSTART, local time in `tz`). `cron-parser`, `rrule` and `date-fns-tz` stay approved but are not installed (no unused deps).
 
 ## Never in this run
 Real Claude Code CLI or AI API calls; Windows builds; real device, host or tailnet names, IPs, keys or tokens (placeholders `[netting-host]`, `[server-pc]`, `[pc-1]`, `[burst-port]`); edits outside `products/burst/`; merges into `development` or `main`; force-push.
