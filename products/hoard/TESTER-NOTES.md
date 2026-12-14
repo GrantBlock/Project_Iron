@@ -53,3 +53,10 @@ Cloud: lint, build, 251 Vitest, 209 e2e (1 skipped by design) pass against the f
 - [ ] Clipboard: copy a clip from a PC and paste it in a phone app; a masked clip shows only "Masked clip"
 - [ ] Share out a file and a photo from the preview to another phone app
 
+
+### H8 (retest, Lydia)
+Cloud: lint, build, 288 Vitest, 106 e2e on the H8/H5/shell files (Hrongar's full run: 311 passed, 1 skipped) pass against the fake server. Phone checks for Grant:
+- [ ] Edit a `.md` on the phone and save; open it on a PC within 5 s: it shows the new text
+- [ ] Edit the same `.md` on the phone and a PC at once, save both: a `name (phone conflict).md` copy exists next to it and both texts are kept
+- [ ] Airplane mode: edit a `.md` and save (it shows "Waiting to send"), reconnect: one save lands, no duplicate
+- [ ] Close the app in the middle of an edit and reopen it: the text is back with "Restored unsaved changes" (Discard works)
