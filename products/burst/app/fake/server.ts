@@ -3,9 +3,11 @@
 // Test controls under /__test (no token). See CONTRACT-B02.md.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { RunEventSchema, RunStatusSchema, expandOccurrences } from "../src/model/index.ts";
-import type { Run, RunEvent } from "../src/model/index.ts";
+import { INTEGRATION_SCHEMAS, RunEventSchema, RunStatusSchema, detectConflicts, expandOccurrences } from "../src/model/index.ts";
+import type { IntegrationPath, Run, RunEvent } from "../src/model/index.ts";
 import { fixture, FIXTURE_NOW } from "./fixture.ts";
+import { handleDav } from "./dav.ts";
+import { createLiveHub, type LiveHub } from "./live.ts";
 
 export const FAKE_TOKEN = "test-token";
 
@@ -29,6 +31,8 @@ interface State {
   statusSeq: Map<string, number>;
   now: string;
   calls: FakeCall[];
+  /** B08: run id -> fake clock `now` when an event last applied to it (for `GET /api/runs?since=`). */
+  updated: Map<string, string>;
 }
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -86,7 +90,7 @@ function runFromHookEvent(e: RunEvent): Run | undefined {
 }
 
 function freshState(): State {
-  const s: State = { runs: clone(fixture.runs), seen: new Set(), logs: new Map(), statusSeq: new Map(), now: FIXTURE_NOW, calls: [] };
+  const s: State = { runs: clone(fixture.runs), seen: new Set(), logs: new Map(), statusSeq: new Map(), now: FIXTURE_NOW, calls: [], updated: new Map() };
   // Fixture events are already reflected in the runs; replay them only for the ledger, logs and status order.
   for (const e of fixture.runEvents) {
     s.seen.add(key(e.runId, e.seq));
@@ -155,7 +159,7 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
   }
 }
 
-async function handle(s: State, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function handle(s: State, req: IncomingMessage, res: ServerResponse, live: LiveHub): Promise<void> {
   const u = new URL(req.url ?? "/", "http://fake.local");
   const path = u.pathname.replace(/\/+$/, "") || "/";
   const q = u.searchParams;
@@ -164,8 +168,11 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
   // so a web page in the user's browser cannot reset or drive the local fake (review r1).
   if (!path.startsWith("/__test")) {
     res.setHeader("access-control-allow-origin", "*");
-    res.setHeader("access-control-allow-headers", "authorization, content-type");
-    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-allow-headers", "authorization, content-type, depth");
+    res.setHeader("access-control-allow-methods", "GET, POST, REPORT, OPTIONS"); // REPORT, depth: B10 CalDAV
+    // B08 part 2: the fake clock at answer time, so the app can start the live channel with `since` = its load time.
+    res.setHeader("access-control-expose-headers", "x-netting-now");
+    res.setHeader("x-netting-now", s.now);
   }
   if (method === "OPTIONS") {
     res.writeHead(204);
@@ -176,6 +183,7 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
   // Test controls (no token).
   if (path === "/__test/reset" && method === "POST") {
     Object.assign(s, freshState());
+    live.reset();
     return send(res, 200, { ok: true });
   }
   if (path === "/__test/clock") {
@@ -188,8 +196,13 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       return send(res, 200, { now: s.now });
     }
   }
+  if (path === "/__test/drop-live" && method === "POST") {
+    live.drop();
+    return send(res, 200, { ok: true });
+  }
   if (path === "/__test/calls" && method === "GET") return send(res, 200, s.calls.map(({ path: p, body }) => ({ path: p, body })));
 
+  if (handleDav(req, res, path, FAKE_TOKEN)) return; // B10: read-only CalDAV fixture
   if (!path.startsWith("/api/") && path !== "/api") return send(res, 404, { error: "not found" });
   if (req.headers.authorization !== `Bearer ${FAKE_TOKEN}`) return send(res, 401, { error: "unauthorized" });
 
@@ -209,11 +222,25 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       );
       return send(res, 200, occ);
     }
-    if (path === "/api/conflicts") return send(res, 200, []); // B09 fills it
+    if (path === "/api/conflicts") {
+      // Same code as the app (B09): the rules engine over all runs (current state), then the
+      // conflicts whose window overlaps [from, to) (a zero-length window counts when inside it).
+      const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
+      const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;
+      if (Number.isNaN(from) || Number.isNaN(to)) return send(res, 400, { error: "from/to must be dates" });
+      const { devices, agents, schedules, events } = fixture;
+      const all = detectConflicts(s.runs, { devices, agents, schedules, personalEvents: events, now: s.now });
+      return send(res, 200, all.filter((c) => {
+        const ws = Date.parse(c.window.start), we = Date.parse(c.window.end);
+        return ws < to && (we > from || (ws === we && ws >= from));
+      }));
+    }
     if (path === "/api/runs") {
       const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
       const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;
       if (Number.isNaN(from) || Number.isNaN(to)) return send(res, 400, { error: "from/to must be dates" });
+      const since = q.get("since") ? Date.parse(q.get("since")!) : null;
+      if (Number.isNaN(since)) return send(res, 400, { error: "since must be a date" });
       const agent = q.get("agent");
       const device = q.get("device");
       const status = q.get("status");
@@ -223,6 +250,7 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
         if (agent && r.agentId !== agent) return false;
         if (device && r.deviceId !== device) return false;
         if (status && r.status !== status) return false;
+        if (since !== null && !(Date.parse(s.updated.get(r.id) ?? "") >= since)) return false;
         if (hasWindow) {
           const st = startOf(r);
           if (Number.isNaN(st) || st < from || st >= to) return false;
@@ -274,11 +302,15 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       const err = eventError(e);
       if (err) return send(res, 400, { error: err });
       applyEvent(s, e);
+      s.updated.set(e.runId, s.now);
+      live.publish({ topic: "runs", run: s.runs.find((r) => r.id === e.runId), at: s.now });
       return send(res, 200, { applied: true });
     }
     // Integration contract calls (ISSUES row 4, Draft): recorded for GET /__test/calls.
-    if (/^\/api\/integrations\/(jolt\/open|shatter\/open|distill\/append)$/.test(path)) {
-      s.calls.push({ path, body: b.value, at: s.now });
+    if (Object.prototype.hasOwnProperty.call(INTEGRATION_SCHEMAS, path)) {
+      const p = INTEGRATION_SCHEMAS[path as IntegrationPath].safeParse(b.value);
+      if (!p.success) return send(res, 400, { error: p.error.message });
+      s.calls.push({ path, body: p.data, at: s.now });
       return send(res, 200, { ok: true });
     }
   }
@@ -288,11 +320,12 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
 
 export async function startFake(opts: FakeOptions = {}): Promise<{ url: string; close(): Promise<void> }> {
   const s = freshState();
+  const live = createLiveHub(() => s.now);
   const envPort = process.env.BURST_FAKE_PORT ? Number(process.env.BURST_FAKE_PORT) : 0;
   const port = opts.port ?? (Number.isFinite(envPort) ? envPort : 0);
   const host = opts.host ?? "127.0.0.1";
   const server = createServer((req, res) => {
-    handle(s, req, res).catch((err: unknown) => {
+    handle(s, req, res, live).catch((err: unknown) => {
       if (err instanceof HttpError && !res.headersSent) {
         if (err.status === 413) res.setHeader("connection", "close");
         send(res, err.status, { error: err.message });
@@ -307,11 +340,13 @@ export async function startFake(opts: FakeOptions = {}): Promise<{ url: string; 
     server.once("error", reject);
     server.listen(port, host, () => resolve());
   });
+  server.on("upgrade", (req, socket) => live.upgrade(req, socket, FAKE_TOKEN));
   const addr = server.address() as AddressInfo;
   return {
     url: `http://${host}:${addr.port}`,
     close: () =>
       new Promise<void>((resolve, reject) => {
+        live.closeAll();
         server.closeAllConnections();
         server.close((err) => (err ? reject(err) : resolve()));
       }),

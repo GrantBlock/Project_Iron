@@ -119,12 +119,13 @@ const events: Event[] = [
   { id: "e-1218-day-off", calendarId: "personal", title: "[Day off]", start: "2026-12-18T06:00:00Z", end: "2026-12-19T06:00:00Z", allDay: true },
 ];
 
-// One overlap per SPEC "Conflicts" rule (Draft, O7). Rule ids are (A).
+// One overlap per SPEC "Conflicts" rule (Draft, O7). Rule ids are (A). Each one is what `detectConflicts` computes
+// (B09); the engine also finds more business-hours infos. The fake's GET /api/conflicts serves the engine's output.
 const conflicts: Conflict[] = [
   { id: "c-device-1214", kind: "overlap", runIds: ["r-1214-hrongar", "r-1214-farengar"], window: { start: "2026-12-14T09:44:00Z", end: "2026-12-14T09:56:00Z" }, rule: "device-concurrency", severity: "warning" },
   { id: "c-account-1216", kind: "usage-window", runIds: ["r-1216-hrongar", "r-1216-farengar"], window: { start: "2026-12-16T08:44:00Z", end: "2026-12-16T11:10:00Z" }, rule: "account-budget", severity: "warning" },
   { id: "c-branch-1215", kind: "overlap", runIds: ["r-1215-hrongar", "r-1215-cc-branch"], window: { start: "2026-12-15T09:00:00Z", end: "2026-12-15T09:30:00Z" }, rule: "branch-write", severity: "error" },
-  { id: "c-busy-1215", kind: "personal-event", runIds: ["r-1215-hrongar-retry"], window: { start: "2026-12-15T16:00:00Z", end: "2026-12-15T17:00:00Z" }, rule: "busy-or-business-hours", severity: "info" },
+  { id: "c-busy-1215", kind: "business-hours", runIds: ["r-1215-hrongar-retry"], window: { start: "2026-12-15T16:00:00Z", end: "2026-12-15T17:05:00Z" }, rule: "busy-or-business-hours", severity: "info" },
   { id: "c-missed-1215", kind: "missed", runIds: ["r-1215-lydia"], window: { start: "2026-12-15T10:44:00Z", end: "2026-12-15T11:02:00Z" }, rule: "missed-or-overrun", severity: "error" },
 ];
 
