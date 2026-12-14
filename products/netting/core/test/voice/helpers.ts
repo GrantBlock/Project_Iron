@@ -45,7 +45,8 @@ export class FakeSpeech {
 
 export interface VEnv extends FEnv { speech: FakeSpeech }
 /** Core listening on port 0 with adapters.speech = FakeSpeech and a short poll interval (`speechPollMs`, A: option added by V2). */
-export async function startVoiceEnv(o: { speech?: FakeSpeech; speechPollMs?: number; dataDir?: string } = {}): Promise<VEnv> {
+export async function startVoiceEnv(o: { speech?: FakeSpeech; speechPollMs?: number; dataDir?: string; [k: string]: any } = {}): Promise<VEnv> {
+  const { speech: _s, speechPollMs, dataDir: _d, ...extra } = o;
   const speech = o.speech ?? new FakeSpeech();
   const base = await startFilesEnv({ dataDir: o.dataDir });
   await base.core.close();
@@ -53,7 +54,7 @@ export async function startVoiceEnv(o: { speech?: FakeSpeech; speechPollMs?: num
   const hs = fakeHeadscale(), clock = fakeClock();
   const core = createCore({
     dataDir, host: "127.0.0.1", port: 0, testHook: true, bootstrapAdmin: true,
-    adapters: { headscale: hs, disk: base.disk, speech }, clock, sseHeartbeatMs: 15000, speechPollMs: o.speechPollMs ?? 10,
+    adapters: { headscale: hs, disk: base.disk, speech }, clock, sseHeartbeatMs: 15000, speechPollMs: speechPollMs ?? 10, ...extra,
   } as any);
   (globalThis as any).__v2cores ??= []; (globalThis as any).__v2cores.push(core);
   const { url } = await core.listen();

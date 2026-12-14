@@ -42,6 +42,8 @@ export interface CoreOptions {
   speechTimeoutMs?: number;
   /** V2: how often core polls a speech job, in ms (default 1000). */
   speechPollMs?: number;
+  /** V2 r2: largest audio file core sends to the speech service, in bytes (default 500 MB, A). */
+  speechMaxBytes?: number;
   /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
   aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
@@ -142,7 +144,7 @@ export function createCore(opts: CoreOptions): Core {
   remote.register(app);
   const speech = opts.adapters?.speech ?? noopSpeech();
   createSpeech({ speech, timeoutMs: opts.speechTimeoutMs }).register(app);
-  const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs });
+  const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs, maxBytes: opts.speechMaxBytes });
   transcribe.register(app);
   createVoiceSessions({ speech, files }).register(app);
   app.addHook("preClose", async () => events.closeAll());
