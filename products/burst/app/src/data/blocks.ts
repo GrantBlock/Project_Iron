@@ -28,6 +28,8 @@ export interface Block {
   /** Side-by-side position: lane index and lane count of its overlap group. */
   lane: number;
   lanes: number;
+  /** B05: true for the part of a block that crosses local midnight, drawn from 00:00 of the next day. */
+  cont?: boolean;
 }
 
 const isRun = (i: Item): i is Run => "id" in i;
@@ -62,7 +64,7 @@ export function buildBlocks(
   schedules: Schedule[],
   dates: string[],
   nowMs: number,
-  opts: { minMinutes?: number; tz?: string } = {},
+  opts: { minMinutes?: number; tz?: string; layout?: boolean } = {},
 ): Block[] {
   const tz = opts.tz ?? VIEW_TZ;
   const minMin = opts.minMinutes ?? 0;
@@ -72,26 +74,22 @@ export function buildBlocks(
   for (const i of items) {
     const { start, end } = spanOf(i, sch, nowMs);
     const { date, minute } = localOf(start, tz);
-    if (!shown.has(date)) continue;
-    const dayEnd = startOfDay(addDays(date, 1), tz);
-    const minutes = Math.max(0, (Math.min(end, dayEnd) - start) / MIN);
-    out.push({
-      id: idOf(i),
-      run: isRun(i) ? i : null,
-      status: i.status,
-      agentId: i.agentId,
-      deviceId: i.deviceId,
-      scheduleId: i.scheduleId,
-      start,
-      end,
-      date,
-      minute,
-      minutes,
-      lane: 0,
-      lanes: 1,
-    });
+    const base = { id: idOf(i), run: isRun(i) ? i : null, status: i.status, agentId: i.agentId, deviceId: i.deviceId, scheduleId: i.scheduleId, start, end };
+    if (shown.has(date)) {
+      const dayEnd = startOfDay(addDays(date, 1), tz);
+      out.push({ ...base, date, minute, minutes: Math.max(0, (Math.min(end, dayEnd) - start) / MIN), lane: 0, lanes: 1 });
+    }
+    // B05 r2: continue the block on every shown day after its start day that it still covers (also > 24 h, and
+    // also when the start day itself is not shown, e.g. a Sunday-night run viewed on Monday).
+    for (const d of dates) {
+      if (d <= date) continue;
+      const from = startOfDay(d, tz);
+      if (end <= from) continue;
+      const to = startOfDay(addDays(d, 1), tz);
+      out.push({ ...base, date: d, minute: 0, minutes: (Math.min(end, to) - from) / MIN, lane: 0, lanes: 1, cont: true });
+    }
   }
-  for (const d of dates) layoutSideBySide(out.filter((b) => b.date === d), minMin);
+  if (opts.layout !== false) for (const d of dates) layoutSideBySide(out.filter((b) => b.date === d), minMin);
   return out;
 }
 
@@ -122,9 +120,42 @@ export function layoutSideBySide(blocks: Block[], minMinutes = 0): void {
   close();
 }
 
-/** Count of blocks per status. */
+/** Count of blocks per status (continuations are not counted again). */
 export function countByStatus(blocks: Block[]): Record<string, number> {
   const c: Record<string, number> = {};
-  for (const b of blocks) c[b.status] = (c[b.status] ?? 0) + 1;
+  for (const b of blocks) if (!b.cont) c[b.status] = (c[b.status] ?? 0) + 1;
   return c;
+}
+
+/** B05 lanes: one column per agent or per device. */
+export type LaneDim = "agent" | "device";
+export const laneOf = (b: Block, dim: LaneDim): string => (dim === "agent" ? b.agentId : b.deviceId);
+
+/** The lane ids (sorted) of the blocks that start in the window; continuations add none. */
+export function laneIds(blocks: Block[], dim: LaneDim): string[] {
+  return [...new Set(blocks.filter((b) => !b.cont).map((b) => laneOf(b, dim)))].sort();
+}
+
+/**
+ * Copies of the blocks laid out side by side within each (day, lane): `lane`/`lanes` are positions inside the lane
+ * column. Continuations whose lane is not among `ids` are left out.
+ */
+export function layoutInLanes(blocks: Block[], dim: LaneDim, ids: string[], minMinutes = 0): Block[] {
+  const known = new Set(ids);
+  const out = blocks.filter((b) => known.has(laneOf(b, dim))).map((b) => ({ ...b, lane: 0, lanes: 1 }));
+  const groups = new Map<string, Block[]>();
+  for (const b of out) {
+    const k = `${b.date}|${laneOf(b, dim)}`;
+    groups.set(k, [...(groups.get(k) ?? []), b]);
+  }
+  for (const g of groups.values()) layoutSideBySide(g, minMinutes);
+  return out;
+}
+
+/** B05 Month: blocks per date (continuations left out), each day sorted by start. */
+export function blocksByDate(blocks: Block[]): Map<string, Block[]> {
+  const m = new Map<string, Block[]>();
+  for (const b of blocks) if (!b.cont) m.set(b.date, [...(m.get(b.date) ?? []), b]);
+  for (const list of m.values()) list.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  return m;
 }

@@ -7,7 +7,7 @@ describe("shell store and hook", () => {
     expect(snapshot(defaultState("light", "2026-12-16T15:00:00.000Z", true))).toEqual({
       version: 1, app: "Burst", accent: ACCENT, theme: "light", view: "week", lanes: "off", scope: "shared",
       columns: { left: "expanded", right: "expanded" },
-      week: { start: "2026-12-14" }, blocks: {}, selectedRunId: null,
+      week: { start: "2026-12-14" }, date: "2026-12-16", blocks: {}, selectedRunId: null,
     });
   });
 

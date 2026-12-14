@@ -78,3 +78,30 @@ export const clockLabel = (minute: number): string => {
   const h = Math.floor(minute / 60), m = minute % 60;
   return `${h % 12 === 0 ? 12 : h % 12}:${pad(m)} ${h < 12 ? "AM" : "PM"}`;
 };
+
+/** B05: the Mon-start grid of whole weeks covering the month of date (28–42 dates, first a Monday, last a Sunday). */
+export function monthGrid(date: string): string[] {
+  const first = `${date.slice(0, 7)}-01`;
+  const [y, m] = first.split("-").map(Number);
+  const last = fromUtcDay(Date.UTC(y, m, 0));
+  const out: string[] = [];
+  for (let d = mondayOf(first); d <= addDays(mondayOf(last), 6); d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/** B05: "YYYY-MM-DD" of the same day n months later (clamped to the month's last day). */
+export function addMonths(date: string, n: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return fromUtcDay(Date.UTC(y, m - 1 + n, Math.min(d, last)));
+}
+
+/** B05: "Wed, Dec 16, 2026". */
+export function dayLabel(date: string): string {
+  const w = dateWords(date);
+  return `${w.weekday}, ${w.month} ${w.day}, ${w.year}`;
+}
+
+const MONTH_FMT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+/** B05: "December 2026". */
+export const monthLabel = (date: string): string => MONTH_FMT.format(new Date(toUtcDay(date)));

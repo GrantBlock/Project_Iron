@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The "Calendars" section of the left sidebar (B10): one toggle per CalDAV calendar; off hides its events layer.
+import "./events.css";
 import { eventsStore, useEvents, type EventsStore } from "./store";
 
 export function CalendarToggles({ store = eventsStore }: { store?: EventsStore }) {

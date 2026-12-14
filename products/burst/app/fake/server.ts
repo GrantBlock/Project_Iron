@@ -3,8 +3,8 @@
 // Test controls under /__test (no token). See CONTRACT-B02.md.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { RunEventSchema, RunStatusSchema, expandOccurrences } from "../src/model/index.ts";
-import type { Run, RunEvent } from "../src/model/index.ts";
+import { INTEGRATION_SCHEMAS, RunEventSchema, RunStatusSchema, expandOccurrences } from "../src/model/index.ts";
+import type { IntegrationPath, Run, RunEvent } from "../src/model/index.ts";
 import { fixture, FIXTURE_NOW } from "./fixture.ts";
 import { handleDav } from "./dav.ts";
 
@@ -279,8 +279,10 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       return send(res, 200, { applied: true });
     }
     // Integration contract calls (ISSUES row 4, Draft): recorded for GET /__test/calls.
-    if (/^\/api\/integrations\/(jolt\/open|shatter\/open|distill\/append)$/.test(path)) {
-      s.calls.push({ path, body: b.value, at: s.now });
+    if (Object.prototype.hasOwnProperty.call(INTEGRATION_SCHEMAS, path)) {
+      const p = INTEGRATION_SCHEMAS[path as IntegrationPath].safeParse(b.value);
+      if (!p.success) return send(res, 400, { error: p.error.message });
+      s.calls.push({ path, body: p.data, at: s.now });
       return send(res, 200, { ok: true });
     }
   }

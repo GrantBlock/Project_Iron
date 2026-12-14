@@ -159,3 +159,17 @@ export type RunEvent = z.infer<typeof RunEventSchema>;
 export type Event = z.infer<typeof EventSchema>;
 export type Conflict = z.infer<typeof ConflictSchema>;
 export type Occurrence = z.infer<typeof OccurrenceSchema>;
+
+// ---------- Integration contract calls (B07, ISSUES row 4: Draft (not yet approved by Grant)) ----------
+/** POST /api/integrations/jolt/open */
+export const JoltOpenSchema = z.object({ joltPath: z.string().min(1) }).strict();
+/** POST /api/integrations/shatter/open */
+export const ShatterOpenSchema = z.object({ sessionRef: z.string().min(1) }).strict();
+/** POST /api/integrations/distill/append */
+export const DistillAppendSchema = z.object({ runId: z.string().min(1), summary: z.string().min(1) }).strict();
+export const INTEGRATION_SCHEMAS = {
+  "/api/integrations/jolt/open": JoltOpenSchema,
+  "/api/integrations/shatter/open": ShatterOpenSchema,
+  "/api/integrations/distill/append": DistillAppendSchema,
+} as const;
+export type IntegrationPath = keyof typeof INTEGRATION_SCHEMAS;
