@@ -1918,6 +1918,7 @@ a {
 .talk__call-hint {
   color: var(--text-muted);
   font-weight: 400;
+}
 
 /* ---- H13 Distill screen: full viewport (iPad too), thin back bar, the frame fills the rest ---- */
 .shell--full {
