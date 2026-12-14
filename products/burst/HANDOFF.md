@@ -4,7 +4,7 @@ Updated 2026-12-14 by Irileth (Planner): **Run 1 started 09:51Z** on `burst/run`
 
 ## Run 1 session 1 — stop note (Irileth, Planner)
 
-Session 2026-12-14 09:51Z – 11:25Z (Mon 3:51 – 5:25 AM Central), in parallel with Distill and Hoard (tonight only). Branch `burst/run`; draft pull request [PR link] `burst/run` → `development` (Grant merges). Loop per task: Lydia (Tester, Sonnet) wrote the tests first → Hrongar (Coder, Opus 5.5) built → Farengar (Reviewer, Sonnet) reviewed → Lydia retested; one branch per task, squash-merged by the Planner. Board and numbers in `PROGRESS.md`; every review in `reviews/`, every build and retest report in `reports/`.
+Session 2026-12-14 09:51Z – 11:25Z (Mon 3:51 – 5:25 AM Central), in parallel with Distill and Hoard (tonight only). Branch `burst/run`; draft pull request #19 `burst/run` → `development` (Grant merges). Loop per task: Lydia (Tester, Sonnet) wrote the tests first → Hrongar (Coder, Opus 5.5) built → Farengar (Reviewer, Sonnet) reviewed → Lydia retested; one branch per task, squash-merged by the Planner. Board and numbers in `PROGRESS.md`; every review in `reviews/`, every build and retest report in `reports/`.
 
 **Result: the whole board B01–B12 is Done** (Must B01–B08, B12; Stretch B09–B11). After the board, the Planner added **B13** (`Draft (not yet approved by Grant):` polish made only of defects logged by this run's reviews and retests); it went through the same loop and is Done. The session then stopped starting tasks: everything left needs Grant's answers (below), and no further board task exists.
 
