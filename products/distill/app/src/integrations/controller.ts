@@ -7,6 +7,7 @@ import { fileNameFor, parseNote, stampForSave, updateFrontMatter } from "../mode
 import { assetEmbed, assetFileName } from "../editor/assets";
 import type { Tab, Workspace } from "../editor/workspace";
 import type { Clip, FragSession, FragSessionInfo, IntegrationStatus, Platform } from "../platform/types";
+import { HANDOFF_APP } from "../model/apps";
 import { clipImageName, fragBlock, fragNoteBody, fragSource, joltLink } from "./model";
 
 /** How often the page asks which backends answer (A, like the libraries). */
@@ -184,15 +185,15 @@ export class Integrations {
     }
   }
   /** Send to Collide (O12): unsaved text saved first, then the note's library and path; nothing is read back. */
-  async sendToCollide(tab: Tab): Promise<void> {
+  async sendNote(tab: Tab): Promise<void> {
     try {
       if (tab.conflict) throw new Error("the note changed on disk; choose Keep mine or Load theirs first");
       await tab.autosave.flush();
       if (!tab.library || !tab.path) throw new Error("save the note first: it has no file yet");
-      await this.platform.integrations.apps.open({ app: "collide", library: tab.library, path: tab.path });
-      this.ws.showNotice("info", "Sent to Collide.");
+      await this.platform.integrations.apps.open({ app: HANDOFF_APP, library: tab.library, path: tab.path });
+      this.ws.showNotice("info", "Send to Collide: sent.");
     } catch (e) {
-      this.ws.showNotice("info", `Not sent to Collide: ${errText(e)}`);
+      this.ws.showNotice("info", `Send to Collide did not go through: ${errText(e)}`);
     }
   }
   /** Reveal in Jolt (a note, or a folder with an Agent): the library and path; nothing else changes. */

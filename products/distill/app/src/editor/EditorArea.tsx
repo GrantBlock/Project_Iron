@@ -50,7 +50,7 @@ export function EditorArea({ ws, tab, ig }: Props) {
   const agent = !!ig?.status.agent;
   const hostOn = !!ig?.status.host;
   const noFile = !tab.path;
-  const collideReason = !agent ? `Send to Collide ${NEEDS_AGENT_TEXT}` : noFile ? "Send to Collide: save the note first, it has no file yet" : undefined;
+  const sendReason = !agent ? `Send to Collide ${NEEDS_AGENT_TEXT}` : noFile ? "Send to Collide: save the note first, it has no file yet" : undefined;
 
   return (
     <div className="editor-area">
@@ -93,8 +93,8 @@ export function EditorArea({ ws, tab, ig }: Props) {
           Mic
         </Btn>
         <span className="grow" />
-        <Btn label="Send to Collide" disabled={!!collideReason} reason={collideReason} onClick={() => ig && void ig.sendToCollide(tab)}>
-          Collide ↗
+        <Btn label="Send to Collide" disabled={!!sendReason} reason={sendReason} onClick={() => ig && void ig.sendNote(tab)}>
+          Send ↗
         </Btn>
         <Btn label="Source view" pressed={tab.view === "source"} onClick={run(() => ws.toggleView(tab.id))}>
           Source

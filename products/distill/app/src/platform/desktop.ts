@@ -6,6 +6,7 @@ import { settingsSchema } from "../settings/schema";
 import type { LibraryRecord, LibraryView, Platform, PlatformInfo, StoreEntry, StoreWatchEvent, StoreWriteResult, TrashItem } from "./types";
 import { conflictRequest, conflictResolution, resolveResult, syncSnapshot, type ConflictRequest, type ConflictResolution } from "../sync/types";
 import { askInAppWindow } from "./jolt";
+import { HANDOFF_APP, type HandoffApp } from "../model/apps";
 import { fragSessionInfo, hostClip, hostFragSession, integrationStatus, isFlagged, joltPick, pickRequest } from "../integrations/schema";
 import type { Clip, FragSession, IntegrationStatus } from "./types";
 
@@ -54,7 +55,7 @@ export interface DistillBridge {
   integrations?: {
     status(): Promise<unknown>;
     jolt: { pick(req: { types: string[] }): Promise<unknown>; reveal(req: { library: string; path: string }): Promise<unknown> };
-    apps: { open(req: { app: "collide"; library: string; path: string }): Promise<unknown> };
+    apps: { open(req: { app: HandoffApp; library: string; path: string }): Promise<unknown> };
     clips(limit: number): Promise<unknown>;
     frag: { sessions(): Promise<unknown>; session(id: string): Promise<unknown> };
   };
@@ -121,7 +122,7 @@ const scrubbed = (e: unknown, key: string | null | undefined): Error => {
 // T9: the integrations member. Every reply is checked; a clip flagged secret never gets past here (A, defence in depth).
 const integrationsOf = () => {
   const i = typeof window !== "undefined" ? window.distill?.integrations : undefined;
-  if (!i) throw new Error("Jolt, Collide and Frag are not available in this window (no Netting integrations)");
+  if (!i) throw new Error("Jolt, Frag and Send to Collide are not available in this window (no Netting integrations)");
   return i;
 };
 const fromBase64 = (b64: string): Uint8Array => {
@@ -161,7 +162,7 @@ function toSession(reply: unknown): FragSession {
   };
 }
 const revealArg = z.object({ library: z.string().min(1), path: z.string() });
-const openArg = z.object({ app: z.literal("collide"), library: z.string().min(1), path: z.string().min(1) });
+const openArg = z.object({ app: z.literal(HANDOFF_APP), library: z.string().min(1), path: z.string().min(1) });
 const clipLimit = z.number().int().min(1).max(500);
 const fragId = z.string().min(1).max(200);
 
@@ -303,7 +304,7 @@ export const desktop: Platform = {
       open: async (req) => {
         const { library, path } = openArg.parse(req);
         // One way (O12): the answer is not read.
-        await integrationsOf().apps.open({ app: "collide", library, path });
+        await integrationsOf().apps.open({ app: HANDOFF_APP, library, path });
       },
     },
     clips: async (limit = 50) => toClips(await integrationsOf().clips(clipLimit.parse(limit))).clips,

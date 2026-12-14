@@ -7,6 +7,7 @@ import { z } from "zod";
 import { REQUEST_TIMEOUT_MS } from "../store/shared";
 import { fragSessionInfo, hostFragSession, isFlagged, pickReply, pickRequest } from "../integrations/schema";
 import type { Library } from "./libraries";
+import { HANDOFF_APP } from "../model/apps";
 
 /** An integration failure; the reply's error is `<code>: <message>`. */
 export class IntegrationError extends Error {
@@ -41,7 +42,7 @@ const HOST_DOWN = "the Netting host is offline";
 const HOST_REFUSED = "the Netting host refused this device's token (sign in again)";
 
 const revealArg = z.object({ library: z.string().min(1).max(200), path: z.string().max(4096) }).strict();
-const openArg = z.object({ app: z.literal("collide"), library: z.string().min(1).max(200), path: z.string().min(1).max(4096) }).strict();
+const openArg = z.object({ app: z.literal(HANDOFF_APP), library: z.string().min(1).max(200), path: z.string().min(1).max(4096) }).strict();
 const limitArg = z.number().int().min(1).max(500);
 const idArg = z.string().min(1).max(200);
 
@@ -132,7 +133,7 @@ export function registerIntegrations(deps: IntegrationDeps): void {
   });
   // Send to Collide (O12): the path and nothing else; whatever the Agent answers is discarded, nothing is read or written.
   handle("distill:integrations:apps-open", z.tuple([openArg]), async ([a]) => {
-    await agentCall("/agent/apps/open", { app: "collide", path: await agentPath(a.library, a.path) });
+    await agentCall("/agent/apps/open", { app: HANDOFF_APP, path: await agentPath(a.library, a.path) });
     return null;
   });
   handle("distill:integrations:clips", z.tuple([limitArg]), async ([limit]) => {

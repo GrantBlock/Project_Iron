@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The one `platform` interface (T1): everything that touches disk, the Netting Agent or the OS goes through it.
 // desktop.ts calls the preload bridge window.distill; web.ts is a stub.
+import type { HandoffApp } from "../model/apps";
 import type { SaveInput, SaveResult, SettingsLoad } from "../settings/store";
 import type { ConflictRequest, ConflictResolution, ResolveResult, SyncSnapshot } from "../sync/types";
 
@@ -124,7 +125,7 @@ export interface PlatformIntegrations {
     reveal(req: { library: string; path: string }): Promise<void>;
   };
   /** One way (O12): resolves undefined whatever the bridge answers. */
-  apps: { open(req: { app: "collide"; library: string; path: string }): Promise<void> };
+  apps: { open(req: { app: HandoffApp; library: string; path: string }): Promise<void> };
   /** Default limit 50; flagged secrets dropped here as well (A). */
   clips(limit?: number): Promise<Clip[]>;
   /** The same as `clips`, with how many flagged clips this page dropped itself (the panel's `clips-hidden-note`, A). */
