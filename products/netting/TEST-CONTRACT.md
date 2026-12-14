@@ -376,3 +376,9 @@ Tests: `packages/netting-api/test/voice.test.ts` (+ `voiceFixtures.ts`), `packag
 - **Doc:** `products/netting/docs/VOICE-CLIENT.md` with headings: Voice client contract, Start a session, Push to talk, Call mode, Captions, Switch mode, End and status, Errors, Test client; names the endpoints, `ptt.start`/`ptt.stop`, `VoiceSession`, `Caption`, `voiceTestClient`, Hoard.
 - **Not tested here:** real WebRTC, the pipeline (V4), the walker (V6), Frag record (V7), the Hoard screen.
 - **Currently red until built:** everything new (no schemas, endpoint response names, openapi refs, client module, doc).
+
+### V8 r2 (Lydia, review r1 CHANGES)
+
+- `VOICE-CLIENT.md` "Errors" must state, in these phrases (case-insensitive, backticks ignored): "401 and 403 are never retried"; "503 `speech_unavailable` is retried with backoff"; and "3 times" (the default).
+- Scripted client at default `retries: 3`: a 503 `speech_unavailable` on create is attempted 4 times (1 + 3 retries) with growing backoff gaps, then thrown as `NettingError` with no marks sent; a 503 followed by success resolves; 401 and 403 are attempted once and thrown.
+- Currently red until the doc is extended (the client tests should already pass).

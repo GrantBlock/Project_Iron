@@ -10,7 +10,7 @@
 //   switchMode(mode), end(), status()           POST .../mode, POST .../end, GET ...; status parses VoiceSession
 //   sessionId, mode                             getters
 // VoiceTransport = { createAnswer(offer), sendMark(PttMark), sendAudio(clipId, bytes), onCaption(fn) -> unsubscribe, close() }.
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NettingError } from "../src/index";
 import { createVoiceTestClient, type VoiceTransport } from "../src/voiceTestClient";
 import { fakeFetch, json, makeClient, BASE, type Call } from "./helpers";
@@ -280,4 +280,61 @@ describe("V8 VOICE-CLIENT.md: the Hoard contract doc", () => {
     }
     expect(md).not.toMatch(/elevenlabs/i);
   });
+  it("V8 r2: Errors states 401/403 are never retried and 503 speech_unavailable is retried with backoff 3 times", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const md = readFileSync(resolve(import.meta.dirname, "../../../products/netting/docs/VOICE-CLIENT.md"), "utf8");
+    const at = md.search(/^#{1,3}\s*errors/im);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const errors = md.slice(at).replace(/`/g, "").replace(/\s+/g, " ");
+    expect(errors).toMatch(/401 and 403 are never retried/i);
+    expect(errors).toMatch(/503 speech_unavailable is retried with backoff/i);
+    expect(errors).toMatch(/3 times|three times/i);
+  });
+});
+
+describe("V8 r2: retry policy of the scripted client", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  it("retries 503 speech_unavailable exactly 3 times with growing backoff, then throws it", async () => {
+    const t = fakeTransport();
+    const f = fakeFetch([], () => json({ code: "speech_unavailable", message: "down" }, 503)); // a fresh Response per call
+    const vc = createVoiceTestClient({ client: makeClient(f, { retries: 3 }).client, transport: t.transport, now: () => 1000 });
+    const stamps: number[] = [];
+    const orig = f.calls.push.bind(f.calls);
+    f.calls.push = (...c) => (stamps.push(Date.now()), orig(...c));
+    const p = caught(vc.start({ path: "/Shared/issues.md", mode: "call" }));
+    await vi.advanceTimersByTimeAsync(120_000);
+    const e = await p;
+    expect(e).toBeInstanceOf(NettingError);
+    expect(e.code).toBe("speech_unavailable");
+    expect(f.calls).toHaveLength(4); // 1 attempt + 3 retries
+    const gaps = stamps.slice(1).map((v, i) => v - stamps[i]);
+    expect(gaps[0]).toBeGreaterThan(0);
+    expect(gaps[1]).toBeGreaterThan(gaps[0]);
+    expect(gaps[2]).toBeGreaterThan(gaps[1]);
+    expect(t.log).toHaveLength(0);
+  });
+  it("retries 503 then succeeds without error", async () => {
+    let n = 0;
+    const server = fakeServer();
+    const f = fakeFetch([], (c) => (c.method === "POST" && c.url.endsWith("/voice/sessions") && n++ < 2 ? json({ code: "speech_unavailable", message: "down" }, 503) : server(c)));
+    const { client } = makeClient(f, { retries: 3 });
+    const vc = createVoiceTestClient({ client, transport: fakeTransport().transport, now: () => 1000 });
+    const p = vc.start({ path: "/Shared/issues.md", mode: "call" });
+    await vi.advanceTimersByTimeAsync(120_000);
+    await expect(p).resolves.toEqual({ sessionId: "vs-1" });
+    expect(f.calls.filter((c) => c.url.endsWith("/voice/sessions"))).toHaveLength(3);
+  });
+  for (const [status, code] of [[401, "unauthorized"], [403, "forbidden"]] as const) {
+    it(`never retries ${status}`, async () => {
+      const f = fakeFetch([], () => json({ code, message: "no" }, status));
+      const vc = createVoiceTestClient({ client: makeClient(f, { retries: 3 }).client, transport: fakeTransport().transport, now: () => 1000 });
+      const p = caught(vc.start({ path: "/Shared/issues.md", mode: "call" }));
+      await vi.advanceTimersByTimeAsync(120_000);
+      const e = await p;
+      expect(e).toBeInstanceOf(NettingError);
+      expect(f.calls).toHaveLength(1);
+    });
+  }
 });
