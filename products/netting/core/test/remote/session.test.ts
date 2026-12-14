@@ -31,7 +31,11 @@ describe("remote sessions: create (SPEC 2.9, NA11)", () => {
     expect(typeof cmd.args.password).toBe("string");
     expect(cmd.args.password.length).toBeGreaterThanOrEqual(8);
     expect(cmd.args.password).not.toBe(r.body.ticket);
-    expect(r.text).not.toContain(cmd.args.password); // the VNC password never reaches the client API
+    expect(r.body.vncPassword).toBe(cmd.args.password); // returned once, in the POST response only
+    for (const path of [`/remote/sessions`, `/remote/sessions/${r.body.id}`, `/remote/sessions/${r.body.id}/events`, `/remote/sessions/${r.body.id}/logs`]) {
+      const g = await env.call("GET", path, { token: m.client.token });
+      expect(g.text).not.toContain(cmd.args.password); // never in GET list, by id, events or logs
+    }
     await waitFor(async () => (await env.call("GET", `/remote/sessions`, { token: m.client.token })).body.items?.[0]?.state === "live");
   });
 
