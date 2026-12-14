@@ -618,5 +618,27 @@ export function createFiles(deps: FilesDeps) {
     },
     stop() { if (timer) clearInterval(timer); timer = undefined; },
     maintenance: { run: maintenance },
+    /** V2: the caller's live item at `path` (already checked with checkPath): folder, file bytes, or undefined. */
+    readByPath(userId: string, path: string): { kind: "folder" } | { kind: "file"; bytes: Buffer } | undefined {
+      const r = liveAt(userId, path);
+      if (!r) return undefined;
+      if (r.kind === "folder") return { kind: "folder" };
+      return { kind: "file", bytes: readFileSync(blobPath(userId, r.id, r.version)) };
+    },
+    /** V2: writes `data` at `path` for the caller: a new file, or the next version of an existing one; emits file.changed. */
+    writeByPath(c: Caller, path: string, data: Buffer, sourceApp: string): { id: string; version: number; path: string } {
+      const existing = liveAt(c.userId, path);
+      if (existing && existing.kind !== "file") throw conflict();
+      checkQuota(c.userId, data.length - (existing?.size ?? 0));
+      let row: ItemRow;
+      if (existing) row = newVersion(c, existing, data);
+      else {
+        for (const a of ancestors(path)) if (liveAt(c.userId, a)?.kind === "file") throw conflict("A parent of that path is a file");
+        ensureParents(c, path, sourceApp);
+        row = insertRow(c, path, "file", sourceApp, data);
+      }
+      emit(c.userId, "file.changed", row.id, { version: row.version, path: row.path });
+      return { id: row.id, version: row.version, path: row.path };
+    },
   };
 }

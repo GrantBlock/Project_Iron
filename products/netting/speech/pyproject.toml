@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 dependencies = ["fastapi", "uvicorn"]
 
 [project.optional-dependencies]
-test = ["pytest", "httpx"]
+test = ["pytest", "httpx", "anyio"]
 
 [tool.setuptools]
 packages = ["netting_speech", "netting_speech.adapters"]
