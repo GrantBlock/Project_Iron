@@ -48,3 +48,33 @@ Branch `hoard/H6-frag`, with `origin/hoard/run` (H5) merged in. The ticket is `t
 ## For the Planner
 - ISSUES 25: `h6-frag.spec.ts:289` can't pass: `innerText()` has no timeout once `frag-streaming` is removed. The proposed fix is `{ timeout: 250 }`, checked with a scratch copy.
 - ISSUES 26: `shell.spec.ts:66` expects an empty state on Frag. This is the same as 17; the proposed fix is to add `frag` to its exception.
+
+## Review r1 fixes (2026-12-14)
+- **Must-fix 1, streams finalised by `frag.done` or a resync.** Every SSE (re)open re-reads the open thread, plus every session with an answer still streaming. A host coming back does the same.
+  - `loadThread` drops any stream whose answer the server already has, so the server's item replaces the partial text, and it shows once.
+  - `state().frag.streaming` is false when nothing is in flight.
+  - Fake: `/__fake/events/forget` drops the event log (a lost `frag.done`). Event ids now keep counting after it.
+- **Must-fix 2, streams keyed by answer item id.** Two answers in one session stream as two `frag-streaming` rows (with `data-item-id`) and never mix.
+- **Must-fix 3, tests.** `src/frag/stream.test.ts` has 5 unit tests: the pure `reduceEvent`, `applyDelta`, `finishStreams` and `noteRefusal`. `e2e/h6r1-coder.spec.ts` has 8 tests per project:
+  - reconnect mid-stream with `frag.done` lost
+  - replayed events on resume (overlap)
+  - two Asks at once
+  - switching sessions mid-stream
+  - a refused photo upload: no note is posted, the note says why, Retry sends it once
+  - a failed Ask, removed
+  - script and HTML in the thread text, title and summary stay inert
+  - a GPS JPEG on a Frag note reaches the fake with no GPS pointer or GPS bytes (fake: `GET /__fake/uploads/{id}/bytes`)
+- Nits:
+  - Thread bodies render with H5's Markdown renderer, so raw HTML stays text.
+  - Failed notes and Asks show why, with Retry and Remove. Retry uses a new idempotency key; a refused note is discarded from the outbox and queued again.
+  - The phone's own note coming back over SSE replaces its pending row.
+  - The thread cache stores the merged list.
+  - Ask is also hidden until the first connection check answers.
+  - The streaming text is `aria-live="off"`, with a hidden "Frag is answering" status line.
+- Merged `origin/hoard/run` (H7):
+  - The `shell.spec` skip list is now jolt, frag, ports.
+  - ISSUES rows run 18, 19, 20, 25, 26.
+  - `app.css` is hoard/run's file plus H6's additions.
+  - `PlaceholderScreens.tsx` is removed, since nothing imports it.
+- Not done: nit 5 (another device with this phone's name also shows `sent`).
+- Results: lint and build pass. `pnpm test`: 296 passed. The e2e results are below.
