@@ -361,7 +361,93 @@ The H9 tests are the definition of done. Do not edit them; ask for a change in `
 ## Not tested here
 Real keyboard and long-press paste on a phone; masked or pinned state of a sent clip (the server decides).
 
+# H12 test contract (Lydia -> Hrongar)
+
+The H12 tests are the definition of done; do not edit them, ask in `ISSUES.md`. Test: `e2e/h12-talk-through.spec.ts`; helpers `e2e/helpers/talk.ts`. Both phone projects (390x844, 360x800); use `HOARD_FAKE_PORT` if the default port is busy. Choices left open are **(decided)**. Contract source: `products/netting/VOICE.md` (V8, Talk-through and Mode switch rows). No real audio: the tests never call `getUserMedia` or `RTCPeerConnection`.
+
+## Entry points (both **removed**, not disabled, while `connection` is not `online`/`relayed`: AI rule, hidden with no host; they come back when the host answers)
+- `frag-talk-through`: a button in the `frag-thread` header (Frag session thread).
+- `preview-talk-through`: a button on `screen-preview` for `.md` files only (none on png, pdf, txt).
+- Either opens `screen-talk` (a screen of its own; `tab-bar` need not show) and starts a session in **Push to talk** at once. Wire: `POST /voice/sessions { kind: "talkthrough", path, mode: "push_to_talk" }` -> `{ sessionId, webrtcOffer }`, then `POST /voice/sessions/{id}/answer` with the answer the transport made. `path` = the file's path for a preview (`/Shared/Hoard/Projects/notes.md`); for a Frag session **(A)** `frag:<sessionId>` (tests only require it to contain the session id).
+
+## Injectable transport (WebRTC stub)
+The app reads `window.__hoardVoiceTransport` when it starts a session (a stub set before app scripts by `page.addInitScript`); with none it uses the real WebRTC/getUserMedia one. Interface (all the app may call):
+- `getMic(): Promise<void>`: called **before** any POST; rejects with a `DOMException` named `NotAllowedError` when denied.
+- `connect(offer): Promise<{ answer }>`: the app posts that `answer` to `/answer`.
+- `startClip(sessionId)` / `stopClip(sessionId): Promise<void>`: the held clip's start/stop marks (Push to talk). The stub's `stopClip` tells the fake (`POST /__fake/voice/clip`), which then plays the next scripted exchange.
+- `setMode(mode)`: called on a mode switch (`"call"` / `"push_to_talk"`). `close()`: called on End.
+- Text turns and call state do **not** come from the transport: they arrive over the existing SSE stream (below).
+
+## SSE (new events on the existing stream; the Coder builds them in `app/fake/routes/voice.mjs`)
+- `voice.turn { sessionId, id, role: "issue" | "options" | "user" | "agent", text }`: appended to the transcript in arrival order; ignore events of other sessions; no duplicate for a repeated `id`.
+- `voice.state { sessionId, state: "listening" | "speaking" | "interrupted" }`: the Call state.
+
+## Screen testids (`screen-talk`)
+- `talk-mode-push`, `talk-mode-call` (buttons, `aria-pressed`, >= 44px): the mode switch. Push to talk is on at start.
+- `talk-hold` (Push to talk only; **absent** in Call): hold = pointerdown, release = pointerup. `data-state` `idle` | `recording` (while held; `recording` also in `state().talk.state`). Disabled when the mic is denied. >= 44px.
+- `talk-transcript` holds one `talk-turn` per turn (`data-role` `issue | options | user | agent`, `data-id` = the event's `id`, text in the element), oldest first, newest at the bottom; the list scrolls inside itself (no page scroll). The agent opens with an `issue` turn and an `options` turn. A user turn appears on release (not before), then the agent's reply.
+- `talk-call-state` (Call only; **absent** in Push to talk): `data-state` = `listening | speaking | interrupted`, its text names the state.
+- `talk-end` (button, >= 44px): `POST /voice/sessions/{id}/end`, calls `transport.close()`, returns to the source screen (`frag-thread` or `screen-preview`); `screen-talk` gone. Also leaves the screen when the mic was denied.
+- `talk-mic-denied` (only in that state): text contains "microphone". Nothing is POSTed to the fake.
+- All of `talk-hold`, `talk-mode-*`, `talk-end`, `talk-call-state` in the viewport at both sizes; no horizontal scroll, also with 12 long turns.
+
+## Mode switch
+Tapping the other mode: `POST /voice/sessions/{id}/mode { mode }` once, `transport.setMode(mode)`, the **same** `sessionId` (no new `POST /voice/sessions`), the transcript untouched (same turns, same ids, same order). Switching back works the same.
+
+## `window.__hoard.state().talk`
+`null` when no talk screen is open (also after End); else `{ sessionId: string | null, mode: "push_to_talk" | "call", state: string }`. `sessionId` is `null` until the session exists (and with the mic denied). `state`: `connecting`, `ready` (Push to talk idle), `recording` (held), `listening | speaking | interrupted` (Call, from `voice.state`), `denied`.
+
+## Fake controls (JSON POST, not logged, cleared by `/__fake/reset`; real routes need the device token)
+- Real: `POST /voice/sessions`, `/voice/sessions/{id}/answer`, `/mode`, `/end`, `GET /voice/sessions/{id}` per VOICE.md. A new session emits, in order, `voice.turn` `issue` and `options` from the script.
+- `POST /__fake/voice/script { issue, options, exchanges: [{ user, agent }] }`: what a new session opens with and what each clip answers (the next exchange per clip; past the end, a canned pair).
+- `POST /__fake/voice/clip { sessionId }`: a held clip ended: emits `voice.turn` `user` (the exchange's `user`), then `agent`; records `{ sessionId, userText }`.
+- `POST /__fake/voice/state { sessionId?, state }` -> `voice.state`; `POST /__fake/voice/turn { sessionId?, role, text }` -> a `voice.turn` with a new id. No `sessionId` = the latest session.
+- `GET /__fake/voice` -> `{ sessions: [{ id, kind, path, mode, answered, ended, modeSwitches: string[] }], clips: [{ sessionId, userText }] }` (`mode` is the current mode; `answered` and `ended` count the POSTs).
+
+## Not tested here
+Real audio, real WebRTC, the agent's behaviour (VOICE.md V6), writing answers back into the file, offline loss of the host mid-session.
+
 ---
+
+# H11 test contract (Lydia -> Hrongar)
+
+The H11 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Test: `e2e/h11-audio.spec.ts`; helpers `e2e/helpers/audio.ts`. Both phone projects (390x844, 360x800); run with `HOARD_FAKE_PORT=4318`. Choices left open are **(decided)**. H11 is Stretch and **Draft (not yet approved by Grant)** (ISSUES 6). Builds on the H6 composer; Record is part of the same `composer`.
+
+## Composer: Record (Note mode only)
+- **(decided) tap to start, tap to stop** (not hold; holding is for Talk through, H12). `composer-record`: button >= 44x44, shown **only in Note mode** and only when `typeof MediaRecorder !== "undefined"` (absent, not disabled, when missing or in Ask mode). It also shows **offline** (recording is local). Tap = `navigator.mediaDevices.getUserMedia({ audio: true })`, then `new MediaRecorder(stream, ...)`, `start()`. Pick a supported type with `MediaRecorder.isTypeSupported` (webm/opus, else mp4/aac); the fake supports only `audio/webm`.
+- While recording: `composer-recording` (the indicator, inside the viewport) holds `composer-recording-time` (elapsed `m:ss`, e.g. `0:07`, counts up each second) and `composer-record-stop` (button >= 44px). `window.__hoard.state().frag.recording: boolean`: true from start to Stop (added to `frag`; the rest of `frag` is H6's). Tracks are stopped at Stop.
+- **Stop** puts the clip in the composer: `composer-audio` (one) holding an `<audio>` element (player) and `composer-audio-remove` (drops it; nothing is uploaded or sent). One clip per note (A). `composer-send` is enabled with a clip and no text (like a photo-only note; the body is then empty, A). **Nothing is uploaded until Send.**
+- Permission denied (`getUserMedia` rejects) or any start failure: `composer-record-error` (text matches /microphone/i, e.g. "Microphone not allowed. Allow it in the browser settings."), `recording` stays false, no `composer-audio`; Record stays so the person can retry; typing and Send keep working.
+
+## Send, thread, transcript
+- Send = H6's Note path: the clip goes through H2 uploads (**one** `POST /uploads` per clip; name `note-<time>.webm` or `.m4a`, mime from the recorder, `audio/webm...` in tests), then `POST /frag/sessions/{id}/notes { body, uploadIds }` through the outbox, then `POST /transcribe { path }` (no `language`, or `"auto"`) with the **outbox item's idempotency key**. Order on the wire: upload complete, note, transcribe. Exactly one of each; no retry with a new key, no second enqueue.
+- **(decided) `path`** is the path Netting core gives the uploaded file: **`/Frag/uploads/<uploadId>/<name>`** (A; the fake computes it, the client builds the same string from the upload id and the file name it sent, or reads it from a `path` the upload `complete` answer may carry; either way `jobs[0].path` must equal the fake upload's `path`).
+- The note item (`frag-item`, `data-kind="note"`, `data-state` `pending` then `sent`, same as H6) shows `frag-item-audio` (one per audio attachment) holding an `<audio controls>`: it plays from the phone's copy while pending and from `GET` of the upload bytes with `Authorization: Bearer` (a `blob:` URL, no token in a URL) after. The note's own text, if any, stays in the item.
+- Under the audio, inside the same `frag-item`, in this order of states:
+  - `frag-transcribing` ("Transcribing...") from when the transcription job exists until its transcript shows.
+  - `frag-transcript-offline`: text contains **"Transcription needs Netting"**, shown while the clip's note or transcription is still waiting for the host (connection not `online`/`relayed`, or queued). Gone once the job is sent. Never shown together with `frag-transcript`.
+  - `frag-transcript` (one): the transcript **text**, `textContent` only (HTML stays literal, nothing runs), shown after the event `transcript.done { path, transcriptPath }` whose `path` equals this clip's path (other paths are ignored). The app reads the transcript text from the Jolt file at `transcriptPath` (`GET /jolt/shared?path=` for the id, then `GET /jolt/files/{id}`, as H5), under the bounding box of `frag-item-audio`. It is not a second note.
+- Not tested here: reload persistence of the transcript, `GET /jobs/{id}` polling as a fallback when the SSE event is missed (the client may poll it; the fake keeps the job state right), `failed` jobs (UI copy is the Coder's, A), real audio, Safari `audio/mp4`.
+
+## `netting-api` additions (the Coder adds these to zod and `openapi.yaml`, marked Draft; paths from `products/netting/VOICE.md`, Transcription row)
+- `POST /transcribe` body `TranscribeRequest { path: string, language?: string /* default "auto" */ }` -> 202 or 200 `{ jobId: string }`. Honours `Idempotency-Key` (a replay returns the same `jobId`, no new job).
+- `GET /jobs/{jobId}` -> `TranscribeJob { id, path, state: "queued" | "running" | "done" | "failed", transcriptPath?: string, error?: string }`; 404 `not_found` for an unknown id.
+- Change-feed event `transcript.done` with data `TranscriptDone { path, transcriptPath }`, added to the event union and the table in `openapi.yaml`. `packages/netting-api/test/openapi.test.ts`'s path table gets `/transcribe` (post) and `/jobs/{}` (get) (a Planner-approved test edit, like ISSUES 18).
+- `packages/netting-client`: `transcribe(path, opts?)` and `job(id)` helpers, outbox kind `transcribe` (replayed with its key).
+
+## Fake controls (JSON POST, not logged, cleared by `/__fake/reset`; the Coder builds them in `app/fake/routes/`)
+- `POST /__fake/transcribe { text?, delayMs?, hold? }` -> `{ ok: true }`: configures every following `POST /transcribe` until reset. `text` = the transcript (default `(fake) transcript`). `delayMs` (default 0): after the job is created the fake writes the transcript file and emits `transcript.done`, `delayMs` later. `hold: true`: no automatic completion (the job stays `queued`/`running`) until `/__fake/transcribe/finish`.
+- `POST /__fake/transcribe/finish { text? }` -> `{ ok: true }`: completes every held job now (state `done`): creates the Jolt file at its `transcriptPath` with the text (`text/plain`; `text` overrides the configured one; same mechanism as `POST /__fake/files`), then emits `transcript.done { path, transcriptPath }`. **(decided)** `transcriptPath` = `/Shared/Hoard/Transcripts/<upload name>.txt`.
+- `GET /__fake/transcribe` -> `{ jobs: [{ id, path, language: string | null, state, transcriptPath: string | null, createdAt, idempotencyKey: string | null }] }` in creation order. An idempotent replay adds no job. `/__fake/effects` gets kind `transcribe` (id = job id), once per job.
+- `GET /__fake/uploads/{id}` (H6) gains `mime` and `path` (`/Frag/uploads/<id>/<name>`); `complete` stays.
+- Used as they are: `/__fake/frag/sessions`, `/__fake/events` (the test sends a stray `transcript.done`), `/__fake/connection` (`server-down` = offline, as H6), `/__fake/log`, `/__fake/effects`, `/__fake/reset`.
+
+## Fake recorder (test side, `installFakeRecorder`, an init script)
+Replaces `window.MediaRecorder` with an `EventTarget` class (`state`, `mimeType`, `start`, `stop`, `pause`, `resume`, `requestData`, `ondataavailable`/`onstart`/`onstop` and `addEventListener`, static `isTypeSupported` true only for webm); `stop()` emits one `dataavailable` with a 2 KB Blob of type `audio/webm` (EBML magic, unique per recording) and then `stop`. `navigator.mediaDevices.getUserMedia` resolves a `MediaStream` (mode `ok`) or rejects `NotAllowedError` (`denied`); mode `missing` deletes `MediaRecorder`. The app must use `dataavailable` data as the clip (no timeslice needed), not read any other API, and must treat `mimeType` possibly being `audio/webm` without codecs.
+
+## Tests (counts at hand-over)
+`e2e/h11-audio.spec.ts`: 15 tests per project (record button and state 3, send 3, transcript 4, offline 3, not possible 2). Expected before H11 exists: all fail at `composer-record` (not found).
+
 # H13 test contract (Lydia -> Hrongar)
 
 Draft (not yet approved by Grant, ISSUES 6). The H13 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Tests: `e2e/h13-distill.spec.ts` (helper `e2e/helpers/distill.ts`). The spec sets its own viewports (390x844 phone, 820x1180 iPad), so run one project: `HOARD_FAKE_PORT=4338 pnpm exec playwright test h13 --project=phone-390`. Choices left open are **(decided)** or (A).

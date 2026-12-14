@@ -148,6 +148,27 @@ export const FragDelta = z.object({ sessionId: Id, itemId: Id, delta: z.string()
 export const PortStatusChange = z.object({ id: Id, status: PortStatus, lastChecked: Timestamp });
 export const PortRemoved = z.object({ id: Id });
 
+// ---- Transcription (H11; Draft (not yet approved by Grant); products/netting/VOICE.md, Transcription row) ----
+
+/** POST /transcribe. `path` is the path Netting core gave the uploaded file (`/Frag/uploads/<uploadId>/<name>`, A). */
+export const TranscribeRequest = z.object({ path: z.string().min(1), language: z.string().optional() });
+export type TranscribeRequest = z.infer<typeof TranscribeRequest>;
+/** 202 (or 200 on an idempotent replay): the job's id. */
+export const TranscribeAccepted = z.object({ jobId: Id });
+export const TranscribeJobState = z.enum(["queued", "running", "done", "failed"]);
+/** GET /jobs/{jobId}. */
+export const TranscribeJob = z.object({
+  id: Id,
+  path: z.string(),
+  state: TranscribeJobState,
+  transcriptPath: z.string().optional(),
+  error: z.string().optional(),
+});
+export type TranscribeJob = z.infer<typeof TranscribeJob>;
+/** Change-feed event `transcript.done`: the transcript of `path` is the Jolt file at `transcriptPath`. */
+export const TranscriptDone = z.object({ path: z.string().min(1), transcriptPath: z.string().min(1) });
+export type TranscriptDone = z.infer<typeof TranscriptDone>;
+
 /** GET /jolt/shared query (H4 adds `recent`, A): `path` lists one folder, `q` searches below it, `recent=N` returns
  *  the N newest files of the whole tree (folders excluded), newest first by `modifiedAt`, as one page. */
 export const SHARED_RECENT_MAX = 50;
@@ -176,8 +197,54 @@ export const SseEvent = z.discriminatedUnion("type", [
   ev("port.added", MobilePort),
   ev("port.status", PortStatusChange),
   ev("port.removed", PortRemoved),
+  ev("transcript.done", TranscriptDone),
 ]);
 export type SseEvent = z.infer<typeof SseEvent>;
 export type SseEventType = SseEvent["type"];
 
 export const SseEventTypes: SseEventType[] = SseEvent.options.map((o) => o.shape.type.value);
+
+// ---- H12 Talk through (netting VOICE.md V8, Talk-through and Mode switch rows). Draft (not yet approved by Grant). ----
+// Kept out of `SseEvent` and out of openapi.yaml `paths:` until the Planner adds them to the SPEC tables (ISSUES 50).
+
+export const VoiceMode = z.enum(["push_to_talk", "call"]);
+export type VoiceMode = z.infer<typeof VoiceMode>;
+/** A WebRTC session description (offer from Netting, answer from Hoard). */
+export const SessionDescription = z.object({ type: z.enum(["offer", "answer"]), sdp: z.string() });
+export type SessionDescription = z.infer<typeof SessionDescription>;
+/** POST /voice/sessions. `path`: the issues file's Jolt path, or (A) `frag:<sessionId>` for a Frag session. */
+export const VoiceSessionCreate = z.object({ kind: z.literal("talkthrough"), path: z.string().min(1), mode: VoiceMode });
+export const VoiceSessionCreated = z.object({ sessionId: Id, webrtcOffer: SessionDescription });
+/** POST /voice/sessions/{id}/answer. */
+export const VoiceAnswer = z.object({ answer: SessionDescription });
+/** POST /voice/sessions/{id}/mode. */
+export const VoiceModeChange = z.object({ mode: VoiceMode });
+export const VoiceTurnRole = z.enum(["issue", "options", "user", "agent"]);
+/** SSE `voice.turn`: one text turn of the transcript. */
+export const VoiceTurn = z.object({ sessionId: Id, id: Id, role: VoiceTurnRole, text: z.string() });
+export type VoiceTurn = z.infer<typeof VoiceTurn>;
+export const CallState = z.enum(["listening", "speaking", "interrupted"]);
+export type CallState = z.infer<typeof CallState>;
+/** SSE `voice.state`: the Call state. */
+export const VoiceState = z.object({ sessionId: Id, state: CallState });
+/** GET /voice/sessions/{id} (VOICE.md data model, VoiceSession; `turns` (A) so a client that missed events catches up). */
+export const VoiceSession = z.object({
+  id: Id,
+  kind: z.literal("talkthrough"),
+  mode: VoiceMode,
+  issuesPath: z.string(),
+  state: z.enum(["live", "paused", "ended"]),
+  startedAt: Timestamp,
+  endedAt: Timestamp.optional(),
+  currentIssueId: z.string().nullable(),
+  answered: z.array(z.string()),
+  deferred: z.array(z.string()),
+  turns: z.array(VoiceTurn),
+});
+export type VoiceSession = z.infer<typeof VoiceSession>;
+
+export const VoiceSseEvent = z.discriminatedUnion("type", [ev("voice.turn", VoiceTurn), ev("voice.state", VoiceState)]);
+export type VoiceSseEvent = z.infer<typeof VoiceSseEvent>;
+/** Every event the client delivers: the SPEC events plus the Draft voice events. */
+export const AnyEvent = z.union([SseEvent, VoiceSseEvent]);
+export type AnyEvent = SseEvent | VoiceSseEvent;

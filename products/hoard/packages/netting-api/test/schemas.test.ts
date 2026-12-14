@@ -89,9 +89,9 @@ describe("H2 netting-api: schemas", () => {
 
 describe("H2 netting-api: SseEvent union", () => {
   const types = Object.keys(sseData);
-  it("SseEventTypes lists the eleven SPEC events", () => {
+  it("SseEventTypes lists the twelve SPEC events", () => { // Planner, ISSUES 46
     expect([...(api as unknown as { SseEventTypes: string[] }).SseEventTypes].sort()).toEqual([...types].sort());
-    expect(types).toHaveLength(11);
+    expect(types).toHaveLength(12); // Planner, ISSUES 46
   });
   it.each(types)("accepts %s with its payload", (type) => {
     expect(ok("SseEvent", { id: "7", type, data: sseData[type] })).toBe(true);

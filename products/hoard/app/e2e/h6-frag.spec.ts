@@ -81,7 +81,7 @@ test.describe("Session list", () => {
     await openFragList(page);
     await expect(tid(page, "tab-frag")).toHaveAttribute("aria-current", "page");
     await expect(page).toHaveURL(/\/hoard\/frag$/);
-    await expect.poll(async () => Object.keys(await fragState(page)).sort()).toEqual(["mode", "sessionId", "streaming"]);
+    await expect.poll(async () => Object.keys(await fragState(page)).sort()).toEqual(["mode", "recording", "sessionId", "streaming"]); // Planner, ISSUES 48
     expect((await fragState(page)).streaming).toBe(false);
   });
 

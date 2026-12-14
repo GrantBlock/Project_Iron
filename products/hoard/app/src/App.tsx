@@ -14,13 +14,15 @@ import { DistillScreen, type DistillStatus } from "./screens/DistillScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { FragScreen } from "./screens/FragScreen";
-import { fragStore, hostBack, send as fragSend, sessionTitle, setMode, startFrag, targetSession } from "./frag/store";
+import { fragStore, hostBack, send as fragSend, sessionTitle, setMode, setRecording, startFrag, targetSession } from "./frag/store";
 import { portsStore, startPorts } from "./ports/store";
 import { PortScreen, type PortViewStatus } from "./screens/PortScreen";
 import { PortsScreen, type PortsNotice } from "./screens/PortsScreen";
 import { JoltScreen } from "./screens/jolt/JoltScreen";
 import { jolt, joltHookState, resetJolt } from "./jolt/store";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { TalkScreen } from "./screens/TalkScreen";
+import { endTalk, talkHookState, useTalk } from "./talk/store";
 import { useHoardHook } from "./shell/hook";
 import { parseRoute, routePath, type Route } from "./shell/route";
 import type { Tab } from "./shell/tabs";
@@ -192,6 +194,25 @@ function usePortView(connection: string, paired: boolean) {
   return { view, notice, setNotice, open, close, onStatus };
 }
 
+const inTalkEntry = () => Boolean((window.history.state as { hoardTalk?: boolean } | null)?.hoardTalk);
+/** End leaves the Talk through history entry, if it is the current one. */
+const leaveTalkEntry = () => {
+  if (inTalkEntry()) window.history.back();
+};
+
+/** H12: the Talk through screen has its own history entry (same path), so the phone's Back ends it like End does. */
+function useTalkHistory(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    if (!inTalkEntry()) window.history.pushState({ ...(window.history.state ?? {}), hoardTalk: true }, "", window.location.pathname);
+    const onPop = () => {
+      if (!inTalkEntry()) endTalk();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [open]);
+}
+
 const hostOf = (origin: string) => {
   try {
     return new URL(origin).host;
@@ -219,6 +240,11 @@ export default function App() {
   /** H13: the joint history length right after the Distill entry was pushed (the frame's own navigations add to it). */
   const distillLen = useRef<number | null>(null);
   useSyncExternalStore(jolt.subscribe, jolt.get); // re-render so __hoard.state().jolt stays current
+  const talk = useTalk();
+  useTalkHistory(talk !== null);
+  useEffect(() => {
+    if (!s.paired) endTalk();
+  }, [s.paired]);
 
   useEffect(() => {
     void loadSession();
@@ -235,8 +261,13 @@ export default function App() {
   const reachable = browserOnline && (s.connection === "online" || s.connection === "relayed");
   useEffect(() => {
     if (!s.paired) return;
-    if (offline) markStale();
-    else if (reachable) {
+    // H11: while no host is reachable the outbox waits (no requests into a host known to be down); it starts
+    // again, and sends what waited once, when Netting answers.
+    if (offline) {
+      markStale();
+      getClient().outbox.stop();
+    } else if (reachable) {
+      getClient().outbox.start();
       // Netting answers (again): confirm what is shown.
       void refreshNodes();
       void refreshRecent();
@@ -278,9 +309,10 @@ export default function App() {
       deviceName: s.deviceName,
       jolt: joltHookState(),
       nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
-      frag: { sessionId: fragTarget, mode: fragMode, streaming: Object.keys(frag.streams).length > 0 },
+      frag: { sessionId: fragTarget, mode: fragMode, streaming: Object.keys(frag.streams).length > 0, recording: frag.recording },
       ports: ports.ports.map((p) => ({ id: p.id, status: p.status })),
       portView: portView.view ? { id: portView.view.id, status: portView.view.status } : null,
+      talk: talkHookState(talk),
       distill: route.distill ? { status: distillStatus } : null,
     },
     checkAndPaint,
@@ -316,6 +348,15 @@ export default function App() {
     return (
       <div className="shell" data-theme={theme}>
         <PairScreen connection={s.connection} revokedNotice={s.revokedNotice} server={hostOf(window.location.origin)} />
+      </div>
+    );
+  }
+
+  // H12 Talk through is full screen; the route under it is kept, so End shows the Frag thread or preview again.
+  if (talk) {
+    return (
+      <div className="shell" data-theme={theme}>
+        <TalkScreen d={talk} onEnd={leaveTalkEntry} />
       </div>
     );
   }
@@ -392,10 +433,11 @@ export default function App() {
           askAvailable={askAvailable}
           onMode={setMode}
           disabled={route.tab === "home" && !fragTarget}
-          onSend={(text, files, mode) => {
+          onRecording={setRecording}
+          onSend={(text, files, mode, audio) => {
             const target = route.tab === "frag" && route.session ? route.session : fragTarget;
             if (!target) return;
-            void fragSend(target, mode, text, files);
+            void fragSend(target, mode, text, files, audio);
             if (route.tab === "home") navigate({ tab: "frag", settings: false, session: target });
           }}
         />

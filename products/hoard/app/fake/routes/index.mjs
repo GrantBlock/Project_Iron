@@ -9,7 +9,9 @@ import { joltRoutes } from "./jolt.mjs";
 import { joltFakeRoutes } from "./joltFake.mjs";
 import { nodeRoutes } from "./nodes.mjs";
 import { portRoutes } from "./ports.mjs";
+import { transcribeControlRoutes, transcribeRoutes } from "./transcribe.mjs";
 import { uploadRoutes } from "./uploads.mjs";
+import { voiceControlRoutes, voiceRoutes } from "./voice.mjs";
 
 /** /api/v1 routes: they go through the API pipeline (log, faults, auth, idempotency; see ../api.mjs). */
 export const apiRoutes = [
@@ -21,8 +23,10 @@ export const apiRoutes = [
   ...fragRoutes,
   ...uploadRoutes,
   ...portRoutes,
+  ...voiceRoutes,
+  ...transcribeRoutes,
 ];
 
 /** /__fake/* test controls (not logged, never part of the contract). */
-export const controlRoutes = [...baseControlRoutes, ...joltFakeRoutes, ...distillControlRoutes];
+export const controlRoutes = [...baseControlRoutes, ...joltFakeRoutes, ...voiceControlRoutes, ...distillControlRoutes, ...transcribeControlRoutes];
 export const routes = [...apiRoutes, ...controlRoutes];
