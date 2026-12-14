@@ -9,3 +9,4 @@
 | 3 | Planner (Irileth) | NT02 | `packages/netting-client` at the repo root is a new package started from Hoard's `products/hoard/packages/netting-client` (copied, Hoard's folder untouched). Two clients exist until Hoard's Netting change run switches to the root one (`SPEC.md` §10). | (A) |
 | 4 | Planner (Irileth) | NT13 | Electron isn't launched in the cloud; the smoke test covers the main-process module and the browser build. The Electron build is a Windows/Linux check in `TESTER-NOTES.md`. | (A) |
 | 5 | Planner (Irileth) | Run | Tonight's window is 5:27–7:00 AM Central only; the run parks after the tasks that fit and continues on a later night. | Info |
+| 6 | Reviewer (Farengar) | NT01 | Nits carried forward: wire `NETTING_TEST_HOOK=1` in the entrypoint and refuse the hook unless bound to loopback (NT15); `/__netting/state` should not return `dataDir`; Agent test lacks a `core: "reachable"` case; zod unused until NT02. | Open (NT03/NT15) |
