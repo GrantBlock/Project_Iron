@@ -3,12 +3,27 @@
 // name, Today, previous / next, Day | Week | Month, Lanes Off | Agent | Device), the left sidebar (Local | Shared), the
 // planner canvas and the right sidebar (Run detail). B04: Today ‹ › move the week, the canvas shows the Week view.
 // B06: the left sidebar is src/sidebar/ (mini month, Local | Shared, filters).
+// B05: Day and Month views; Today ‹ › move by the view's unit; the Lanes switch drives Day and Week.
 import { useSyncExternalStore } from "react";
 import { BurstMark } from "./ds";
-import type { ColumnState, Lanes, Store, View } from "./shell/store";
-import { addDays, localOf, mondayOf, weekLabel } from "./data/time";
+import { viewPatch, type ColumnState, type Lanes, type ShellState, type Store, type View } from "./shell/store";
+import { addDays, addMonths, dayLabel, localOf, mondayOf, monthLabel, weekLabel } from "./data/time";
 import { WeekView } from "./views/WeekView";
+import { DayView } from "./views/DayView";
+import { MonthView } from "./views/MonthView";
+import { RunDetail } from "./views/RunDetail";
+import type { Client } from "./data/client";
 import { Sidebar } from "./sidebar/Sidebar";
+
+/** B05: Today / ‹ › for the view: Day moves a day, Week a week, Month a month. */
+function move(s: ShellState, step: -1 | 0 | 1): Partial<ShellState> {
+  const today = localOf(Date.parse(s.now)).date;
+  if (s.view === "week") return { week: step === 0 ? mondayOf(today) : addDays(s.week, 7 * step) };
+  const date = step === 0 ? today : s.view === "day" ? addDays(s.date, step) : addMonths(s.date, step);
+  return { date, week: mondayOf(date) };
+}
+const UNIT: Record<View, string> = { day: "day", week: "week", month: "month" };
+const rangeLabel = (s: ShellState) => (s.view === "day" ? dayLabel(s.date) : s.view === "month" ? monthLabel(s.date) : weekLabel(s.week));
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "day", label: "Day" },
@@ -41,7 +56,13 @@ function Switch<T extends string>(props: { label: string; items: { id: T; label:
   );
 }
 
-export function App({ store }: { store: Store }) {
+/** The data client, filled in once the Netting origin is known (B07 run detail calls it). */
+export type ClientRef = { current: Client | null };
+
+// One stable empty ref (a new object per render would re-run the run detail's log effect on every render).
+const NO_CLIENT: ClientRef = { current: null };
+
+export function App({ store, client = NO_CLIENT }: { store: Store; client?: ClientRef }) {
   const s = useSyncExternalStore(store.subscribe, store.get);
   const { left, right } = s.columns;
   return (
@@ -52,13 +73,13 @@ export function App({ store }: { store: Store }) {
           <span>Burst</span>
         </div>
         <div className="nav">
-          <button type="button" className="ctl" data-testid="today" onClick={() => store.set({ week: mondayOf(localOf(Date.parse(store.get().now)).date) })}>Today</button>
-          <button type="button" className="ctl icon" data-testid="prev" aria-label="Previous week" onClick={() => store.set({ week: addDays(store.get().week, -7) })}>‹</button>
-          <button type="button" className="ctl icon" data-testid="next" aria-label="Next week" onClick={() => store.set({ week: addDays(store.get().week, 7) })}>›</button>
-          <span className="range" data-testid="range">{weekLabel(s.week)}</span>
+          <button type="button" className="ctl" data-testid="today" onClick={() => store.set(move(store.get(), 0))}>Today</button>
+          <button type="button" className="ctl icon" data-testid="prev" aria-label={`Previous ${UNIT[s.view]}`} onClick={() => store.set(move(store.get(), -1))}>‹</button>
+          <button type="button" className="ctl icon" data-testid="next" aria-label={`Next ${UNIT[s.view]}`} onClick={() => store.set(move(store.get(), 1))}>›</button>
+          <span className="range" data-testid="range">{rangeLabel(s)}</span>
         </div>
         <div className="grow" />
-        <Switch label="View" items={VIEWS} value={s.view} onChange={(view) => store.set({ view })} testPrefix="view" />
+        <Switch label="View" items={VIEWS} value={s.view} onChange={(view) => store.set(viewPatch(store.get(), view))} testPrefix="view" />
         <Switch label="Lanes" items={LANES} value={s.lanes} onChange={(lanes) => store.set({ lanes })} testPrefix="lanes" />
       </header>
       <div className="cols">
@@ -73,7 +94,7 @@ export function App({ store }: { store: Store }) {
           </div>
         </aside>
         <main className="col view" data-col="view" aria-label="Planner">
-          {s.view === "week" ? <WeekView s={s} store={store} /> : <p className="empty-view">This view is not built yet</p>}
+          {s.view === "week" ? <WeekView s={s} store={store} /> : s.view === "day" ? <DayView s={s} store={store} /> : <MonthView s={s} store={store} />}
         </main>
         <aside className={`col right ${right}`} data-col="right" aria-label="Right sidebar">
           <div className="col-top">
@@ -83,7 +104,7 @@ export function App({ store }: { store: Store }) {
           </div>
           <div className="col-body">
             <div className="label">Run detail</div>
-            <p className="empty-line">Select a run on the planner to see when it runs and what it produced.</p>
+            <RunDetail s={s} client={client} />
           </div>
         </aside>
       </div>

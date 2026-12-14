@@ -65,3 +65,14 @@ export function setHidden(list: string[], value: string, hidden: boolean): strin
   const rest = list.filter((v) => v !== value);
   return hidden ? [...rest, value] : rest;
 }
+
+/** r1 should-fix: drop saved solo / hidden agent and device ids that the loaded lists do not hold (renamed or removed). */
+export function pruneFilters(f: Filters, agentIds: string[], deviceIds: string[]): Filters {
+  const a = new Set(agentIds);
+  const d = new Set(deviceIds);
+  const hiddenAgents = f.hiddenAgents.filter((x) => a.has(x));
+  const hiddenDevices = f.hiddenDevices.filter((x) => d.has(x));
+  const solo = f.solo !== null && a.has(f.solo) ? f.solo : null;
+  if (solo === f.solo && hiddenAgents.length === f.hiddenAgents.length && hiddenDevices.length === f.hiddenDevices.length) return f;
+  return { ...f, solo, hiddenAgents, hiddenDevices };
+}

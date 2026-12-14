@@ -31,6 +31,18 @@ describe("integration calls", () => {
     expect(await (await fetch(`${url}/__test/calls`)).json()).toEqual([]);
   });
 
+  it("rejects integration bodies that fail the zod contract (B07) and records nothing", async () => {
+    await fetch(`${url}/__test/reset`, { method: "POST" });
+    const post = (p: string, body: unknown) => fetch(`${url}${p}`, { method: "POST", headers: AUTH, body: JSON.stringify(body) });
+    expect((await post("/api/integrations/jolt/open", {})).status).toBe(400);
+    expect((await post("/api/integrations/jolt/open", { joltPath: "" })).status).toBe(400);
+    expect((await post("/api/integrations/shatter/open", { sessionRef: 7 })).status).toBe(400);
+    expect((await post("/api/integrations/distill/append", { runId: "r" })).status).toBe(400);
+    expect((await post("/api/integrations/distill/append", { runId: "r", summary: "s", extra: 1 })).status).toBe(400);
+    expect((await post("/api/integrations/other/open", { joltPath: "x" })).status).toBe(404);
+    expect(await (await fetch(`${url}/__test/calls`)).json()).toEqual([]);
+  });
+
   it("answers CORS preflight", async () => {
     const r = await fetch(`${url}/api/runs`, { method: "OPTIONS" });
     expect(r.status).toBe(204);

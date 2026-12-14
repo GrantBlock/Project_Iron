@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import type { Agent, Item } from "../model";
-import { applyFilters, defaultFilters, setHidden } from "./filters";
+import { applyFilters, defaultFilters, pruneFilters, setHidden } from "./filters";
 import { monthGrid } from "./MiniMonth";
 import { pickThisDevice } from "./thisDevice";
 import { localStorageBackend, settingsOf, startPersist, withSettings } from "../shell/persist";
@@ -66,5 +66,14 @@ describe("persistence (B06)", () => {
     const backend = localStorageBackend(() => { throw new Error("blocked"); });
     expect(await backend.load()).toBeNull();
     expect(() => backend.save(settingsOf(defaultState()))).not.toThrow();
+  });
+});
+
+describe("pruneFilters (B06 r1)", () => {
+  it("drops saved solo / hidden ids the loaded agents and devices do not hold", () => {
+    const f = { ...defaultFilters(), solo: "gone", hiddenAgents: ["a", "gone"], hiddenDevices: ["d1", "old"], hiddenStatuses: ["failed"] };
+    expect(pruneFilters(f, ["a", "b"], ["d1"])).toEqual({ ...f, solo: null, hiddenAgents: ["a"], hiddenDevices: ["d1"] });
+    const keep = { ...defaultFilters(), solo: "a" };
+    expect(pruneFilters(keep, ["a"], [])).toBe(keep);
   });
 });

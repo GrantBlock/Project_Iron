@@ -5,7 +5,7 @@
 // The user-data folder is named after productName ("Burst"). No update feed.
 "use strict";
 
-const { app, BrowserWindow, ipcMain, net, protocol } = require("electron");
+const { app, BrowserWindow, ipcMain, net, protocol, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
@@ -48,7 +48,7 @@ function distFile(url) {
 }
 
 // The main process's logic is TypeScript (src/native/ipc.ts), bundled to dist-electron/native.cjs by `pnpm build`.
-const { registerIpc, nettingOrigin, contentSecurityPolicy, parseFakeBanner } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
+const { registerIpc, nettingOrigin, contentSecurityPolicy, parseFakeBanner, externalLinks } = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
 
 // B04: the one Netting origin the page may reach (dev: loopback only, BURST_NETTING_URL or the fake's 127.0.0.1:4317;
 // packaged: none yet). The CSP allows only the app itself plus that origin for connect-src; no other network.
@@ -118,11 +118,17 @@ const isAppPage = (url) => typeof url === "string" && url.startsWith(startUrl);
 app.setName(APP_NAME);
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 
+// B07: links open in the system browser only when they pass src/native/links.ts (this repository's issues, pull
+// requests and branch trees on https://github.com); every new window is denied and every other navigation blocked.
+const links = externalLinks(shell);
+
 app.on("web-contents-created", (_event, contents) => {
-  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.setWindowOpenHandler(links.openWindow);
   contents.on("will-attach-webview", (event) => event.preventDefault());
   contents.on("will-navigate", (event, url) => {
-    if (!isAppUrl(url)) event.preventDefault();
+    if (isAppUrl(url)) return;
+    event.preventDefault();
+    links.open(url);
   });
 });
 

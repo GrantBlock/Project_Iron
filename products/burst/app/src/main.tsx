@@ -10,10 +10,10 @@ import "@design-system/tokens/spacing.css";
 import "@design-system/tokens/effects.css";
 import "./shell/shell.css";
 import "./sidebar/sidebar.css";
-import { App } from "./App";
+import { App, type ClientRef } from "./App";
 import { createStore, defaultState, installHook } from "./shell/store";
 import { applyTheme, systemLook } from "./shell/theme";
-import { parseStart } from "./shell/url";
+import { applyStart, parseStart } from "./shell/url";
 import { createClient } from "./data/client";
 import { pageSources, resolveConfig } from "./data/config";
 import { startSync } from "./data/sync";
@@ -32,15 +32,20 @@ async function boot() {
   const [saved, shell] = await Promise.all([backend.load(), bridge?.config ? bridge.config().catch(() => null) : Promise.resolve(null)]);
   const thisDeviceId = pickThisDevice({ search: window.location.search, shell: shell?.thisDeviceId, env: import.meta.env.VITE_BURST_THIS_DEVICE as string | undefined });
   const initial = withSettings({ ...defaultState(look, start.now ?? new Date().toISOString(), start.now !== null), thisDeviceId }, saved);
-  const store = createStore(start.week ? { ...initial, week: start.week } : initial);
+  // B05 URL params (view, date, week, lanes) win over saved settings.
+  const store = createStore(applyStart(initial, start));
   installHook(store);
   startPersist(store, backend);
   // The clock ticks every 30 s unless ?now= pinned it (now-line, planned vs missed).
   if (!store.get().nowPinned) setInterval(() => store.set({ now: new Date().toISOString() }), 30_000);
-  void resolveConfig(pageSources()).then((cfg) => startSync(store, cfg ? createClient(cfg) : null));
+  const client: ClientRef = { current: null };
+  void resolveConfig(pageSources()).then((cfg) => {
+    client.current = cfg ? createClient(cfg) : null;
+    startSync(store, client.current);
+  });
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      <App store={store} />
+      <App store={store} client={client} />
     </React.StrictMode>,
   );
 }

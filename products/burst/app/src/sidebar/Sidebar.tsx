@@ -52,7 +52,7 @@ export function Sidebar({ s, store }: { s: ShellState; store: Store }) {
 
   return (
     <div className="sidebar">
-      <MiniMonth week={s.week} today={today} onPick={(d) => store.set({ week: mondayOf(d) })} />
+      <MiniMonth week={s.week} today={today} onPick={(d) => store.set({ week: mondayOf(d), date: d })} />
 
       <div className="sb-section">
         <div className="seg" role="group" aria-label="Where">

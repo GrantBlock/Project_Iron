@@ -16,12 +16,15 @@ Installed by `src/main.tsx` (`src/shell/store.ts`) in every build, browser and E
 | `scope` | `"local"` \| `"shared"` | `"shared"` (O9) |
 | `columns` | `{ left, right }`, each `"expanded"` \| `"collapsed"` | both `"expanded"` |
 | `week` | `{ start: "YYYY-MM-DD" }`, the Monday (Central) of the shown week (B04) | the week of `now` |
-| `blocks` | `{ [status]: count }` of the `block` elements of the shown week, by `data-status` (B04); `{}` until loaded | `{}` |
+| `date` | `"YYYY-MM-DD"` (Central): the Day shown, or the Month's anchor date (B05); in Week, the date Day would open is computed on switching | the date of `now` |
+| `blocks` | `{ [status]: count }` of the merged blocks of the shown view, by `data-status`: the week (Week, B04), the day (Day), the whole month grid (Month) (B05); continuations past midnight are not counted; `{}` until loaded | `{}` |
 | `selectedRunId` | the clicked block's `data-run-id`, or `null` (B04) | `null` |
 | `thisDeviceId` | the device id that counts as "this device" for Local (B06) | `?thisDevice=`, else `BURST_THIS_DEVICE` (Electron dev) / `VITE_BURST_THIS_DEVICE` (browser), else the first device Netting lists (`""` before load) |
 | `filters` | `{ hiddenAgents: string[], solo: string \| null, hiddenKinds: string[], hiddenDevices: string[], hiddenStatuses: string[] }` (B06) | all empty, `solo: null` |
 
-Query params (B04): `week=YYYY-MM-DD` (any date; its Mon–Sun week is shown), `now=<ISO-8601>` (pins the app clock: now-line, planned vs missed). Both honoured in every build.
+Query params (B04): `week=YYYY-MM-DD` (any date; its Mon–Sun week is shown), `now=<ISO-8601>` (pins the app clock: now-line, planned vs missed). B05: `view=day|week|month`, `date=YYYY-MM-DD` (the Day shown, or the month holding it; wins over `week`), `lanes=off|agent|device`. All honoured in every build.
+
+Views (B05): Day = one `day-col` (`data-date`), 24 `hour-row`s, `now-line` on the date of `now`. Month = `month-cell` (`data-date`) per date of a Mon-start grid of whole weeks; inside, `month-count` (`data-status`, text "✓ 3") per status present and at most 3 `block`s (the earliest by start); click or Enter → Day of that date. Lanes (Day and Week) = `lanes-off|lanes-agent|lanes-device` buttons; `lane` (`data-lane-id` = agent or device id) per id present in the view's window, nested in each day column in Week; blocks side by side within a lane. A block crossing Central midnight continues from 00:00 on the next shown day as `data-testid="block-continued"` (same `data-run-id`; not a `block`, not counted).
 
 Blocks (B04): `data-testid="block"` with `data-run-id` (run id, or `occ:<scheduleId>@<plannedStart>` for an occurrence with no run), `data-status`, `data-agent` (agent id). Built from `/api/runs` and `/api/occurrences` of the week's Central window by `src/data/blocks.ts` (`mergeAll` = B03's `mergeRuns` plus the runs no occurrence predicts). The view and the hook read the same `weekBlocks(state)`.
 
@@ -29,7 +32,7 @@ Data source (B04): browser dev/e2e: `VITE_BURST_FAKE_URL` (set by `playwright.co
 
 Env vars: `BURST_E2E=1` (test mode; no main-process hook in B01), `BURST_DEV_URL` (loopback http dev server only; ignored when packaged).
 
-Sidebar (B06, `src/sidebar/`): `mini-month` with `mini-day[data-date]` (click → the week holding it); `filter-agent[data-agent-id]` checkboxes grouped by kind (Iron, Claude Code, Netting, Frag) with `filter-agent-solo[data-agent-id]`; `filter-kind[data-kind]`, `filter-device[data-device-id]`, `filter-status[data-status]`; `lanes-toggle` (Off ↔ Agent); `scope-local` / `scope-shared`; `filter-conflicts` / `conflicts-count` (placeholder for B09). Filters apply to the merged items before layout (`src/sidebar/filters.ts`, used by `weekBlocks`), so `blocks` counts only shown blocks. Local = runs whose `deviceId` is `thisDeviceId` (predicted occurrences hidden, ISSUES 16).
+Sidebar (B06, `src/sidebar/`): `mini-month` with `mini-day[data-date]` (click → the week holding it); `filter-agent[data-agent-id]` checkboxes grouped by kind (Iron, Claude Code, Netting, Frag) with `filter-agent-solo[data-agent-id]`; `filter-kind[data-kind]`, `filter-device[data-device-id]`, `filter-status[data-status]`; `lanes-toggle` (Off ↔ Agent); `scope-local` / `scope-shared`; `filter-conflicts` / `conflicts-count` (placeholder for B09). Filters apply to the merged items before layout (`src/sidebar/filters.ts`, used by `weekBlocks`), so `blocks` counts only shown blocks. Local = runs whose `deviceId` is `thisDeviceId` (predicted occurrences hidden, ISSUES 17).
 
 Settings (B06): `view`, `lanes`, `scope`, `filters` restored at start and saved on change (`src/shell/persist.ts`). Browser: `localStorage["burst.settings"]` (try/catch). Electron: `<userData>/settings.json` via `window.burst.settings()` / `saveSettings()`, validated with zod and written by the main process (`src/native/settings.ts`, IPC `burst:settings`, `burst:save-settings`, app page only). Query param `thisDevice=<device id>`.
 
