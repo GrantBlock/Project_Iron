@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { Tab } from "./tabs";
 import type { Theme } from "./useTheme";
 
-/** SPEC Connection model 4 (states shown). H2 reports "unknown" until pairing (H3) gives the client a token. */
+/** SPEC Connection model 4 (states shown); "unknown" until the first check. */
 export type Connection = "unknown" | "online" | "relayed" | "no-tailnet" | "server-down" | "ca-untrusted" | "revoked";
 export type HoardState = {
   version: string;
@@ -14,8 +14,12 @@ export type HoardState = {
   connection: Connection;
   /** pending: still to send; rejected: refused by the server for good (kept for H8 and the UI). */
   outbox: { pending: number; rejected: number };
+  /** H3: paired with Netting; the device name (null when unpaired). Never the token. */
+  paired: boolean;
+  deviceName: string | null;
 };
-export type HoardHook = { state: () => HoardState };
+/** `checkConnection` is a test hook (TEST-CONTRACT H3): run the connection check now. */
+export type HoardHook = { state: () => HoardState; checkConnection: () => Promise<void> };
 
 declare global {
   interface Window {
@@ -24,11 +28,13 @@ declare global {
 }
 
 /** Keeps window.__hoard.state() returning the latest values; removes the hook on unmount. */
-export function useHoardHook(state: HoardState) {
+export function useHoardHook(state: HoardState, checkConnection: () => Promise<void>) {
   const latest = useRef(state);
   latest.current = state;
+  const check = useRef(checkConnection);
+  check.current = checkConnection;
   useEffect(() => {
-    const hook: HoardHook = { state: () => ({ ...latest.current }) };
+    const hook: HoardHook = { state: () => ({ ...latest.current, outbox: { ...latest.current.outbox } }), checkConnection: () => check.current() };
     window.__hoard = hook;
     return () => {
       if (window.__hoard === hook) delete window.__hoard;

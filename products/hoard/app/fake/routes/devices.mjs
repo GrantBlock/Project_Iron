@@ -1,5 +1,6 @@
-// Devices: POST /devices/pair, GET /me, GET /devices, DELETE /devices/{id}. Pairing is single use (H3 builds on it).
-import { FAKE_PAIRING_CODE, FAKE_TOKEN, PHONE } from "../fixtures.mjs";
+// Devices: POST /devices/pair, GET /me, GET /devices, DELETE /devices/{id}. Pairing codes are single use: the fixed
+// PAIR-0001 (H2 tests) and codes minted by POST /__fake/pairing-code (H3: 10 min TTL by default).
+import { FAKE_PAIRING_CODE, FAKE_TOKEN, PHONE, SERVER_URL, seedDevices } from "../fixtures.mjs";
 import { httpError } from "../http.mjs";
 import { sendPage } from "./lists.mjs";
 
@@ -12,10 +13,15 @@ export const deviceRoutes = [
       const b = (await body()) ?? {};
       if (typeof b.code !== "string" || typeof b.name !== "string") throw httpError(400, "bad_request", "code and name are required");
       // A wrong or used code is a 400, not a 401 (A): only bearer-token failures count for fail2ban.
-      if (b.code !== FAKE_PAIRING_CODE || state.pairingUsed) throw httpError(400, "invalid_code", "pairing code is wrong, used or expired");
-      state.pairingUsed = true;
-      const device = state.devices.find((d) => d.id === "dev-phone-1");
+      if (!takeCode(state, b.code)) throw httpError(400, "invalid_code", "pairing code is wrong, used or expired");
+      let device = state.devices.find((d) => d.id === "dev-phone-1");
+      if (!device) {
+        // Revoked from the dashboard earlier (DELETE /devices/{id}): pairing again gives the phone a fresh record.
+        device = { ...seedDevices()[0], pairedAt: new Date().toISOString(), serverUrl: SERVER_URL };
+        state.devices.unshift(device);
+      }
       device.name = b.name || PHONE;
+      state.rt.revoked = false;
       state.tokens[FAKE_TOKEN] = device.id;
       effect("pair", device.id);
       json(201, { device, token: FAKE_TOKEN });
@@ -39,3 +45,16 @@ export const deviceRoutes = [
     },
   },
 ];
+
+/** Use up a pairing code: true when it was live (known, unused, not expired). */
+function takeCode(state, code) {
+  if (code === FAKE_PAIRING_CODE) {
+    if (state.pairingUsed) return false;
+    state.pairingUsed = true;
+    return true;
+  }
+  const c = state.rt.codes.get(code);
+  if (!c || c.used || c.expiresAt <= Date.now()) return false;
+  c.used = true;
+  return true;
+}

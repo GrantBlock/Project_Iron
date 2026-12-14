@@ -42,6 +42,8 @@
   --status-online: #d6b25e;
   --status-relayed: #e8a64a;
   --status-unknown: #7c7c82;
+  --status-offline: #9d9da3;
+  --status-down: #d0604c;
 
   /* the light island (composer) */
   --island: #f1f1ef;
@@ -62,8 +64,9 @@
   --touch: 44px;
 }
 
+/* Light: the system preference unless Settings fixed the theme (html[data-theme], S5), or Settings chose light. */
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     color-scheme: light;
     --accent-bright: #7a5c18;
     --accent-soft: rgba(154, 116, 32, 0.16);
@@ -79,4 +82,21 @@
     --island: #ffffff;
     --island-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.12);
   }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --accent-bright: #7a5c18;
+  --accent-soft: rgba(154, 116, 32, 0.16);
+  --surface-page: #e9e8e4;
+  --surface-app: #f4f3f0;
+  --surface-raised: #ffffff;
+  --surface-raised-2: #ebe9e4;
+  --border: rgba(0, 0, 0, 0.08);
+  --text: #1e1e20;
+  --text-muted: #5f5f66;
+  --text-faint: #8a8a90;
+  --status-online: #9A7420;
+  --island: #ffffff;
+  --island-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.12);
 }

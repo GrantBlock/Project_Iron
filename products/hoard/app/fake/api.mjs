@@ -1,5 +1,7 @@
 // The /api/v1 pipeline of the fake: log -> armed faults -> auth -> idempotency -> route.
 // - Log: every /api/v1 request (method, path + query, lower-case headers as received, status or null if dropped).
+// - Connection state (/__fake/connection): no-tailnet drops every socket, server-down answers 503, ca-untrusted drops
+//   an unauthenticated GET /health (stands in for a TLS failure).
 // - Faults (/__fake/fail, drop, respond) come before auth. A 401 or 403 (forced or not) counts as an auth failure.
 // - Auth: `Authorization: Bearer <token>`; GET /health and POST /devices/pair need none.
 // - Idempotency: every POST needs Idempotency-Key (400 otherwise); a PUT may carry one. The first response for
@@ -33,6 +35,17 @@ export async function handleApi(ctx, route, req, res, url) {
     if (status === 401 || status === 403) rt.authFailures += 1;
     return writeHead(status, ...rest);
   };
+
+  // H3 connection states (POST /__fake/connection), before faults and auth.
+  const conn = rt.connection;
+  if (conn === "no-tailnet" || (conn === "ca-untrusted" && url.pathname === "/api/v1/health" && !req.headers.authorization)) {
+    req.socket.destroy();
+    return;
+  }
+  if (conn === "server-down") {
+    sendError(res, 503, "server_down", "Netting is not answering (forced by the fake)");
+    return;
+  }
 
   const fault = takeFault(state, method, url.pathname);
   if (fault?.type === "respond") {

@@ -23,6 +23,10 @@ export function freshRuntime() {
     streams: new Set(),
     eventOverlap: 0,
     seq: 0,
+    /** H3: forced connection state (POST /__fake/connection): online | relayed | no-tailnet | server-down | ca-untrusted. */
+    connection: "online",
+    /** H3: pairing codes minted by POST /__fake/pairing-code: code -> { expiresAt (ms), used }. */
+    codes: new Map(),
   };
 }
 

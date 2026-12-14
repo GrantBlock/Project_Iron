@@ -13,7 +13,7 @@ export const healthRoutes = [
         uptimeS: Math.floor((Date.now() - state.startedAt) / 1000),
         diskFreeBytes: h.diskFreeBytes,
         relay: h.relay,
-        path: h.path,
+        path: state.rt.connection === "relayed" ? "relayed" : h.path,
       });
     },
   },
