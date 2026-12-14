@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The main process's IPC over the T3 store (T5, ISSUES 21; T4 adds Shared libraries and the sidebar's members). Bundled by vite.electron.config.ts to
+// dist-electron/native.cjs and loaded by electron/main.cjs; Electron, fs and the paths are passed in.
+// Every handler checks that the call comes from the app's own page (event.senderFrame, ISSUES 25 nit 13) and checks
+// its input before the store sees it. Replies are { ok: true, value } or { ok: false, error: "<code>: <detail>" }.
+import type { IpcMain, IpcMainInvokeEvent, WebContents } from "electron";
+import { z } from "zod";
+import { createLibraries, type Library } from "./libraries";
+import { createLocalStore } from "../store/local";
+import { createSharedStore } from "../store/shared";
+import { transferNote } from "../store/transfer";
+import { StoreError, type Store, type Watcher } from "../store/types";
+import { createSyncEngine, type DrainStep, type SyncEngine } from "../sync/engine";
+import { conflictResolution, type SyncSnapshot } from "../sync/types";
+import { hostname } from "node:os";
+import { join } from "node:path";
+
+type Fs = typeof import("node:fs");
+type Reply = { ok: true; value: unknown } | { ok: false; error: string };
+
+export interface IpcDeps {
+  ipcMain: Pick<IpcMain, "handle">;
+  fs: Fs;
+  /** Electron's userData folder: <userData>/libraries.json. */
+  settingsDir: string;
+  version: string;
+  /** True for a URL of the app's own page (distill://app/ or the dev server). */
+  isAppUrl(url: string): boolean;
+  /**
+   * T4 (A): the Netting host for Shared libraries, or null (every Shared library is then "no-host"). Run 1 takes it from
+   * the environment only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the token is never written anywhere.
+   */
+  netting?: { url: string; token: string } | null;
+  /** T8: this PC's name (header X-Distill-PC on every request); default the OS host name. */
+  pcName?: string;
+  /** T8: how often the host is probed and the queue drained (A: 2000 ms). */
+  syncIntervalMs?: number;
+  /** T8 test hook: awaited at each drain step, never caught (electron/main.cjs's killDrain). */
+  onDrainStep?(step: DrainStep): void | Promise<void>;
+}
+
+const MAX_NOTES = 5000;
+const lib = z.string().min(1).max(200);
+const relPath = z.string().max(4096);
+const bytes = z.instanceof(Uint8Array);
+const subId = z.string().min(1).max(100);
+
+export function registerIpc(deps: IpcDeps): { closeAll(): void } {
+  const { fs, ipcMain } = deps;
+  const libraries = createLibraries({ fs, settingsDir: deps.settingsDir });
+  // Sent as the header X-Distill-PC: a name a header can carry, else "unknown" (review r1 nit 3; a host name with
+  // characters above U+00FF would make every request throw).
+  const headerSafe = (n: string | undefined) => (n && /^[A-Za-z0-9 ._-]{1,64}$/.test(n) ? n : undefined);
+  const pcName = headerSafe(deps.pcName) ?? headerSafe(hostname()) ?? "unknown";
+  const stores = new Map<string, { root: string; scope: "local" | "shared"; store: Store; synced: Store }>();
+  const watchers = new Map<string, { w: Watcher; sender: WebContents }>();
+
+  /** The store the handlers use: a Shared library's goes through the sync layer (cache, queue, conflicts; T8). */
+  const storeFor = async (id: string): Promise<Store> => (await entryFor(id)).synced;
+  const entryFor = async (id: string): Promise<{ store: Store; synced: Store; scope: "local" | "shared" }> => {
+    const l = (await libraries.list()).find((x) => x.id === id);
+    if (!l) throw new StoreError("not-found", `library ${id}`);
+    const cached = stores.get(id);
+    if (cached && cached.root === l.root && cached.scope === l.scope) return cached;
+    if (cached) void cached.store.close();
+    const netting = deps.netting ?? null;
+    const store =
+      l.scope === "local"
+        ? createLocalStore({ library: { id: l.id, root: l.root }, fs })
+        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => netting?.token ?? null }, pcName });
+    const synced = l.scope === "shared" && netting ? sync.wrap({ id: l.id, name: l.name, root: l.root }, store) : store;
+    const entry = { root: l.root, scope: l.scope, store, synced };
+    stores.set(id, entry);
+    return entry;
+  };
+
+  const sync: SyncEngine = createSyncEngine({
+    fs,
+    settingsDir: deps.settingsDir,
+    hasHost: !!deps.netting,
+    pcName,
+    intervalMs: deps.syncIntervalMs ?? 2000,
+    libraries: async () => (await libraries.list()).filter((l) => l.scope === "shared").map((l) => ({ id: l.id, name: l.name, root: l.root })),
+    storeOf: async (id) => (await entryFor(id)).store,
+    onDrainStep: deps.onDrainStep,
+  });
+
+  /** Library-relative paths of the `.md` files, without `.assets/` folders and hidden folders (the store hides those). */
+  const listNotes = async (store: Store): Promise<string[]> => {
+    const out: string[] = [];
+    const walk = async (folder: string, depth: number) => {
+      if (depth > 32 || out.length >= MAX_NOTES) return;
+      for (const e of await store.list(folder)) {
+        if (e.unsupported) continue;
+        if (e.kind === "dir") {
+          if (!/\.assets$/i.test(e.name)) await walk(e.path, depth + 1);
+        } else if (/\.md$/i.test(e.name) && out.length < MAX_NOTES) out.push(e.path);
+      }
+    };
+    await walk("", 0);
+    return out.sort();
+  };
+
+  const view = async (l: Library) => {
+    const base = { id: l.id, name: l.name, scope: l.scope, isObsidianVault: l.isObsidianVault };
+    if (l.scope === "shared") {
+      // Probed on every call (the page asks every few seconds, A): "online" | "offline" | "no-host" | "unauthorized".
+      const store = await storeFor(l.id);
+      const status = await store.status();
+      // T8: offline, a Shared library lists the notes of this PC's cache (none without a host).
+      const cached = () => (deps.netting ? sync.cachedNotes(l.id) : []);
+      if (status !== "online") return { ...base, reachable: false, status, notes: status === "offline" ? cached() : ([] as string[]) };
+      try {
+        const notes = await listNotes(store);
+        sync.noteListed({ id: l.id, name: l.name, root: l.root }, true);
+        return { ...base, reachable: true, status, notes };
+      } catch (e) {
+        const code = e instanceof StoreError && (e.code === "unauthorized" || e.code === "offline") ? e.code : "offline";
+        return { ...base, reachable: false, status: code, notes: code === "offline" ? cached() : ([] as string[]) };
+      }
+    }
+    try {
+      return { ...base, reachable: true, status: "local", notes: await listNotes(await storeFor(l.id)) };
+    } catch {
+      return { ...base, reachable: false, status: "local", notes: [] as string[] };
+    }
+  };
+
+  const errorText = (e: unknown, detail: string): string => {
+    if (e instanceof StoreError) return `${e.code}: ${e.message === e.code ? detail : e.message}`;
+    if (e instanceof z.ZodError) return "invalid: bad arguments";
+    return `invalid: ${e instanceof Error ? e.message : String(e)}`;
+  };
+
+  /** Register a handler that only answers the app's own page; `detail` names the path for error messages. */
+  const handle = <A extends unknown[]>(channel: string, args: z.ZodType<A>, fn: (a: A, event: IpcMainInvokeEvent) => Promise<unknown> | unknown) => {
+    ipcMain.handle(channel, async (event, ...raw): Promise<Reply> => {
+      const url = event.senderFrame?.url ?? "";
+      if (!deps.isAppUrl(url)) return { ok: false, error: "invalid: not the Distill window" };
+      let a: A;
+      try {
+        a = args.parse(raw);
+      } catch (e) {
+        return { ok: false, error: errorText(e, "") };
+      }
+      try {
+        return { ok: true, value: await fn(a, event) };
+      } catch (e) {
+        return { ok: false, error: errorText(e, typeof a[1] === "string" ? a[1] : "") };
+      }
+    });
+  };
+
+  handle("distill:info", z.tuple([]), () => ({ kind: "desktop", version: deps.version }));
+  handle("distill:libraries", z.tuple([]), async () => Promise.all((await libraries.list()).map(view)));
+  handle("distill:store:list", z.tuple([lib, relPath]), async ([l, folder]) => (await storeFor(l)).list(folder));
+  handle("distill:store:read", z.tuple([lib, relPath]), async ([l, p]) => (await storeFor(l)).read(p));
+  handle("distill:store:create", z.tuple([lib, relPath, bytes]), async ([l, p, b]) => (await storeFor(l)).create(p, b));
+  handle("distill:store:write", z.tuple([lib, relPath, bytes, z.object({ baseRev: z.string().min(1).max(200) }).strict()]), async ([l, p, b, o]) =>
+    (await storeFor(l)).write(p, b, { baseRev: o.baseRev }),
+  );
+  // A note's rename keeps it a note: the new name ends in .md (review r1 item 6); the store refuses folders, "..", etc.
+  handle("distill:store:rename", z.tuple([lib, relPath, z.string().min(1).max(255)]), async ([l, p, n]) => {
+    if (!/\.md$/i.test(n)) throw new StoreError("bad-path", n);
+    return (await storeFor(l)).rename(p, n);
+  });
+  // T4: the sidebar's members (test/T4-CONTRACT.md "The bridge"). Folder rename/move/delete are not offered (A).
+  handle("distill:store:mkdir", z.tuple([lib, relPath]), async ([l, p]) => {
+    await (await storeFor(l)).mkdir(p);
+    return null;
+  });
+  // A note moved stays a note: the target ends in .md, as for rename (T4 review r1 should-fix 6). Folders are not moved (A).
+  handle("distill:store:move", z.tuple([lib, relPath, relPath]), async ([l, p, to]) => {
+    if (!/\.md$/i.test(to)) throw new StoreError("bad-path", to);
+    return (await storeFor(l)).move(p, to);
+  });
+  handle("distill:store:delete", z.tuple([lib, relPath]), async ([l, p]) => (await storeFor(l)).delete(p));
+  handle("distill:store:restore", z.tuple([lib, relPath]), async ([l, t]) => (await storeFor(l)).restore(t));
+  handle("distill:store:listTrash", z.tuple([lib]), async ([l]) => (await storeFor(l)).listTrash());
+  handle("distill:store:purge", z.tuple([lib, relPath]), async ([l, t]) => {
+    await (await storeFor(l)).purge(t);
+    return null;
+  });
+  // Share / Make local: the copy lands in the target first and is checked, then the note leaves the source: a Local one to
+  // its trash (Planner (A), T4 review r1 question 1), a Shared one set aside on the host (src/store/transfer.ts).
+  handle("distill:store:transfer", z.tuple([lib, relPath, lib, relPath]), async ([a, p, b, q]) => {
+    if (!/\.md$/i.test(p) || !/\.md$/i.test(q)) throw new StoreError("bad-path", q);
+    const src = await entryFor(a);
+    const dst = await entryFor(b);
+    // A Shared note with an open conflict or a queued write stays where it is (review r1 should-fix 2).
+    if (src.scope === "shared" && deps.netting) await sync.guard(a, p);
+    if (dst.scope === "shared" && deps.netting) await sync.guard(b, q);
+    if (a === b) return src.store.move(p, q);
+    return transferNote(src.store, p, dst.store, q, { source: src.scope === "local" ? "trash" : "set-aside" });
+  });
+  // Subscription ids are the page's own (w1, w2 …): the map is keyed by the sender too, so one window can never close or
+  // replace another window's watcher (review r1 item 7).
+  const watchKey = (event: IpcMainInvokeEvent, id: string) => `${event.sender.id}\n${id}`;
+  handle("distill:watch", z.tuple([lib, subId]), async ([l, id], event) => {
+    const store = await storeFor(l);
+    const sender = event.sender;
+    const key = watchKey(event, id);
+    watchers.get(key)?.w.close();
+    const w = store.watch((e) => {
+      if (!sender.isDestroyed()) sender.send("distill:watch-event", id, { type: e.type, path: e.path });
+    });
+    const entry = { w, sender };
+    watchers.set(key, entry);
+    sender.once("destroyed", () => {
+      if (watchers.get(key) !== entry) return;
+      w.close();
+      watchers.delete(key);
+    });
+    try {
+      await w.ready;
+    } catch (e) {
+      w.close();
+      if (watchers.get(key) === entry) watchers.delete(key);
+      throw e;
+    }
+    return true;
+  });
+  handle("distill:unwatch", z.tuple([subId]), ([id], event) => {
+    const key = watchKey(event, id);
+    watchers.get(key)?.w.close();
+    watchers.delete(key);
+    return true;
+  });
+
+  // T8: sync (test/T8-CONTRACT.md "IPC channels"). Subscriptions are keyed by the sender, as the watchers.
+  const syncSubs = new Map<string, () => void>();
+  handle("distill:sync:state", z.tuple([]), (): SyncSnapshot => sync.snapshot());
+  handle("distill:sync:subscribe", z.tuple([subId]), ([id], event) => {
+    const key = watchKey(event, id);
+    syncSubs.get(key)?.();
+    const sender = event.sender;
+    const off = sync.subscribe((s) => {
+      if (!sender.isDestroyed()) sender.send("distill:sync-event", id, s);
+    });
+    syncSubs.set(key, off);
+    sender.once("destroyed", () => {
+      if (syncSubs.get(key) !== off) return;
+      off();
+      syncSubs.delete(key);
+    });
+    return true;
+  });
+  handle("distill:sync:unsubscribe", z.tuple([subId]), ([id], event) => {
+    const key = watchKey(event, id);
+    syncSubs.get(key)?.();
+    syncSubs.delete(key);
+    return true;
+  });
+  handle("distill:sync:conflict", z.tuple([lib, relPath]), ([l, p]) => sync.conflict(l, p));
+  handle("distill:sync:resolve", z.tuple([lib, relPath, conflictResolution]), ([l, p, r]) => sync.resolve(l, p, r));
+
+  // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
+  // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a
+  // rename); the renderer builds the index and judges the text (version, damage).
+  const cacheDir = join(deps.settingsDir, "search-index");
+  const cacheFile = join(cacheDir, "index.json");
+  // Round 2 (review r1 should-fix 4): loads and saves run one at a time in the order they were asked, so the last save asked is
+  // the text on disk (a big earlier save can no longer rename after a later small one), and a load never removes the temp file
+  // of a save in flight. A save that a later save has already replaced is not written at all (the later one wins anyway). A
+  // failed step never stops the ones after it.
+  let cacheSeq = 0;
+  let lastSave = 0;
+  let cacheChain: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(step: () => Promise<T>): Promise<T> => {
+    const run = cacheChain.then(step, step);
+    cacheChain = run.catch(() => undefined);
+    return run;
+  };
+  const isTemp = (name: string) => /^\.index-.*\.tmp$/.test(name);
+  handle("distill:search-cache:load", z.tuple([]), () =>
+    inTurn(async () => {
+      // A `.index-*.tmp` is a save that never got its rename (a crash): never loaded, removed here.
+      try {
+        for (const name of await fs.promises.readdir(cacheDir)) if (isTemp(name)) await fs.promises.rm(join(cacheDir, name), { force: true }).catch(() => undefined);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+      try {
+        return await fs.promises.readFile(cacheFile, "utf8");
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw e;
+      }
+    }),
+  );
+  handle("distill:search-cache:save", z.tuple([z.string().max(512 * 1024 * 1024)]), ([text]) => {
+    const mine = ++lastSave;
+    return inTurn(async () => {
+      if (mine !== lastSave) return null; // a later save was asked: it writes the newer text
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      const tmp = join(cacheDir, `.index-${process.pid}-${++cacheSeq}.tmp`);
+      try {
+        await fs.promises.writeFile(tmp, text, "utf8");
+        await fs.promises.rename(tmp, cacheFile);
+      } catch (e) {
+        await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
+        throw e;
+      }
+      return null;
+    });
+  });
+
+  return {
+    closeAll() {
+      sync.close();
+      for (const off of syncSubs.values()) off();
+      syncSubs.clear();
+      for (const { w } of watchers.values()) w.close();
+      watchers.clear();
+      for (const { store } of stores.values()) void store.close();
+      stores.clear();
+    },
+  };
+}

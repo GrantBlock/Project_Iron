@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The Distill shell (T1): the design's window frame (Main.dc.html with LeftNav, TabBar, RightPanel and StatusBar):
+// left sidebar (its top row holds the mark and the name, ISSUES 13), viewing area headed by the tab strip and the sync
+// pill, right sidebar, status bar. T5 adds the tabs and the editor (src/editor/), T4 the sidebar (src/sidebar/).
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { DistillMark } from "./ds";
+import { EditorArea } from "./editor/EditorArea";
+import { formatWordCount, savedLabel, wordCount } from "./editor/stats";
+import { TabStrip } from "./editor/TabStrip";
+import { Workspace } from "./editor/workspace";
+import type { Platform } from "./platform/types";
+import { Sidebar } from "./sidebar/sidebar";
+import { SidebarView } from "./sidebar/SidebarView";
+import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
+import { ACCENT, report, setIndexSource, setSearchSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { RightPanel } from "./shell/RightPanel";
+import { setInAppConflictWindow } from "./platform/jolt";
+import { ConflictWindow } from "./sync/ConflictWindow";
+import { SyncController } from "./sync/controller";
+import type { SyncSnapshot } from "./sync/types";
+import { QuickOpen } from "./search/QuickOpen";
+import { SearchService } from "./search/service";
+import "./search/search.css";
+
+/** How often the libraries (and so a Shared host's status) are asked again (A: an offline host shows within 10 s). */
+const LIBRARY_POLL_MS = 4000;
+
+export interface AppProps {
+  platform: Platform;
+  kind: "desktop" | "web";
+}
+
+export function App({ platform, kind }: AppProps) {
+  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const [left, setLeft] = useState<ColumnState>("expanded");
+  const [right, setRight] = useState<ColumnState>("expanded");
+  const [appearance, setAppearance] = useState(false);
+  const [version, setVersion] = useState("");
+  const ws = useMemo(() => new Workspace(platform, kind === "desktop"), [platform, kind]);
+  const sb = useMemo(() => new Sidebar(platform, ws), [platform, ws]);
+  const sc = useMemo(() => new SyncController(platform, ws), [platform, ws]);
+  const search = useMemo(() => {
+    const s = new SearchService(platform, ws, {
+      recent: () => sb.info().recent,
+      createTarget: () => sb.createTarget(),
+      expandLeft: () => setLeft("expanded"),
+      notice: (t) => sb.showNotice(t),
+    });
+    sb.search = s;
+    return s;
+  }, [platform, ws, sb]);
+  useSyncExternalStore(ws.subscribe, ws.getVersion);
+  useSyncExternalStore(sb.subscribe, sb.getVersion);
+  useSyncExternalStore(sc.subscribe, sc.getVersion);
+  useSyncExternalStore(search.subscribe, search.getVersion);
+  sb.sync();
+  const libraries = ws.libraries;
+  const active = ws.active;
+
+  useEffect(() => {
+    platform.info().then(
+      (i) => setVersion(i.version),
+      () => setVersion(""),
+    );
+  }, [platform]);
+
+  useEffect(() => {
+    // The web build has no libraries yet (T13); a missing or broken settings file is an empty list, not an error.
+    void ws.refreshLibraries();
+    const offTabs = setTabsSource(() => ws.info());
+    const offSidebar = setSidebarSource(() => sb.info());
+    const offIndex = setIndexSource(() => ws.index.counts());
+    const offSearch = setSearchSource(() => search.state());
+    // T7: the search index (cache, then the files); the web build has no libraries (T13).
+    if (kind === "desktop") search.start();
+    const poll = kind === "desktop" ? setInterval(() => void ws.refreshLibraries(), LIBRARY_POLL_MS) : undefined;
+    return () => {
+      offTabs();
+      offSidebar();
+      offIndex();
+      offSearch();
+      if (poll) clearInterval(poll);
+    };
+  }, [ws, sb, kind, search]);
+
+  useEffect(() => {
+    // T8: the sync snapshot and the conflict window (the in-app one stands in for Jolt's, ISSUES 8).
+    if (kind !== "desktop") return;
+    ws.conflictCheck = (l, p) => sc.hasConflict(l, p);
+    const offWindow = setInAppConflictWindow(sc.openWindow);
+    void sc.start();
+    return () => {
+      offWindow();
+      sc.stop();
+      ws.conflictCheck = null;
+    };
+  }, [kind, ws, sc]);
+
+  useEffect(() => {
+    // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
+    if (kind !== "desktop") return;
+    try {
+      return platform.onFlushRequest(() => ws.flushAll());
+    } catch {
+      return undefined;
+    }
+  }, [platform, kind, ws]);
+
+  useEffect(() => {
+    // The editor's keys work wherever the focus is (T5): Ctrl+N, Ctrl+E, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+Shift+T.
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      let done = true;
+      if (k === "n" && !e.shiftKey) sb.newNote();
+      else if (k === "k" && !e.shiftKey) sb.quickOpen();
+      else if (k === "f" && e.shiftKey) sb.openSearch();
+      else if (k === "e" && !e.shiftKey) ws.toggleView();
+      else if (e.key === "Tab") ws.cycle(e.shiftKey ? -1 : 1);
+      else if (k === "t" && e.shiftKey) void ws.reopen();
+      else done = false;
+      if (done) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [ws, sb]);
+
+  useLayoutEffect(() => {
+    applyTheme(prefs.theme, prefs.aura, document.documentElement, prefersDark());
+  }, [prefs]);
+
+  const shared = libraries.filter((l) => l.scope === "shared");
+  // T8: with a sync bridge, syncState (T3/T4 values) follows the snapshot, so the two never disagree.
+  const fromLibs: SyncState = shared.length === 0 || shared.every((l) => l.status === "no-host") ? "no-host" : shared.some((l) => l.status === "online") ? "online" : "offline";
+  // T8: with a sync bridge the pill follows the main process's snapshot (contract "Tab, pill, banner, state").
+  const snap = sc.snapshot;
+  const syncState: SyncState = snap ? (snap.state === "no-host" ? "no-host" : snap.state === "offline" ? "offline" : "online") : fromLibs;
+  const sync: SyncSnapshot = snap ?? { state: syncState, queued: 0, conflicts: [] };
+  const signIn = shared.some((l) => l.status === "unauthorized");
+  const pillState = snap ? snap.state : syncState;
+  const pill = snap
+    ? snap.state === "no-host"
+      ? "No Netting host"
+      : snap.state === "online"
+        ? "Synced"
+        : snap.state === "syncing"
+          ? "Syncing"
+          : snap.state === "conflict"
+            ? `Conflict · ${snap.conflicts.length}`
+            : signIn
+              ? "Sign in again"
+              : snap.queued > 0
+                ? `Offline, ${snap.queued} queued`
+                : "Offline"
+    : syncState === "no-host"
+      ? "No Netting host"
+      : syncState === "online"
+        ? "Synced"
+        : signIn
+          ? "Sign in again"
+          : "Offline";
+  const activeConflict = active ? sc.conflictOf(active.library, active.path) : null;
+
+  // Reported during render so the hook is never behind what is on screen.
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable }) => ({ id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state() });
+
+  const setTheme = (theme: Theme) => {
+    savePref("theme", theme);
+    setPrefs((p) => ({ ...p, theme }));
+  };
+  const toggle = (c: ColumnState): ColumnState => (c === "expanded" ? "collapsed" : "expanded");
+
+  return (
+    <div className="app">
+      <div className="cols">
+        <aside className={`col left ${left}`} data-col="left" data-testid="col-left">
+          <div className="side-top" data-testid="app-header">
+            <span className="brand">
+              <DistillMark />
+              <span>Distill</span>
+            </span>
+            <span className="grow" />
+            <button type="button" className="ctl icon" data-testid="collapse-left" aria-expanded={left === "expanded"} aria-label={left === "expanded" ? "Collapse left sidebar" : "Expand left sidebar"} onClick={() => setLeft(toggle)}>
+              {left === "expanded" ? "«" : "»"}
+            </button>
+          </div>
+          {left === "expanded" && (
+            <SidebarView
+              sb={sb}
+              search={search}
+              footer={
+                <button type="button" className="side-link" aria-haspopup="dialog" aria-expanded={appearance} onClick={() => setAppearance((a) => !a)}>
+                  Appearance
+                </button>
+              }
+            />
+          )}
+        </aside>
+        <main className="col view" data-col="view" data-testid="col-view">
+          <div className="view-top">
+            <TabStrip
+              ws={ws}
+              onConflict={(id) => {
+                const t = ws.tabs.find((x) => x.id === id);
+                if (t?.library && t.path) sc.reopen(t.library, t.path);
+              }}
+            />
+            <span className={`pill ${pillState}`} data-testid="sync-pill">
+              {pill}
+            </span>
+          </div>
+          {activeConflict && active?.library && active.path && (
+            <div className="conflict-banner" data-testid="conflict-banner" role="alert">
+              <span>
+                <b>Conflict</b> · this page changed on {activeConflict.theirsPC} while this PC had its own changes. Nothing is lost until you choose.
+              </span>
+              <span className="grow" />
+              <button type="button" className="ctl" onClick={() => sc.reopen(active.library!, active.path!)}>
+                Choose…
+              </button>
+            </div>
+          )}
+          {sc.notice && (
+            <div className="sync-notice" data-testid="conflict-notice" role="status">
+              {sc.notice}
+            </div>
+          )}
+          {active ? (
+            <EditorArea ws={ws} tab={active} />
+          ) : (
+            <p className="empty-view" data-testid="empty-view">
+              No note open · Ctrl+N
+            </p>
+          )}
+        </main>
+        <aside className={`col right ${right}`} data-col="right" data-testid="col-right">
+          <div className="col-top">
+            <button type="button" className="ctl icon" data-testid="collapse-right" aria-expanded={right === "expanded"} aria-label={right === "expanded" ? "Collapse right sidebar" : "Expand right sidebar"} onClick={() => setRight(toggle)}>
+              {right === "expanded" ? "»" : "«"}
+            </button>
+          </div>
+          <RightPanel ws={ws} sb={sb} />
+        </aside>
+      </div>
+      <footer className="status" data-testid="status-bar">
+        {active ? (
+          <>
+            <span>{active.path ? `${(libraries.find((l) => l.id === active.library)?.scope ?? "local").toUpperCase()} · ${active.path}` : "Not saved yet"}</span>
+            {active.error && <span className="status-error">{active.error}</span>}
+            {ws.lastSavedAt && <span>{savedLabel(new Date(ws.lastSavedAt))}</span>}
+            <span>{formatWordCount(wordCount(active.text))}</span>
+          </>
+        ) : (
+          <span>No note open</span>
+        )}
+        <span className="grow" />
+        <span>{version ? `Distill ${version}` : "Distill"}</span>
+      </footer>
+      <div className={`quick-layer ${left}`}>
+        <QuickOpen search={search} />
+      </div>
+      {sc.window && <ConflictWindow key={sc.window.seq} req={sc.window.req} answer={sc.window.answer} />}
+      {appearance && (
+        <div className="dialog" role="dialog" aria-label="Appearance">
+          <strong>Appearance</strong>
+          <div className="row">
+            {THEME_BUTTONS.map((b) => (
+              <button key={b.theme} type="button" className="ctl" aria-pressed={prefs.theme === b.theme} onClick={() => setTheme(b.theme)}>
+                {b.name}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="ctl" onClick={() => setAppearance(false)}>
+            Close
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

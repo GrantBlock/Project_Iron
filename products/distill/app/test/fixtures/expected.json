@@ -1,0 +1,107 @@
+{
+  "_comment": "Hand-written expected parse results for 10 fixtures (Lydia). Lines are 1-based in the whole file (front-matter lines count, BOM does not). Omitted list fields are []; omitted link fields heading/block/label are null; omitted callout fold is null. `tags` is the merged list.",
+  "Projects/Conveyor retrofit.md": {
+    "title": "Conveyor retrofit",
+    "aliases": ["CR retrofit"],
+    "tags": ["conveyor", "Plant", "plant/line-2"],
+    "inlineTags": [{"tag": "conveyor", "line": 12}, {"tag": "plant/line-2", "line": 12}],
+    "links": [
+      {"type": "wiki", "embed": false, "target": "Side guides", "line": 12},
+      {"type": "wiki", "embed": false, "target": "Safety review", "label": "the review", "line": 12},
+      {"type": "wiki", "embed": false, "target": "Side guides", "heading": "Spacing", "line": 13},
+      {"type": "wiki", "embed": false, "target": "Safety review", "block": "b12", "line": 13},
+      {"type": "wiki", "embed": true, "target": "layout.png", "line": 14},
+      {"type": "wiki", "embed": true, "target": "Parts list", "line": 14},
+      {"type": "markdown", "embed": false, "target": "Reference/Spec.md", "label": "spec", "line": 26}
+    ],
+    "tasks": [
+      {"text": "Quote side guides", "done": false, "line": 16},
+      {"text": "Book the lift ==crane== for ==Friday==", "done": true, "line": 17},
+      {"text": "Confirm weight", "done": false, "line": 18}
+    ],
+    "highlights": [{"text": "crane", "line": 17}, {"text": "Friday", "line": 17}],
+    "quotes": [{"text": "Measure twice.", "line": 20, "endLine": 20}],
+    "callouts": [{"type": "warning", "title": "Guard rails", "body": "Check the toe boards.", "line": 22, "endLine": 23}],
+    "headings": [{"level": 1, "text": "Conveyor retrofit", "line": 10}, {"level": 2, "text": "Next steps", "line": 25}]
+  },
+  "Odd/code-fake-tags.md": {
+    "title": "Code samples",
+    "tags": ["real", "after"],
+    "inlineTags": [{"tag": "real", "line": 2}, {"tag": "after", "line": 8}],
+    "headings": [{"level": 1, "text": "Code samples", "line": 1}]
+  },
+  "Odd/urls-with-hash.md": {
+    "title": "URL cases",
+    "tags": ["tag-one", "tag_two", "v2", "inline"],
+    "inlineTags": [{"tag": "tag-one", "line": 7}, {"tag": "tag_two", "line": 7}, {"tag": "v2", "line": 7}, {"tag": "inline", "line": 9}],
+    "links": [{"type": "markdown", "embed": false, "target": "Notes/Local.md", "heading": "Part", "label": "local", "line": 6}],
+    "headings": [{"level": 3, "text": "Third level #inline", "line": 9}]
+  },
+  "Odd/crlf.md": {
+    "title": "Windows note",
+    "tags": ["win", "Legacy"],
+    "inlineTags": [{"tag": "win", "line": 10}],
+    "links": [{"type": "wiki", "embed": false, "target": "Other", "heading": "Sec", "label": "alias text", "line": 10}],
+    "tasks": [{"text": "task one", "done": false, "line": 8}, {"text": "task two ==marked==", "done": true, "line": 9}],
+    "highlights": [{"text": "marked", "line": 9}],
+    "headings": [{"level": 1, "text": "Heading in CRLF", "line": 7}]
+  },
+  "Odd/bom.md": {
+    "title": "bom",
+    "aliases": ["Byte Mark", "BOM Note"],
+    "tags": ["bom/test"],
+    "inlineTags": [{"tag": "bom/test", "line": 9}],
+    "links": [
+      {"type": "wiki", "embed": true, "target": "Diagram.excalidraw", "line": 8},
+      {"type": "wiki", "embed": true, "target": "talk.m4a", "line": 8}
+    ],
+    "headings": [{"level": 2, "text": "Only a level-two heading", "line": 7}]
+  },
+  "Odd/comments.md": {
+    "title": "Commented",
+    "tags": ["a", "b", "c"],
+    "inlineTags": [{"tag": "a", "line": 10}, {"tag": "c", "line": 10}]
+  },
+  "Inbox/Quick tasks.md": {
+    "title": "Quick tasks",
+    "tasks": [
+      {"text": "call the supplier", "done": false, "line": 2},
+      {"text": "order bearings", "done": true, "line": 3},
+      {"text": "extra   spaces kept trimmed", "done": false, "line": 6}
+    ],
+    "quotes": [
+      {"text": "quote line one\nquote line two", "line": 7, "endLine": 8},
+      {"text": "another quote", "line": 10, "endLine": 10}
+    ]
+  },
+  "Reference/Callouts.md": {
+    "title": "Callouts",
+    "links": [{"type": "wiki", "embed": false, "target": "Linked", "line": 9}],
+    "callouts": [
+      {"type": "note", "title": "", "body": "Plain note body\nsecond line", "line": 4, "endLine": 6},
+      {"type": "tip", "title": "Folded tip", "fold": "-", "body": "Hidden text with [[Linked]]", "line": 8, "endLine": 9},
+      {"type": "question", "title": "Open question?", "fold": "+", "body": "Nested > arrow\nend", "line": 11, "endLine": 13}
+    ]
+  },
+  "Projects/Conveyor/Headings.md": {
+    "title": "Top",
+    "tags": ["NoSpace"],
+    "inlineTags": [{"tag": "NoSpace", "line": 8}],
+    "links": [{"type": "wiki", "embed": false, "target": "Link in heading", "line": 4}],
+    "headings": [
+      {"level": 1, "text": "Top", "line": 1},
+      {"level": 2, "text": "Second", "line": 2},
+      {"level": 3, "text": "Third", "line": 3},
+      {"level": 4, "text": "Fourth with [[Link in heading]]", "line": 4},
+      {"level": 5, "text": "Five", "line": 5},
+      {"level": 6, "text": "Six", "line": 6}
+    ]
+  },
+  "Odd/bad-ai.md": {
+    "title": "bad-ai",
+    "links": [
+      {"type": "wiki", "embed": true, "target": "shot.png", "line": 7},
+      {"type": "wiki", "embed": false, "target": "Pdf doc.pdf", "line": 7}
+    ]
+  }
+}

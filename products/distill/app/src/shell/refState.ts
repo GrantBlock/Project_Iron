@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// window.__distill.state() (T1, version 1; reference/HOOK.md): a read-only view of the shell for tests and the
+// reference harness. Every call returns a fresh plain object, so changing it changes nothing in the app.
+import type { AuraGround, Theme } from "./prefs";
+import type { SyncSnapshot } from "../sync/types";
+
+export type ColumnState = "expanded" | "collapsed";
+
+export interface DistillState {
+  version: 1;
+  platform: "desktop" | "web";
+  theme: Theme;
+  aura: AuraGround;
+  accent: string;
+  columns: { left: ColumnState; right: ColumnState };
+  /** T5: the open tabs in tab order. */
+  tabs: TabState[];
+  activeTab: string | null;
+  /** T5: ISO 8601 UTC of the last successful save of any note this session; null before the first. */
+  lastSavedAt: string | null;
+  libraries: LibraryState[];
+  /** No Shared library or no host configured => "no-host". */
+  syncState: SyncState;
+  /** T4: the left sidebar; keys are `<libraryId>:<path>`, a library root `<libraryId>:`, groups `group:local|shared`. */
+  sidebar: SidebarState;
+  /** T6: counts over the reachable libraries (src/index/appIndex.ts), counts only. */
+  index: IndexState;
+  /** T8: the main process's sync snapshot; without a `sync` bridge member `{ state: syncState, queued: 0, conflicts: [] }`. */
+  sync: SyncSnapshot;
+  /** T7: the Search panel and the index (src/search/service.ts), counts and the typed text only. */
+  search: SearchState;
+}
+
+export interface SearchState {
+  query: string;
+  filters: { scope: "all" | "local" | "shared"; library: string | null; folder: string | null; tag: string | null; updatedFrom: string | null; updatedTo: string | null };
+  results: number;
+  indexedNotes: number;
+  lastBuildMs: number | null;
+  source: "cache" | "files" | null;
+}
+
+export interface IndexState { notes: number; links: number; unresolved: number; tags: Record<string, number> }
+
+export interface SidebarState { selected: string | null; expanded: string[]; recent: string[]; pinned: string[] }
+
+/** T8: `conflict: true` only while the tab's note has an open sync conflict. */
+export interface TabState { id: string; path: string | null; title: string; dirty: boolean; view: "live" | "source"; conflict?: true }
+export type SyncState = "no-host" | "online" | "offline";
+export interface LibraryState {
+  id: string;
+  name: string;
+  scope: "local" | "shared";
+  isObsidianVault: boolean;
+  reachable: boolean;
+}
+
+/** The slate accent (SPEC O17, ISSUES 5); the same value as --distill-accent in shell.css. */
+export const ACCENT = "#5C7474";
+
+let current: DistillState | null = null;
+type TabsSource = () => Pick<DistillState, "tabs" | "activeTab" | "lastSavedAt">;
+let tabsSource: TabsSource | null = null;
+
+const copy = (s: DistillState): DistillState => ({
+  ...s,
+  columns: { ...s.columns },
+  tabs: s.tabs.map((t) => ({ ...t })),
+  libraries: s.libraries.map((l) => ({ ...l })),
+  sidebar: { selected: s.sidebar.selected, expanded: [...s.sidebar.expanded], recent: [...s.sidebar.recent], pinned: [...s.sidebar.pinned] },
+  index: { notes: s.index.notes, links: s.index.links, unresolved: s.index.unresolved, tags: { ...s.index.tags } },
+  sync: { state: s.sync.state, queued: s.sync.queued, conflicts: s.sync.conflicts.map((c) => ({ ...c })) },
+  search: { ...s.search, filters: { ...s.search.filters } },
+});
+let searchSource: (() => SearchState) | null = null;
+/** T7: the search state is read live (a keystroke's query and count show before React re-renders). */
+export function setSearchSource(fn: () => SearchState): () => void {
+  searchSource = fn;
+  return () => {
+    if (searchSource === fn) searchSource = null;
+  };
+}
+let indexSource: (() => IndexState) | null = null;
+/** T6: the index's counts are read live (a fresh object each call). */
+export function setIndexSource(fn: () => IndexState): () => void {
+  indexSource = fn;
+  return () => {
+    if (indexSource === fn) indexSource = null;
+  };
+}
+let sidebarSource: (() => SidebarState) | null = null;
+/** T4: the sidebar's state is read live too, so a click's `selected` shows before React re-renders. */
+export function setSidebarSource(fn: () => SidebarState): () => void {
+  sidebarSource = fn;
+  return () => {
+    if (sidebarSource === fn) sidebarSource = null;
+  };
+}
+
+/** T5: the editor's tabs are read live from the workspace, so a keystroke's `dirty` shows before React re-renders. */
+export function setTabsSource(fn: TabsSource): () => void {
+  tabsSource = fn;
+  return () => {
+    if (tabsSource === fn) tabsSource = null;
+  };
+}
+
+/** The shell reports its state here on every render. */
+export function report(s: DistillState): void {
+  current = copy(s);
+}
+
+export function snapshot(): DistillState | null {
+  if (!current) return null;
+  const live = tabsSource ? tabsSource() : null;
+  const withTabs = live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current;
+  const withSidebar = sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs;
+  const withIndex = indexSource ? { ...withSidebar, index: indexSource() } : withSidebar;
+  return copy(searchSource ? { ...withIndex, search: searchSource() } : withIndex);
+}
+
+/** Put the hook on window: one own key, `state`, nothing that writes. */
+export function installHook(target: Window = window): void {
+  const hook = Object.freeze({ state: () => snapshot() });
+  Object.defineProperty(target, "__distill", { value: hook, writable: false, configurable: false, enumerable: false });
+}

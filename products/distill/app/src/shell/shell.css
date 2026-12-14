@@ -1,0 +1,118 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Distill shell (T1): app tokens per theme, copied from the Jolt/Collide shell, and the empty window frame of the
+   design (products/netting/desktop/apps/distill/Main.dc.html): left sidebar (its top row: mark, name, collapse; ISSUES 13),
+   viewing area headed by the tab strip and the sync pill, right sidebar, status bar.
+   Themes: Light (the base), Dark and Aura (aura.css grounds). <html data-app-theme="light|dark|aura"> is set by prefs.ts.
+   Colours come only from tokens; the Distill mark takes currentColor and is never themed by hand. */
+
+/* ---------- App tokens. Bare :root = Collide Light. ---------- */
+:root {
+  /* The slate accent (SPEC O17, ISSUES 5): the same in every theme. */
+  --distill-accent: #5C7474; --distill-on-accent: #FFFFFF;
+  --bg: #F3F2EF; --side: #ECEBE7; --panel: #FAFAF8; --raised: #FFFFFF; --hover: #E6E5E2; --sunk: #E6E5E2;
+  --line: rgba(9,9,11,.08); --line-2: rgba(9,9,11,.15);
+  --t1: #09090B; --t2: #26262E; --t3: #4B4B55; --t4: #6D6D77;
+  --canvas: #E9E8E4; --canvas-dot: rgba(9,9,11,.12);
+  --shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 12px 32px rgba(9,9,11,.10);
+  --font-ui: 'Geist', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --label-case: uppercase; --label-track: .14em; --label-size: 10.5px; --label-weight: 500;
+  --title-weight: 600; --title-track: -.02em;
+  --r-ctl: 6px; --r-card: 10px; --r-panel: 14px; --r-btn: 6px; --r-tab: 9px;
+  /* The design's small sizes (LeftNav.dc.html, Main.dc.html), as tokens (T4 review r1 nit). */
+  --fs-badge: 9px; --fs-flag: 10px; --fs-brand: 15px; --r-badge: 3px;
+  --border-w: 1px;
+  --scrim: color-mix(in srgb, var(--ink-950) 38%, transparent);
+  /* Scroll bars follow the theme (Collide, Grant 2026-11-15): thin, transparent track, pill thumb at 24 % of the text colour, 42 % on hover. */
+  --sb-thumb: color-mix(in srgb, var(--t1) 24%, transparent); --sb-thumb-hover: color-mix(in srgb, var(--t1) 42%, transparent);
+  --accent: var(--distill-accent); --on-accent: var(--distill-on-accent); --accent-soft: color-mix(in srgb, var(--distill-accent) 16%, transparent);
+  color-scheme: light;
+}
+/* Collide Dark = the Collide design system as written. */
+:root[data-app-theme="dark"] {
+  --bg: var(--ink-950); --side: var(--ink-900); --panel: var(--ink-850); --raised: var(--ink-800); --hover: var(--ink-750); --sunk: var(--ink-900);
+  --line: rgba(255,255,255,.06); --line-2: rgba(255,255,255,.10);
+  --t1: var(--ink-50); --t2: var(--ink-200); --t3: var(--ink-300); --t4: var(--ink-400);
+  --canvas: var(--ink-950); --canvas-dot: rgba(255,255,255,.07);
+  --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 24px 60px rgba(0,0,0,.55);
+  color-scheme: dark;
+}
+/* Aura: flat grounds, tone steps instead of borders, ink text, pills. The highlight stays the slate accent. */
+:root[data-app-theme="aura"] {
+  --bg: var(--aura-bg); --side: var(--aura-bg); --panel: var(--aura-surface); --raised: var(--aura-tile); --hover: var(--aura-tile); --sunk: var(--aura-sunk);
+  --line: transparent; --line-2: var(--aura-line);
+  --t1: var(--aura-ink); --t2: var(--aura-ink);
+  --t3: color-mix(in srgb, var(--aura-ink) 72%, var(--aura-surface)); --t4: color-mix(in srgb, var(--aura-ink) 58%, var(--aura-surface));
+  --canvas: var(--aura-sunk); --canvas-dot: var(--aura-dot-ghost);
+  --shadow: none;
+  --font-ui: 'Helvetica Neue', Helvetica, 'Arimo', Arial, sans-serif;
+  --label-case: none; --label-track: 0; --label-size: 12px; --label-weight: 700;
+  --title-weight: 700; --title-track: -.03em;
+  --r-ctl: 14px; --r-card: 18px; --r-panel: 24px; --r-btn: 999px;
+  --border-w: 0px;
+  color-scheme: light;
+}
+:root[data-app-theme="aura"][data-aura-theme="ash"], :root[data-app-theme="aura"][data-aura-theme="slate"],
+:root[data-app-theme="aura"][data-aura-theme="olive"], :root[data-app-theme="aura"][data-aura-theme="umber"],
+:root[data-app-theme="aura"][data-aura-theme="moss"], :root[data-app-theme="aura"][data-aura-theme="cobalt"] {
+  --t3: color-mix(in srgb, var(--aura-ink) 80%, var(--aura-surface)); --t4: color-mix(in srgb, var(--aura-ink) 68%, var(--aura-surface));
+}
+
+/* ---------- Base ---------- */
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45 var(--font-ui); overflow: hidden; transition: background-color 240ms ease-out, color 240ms ease-out; }
+.app, .app * { box-sizing: border-box; }
+:where(.app) :where(button, input) { font: inherit; color: inherit; }
+:where(.app) :where(button) { cursor: pointer; }
+.app :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { body, .app * { transition: none !important; animation: none !important; } }
+.hint { color: var(--t4); font-size: var(--fs-xs); }
+.grow { flex: 1; }
+:root {
+  /* The design's sizes (LeftNav.dc.html 280 px, RightPanel.dc.html 300 px; collapsed strip 44 px as Jolt, A). */
+  --header-h: 44px; --status-h: 28px; --col-left-w: 280px; --col-right-w: 300px; --col-strip-w: 44px; --mark: 22px;
+  /* T6: the drawn open / closed triangles (right panel sections, the left Tags tree): half the base, and the length. */
+  --caret-half: 4px; --caret-len: 5px;
+}
+
+/* ---------- Window frame ---------- */
+.app { height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+/* The top row of the left sidebar (LeftNav: mark, "Distill", collapse button) and the head of the viewing area (TabBar). */
+.side-top { flex: none; height: var(--header-h); display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; color: var(--t1); min-width: 0; }
+.col.left.collapsed .side-top { padding: 0; justify-content: center; }
+.col.left.collapsed .side-top .brand, .col.left.collapsed .side-top .grow { display: none; }
+.view-top { flex: none; height: var(--header-h); display: flex; align-items: stretch; gap: 8px; padding: 0 12px 0 8px; border-bottom: var(--border-w) solid var(--line); background: var(--side); min-width: 0; }
+.view-top .pill { align-self: center; }
+.pill.online { color: var(--on-accent); background: var(--accent); }
+.brand { font-size: var(--fs-brand); display: flex; align-items: center; gap: 8px; font-weight: var(--title-weight); letter-spacing: var(--title-track); color: var(--t1); }
+.brand svg { width: var(--mark); height: var(--mark); flex: none; }
+.tabs { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
+.ctl { border: var(--border-w) solid var(--line-2); background: var(--raised); border-radius: var(--r-btn); padding: 4px 10px; color: var(--t2); }
+.ctl:hover:not(:disabled) { background: var(--hover); }
+.ctl:disabled { color: var(--t4); cursor: default; }
+.ctl.icon { padding: 4px 8px; }
+.pill { border-radius: var(--radius-pill); padding: 3px 10px; font-size: var(--fs-xs, 12px); color: var(--t3); background: var(--sunk); white-space: nowrap; }
+.cols { flex: 1; display: flex; min-height: 0; min-width: 0; }
+.col { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.col.left { flex: none; width: var(--col-left-w); background: var(--side); border-right: var(--border-w) solid var(--line); }
+.col.right { flex: none; width: var(--col-right-w); background: var(--side); border-left: var(--border-w) solid var(--line); }
+.col.collapsed { width: var(--col-strip-w); }
+.col.view { flex: 1; min-width: 0; background: var(--panel); }
+.col-top { display: flex; align-items: center; gap: 6px; padding: 8px; }
+.col.collapsed .col-body { display: none; }
+.col-body { flex: 1; overflow: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.col-foot { padding: 8px 12px; border-top: var(--border-w) solid var(--line); }
+.col.collapsed .col-foot { display: none; }
+.label { margin: 10px 0 2px; font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-track); text-transform: var(--label-case); color: var(--t3); }
+.empty-line { color: var(--t4); font-size: var(--fs-xs, 12px); }
+.section { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 8px 0; border-bottom: var(--border-w) solid var(--line); color: var(--t2); }
+.empty-view { margin: auto; color: var(--t4); }
+.status { flex: none; height: var(--status-h); display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: var(--border-w) solid var(--line); background: var(--side); color: var(--t3); font-size: var(--fs-xs, 12px); }
+.dialog { position: fixed; left: 12px; bottom: 40px; width: 260px; padding: 12px; border-radius: var(--r-panel); background: var(--raised); border: var(--border-w) solid var(--line-2); box-shadow: var(--shadow); z-index: 60; display: flex; flex-direction: column; gap: 8px; }
+.dialog .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.ctl[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* T3 minimal library rows (T4 replaces them). Tokens only. */
+.library { margin: 4px 0 8px; }
+.library-name { margin: 4px 0 2px; font-size: var(--fs-sm); font-weight: var(--title-weight); color: var(--t2); }
+.note-rows { list-style: none; margin: 0; padding: 0; }
+.note-row { padding: 2px 6px; font-size: var(--fs-sm); color: var(--t2); border-radius: var(--radius-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-row:hover { background: var(--sunk); }
