@@ -3,6 +3,7 @@
 import type { z } from "zod";
 import {
   CLIENT_HEADER,
+  PC_HEADER,
   STALE_STATUS,
   changeEvent,
   conflictResponse,
@@ -26,6 +27,8 @@ export function createSharedStore(deps: {
   credentials: { get(): Promise<string | null> };
   fetch?: typeof fetch;
   now?: () => Date;
+  /** T8: this PC's device name, sent on every request as X-Distill-PC (A). */
+  pcName?: string;
 }): Store {
   const root = deps.library.root.split("/").filter(Boolean).join("/");
   const doFetch = deps.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
@@ -60,6 +63,7 @@ export function createSharedStore(deps: {
     const headers = new Headers(init.headers);
     if (token) headers.set("Authorization", `Bearer ${token}`);
     headers.set(CLIENT_HEADER, clientId);
+    if (deps.pcName) headers.set(PC_HEADER, deps.pcName);
     let res: Response;
     try {
       res = await doFetch(deps.baseUrl + path, { ...init, headers, signal });
@@ -112,7 +116,8 @@ export function createSharedStore(deps: {
       if (!res.ok) fail(res);
       const rev = (res.headers.get("etag") ?? "").replace(/^W\//, "").replace(/"/g, "");
       if (!rev) throw new StoreError("invalid", "no ETag from host"); // a later write would send If-Match: ""
-      return { bytes: new Uint8Array(await res.arrayBuffer()), rev };
+      const pc = res.headers.get(PC_HEADER);
+      return { bytes: new Uint8Array(await res.arrayBuffer()), rev, ...(pc ? { pc } : {}) };
     },
     async create(path, bytes) {
       const p = writable(path);
@@ -121,9 +126,15 @@ export function createSharedStore(deps: {
       return { rev: (await parse(res, putResponse)).rev };
     },
     async write(path, bytes, opts) {
+      // T8: no write without a revision (If-Match), refused before any request.
+      const baseRev = (opts as { baseRev?: unknown } | undefined)?.baseRev;
+      if (typeof baseRev !== "string" || baseRev === "") throw new StoreError("invalid", "no revision for this write");
       const p = writable(path);
-      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-Match": opts.baseRev }, body: toBody(bytes) });
-      if (res.status === STALE_STATUS) return { ok: false, conflict: true, serverRev: (await parse(res, conflictResponse)).rev };
+      const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-Match": baseRev }, body: toBody(bytes) });
+      if (res.status === STALE_STATUS) {
+        const c = await parse(res, conflictResponse);
+        return { ok: false, conflict: true, serverRev: c.rev, ...(c.pc ? { pc: c.pc } : {}) };
+      }
       if (!res.ok) fail(res);
       return { ok: true, rev: (await parse(res, putResponse)).rev };
     },
@@ -218,7 +229,7 @@ export function createSharedStore(deps: {
         if (r.data.client === clientId) return;
         const rel = toRel(r.data.path);
         if (!rel || isHiddenPath(rel)) return;
-        cb({ type: r.data.type, path: rel });
+        cb({ type: r.data.type, path: rel, ...(r.data.rev ? { rev: r.data.rev } : {}), ...(r.data.pc ? { pc: r.data.pc } : {}) });
       };
       const loop = async () => {
         while (!closed) {

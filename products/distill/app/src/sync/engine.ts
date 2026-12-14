@@ -1,0 +1,652 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// T8: the main process's sync layer for Shared libraries (test/T8-CONTRACT.md "Main process: the sync layer"): the per-PC
+// Shared cache (<userData>/cache/), the durable offline queue (<userData>/queue/) and its drain in order, 409 -> conflict
+// (never an overwrite), the three resolutions, and the snapshot the page shows. It reaches the host only through each
+// library's Shared `Store` (src/store/shared.ts, the one place that writes with If-Match), never with a fetch of its own.
+import { dirname, join } from "node:path";
+import { normPath } from "../store/paths";
+import { StoreError, type Entry, type Store, type WatchEvent, type Watcher, type WriteResult } from "../store/types";
+import { copyPathFor, trashPathFor } from "./names";
+import { createQueue, type WriteQueue } from "./queue";
+import type { ConflictInfo, ConflictRequest, ConflictResolution, QueuedWrite, ResolveResult, SyncSnapshot, SyncStateName } from "./types";
+
+type Fs = typeof import("node:fs");
+export interface SharedLibrary { id: string; name: string; root: string }
+export interface DrainStep { phase: "before-send" | "after-accept"; index: number; path: string }
+
+export interface SyncDeps {
+  fs: Fs;
+  settingsDir: string;
+  /** False when there is no Netting host at all: every Shared library is "no-host" and nothing runs. */
+  hasHost: boolean;
+  pcName: string;
+  intervalMs: number;
+  /** The Shared libraries now (libraries.json is read on every call). */
+  libraries(): Promise<SharedLibrary[]>;
+  /** The raw Shared store of a library (the adapter). */
+  storeOf(id: string): Promise<Store>;
+  /** Test hook: awaited at each drain step and never caught (a throw or a promise that never settles is a crash). */
+  onDrainStep?(step: DrainStep): void | Promise<void>;
+  now?: () => Date;
+}
+
+interface CacheIndex {
+  version: 1;
+  files: Record<string, { rev: string; pc?: string }>;
+  /** The text at the revision this PC last read or wrote (the base of a conflict). */
+  bases: Record<string, { rev: string; text: string }>;
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const isOffline = (e: unknown) => e instanceof StoreError && e.code === "offline";
+const keyOf = (library: string, path: string) => `${library}\n${path}`;
+const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+const isNote = (p: string) => /\.md$/i.test(p) && !p.split("/").some((s) => /\.assets$/i.test(s));
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+export interface SyncEngine {
+  /** The store the IPC uses for a Shared library: reads from the cache offline, writes queued offline, 409 -> conflict. */
+  wrap(lib: SharedLibrary, store: Store): Store;
+  snapshot(): SyncSnapshot;
+  subscribe(cb: (s: SyncSnapshot) => void): () => void;
+  /** The cached notes of a Shared library (its view while the host is offline). */
+  cachedNotes(libraryId: string): string[];
+  /** The page listed the libraries: fill the caches that were not filled since the host came back. */
+  noteListed(lib: SharedLibrary, online: boolean): void;
+  conflict(library: string, path: string): Promise<ConflictRequest | null>;
+  resolve(library: string, path: string, r: ConflictResolution): Promise<ResolveResult>;
+  close(): void;
+}
+
+export function createSyncEngine(deps: SyncDeps): SyncEngine {
+  const { fs } = deps;
+  const now = deps.now ?? (() => new Date());
+  const cacheDir = join(deps.settingsDir, "cache");
+  const queue: WriteQueue = createQueue({ fs, dir: join(deps.settingsDir, "queue"), now });
+  let closed = false;
+  /** null until the first probe answered. */
+  let online: boolean | null = null;
+  let draining = false;
+  let drainAgain = false;
+  let hasShared = false;
+  let steps = 0;
+  let queuedCount = 0;
+  const conflicts = new Map<string, ConflictInfo>();
+  /** host path -> the revision a drain's accepted write replaced and the one it made (a provisional revision stays good). */
+  const aliases = new Map<string, { from: string; to: string }>();
+  const indexes = new Map<string, CacheIndex>();
+  const feeds = new Map<string, { root: string; w: Watcher }>();
+  const filled = new Set<string>();
+  const filling = new Map<string, Promise<void>>();
+  const subs = new Set<(s: SyncSnapshot) => void>();
+  let last = "";
+
+  // ---- the cache on disk -----------------------------------------------------------------------------------------
+  const safeId = (id: string) => encodeURIComponent(id);
+  const indexFile = (lib: string) => join(cacheDir, `${safeId(lib)}.json`);
+  const fileOf = (lib: string, rel: string) => join(cacheDir, safeId(lib), ...normPath(rel).split("/"));
+  const atomicWrite = (file: string, data: Uint8Array | string) => {
+    fs.mkdirSync(dirname(file), { recursive: true });
+    const tmp = `${file}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+    fs.writeFileSync(tmp, data);
+    fs.renameSync(tmp, file);
+  };
+  const index = (lib: string): CacheIndex => {
+    let ix = indexes.get(lib);
+    if (ix) return ix;
+    try {
+      const raw = JSON.parse(fs.readFileSync(indexFile(lib), "utf8")) as CacheIndex;
+      if (raw && raw.version === 1 && typeof raw.files === "object" && typeof raw.bases === "object") ix = raw;
+    } catch {
+      /* none yet, or damaged: start empty (the cache is refilled from the host) */
+    }
+    ix ??= { version: 1, files: {}, bases: {} };
+    indexes.set(lib, ix);
+    return ix;
+  };
+  const saveIndex = (lib: string) => {
+    try {
+      atomicWrite(indexFile(lib), JSON.stringify(index(lib)));
+    } catch {
+      /* a full disk: the cache is a cache */
+    }
+  };
+  const cachePut = (lib: string, rel: string, bytes: Uint8Array, rev: string, pc?: string) => {
+    try {
+      atomicWrite(fileOf(lib, rel), bytes);
+      index(lib).files[rel] = { rev, ...(pc ? { pc } : {}) };
+      saveIndex(lib);
+    } catch {
+      /* not cacheable (a bad path): reads still go to the host */
+    }
+  };
+  const cacheGet = (lib: string, rel: string): { bytes: Uint8Array; rev: string; pc?: string } | null => {
+    const meta = index(lib).files[rel];
+    if (!meta) return null;
+    try {
+      return { bytes: new Uint8Array(fs.readFileSync(fileOf(lib, rel))), rev: meta.rev, ...(meta.pc ? { pc: meta.pc } : {}) };
+    } catch {
+      return null;
+    }
+  };
+  const cacheDrop = (lib: string, rel: string) => {
+    delete index(lib).files[rel];
+    try {
+      fs.unlinkSync(fileOf(lib, rel));
+    } catch {
+      /* gone */
+    }
+    saveIndex(lib);
+  };
+  const setBase = (lib: string, rel: string, rev: string, text: string) => {
+    index(lib).bases[rel] = { rev, text };
+    saveIndex(lib);
+  };
+
+  // ---- state -------------------------------------------------------------------------------------------------------
+  const stateName = (): SyncStateName => {
+    if (!deps.hasHost || !hasShared) return "no-host";
+    if (online === false) return "offline";
+    if (conflicts.size) return "conflict";
+    if (draining || online === null) return "syncing";
+    return "online";
+  };
+  const snapshot = (): SyncSnapshot => ({ state: stateName(), queued: queuedCount, conflicts: [...conflicts.values()].map((c) => ({ ...c })) });
+  const emit = () => {
+    if (closed) return;
+    const s = snapshot();
+    const j = JSON.stringify(s);
+    if (j === last) return;
+    last = j;
+    for (const cb of [...subs]) cb(snapshot());
+  };
+  const recount = async () => {
+    const list = await queue.list();
+    queuedCount = list.filter((w) => !heldBy(w)).length;
+    emit();
+  };
+  const setOnline = (v: boolean) => {
+    if (online === v) return;
+    online = v;
+    if (!v) filled.clear();
+    emit();
+    if (v) void drain();
+  };
+
+  // ---- libraries and host paths ----------------------------------------------------------------------------------
+  let libs: SharedLibrary[] = [];
+  const refreshLibs = async () => {
+    libs = await deps.libraries();
+    hasShared = libs.length > 0;
+    return libs;
+  };
+  const hostPath = (lib: SharedLibrary, rel: string) => `${lib.root.split("/").filter(Boolean).join("/")}/${rel}`;
+  const fromHost = (path: string): { lib: SharedLibrary; rel: string } | null => {
+    for (const lib of libs) {
+      const root = lib.root.split("/").filter(Boolean).join("/");
+      if (path.startsWith(root + "/")) return { lib, rel: path.slice(root.length + 1) };
+    }
+    return null;
+  };
+  const heldBy = (w: QueuedWrite): ConflictInfo | null => {
+    const at = fromHost(w.path);
+    return at ? (conflicts.get(keyOf(at.lib.id, at.rel)) ?? null) : null;
+  };
+  const recordConflict = (lib: SharedLibrary, rel: string, mineRev: string, theirsRev: string, theirsPC?: string) => {
+    const k = keyOf(lib.id, rel);
+    const old = conflicts.get(k);
+    conflicts.set(k, { library: lib.id, path: rel, mineRev: old?.mineRev ?? mineRev, theirsRev, theirsPC: theirsPC ?? index(lib.id).files[rel]?.pc ?? "unknown", detectedAt: old?.detectedAt ?? now().toISOString() });
+  };
+
+  // ---- filling the cache -----------------------------------------------------------------------------------------
+  const walk = async (store: Store): Promise<Entry[]> => {
+    const out: Entry[] = [];
+    const go = async (folder: string, depth: number) => {
+      if (depth > 32 || out.length > 5000) return;
+      for (const e of await store.list(folder)) {
+        if (e.unsupported) continue;
+        if (e.kind === "dir") {
+          if (!/\.assets$/i.test(e.name)) await go(e.path, depth + 1);
+        } else if (/\.md$/i.test(e.name)) out.push(e);
+      }
+    };
+    await go("", 0);
+    return out;
+  };
+  const fill = (lib: SharedLibrary): Promise<void> => {
+    const running = filling.get(lib.id);
+    if (running) return running;
+    const run = (async () => {
+      try {
+        const store = await deps.storeOf(lib.id);
+        const entries = await walk(store);
+        const ix = index(lib.id);
+        const seen = new Set(entries.map((e) => e.path));
+        for (const e of entries) {
+          if (closed) return;
+          if (e.rev && ix.files[e.path]?.rev === e.rev && cacheGet(lib.id, e.path)) continue;
+          try {
+            const r = await store.read(e.path);
+            cachePut(lib.id, e.path, r.bytes, r.rev, r.pc);
+          } catch (err) {
+            if (isOffline(err)) throw err;
+          }
+        }
+        const queuedPaths = new Set((await queue.list()).map((w) => w.path));
+        for (const rel of Object.keys(ix.files)) if (isNote(rel) && !seen.has(rel) && !queuedPaths.has(hostPath(lib, rel))) cacheDrop(lib.id, rel);
+        filled.add(lib.id);
+      } catch (err) {
+        if (isOffline(err)) setOnline(false);
+      } finally {
+        filling.delete(lib.id);
+      }
+    })();
+    filling.set(lib.id, run);
+    return run;
+  };
+  /** The cache's own change feed per library (independent of the page's): another PC's edit reaches the cache. */
+  const ensureFeeds = async () => {
+    for (const lib of libs) {
+      const f = feeds.get(lib.id);
+      if (f && f.root === lib.root) continue;
+      f?.w.close();
+      const store = await deps.storeOf(lib.id);
+      if (closed) return;
+      const w = store.watch((e) => void onFeed(lib, e));
+      feeds.set(lib.id, { root: lib.root, w });
+    }
+    for (const [id, f] of feeds) if (!libs.some((l) => l.id === id)) {
+      f.w.close();
+      feeds.delete(id);
+    }
+  };
+  const onFeed = async (lib: SharedLibrary, e: WatchEvent) => {
+    if (closed) return;
+    if (e.type === "delete") {
+      if (!(await queue.get(hostPath(lib, e.path)))) cacheDrop(lib.id, e.path);
+      return;
+    }
+    if (!isNote(e.path) && !index(lib.id).files[e.path]) return;
+    if (e.rev && index(lib.id).files[e.path]?.rev === e.rev) return;
+    try {
+      const store = await deps.storeOf(lib.id);
+      const r = await store.read(e.path);
+      if (closed) return;
+      cachePut(lib.id, e.path, r.bytes, r.rev, r.pc ?? e.pc);
+    } catch (err) {
+      if (isOffline(err)) setOnline(false);
+    }
+  };
+
+  // ---- the drain ---------------------------------------------------------------------------------------------------
+  const drain = async (): Promise<void> => {
+    if (closed || online !== true) return;
+    if (draining) {
+      drainAgain = true;
+      return;
+    }
+    draining = true;
+    drainAgain = false;
+    try {
+      await refreshLibs();
+      for (const w of await queue.list()) {
+        if (closed || online !== true) break;
+        if (heldBy(w)) continue;
+        const at = fromHost(w.path);
+        if (!at) continue;
+        emit();
+        const index = ++steps;
+        await deps.onDrainStep?.({ phase: "before-send", index, path: w.path });
+        await queue.bumpAttempts(w.id);
+        const store = await deps.storeOf(at.lib.id);
+        let r: WriteResult;
+        try {
+          r = await store.write(at.rel, enc.encode(w.body), { baseRev: w.baseRev });
+        } catch (err) {
+          if (isOffline(err)) {
+            setOnline(false);
+            break;
+          }
+          continue; // (A) refused for another reason (the note is gone on the host): it stays queued
+        }
+        if (r.ok) {
+          cachePut(at.lib.id, at.rel, enc.encode(w.body), r.rev, deps.pcName);
+          setBase(at.lib.id, at.rel, r.rev, w.body);
+          aliases.set(w.path, { from: w.baseRev, to: r.rev });
+          await deps.onDrainStep?.({ phase: "after-accept", index, path: w.path });
+          await queue.remove(w.id);
+        } else {
+          // Its own earlier accepted send (a crash between accept and removal) is recognised by content (A).
+          let current: { bytes: Uint8Array; rev: string; pc?: string } | null = null;
+          try {
+            current = await store.read(at.rel);
+          } catch (err) {
+            if (isOffline(err)) {
+              setOnline(false);
+              break;
+            }
+          }
+          if (current && sameBytes(current.bytes, enc.encode(w.body))) {
+            cachePut(at.lib.id, at.rel, current.bytes, current.rev, current.pc);
+            setBase(at.lib.id, at.rel, current.rev, w.body);
+            aliases.set(w.path, { from: w.baseRev, to: current.rev });
+            await queue.remove(w.id);
+          } else {
+            if (current) cachePut(at.lib.id, at.rel, current.bytes, current.rev, current.pc);
+            recordConflict(at.lib, at.rel, w.baseRev, current?.rev ?? r.serverRev, current?.pc ?? r.pc);
+          }
+        }
+        await recount();
+      }
+    } finally {
+      draining = false;
+      await recount().catch(() => undefined);
+      emit();
+      if (drainAgain && !closed) void drain();
+    }
+  };
+
+  // ---- the probe ---------------------------------------------------------------------------------------------------
+  let probing = false;
+  const tick = async () => {
+    if (closed || probing) return;
+    probing = true;
+    try {
+      await refreshLibs();
+      if (!hasShared) return emit();
+      await ensureFeeds();
+      const store = await deps.storeOf(libs[0].id);
+      const status = await store.status();
+      setOnline(status === "online");
+      if (online) {
+        for (const lib of libs) if (!filled.has(lib.id)) void fill(lib);
+        void drain();
+      }
+      await recount();
+    } catch {
+      /* the next tick tries again */
+    } finally {
+      probing = false;
+    }
+  };
+  const timer = deps.hasHost ? setInterval(() => void tick(), deps.intervalMs) : undefined;
+  if (deps.hasHost) void tick();
+  else void refreshLibs().then(emit, () => undefined);
+  void recount().catch(() => undefined);
+
+  /** A successful call to the host: online, and the queue goes at once. */
+  const reached = () => {
+    if (online !== true) setOnline(true);
+  };
+  const failed = (err: unknown) => {
+    if (isOffline(err)) setOnline(false);
+  };
+
+  // ---- the store the IPC sees ----------------------------------------------------------------------------------------
+  const wrap = (lib: SharedLibrary, store: Store): Store => {
+    const pass = <T>(fn: () => Promise<T>, refill = true): Promise<T> =>
+      fn().then(
+        (v) => {
+          reached();
+          if (refill) {
+            filled.delete(lib.id);
+            void fill(lib);
+          }
+          return v;
+        },
+        (err) => {
+          failed(err);
+          throw err;
+        },
+      );
+    const facade: Store = {
+      ...store,
+      async list(folder, opts) {
+        try {
+          const v = await store.list(folder, opts);
+          reached();
+          return v;
+        } catch (err) {
+          if (!isOffline(err)) throw err;
+          failed(err);
+          return listCache(lib.id, normPath(folder, true));
+        }
+      },
+      async read(path) {
+        const rel = normPath(path);
+        const q = await queue.get(hostPath(lib, rel));
+        if (q) return { bytes: enc.encode(q.body), rev: q.baseRev };
+        try {
+          const r = await store.read(rel);
+          reached();
+          cachePut(lib.id, rel, r.bytes, r.rev, r.pc);
+          if (isNote(rel)) setBase(lib.id, rel, r.rev, dec.decode(r.bytes));
+          return r;
+        } catch (err) {
+          if (!isOffline(err)) throw err;
+          failed(err);
+          const c = cacheGet(lib.id, rel);
+          if (!c) throw err;
+          return c;
+        }
+      },
+      async write(path, bytes, opts) {
+        const baseIn = (opts as { baseRev?: unknown } | undefined)?.baseRev;
+        if (typeof baseIn !== "string" || baseIn === "") throw new StoreError("invalid", "no revision for this write");
+        const rel = normPath(path);
+        const hp = hostPath(lib, rel);
+        const body = dec.decode(bytes);
+        const open = conflicts.get(keyOf(lib.id, rel));
+        if (open) {
+          // Held by an open conflict: this PC's text is its `mine`, kept durably; nothing goes to the host.
+          await queue.add({ path: hp, baseRev: baseIn, body });
+          return { ok: false, conflict: true, serverRev: open.theirsRev };
+        }
+        const queued = await queue.get(hp);
+        if (queued) {
+          await queue.add({ path: hp, baseRev: queued.baseRev, body });
+          await recount();
+          void drain();
+          return { ok: true, rev: queued.baseRev };
+        }
+        const alias = aliases.get(hp);
+        const baseRev = alias && alias.from === baseIn && index(lib.id).files[rel]?.rev === alias.to ? alias.to : baseIn;
+        let r: WriteResult;
+        try {
+          r = await store.write(rel, bytes, { baseRev });
+        } catch (err) {
+          if (!isOffline(err)) throw err;
+          failed(err);
+          // Offline: on disk (fsynced) before the reply; the reply's revision is the note's base (provisional, A).
+          await queue.add({ path: hp, baseRev, body });
+          await recount();
+          return { ok: true, rev: baseRev };
+        }
+        reached();
+        if (r.ok) {
+          cachePut(lib.id, rel, bytes, r.rev, deps.pcName);
+          setBase(lib.id, rel, r.rev, body);
+          aliases.delete(hp);
+          return r;
+        }
+        await queue.add({ path: hp, baseRev, body });
+        let theirsPC = r.pc;
+        try {
+          const cur = await store.read(rel);
+          if (cur.rev === r.serverRev) {
+            cachePut(lib.id, rel, cur.bytes, cur.rev, cur.pc);
+            theirsPC ??= cur.pc;
+          }
+        } catch {
+          /* the conflict stands with what the 409 said */
+        }
+        recordConflict(lib, rel, baseRev, r.serverRev, theirsPC);
+        await recount();
+        return { ok: false, conflict: true, serverRev: r.serverRev };
+      },
+      create: (path, bytes) => pass(() => store.create(path, bytes)),
+      mkdir: (path) => pass(() => store.mkdir(path), false),
+      move: (path, to) => pass(() => store.move(path, to)),
+      rename: (path, newName) => pass(() => store.rename(path, newName)),
+      delete: (path) => pass(() => store.delete(path)),
+      restore: (trashPath) => pass(() => store.restore(trashPath)),
+      listTrash: () => pass(() => store.listTrash(), false),
+      purge: (trashPath) => pass(() => store.purge(trashPath), false),
+      status: () => store.status(),
+      watch: (cb) => store.watch(cb),
+      close: () => store.close(),
+    };
+    return facade;
+  };
+  const listCache = (libId: string, folder: string): Entry[] => {
+    const pre = folder ? folder + "/" : "";
+    const seen = new Map<string, Entry>();
+    for (const [rel, meta] of Object.entries(index(libId).files)) {
+      if (!rel.startsWith(pre)) continue;
+      const rest = rel.slice(pre.length);
+      const name = rest.split("/")[0];
+      if (rest.includes("/")) seen.set(name, { name, path: pre + name, kind: "dir" });
+      else seen.set(name, { name, path: rel, kind: "file", rev: meta.rev });
+    }
+    return [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  };
+
+  // ---- conflicts and their resolution ----------------------------------------------------------------------------
+  const libOf = async (id: string): Promise<SharedLibrary> => {
+    const lib = (await refreshLibs()).find((l) => l.id === id);
+    if (!lib) throw new StoreError("not-found", `library ${id}`);
+    return lib;
+  };
+  const conflictRequest = async (library: string, path: string): Promise<ConflictRequest | null> => {
+    const c = conflicts.get(keyOf(library, path));
+    if (!c) return null;
+    const lib = await libOf(library);
+    const store = await deps.storeOf(lib.id);
+    const entry = await queue.get(hostPath(lib, path));
+    if (!entry) return null;
+    let theirs: { bytes: Uint8Array; rev: string; pc?: string } | null = null;
+    try {
+      theirs = await store.read(path);
+      reached();
+      cachePut(lib.id, path, theirs.bytes, theirs.rev, theirs.pc);
+      if (theirs.rev !== c.theirsRev) recordConflict(lib, path, c.mineRev, theirs.rev, theirs.pc);
+    } catch (err) {
+      failed(err);
+      theirs = cacheGet(lib.id, path);
+    }
+    const info = conflicts.get(keyOf(library, path))!;
+    const b = index(lib.id).bases[path];
+    const base = b && b.rev === info.mineRev ? b.text : null;
+    let taken: string[] = [];
+    try {
+      taken = (await store.list(dirOf(path))).map((e) => e.path);
+    } catch {
+      taken = listCache(lib.id, dirOf(path)).map((e) => e.path);
+    }
+    emit();
+    return {
+      library,
+      libraryName: lib.name,
+      path,
+      mine: entry.body,
+      theirs: theirs ? dec.decode(theirs.bytes) : "",
+      base,
+      baseRev: info.mineRev,
+      theirsRev: info.theirsRev,
+      theirsPC: info.theirsPC,
+      thisPC: deps.pcName,
+      suggestedCopyPath: copyPathFor(path, deps.pcName, now(), taken),
+    };
+  };
+  const settle = async (lib: SharedLibrary, path: string, entry: QueuedWrite) => {
+    conflicts.delete(keyOf(lib.id, path));
+    await queue.remove(entry.id);
+    aliases.delete(entry.path);
+    await recount();
+    emit();
+  };
+  const resolve = async (library: string, path: string, r: ConflictResolution): Promise<ResolveResult> => {
+    const c = conflicts.get(keyOf(library, path));
+    if (!c) throw new StoreError("not-found", path);
+    const lib = await libOf(library);
+    const store = await deps.storeOf(lib.id);
+    const entry = await queue.get(hostPath(lib, path));
+    if (!entry) throw new StoreError("not-found", path);
+    const stale = (serverRev: string, pc?: string): ResolveResult => {
+      recordConflict(lib, path, c.mineRev, serverRev, pc);
+      emit();
+      return { ok: false, conflict: true, serverRev };
+    };
+    try {
+      if (r.choice === "copy") {
+        const copy = normPath(r.copyPath);
+        const made = await store.create(copy, enc.encode(entry.body));
+        cachePut(lib.id, copy, enc.encode(entry.body), made.rev, deps.pcName);
+        // The host's version of the note stays; this PC's cache (and tab) for the note become theirs.
+        const cur = await store.read(path);
+        cachePut(lib.id, path, cur.bytes, cur.rev, cur.pc);
+        setBase(lib.id, path, cur.rev, dec.decode(cur.bytes));
+        await settle(lib, path, entry);
+        return { ok: true, rev: cur.rev, copyPath: copy };
+      }
+      if (r.choice === "merge") {
+        const bytes = enc.encode(r.text);
+        const w = await store.write(path, bytes, { baseRev: c.theirsRev });
+        if (!w.ok) return stale(w.serverRev, w.pc);
+        cachePut(lib.id, path, bytes, w.rev, deps.pcName);
+        setBase(lib.id, path, w.rev, r.text);
+        await settle(lib, path, entry);
+        return { ok: true, rev: w.rev };
+      }
+      // Overwrite: the host's current version goes to the trash first (a crash between the two loses nothing).
+      const cur = await store.read(path);
+      const taken: string[] = [];
+      for (let n = 0; ; n++) {
+        const t = trashPathFor(path, now(), taken);
+        try {
+          await store.create(t, cur.bytes);
+          break;
+        } catch (err) {
+          if (!(err instanceof StoreError && err.code === "exists") || n > 50) throw err;
+          taken.push(t);
+        }
+      }
+      const bytes = enc.encode(entry.body);
+      const w = await store.write(path, bytes, { baseRev: cur.rev });
+      if (!w.ok) return stale(w.serverRev, w.pc);
+      cachePut(lib.id, path, bytes, w.rev, deps.pcName);
+      setBase(lib.id, path, w.rev, entry.body);
+      await settle(lib, path, entry);
+      return { ok: true, rev: w.rev };
+    } catch (err) {
+      failed(err);
+      throw err;
+    }
+  };
+
+  return {
+    wrap,
+    snapshot,
+    subscribe(cb) {
+      subs.add(cb);
+      return () => void subs.delete(cb);
+    },
+    cachedNotes: (libraryId) => Object.keys(index(libraryId).files).filter(isNote).sort(),
+    noteListed(lib, isOnline) {
+      if (isOnline) {
+        reached();
+        if (!filled.has(lib.id)) void fill(lib);
+      }
+    },
+    conflict: conflictRequest,
+    resolve,
+    close() {
+      closed = true;
+      if (timer) clearInterval(timer);
+      for (const f of feeds.values()) f.w.close();
+      feeds.clear();
+      subs.clear();
+    },
+  };
+}
