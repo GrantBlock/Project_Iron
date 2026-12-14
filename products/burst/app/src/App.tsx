@@ -10,6 +10,8 @@ import { addDays, addMonths, dayLabel, localOf, mondayOf, monthLabel, weekLabel 
 import { WeekView } from "./views/WeekView";
 import { DayView } from "./views/DayView";
 import { MonthView } from "./views/MonthView";
+import { RunDetail } from "./views/RunDetail";
+import type { Client } from "./data/client";
 
 /** B05: Today / ‹ › for the view: Day moves a day, Week a week, Month a month. */
 function move(s: ShellState, step: -1 | 0 | 1): Partial<ShellState> {
@@ -57,7 +59,13 @@ function Switch<T extends string>(props: { label: string; items: { id: T; label:
   );
 }
 
-export function App({ store }: { store: Store }) {
+/** The data client, filled in once the Netting origin is known (B07 run detail calls it). */
+export type ClientRef = { current: Client | null };
+
+// One stable empty ref (a new object per render would re-run the run detail's log effect on every render).
+const NO_CLIENT: ClientRef = { current: null };
+
+export function App({ store, client = NO_CLIENT }: { store: Store; client?: ClientRef }) {
   const s = useSyncExternalStore(store.subscribe, store.get);
   const { left, right } = s.columns;
   return (
@@ -100,7 +108,7 @@ export function App({ store }: { store: Store }) {
           </div>
           <div className="col-body">
             <div className="label">Run detail</div>
-            <p className="empty-line">Select a run on the planner to see when it runs and what it produced.</p>
+            <RunDetail s={s} client={client} />
           </div>
         </aside>
       </div>

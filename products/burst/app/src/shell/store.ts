@@ -108,6 +108,10 @@ export const weekBlocks = (s: ShellState): Block[] => blocksOf(s, weekDates(s.we
 /** B05: the Day view's blocks: the day's own blocks plus the continuation of blocks crossing in from earlier days. */
 export const dayBlocks = (s: ShellState): Block[] => blocksOf(s, [s.date]);
 
+/** B05 + B07: the blocks of the current view (Day, Week or Month), so the run detail panel finds the selected run in any view. */
+export const viewBlocks = (s: ShellState): Block[] =>
+  s.view === "day" ? dayBlocks(s) : s.view === "month" ? blocksOf(s, monthGrid(s.date), { layout: false }) : weekBlocks(s);
+
 /** B05: switching view keeps one anchor: Day/Month from Week take `now`'s date when in the shown week (A), else its Monday. */
 export function viewPatch(s: ShellState, view: View): Partial<ShellState> {
   if (view === s.view) return {};

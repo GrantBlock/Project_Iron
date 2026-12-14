@@ -9,7 +9,7 @@ import "@design-system/tokens/typography.css";
 import "@design-system/tokens/spacing.css";
 import "@design-system/tokens/effects.css";
 import "./shell/shell.css";
-import { App } from "./App";
+import { App, type ClientRef } from "./App";
 import { createStore, defaultState, installHook } from "./shell/store";
 import { applyTheme, systemLook } from "./shell/theme";
 import { applyStart, parseStart } from "./shell/url";
@@ -25,9 +25,13 @@ const store = createStore(applyStart(initial, start));
 installHook(store);
 // The clock ticks every 30 s unless ?now= pinned it (now-line, planned vs missed).
 if (!store.get().nowPinned) setInterval(() => store.set({ now: new Date().toISOString() }), 30_000);
-void resolveConfig(pageSources()).then((cfg) => startSync(store, cfg ? createClient(cfg) : null));
+const client: ClientRef = { current: null };
+void resolveConfig(pageSources()).then((cfg) => {
+  client.current = cfg ? createClient(cfg) : null;
+  startSync(store, client.current);
+});
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App store={store} />
+    <App store={store} client={client} />
   </React.StrictMode>,
 );

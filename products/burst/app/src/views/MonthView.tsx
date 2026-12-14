@@ -22,6 +22,8 @@ export function MonthView({ s, store }: { s: ShellState; store: Store }) {
   const month = s.date.slice(0, 7);
   const today = localOf(Date.parse(s.now)).date;
   const open = (date: string) => store.set({ ...viewPatch({ ...s, date }, "day"), date });
+  // Clicking a block opens the Day of its date with the block selected, so the run detail panel (B07) shows it.
+  const select = (date: string, id: string) => store.set({ ...viewPatch({ ...s, date }, "day"), date, selectedRunId: id });
   const key = (date: string) => (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -59,7 +61,8 @@ export function MonthView({ s, store }: { s: ShellState; store: Store }) {
                 const name = agents.get(b.agentId)?.name ?? b.agentId;
                 return (
                   <span key={b.id} className="month-block" data-testid="block" data-run-id={b.id} data-status={b.status} data-agent={b.agentId}
-                    style={{ ["--agent" as string]: agents.get(b.agentId)?.colour ?? "var(--t3)" }} title={`${name}, ${STATUS_WORD[b.status] ?? b.status}, ${clockLabel(b.minute)}`}>
+                    style={{ ["--agent" as string]: agents.get(b.agentId)?.colour ?? "var(--t3)" }} title={`${name}, ${STATUS_WORD[b.status] ?? b.status}, ${clockLabel(b.minute)}`}
+                    onClick={(e) => { e.stopPropagation(); select(d, b.id); }}>
                     {clockLabel(b.minute)} {name}
                   </span>
                 );
