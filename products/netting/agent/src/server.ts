@@ -98,7 +98,35 @@ interface State { deviceId?: string; apps: Record<string, string> }
 class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const HOP = new Set(["host", "connection", "content-length", "authorization", "keep-alive", "transfer-encoding", "upgrade", "proxy-authorization", "te", "trailer"]);
+const HOP = new Set(["host", "connection", "content-length", "authorization", "keep-alive", "transfer-encoding", "upgrade", "proxy-authorization", "te", "trailer",
+  // r2 N3: browser context headers never reach core.
+  "cookie", "origin", "referer"]);
+
+/**
+ * r2 B1: a request path is accepted only when no decoding of it can change its meaning: no `.`/`..` segment, no
+ * backslash or NUL, no encoded slash, no empty segment except a trailing one, in any number of percent-decodings.
+ * Returns the fully decoded segments, or undefined to refuse (400).
+ */
+export function checkPath(rawPath: string): string[] | undefined {
+  if (!rawPath.startsWith("/")) return undefined;
+  const segs = rawPath.slice(1).split("/");
+  const out: string[] = [];
+  for (let i = 0; i < segs.length; i++) {
+    let seg = segs[i];
+    if (seg === "" && i !== segs.length - 1) return undefined;
+    for (let round = 0; round < 4; round++) {
+      if (seg === "." || seg === ".." || /[\\\0/]/.test(seg)) return undefined;
+      if (!seg.includes("%")) break;
+      let next: string;
+      try { next = decodeURIComponent(seg); } catch { return undefined; }
+      if (next === seg) break;
+      seg = next;
+      if (round === 3 && seg.includes("%")) return undefined;
+    }
+    out.push(seg);
+  }
+  return out;
+}
 
 export function createAgent(opts: AgentOptions): Agent {
   const log = opts.log ?? (() => {});
@@ -192,7 +220,26 @@ export function createAgent(opts: AgentOptions): Agent {
   });
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ code: "not_found", message: "Not found" }));
 
+  // r2 B2/B3/B1: decided before any route handler, body parser or auth.
+  let allowedHosts = new Set<string>();
+  app.addHook("onRequest", async (req, reply) => {
+    const host = req.headers.host;
+    if (typeof host !== "string" || !allowedHosts.has(host)) {
+      return reply.code(421).send({ code: "misdirected_request", message: "Host must be 127.0.0.1 or localhost on this port" });
+    }
+    if (req.headers.origin !== undefined) {
+      return reply.code(403).send({ code: "origin_refused", message: "Cross-origin requests are not allowed" });
+    }
+    if (req.method === "OPTIONS") {
+      return reply.code(405).send({ code: "method_not_allowed", message: "CORS preflight is not supported" });
+    }
+    const rawPath = req.url.split("?", 1)[0];
+    if (!checkPath(rawPath)) return reply.code(400).send({ code: "bad_path", message: "Path is not allowed" });
+  });
+
   const json = (req: FastifyRequest): Record<string, unknown> => {
+    const ct = req.headers["content-type"];
+    if (typeof ct !== "string" || !/^application\/json\s*(;|$)/i.test(ct)) throw new HttpError(415, "unsupported_media_type", "Content-Type must be application/json");
     const b = req.body;
     if (!Buffer.isBuffer(b) || b.length === 0) throw new HttpError(400, "bad_request", "JSON body required");
     try {
@@ -227,7 +274,7 @@ export function createAgent(opts: AgentOptions): Agent {
     if (typeof b.code !== "string" || !b.code || typeof b.name !== "string" || !b.name || (b.trustCa !== undefined && typeof b.trustCa !== "boolean")) {
       throw new HttpError(400, "bad_request", "code and name are required");
     }
-    if (enrolled) throw new HttpError(409, "already_enrolled", "This PC is already enrolled");
+    if (enrolled && !revoked) throw new HttpError(409, "already_enrolled", "This PC is already enrolled");
     let res: Response;
     try {
       res = await fetch(coreUrl + "/api/v1/devices/pair", {
@@ -241,10 +288,11 @@ export function createAgent(opts: AgentOptions): Agent {
     if (typeof out.deviceId !== "string" || typeof out.token !== "string") throw new HttpError(502, "core_error", "Unexpected pairing reply");
     await creds.set("device-token", out.token);
     state.deviceId = out.deviceId;
+    const wasRevoked = revoked;
     enrolled = true;
     revoked = false;
     save();
-    log("enrolled");
+    log(wasRevoked ? "re-enrolled after revoke" : "enrolled");
     if (b.trustCa === true) {
       try {
         const ca = await fetch(coreUrl + "/api/v1/ca");
@@ -252,7 +300,7 @@ export function createAgent(opts: AgentOptions): Agent {
         log("CA root trusted (consent given)");
       } catch { log("CA root could not be trusted"); }
     }
-    link.start();
+    link.restart();
     return reply.code(201).send({ deviceId: out.deviceId });
   });
 
@@ -326,6 +374,14 @@ export function createAgent(opts: AgentOptions): Agent {
     if (!enrolled) throw new HttpError(409, "not_enrolled", "Enrol this PC first");
     const token = await creds.get("device-token");
     if (!token) throw new HttpError(409, "not_enrolled", "Enrol this PC first");
+    // r2 B1: only /api/v1/<not agent>/... in a spelling that no decoding changes; the target must stay on core.
+    const q = req.url.indexOf("?");
+    const rawPath = q < 0 ? req.url : req.url.slice(0, q);
+    const segs = checkPath(rawPath);
+    if (!segs || segs[0] !== "api" || segs[1] !== "v1" || segs.length < 3 || segs[2] === "") throw new HttpError(400, "bad_path", "Path is not allowed");
+    if (segs[2].toLowerCase() === "agent") throw new HttpError(404, "not_found", "Not found");
+    const target = new URL(req.url, coreUrl + "/");
+    if (target.origin !== new URL(coreUrl).origin || target.pathname !== rawPath) throw new HttpError(400, "bad_path", "Path is not allowed");
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(req.headers)) {
       if (HOP.has(k) || v === undefined) continue;
@@ -335,8 +391,12 @@ export function createAgent(opts: AgentOptions): Agent {
     const body = Buffer.isBuffer(req.body) && req.body.length > 0 && req.method !== "GET" && req.method !== "HEAD" ? new Uint8Array(req.body) : undefined;
     let res: Response;
     try {
-      res = await fetch(coreUrl + req.url, { method: req.method, headers, body });
+      res = await fetch(coreUrl + req.url, { method: req.method, headers, body, redirect: "manual" });
     } catch { throw new HttpError(502, "core_unreachable", "Netting core is unreachable"); }
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      throw new HttpError(502, "core_redirect", "Core answered with a redirect; not followed"); // r2 N2
+    }
     if (res.status === 401) setRevoked();
     const buf = Buffer.from(await res.arrayBuffer());
     reply.code(res.status);
@@ -364,6 +424,7 @@ export function createAgent(opts: AgentOptions): Agent {
       await app.listen({ host: HOST, port: opts.port ?? DEFAULT_PORT });
       const addr = app.server.address();
       const port = typeof addr === "object" && addr ? addr.port : opts.port;
+      allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
       if (enrolled) link.start();
       return { url: `http://${HOST}:${port}` };
     },
