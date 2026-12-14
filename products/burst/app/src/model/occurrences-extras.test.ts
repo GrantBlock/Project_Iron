@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Coder unit tests (Hrongar, B03): DST edges, cron day fields, words, and the fake's /api/occurrences.
 import { describe, it, expect, afterAll } from "vitest";
-import { expandOccurrences, describeSchedule, nextOccurrences } from "./occurrences";
+import { expandOccurrences, describeSchedule, nextOccurrences, MAX_PER_SCHEDULE } from "./occurrences";
 import type { Schedule } from "./schemas";
 import { startFake } from "../../fake/server";
 
@@ -46,5 +46,59 @@ describe("fake GET /api/occurrences", () => {
     const lydia = await (await get("/api/occurrences?from=2026-12-14T00:00:00Z&to=2026-12-15T00:00:00Z&agent=lydia&device=cloud")).json();
     expect(lydia.map((o: { scheduleId: string }) => o.scheduleId)).toEqual(["s-lydia-test"]);
     expect((await get("/api/occurrences")).status).toBe(400);
+  });
+});
+
+describe("review r1 fixes", () => {
+  const jan = { from: "2027-01-01T00:00:00Z", to: "2027-02-01T00:00:00Z" };
+  const year = { from: "2027-01-01T00:00:00Z", to: "2028-01-01T00:00:00Z" };
+  it.each([
+    "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;BYHOUR=9",
+    "FREQ=DAILY;COUNT=3;BYHOUR=9",
+    "FREQ=DAILY;UNTIL=20270110T000000Z;BYHOUR=9",
+    "FREQ=MONTHLY;BYMONTHDAY=1,2;BYSETPOS=1",
+    "FREQ=WEEKLY;BYDAY=1MO;BYHOUR=9",
+    "FREQ=MONTHLY;BYMONTHDAY=1;BYDAY=-1FR",
+  ])("throws unsupported RRULE part: %s", (rrule) => {
+    expect(() => expandOccurrences([s({ rrule })], jan)).toThrow(/unsupported RRULE part/);
+  });
+  it("INTERVAL=1 and BYSECOND=0 are accepted; BYDAY is de-duplicated and sorted for words", () => {
+    expect(expandOccurrences([s({ rrule: "FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYSECOND=0" })], jan)).toHaveLength(31);
+    expect(describeSchedule(s({ rrule: "FREQ=WEEKLY;BYDAY=TH,MO,TH;BYHOUR=9" }))).toBe("Weekly Mon, Thu 9:00 AM Central");
+  });
+  it.each(["1,,2 * * * *", "-5 * * * *", "60 * * * *", "0 24 * * *", "0 0 0 * *", "0 0 * 13 *", "0 0 * * 8", "5- * * * *", "*/0 * * * *", "a * * * *"])(
+    "rejects malformed cron %s",
+    (cron) => {
+      expect(() => expandOccurrences([s({ cron })], jan)).toThrow(/bad cron field/);
+    },
+  );
+  it("sorts cron values numerically (10 before 9 would be wrong)", () => {
+    const o = expandOccurrences([s({ cron: "0 10,9 * * *" })], { from: "2027-01-04T00:00:00Z", to: "2027-01-05T00:00:00Z" });
+    expect(starts(o)).toEqual(["2027-01-04T15:00:00.000Z", "2027-01-04T16:00:00.000Z"]);
+  });
+  it("day-of-month and day-of-week: both restricted is OR; a '*'-started field makes it AND (Vixie)", () => {
+    // Jan 2027: the 1st and 15th are Fridays; Mondays are 4, 11, 18, 25.
+    expect(expandOccurrences([s({ cron: "0 9 1,15 * 1" })], jan)).toHaveLength(6);
+    expect(expandOccurrences([s({ cron: "0 9 */2 * 1" })], jan).length).toBe(2); // odd days that are Mondays: 11, 25
+  });
+  it(`caps at ${MAX_PER_SCHEDULE} per schedule per call, earliest first`, () => {
+    const o = expandOccurrences([s({ cron: "* * * * *" })], year);
+    expect(o).toHaveLength(MAX_PER_SCHEDULE);
+    expect(o[0].plannedStart).toBe("2027-01-01T00:00:00.000Z");
+  });
+  it("dense year windows are fast (*/5 and hourly, America/Chicago, generous 300 ms bound)", () => {
+    const t0 = performance.now();
+    const five = expandOccurrences([s({ cron: "*/5 * * * *" })], year);
+    const hourly = expandOccurrences([s({ cron: "0 * * * *" })], year);
+    const ms = performance.now() - t0;
+    expect(five).toHaveLength(MAX_PER_SCHEDULE);
+    expect(hourly).toHaveLength(8760);
+    expect(ms).toBeLessThan(300);
+  });
+  it("per-day offset cache keeps DST right across a year (4:44 AM Central)", () => {
+    const o = expandOccurrences([s({ cron: "44 4 * * *" })], year);
+    expect(o).toHaveLength(365);
+    expect(o.find((x) => x.plannedStart.startsWith("2027-01-15"))?.plannedStart).toBe("2027-01-15T10:44:00.000Z");
+    expect(o.find((x) => x.plannedStart.startsWith("2027-07-15"))?.plannedStart).toBe("2027-07-15T09:44:00.000Z");
   });
 });

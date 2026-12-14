@@ -3,6 +3,12 @@
 // Pure functions, no clock reads: callers pass `now`. Times in and out are ISO-8601 UTC strings.
 // Expansion is in-house over Intl (no cron-parser/rrule): every candidate is a local wall time in the schedule's
 // IANA tz, converted to UTC, so DST keeps the local time (4:44 AM Central is 10:44Z in winter, 09:44Z in summer).
+// The zone offset is read once per local day (two Intl calls); only a day near a DST change resolves each time.
+// Cap: at most MAX_PER_SCHEDULE (10,000) occurrences per schedule per call, earliest first; the rest are dropped.
+// Cron: numbers only (no MON/JAN names); tokens are N, N-M, *, with an optional /step; malformed tokens throw.
+// Day-of-month and day-of-week follow Vixie cron: both restricted -> either matches; if either starts with "*", both must.
+// RRULE: no DTSTART in the schema, so INTERVAL other than 1, COUNT, UNTIL, BYSETPOS, ordinal BYDAY (1MO, -1FR) and any
+// other part not listed in rruleRule throw "unsupported RRULE part" instead of giving wrong occurrences.
 import type { Occurrence, Run, Schedule } from "./schemas.ts";
 
 export interface Window {
@@ -16,6 +22,7 @@ const MIN = 60_000;
 const DAY = 86_400_000;
 const DOW = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const DOW_WORD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const MAX_PER_SCHEDULE = 10_000;
 
 /** A schedule's rule, reduced to "which local days" and "which local times". */
 interface Rule {
@@ -70,10 +77,13 @@ function zonedToUtc(y: number, m: number, d: number, h: number, mi: number, tz: 
 
 // ---------- cron (5 fields: minute hour day-of-month month day-of-week) ----------
 
+const CRON_TOKEN = /^(\*|\d+(-\d+)?)(\/\d+)?$/;
+
 function cronField(text: string, lo: number, hi: number): number[] | null {
   if (text === "*" || text === "?") return null; // unrestricted
   const out = new Set<number>();
   for (const part of text.split(",")) {
+    if (!CRON_TOKEN.test(part)) throw new Error(`bad cron field "${text}"`);
     const [range, stepText] = part.split("/");
     const step = stepText ? Number(stepText) : 1;
     let a: number;
@@ -95,13 +105,14 @@ function cronRule(expr: string): Rule {
   const dom = cronField(f[2], 1, 31);
   const mon = cronField(f[3], 1, 12);
   const dowRaw = cronField(f[4], 0, 7);
-  const dow = dowRaw ? [...new Set(dowRaw.map((v) => v % 7))].sort() : null;
+  const dow = dowRaw ? [...new Set(dowRaw.map((v) => v % 7))].sort((a, b) => a - b) : null;
+  const star = f[2].startsWith("*") || f[4].startsWith("*"); // Vixie: a "*..." day field turns OR into AND
   const times = hour.flatMap((h) => min.map((m) => [h, m] as [number, number]));
   return {
     times,
     day: (_y, m, d, wd) => {
       if (mon && !mon.includes(m)) return false;
-      if (dom && dow) return dom.includes(d) || dow.includes(wd); // cron: either matches when both are set
+      if (dom && dow) return star ? dom.includes(d) && dow.includes(wd) : dom.includes(d) || dow.includes(wd);
       if (dom) return dom.includes(d);
       if (dow) return dow.includes(wd);
       return true;
@@ -119,6 +130,12 @@ function rruleRule(text: string): Rule {
     const [k, v] = kv.split("=");
     if (k && v !== undefined) p[k.trim().toUpperCase()] = v.trim().toUpperCase();
   }
+  const unsupported = (part: string) => new Error(`unsupported RRULE part ${part} (no DTSTART): "${text}"`);
+  for (const k of Object.keys(p)) {
+    if (!["FREQ", "INTERVAL", "BYHOUR", "BYMINUTE", "BYSECOND", "BYMONTH", "BYMONTHDAY", "BYDAY", "WKST"].includes(k)) throw unsupported(k);
+  }
+  if (p.INTERVAL !== undefined && Number(p.INTERVAL) !== 1) throw unsupported(`INTERVAL=${p.INTERVAL}`);
+  if (p.BYSECOND !== undefined && p.BYSECOND !== "0") throw unsupported(`BYSECOND=${p.BYSECOND}`);
   const nums = (k: string, lo: number, hi: number, dflt: number[]) => {
     if (!p[k]) return dflt;
     const v = p[k].split(",").map(Number);
@@ -130,11 +147,16 @@ function rruleRule(text: string): Rule {
   const byMonth = p.BYMONTH ? nums("BYMONTH", 1, 12, []) : null;
   const byMonthDay = p.BYMONTHDAY ? nums("BYMONTHDAY", 1, 31, []) : null;
   const byDay = p.BYDAY
-    ? p.BYDAY.split(",").map((c) => {
-        const i = DOW.indexOf(c.slice(-2));
-        if (i < 0) throw new Error(`bad RRULE BYDAY "${c}"`);
-        return i;
-      })
+    ? [
+        ...new Set(
+          p.BYDAY.split(",").map((c) => {
+            if (/^[+-]?\d+[A-Z]{2}$/.test(c)) throw unsupported(`BYDAY=${c}`);
+            const i = DOW.indexOf(c);
+            if (i < 0) throw new Error(`bad RRULE BYDAY "${c}"`);
+            return i;
+          }),
+        ),
+      ].sort((a, b) => a - b)
     : null;
   const freq = p.FREQ;
   if (!["DAILY", "WEEKLY", "MONTHLY"].includes(freq)) throw new Error(`RRULE FREQ ${freq ?? "(none)"} not supported`);
@@ -188,9 +210,13 @@ function expandOne(s: Schedule, from: number, to: number): Occurrence[] {
     const dt = new Date(day);
     const [y, m, d] = [dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()];
     if (!rule.day(y, m, d, dt.getUTCDay())) continue;
+    // One offset for the whole local day when it is the same a day either side (no DST change near); else resolve each time.
+    const off = offsetAt(day - DAY, s.tz);
+    const steady = off === offsetAt(day + 2 * DAY, s.tz);
     for (const [h, mi] of rule.times) {
-      const t = zonedToUtc(y, m, d, h, mi, s.tz);
+      const t = steady ? day + (h * 60 + mi) * MIN - off : zonedToUtc(y, m, d, h, mi, s.tz);
       if (t >= from && t < to) out.push(occ(s, t));
+      if (out.length >= MAX_PER_SCHEDULE) return out;
     }
   }
   return out;
