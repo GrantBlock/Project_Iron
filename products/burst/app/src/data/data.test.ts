@@ -56,8 +56,11 @@ describe("blocks", () => {
   it("places blocks on their Central day and minute, clipped at midnight; ended runs use endedAt", () => {
     const items = mergeAll([], [run({ id: "late", startedAt: "2026-12-15T05:30:00Z", endedAt: "2026-12-15T06:30:00Z" }), run({ id: "x", startedAt: "2026-12-16T10:44:00Z", endedAt: "2026-12-16T11:44:00Z" })], "2026-12-16T15:00:00Z");
     const blocks = buildBlocks(items, [sched], ["2026-12-14", "2026-12-15", "2026-12-16"], Date.parse("2026-12-16T15:00:00Z"));
-    const late = blocks.find((b) => b.id === "late")!;
+    const late = blocks.find((b) => b.id === "late" && !b.cont)!;
     expect([late.date, late.minute, late.minutes]).toEqual(["2026-12-14", 23 * 60 + 30, 30]);
+    // B05: continued on the next day from 00:00 (not counted again)
+    const cont = blocks.find((b) => b.id === "late" && b.cont)!;
+    expect([cont.date, cont.minute, cont.minutes]).toEqual(["2026-12-15", 0, 30]);
     const x = blocks.find((b) => b.id === "x")!;
     expect([x.date, x.minute, x.minutes]).toEqual(["2026-12-16", 4 * 60 + 44, 60]);
     expect(countByStatus(blocks)).toEqual({ succeeded: 2 });

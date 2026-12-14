@@ -2,9 +2,10 @@
 // The shell's state (B01): one small external store read by the React frame (useSyncExternalStore) and by the
 // read-only test hook window.__burst.state() (reference/HOOK.md). No persistence in B01 (settings are B06).
 // B04 adds the shown week, the clock (pinned by ?now=), the selected run and the loaded data (src/data/).
+// B05 adds `date` (the Day shown, or the Month's anchor) and loads the window of the view (week, or the month grid).
 import type { Agent, Device, Occurrence, Run, Schedule } from "../model";
 import { buildBlocks, countByStatus, mergeAll, type Block } from "../data/blocks";
-import { localOf, mondayOf, weekDates } from "../data/time";
+import { addDays, localOf, monthGrid, mondayOf, weekDates } from "../data/time";
 
 export type View = "day" | "week" | "month";
 export type Lanes = "off" | "agent" | "device";
@@ -20,6 +21,8 @@ export interface ShellState {
   columns: { left: ColumnState; right: ColumnState };
   /** Monday of the shown week, a local (Central) date. */
   week: string;
+  /** B05: a local (Central) date: the Day shown, or the anchor of the Month shown. Day keeps `week` = its Monday. */
+  date: string;
   /** The app clock (ISO); pinned by `?now=`, else ticking. */
   now: string;
   nowPinned: boolean;
@@ -36,13 +39,13 @@ export interface DataState {
   devices: Device[];
   agents: Agent[];
   schedules: Schedule[];
-  /** The week the runs/occurrences below belong to (null before the first load). */
-  loadedWeek: string | null;
+  /** The local dates [first, last] the runs/occurrences below belong to (null before the first load). */
+  loaded: { first: string; last: string } | null;
   runs: Run[];
   occurrences: Occurrence[];
 }
 
-export const emptyData = (): DataState => ({ status: "idle", error: null, devices: [], agents: [], schedules: [], loadedWeek: null, runs: [], occurrences: [] });
+export const emptyData = (): DataState => ({ status: "idle", error: null, devices: [], agents: [], schedules: [], loaded: null, runs: [], occurrences: [] });
 
 /** The mauve-gray accent (SPEC, B01); the same value as --accent in shell.css, in every theme. */
 export const ACCENT = "#8F8793";
@@ -55,6 +58,7 @@ export const defaultState = (theme: ThemeLook = "light", now: string = new Date(
   scope: "shared",
   columns: { left: "expanded", right: "expanded" },
   week: mondayOf(localOf(Date.parse(now)).date),
+  date: localOf(Date.parse(now)).date,
   now,
   nowPinned,
   selectedRunId: null,
@@ -65,17 +69,55 @@ export const defaultState = (theme: ThemeLook = "light", now: string = new Date(
 export const HOUR_PX = 48;
 export const MIN_BLOCK_PX = 8;
 
-const blockCache = new WeakMap<DataState, { key: string; blocks: Block[] }>();
-/** The blocks of the shown week (memoised on the data object, week and clock), used by the view and the hook alike. */
-export function weekBlocks(s: ShellState): Block[] {
-  if (s.data.loadedWeek !== s.week) return [];
-  const key = `${s.week}|${s.now}`;
-  const hit = blockCache.get(s.data);
-  if (hit && hit.key === key) return hit.blocks;
+/** B05: the local dates the view needs loaded: the month grid (Month) or the week (Day and Week). */
+export function rangeOf(s: Pick<ShellState, "view" | "week" | "date">): { first: string; last: string } {
+  if (s.view === "month") {
+    const g = monthGrid(s.date);
+    return { first: g[0], last: g[g.length - 1] };
+  }
+  return { first: s.week, last: addDays(s.week, 6) };
+}
+
+/** True when the loaded data covers every one of dates. */
+export const covers = (d: DataState, dates: string[]): boolean =>
+  d.loaded !== null && dates.every((x) => x >= d.loaded!.first && x <= d.loaded!.last);
+
+const blockCache = new WeakMap<DataState, Map<string, Block[]>>();
+/** The blocks of the given dates (memoised on the data object, dates and clock); [] until those dates are loaded. */
+export function blocksOf(s: ShellState, dates: string[]): Block[] {
+  if (!covers(s.data, dates)) return [];
+  const key = `${dates.join(",")}|${s.now}`;
+  let cache = blockCache.get(s.data);
+  if (!cache) blockCache.set(s.data, (cache = new Map()));
+  const hit = cache.get(key);
+  if (hit) return hit;
   const items = mergeAll(s.data.occurrences, s.data.runs, s.now);
-  const blocks = buildBlocks(items, s.data.schedules, weekDates(s.week), Date.parse(s.now), { minMinutes: (MIN_BLOCK_PX / HOUR_PX) * 60 });
-  blockCache.set(s.data, { key, blocks });
+  const blocks = buildBlocks(items, s.data.schedules, dates, Date.parse(s.now), { minMinutes: (MIN_BLOCK_PX / HOUR_PX) * 60 });
+  if (cache.size > 16) cache.clear();
+  cache.set(key, blocks);
   return blocks;
+}
+
+/** The blocks of the shown week, used by the Week view and the hook alike. */
+export const weekBlocks = (s: ShellState): Block[] => blocksOf(s, weekDates(s.week));
+
+/** B05: the Day view's blocks: the day's own blocks plus the continuation of blocks crossing in from the day before. */
+export function dayBlocks(s: ShellState): Block[] {
+  const prev = addDays(s.date, -1);
+  const dates = covers(s.data, [prev]) ? [prev, s.date] : [s.date];
+  return blocksOf(s, dates).filter((b) => b.date === s.date);
+}
+
+/** B05: switching view keeps one anchor: Day/Month from Week take `now`'s date when in the shown week (A), else its Monday. */
+export function viewPatch(s: ShellState, view: View): Partial<ShellState> {
+  if (view === s.view) return {};
+  if (view === "week") return { view, week: mondayOf(s.date) };
+  if (s.view === "week") {
+    const today = localOf(Date.parse(s.now)).date;
+    const date = mondayOf(today) === s.week ? today : s.week;
+    return { view, date, week: mondayOf(date) };
+  }
+  return { view, week: mondayOf(s.date) };
 }
 
 export interface Store {
@@ -110,6 +152,7 @@ export interface BurstHookState {
   scope: Scope;
   columns: { left: ColumnState; right: ColumnState };
   week: { start: string };
+  date: string;
   blocks: Record<string, number>;
   selectedRunId: string | null;
 }
@@ -126,7 +169,8 @@ export function snapshot(s: ShellState): BurstHookState {
     scope: s.scope,
     columns: { left: s.columns.left, right: s.columns.right },
     week: { start: s.week },
-    blocks: countByStatus(weekBlocks(s)),
+    date: s.date,
+    blocks: countByStatus(s.view === "day" ? dayBlocks(s) : s.view === "month" ? blocksOf(s, monthGrid(s.date)) : weekBlocks(s)),
     selectedRunId: s.selectedRunId,
   };
 }
