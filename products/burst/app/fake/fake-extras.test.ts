@@ -57,3 +57,65 @@ describe("fixture details for run detail (B07)", () => {
     expect(week.some((x) => !iron.has(x.agentId) && x.summary)).toBe(true);
   });
 });
+
+describe("review r1 fixes", () => {
+  const runId = () => fixture.runs[0].id;
+
+  it("rejects a status event whose payload.status is not a run status (400) and keeps the run valid", async () => {
+    await fetch(`${url}/__test/reset`, { method: "POST" });
+    const id = runId();
+    const before = await (await fetch(`${url}/api/runs/${id}`, { headers: AUTH })).json();
+    const ev = { runId: id, seq: 99999, ts: "2026-12-14T12:00:00Z", type: "status", payload: { status: "bogus" } };
+    const r = await fetch(`${url}/api/run-events`, { method: "POST", headers: AUTH, body: JSON.stringify(ev) });
+    expect(r.status).toBe(400);
+    const after = await (await fetch(`${url}/api/runs/${id}`, { headers: AUTH })).json();
+    expect(after.status).toBe(before.status);
+    // Not recorded as seen: a valid event with the same seq is still applied.
+    const ok = await fetch(`${url}/api/run-events`, { method: "POST", headers: AUTH, body: JSON.stringify({ ...ev, payload: { status: "cancelled" } }) });
+    expect(await ok.json()).toEqual({ applied: true });
+    expect((await (await fetch(`${url}/api/runs/${id}`, { headers: AUTH })).json()).status).toBe("cancelled");
+    await fetch(`${url}/__test/reset`, { method: "POST" });
+  });
+
+  it("answers 413 to a body over 1 MB", async () => {
+    const { request } = await import("node:http");
+    const { MAX_BODY_BYTES } = await import("./server");
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request(`${url}/__test/clock`, { method: "POST", headers: { "content-type": "application/json" } }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", reject);
+      req.end(JSON.stringify({ now: "x".repeat(MAX_BODY_BYTES + 10) }));
+    });
+    expect(status).toBe(413);
+    // The server still answers afterwards.
+    expect((await fetch(`${url}/__test/clock`)).status).toBe(200);
+  });
+
+  it("answers 400 to a malformed % escape in an id", async () => {
+    expect((await fetch(`${url}/api/runs/%E0%A4%A`, { headers: AUTH })).status).toBe(400);
+    expect((await fetch(`${url}/api/runs/%E0%A4%A/log`, { headers: AUTH })).status).toBe(400);
+    expect((await fetch(`${url}/api/schedules/%E0%A4%A`, { headers: AUTH })).status).toBe(400);
+  });
+
+  it("requires tail to be a positive integer", async () => {
+    const id = runId();
+    for (const t of ["-5", "0", "abc", "1.5"]) {
+      expect((await fetch(`${url}/api/runs/${id}/log?tail=${t}`, { headers: AUTH })).status).toBe(400);
+    }
+    expect((await fetch(`${url}/api/runs/${id}/log?tail=1`, { headers: AUTH })).status).toBe(200);
+  });
+
+  it("answers 400 to an invalid status filter on /api/runs", async () => {
+    expect((await fetch(`${url}/api/runs?status=bogus`, { headers: AUTH })).status).toBe(400);
+    expect((await fetch(`${url}/api/runs?status=running`, { headers: AUTH })).status).toBe(200);
+  });
+
+  it("sends allow-origin on /api but not on /__test", async () => {
+    expect((await fetch(`${url}/api/runs`, { headers: AUTH })).headers.get("access-control-allow-origin")).toBe("*");
+    expect((await fetch(`${url}/__test/clock`)).headers.get("access-control-allow-origin")).toBeNull();
+    const pre = await fetch(`${url}/__test/reset`, { method: "OPTIONS" });
+    expect(pre.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
