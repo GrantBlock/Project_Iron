@@ -37,3 +37,86 @@ The H1 tests (`test/`, `e2e/`) are the definition of done. Do not edit them; ask
 
 ## Service worker (`e2e/sw.spec.ts`)
 In the production build the SW controls the page; Cache Storage holds `/hoard/` (index.html), the main JS and CSS bundles and `manifest.webmanifest`; no cache entry URL contains `/api/` or `/__fake/` after `fetch("/api/v1/health")`; with `context.setOffline(true)` a reload still shows `mobile-header` and `tab-bar`. SW network requests are visible to `context.on("request")` (`request.serviceWorker()` non-null) in Chromium, so `allowlist.spec.ts` does cover them.
+
+---
+
+# H2 test contract (Lydia -> Hrongar)
+
+The H2 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Where the ticket left a choice, the choice made here is marked **(decided)**; Grant or the Planner can overrule it in `ISSUES.md`.
+
+## Layout, running, aliases
+- `products/hoard/packages/netting-api/` : `src/index.ts`, `openapi.yaml`, `test/`. `products/hoard/packages/netting-client/` : `src/index.ts` (may import other files in `src/`), `test/`. No `node_modules`, no `package.json` needed in the packages.
+- Package tests live in `packages/*/test/*.test.ts` and run from the app: `vitest.config.ts` (already changed, Lydia) includes `../packages/*/test/**/*.test.ts`; each file starts with `// @vitest-environment node`. `pnpm test` therefore runs H1 and H2 tests. Shared fixtures: `packages/netting-api/test/fixtures.ts`; client helpers: `packages/netting-client/test/helpers.ts` (starts the fake in-process, see below).
+- Aliases are in `app/aliases.ts` (Lydia, used by `vitest.config.ts`): `@hoard/netting-api` and `@hoard/netting-client` point at the two `src/index.ts`; `zod` (and `zod/...`) resolves from `app/node_modules/zod`. The Coder does `pnpm add zod` in `app/`, imports `aliases` in `vite.config.ts` (`resolve.alias`), adds the same `paths` to `tsconfig.json` plus `../packages/*/src` and `../packages/*/test` to `include`, and adds the packages to `eslint`. `tsconfig` was left alone so the H1 build stays green until the packages exist.
+- Imports of the app: `src/` imports the client as `@hoard/netting-client`. The client has no DOM, no `window`, no global `localStorage`.
+
+## netting-api (`src/index.ts`, zod)
+Named exports (all zod schemas; types via `z.infer`, export them as `type Device` etc.): `Device`, `NodeStatus`, `FileEntry`, `Clip`, `FragSession`, `FragItem`, `MobilePort`, `Health`, `ApiError`, `SseEvent`, `Scope`, and the helper `Page(schema)` = `{ items: T[], nextCursor: string | null }`, plus `SseEventTypes: string[]` (the 11 names). Fields exactly as SPEC "Data model", with:
+- timestamps are ISO-8601 strings (reject non-dates); `NodeStatus.lastSeen` may be `null`; `serverUrl`, `proxyUrl` plain strings (the placeholder `https://[netting-host]` is not a valid URL).
+- `Device.scopes` is an array of `Scope` = `status | jolt:read | jolt:write | frag | ports`. `FileEntry.size` int >= 0. `MobilePort.port` int 1..65535. `FragItem.attachments`: `{ id, name, mime, size }[]`. `Clip.preview` string. `FragSession.summary` optional. `Health` = `{ ok: true, version, uptimeS, diskFreeBytes, relay: unknown, path: "direct" | "relayed" }`. Unknown extra keys may be stripped or kept (not tested).
+- `ApiError` = `{ code: string, message: string }`. **All** `/api/v1` errors, including the fake's, are this flat shape (H1's nested `{ error: {...} }` in `fake/http.mjs` changes; H1 tests do not look at it).
+- `SseEvent` = `{ id: string, type, data }`, discriminated on `type`; `data`: `node.status` NodeStatus; `clip.added` Clip; `clip.pinned` Clip; `file.changed` `{ id, path, etag }`; `frag.note.added` FragItem; `frag.delta` `{ sessionId, itemId, delta }`; `frag.done` FragItem; `frag.session.updated` FragSession; `port.added` MobilePort; `port.status` `{ id, status: up|down|unknown, lastChecked }`; `port.removed` `{ id }`.
+- `openapi.yaml` (OpenAPI 3.1, block-style YAML, hand-written): `servers: - url: /api/v1`; bearer security scheme; `paths:` with 2-space-indented path keys (relative to the server, e.g. `/nodes/{id}`) and 4-space method keys; exactly the 22 paths of SPEC's table (no others); every POST has an `Idempotency-Key` header parameter; `PUT /jolt/files/{id}` documents `If-Match` and `412`; list responses document `ETag`; `GET /events` documents `Last-Event-ID` and `text/event-stream`; `components.schemas` (4-space keys) has all ten names above.
+
+## netting-client (`src/index.ts`)
+```
+createClient({ baseUrl /* origin, client adds /api/v1 */, token, fetch, storage, clock?, random?, retries? }): Client
+  clock = { now(): number, sleep(ms): Promise<void> }  default: Date.now and global setTimeout, looked up at call time (fake timers work)
+  random = () => number in [0,1) (default Math.random); retries default 3
+Client
+  ready: Promise<void>                      storage hydrated (outbox, cache)
+  setToken(token: string | null)            replaces the token and clears `revoked`
+  revoked: { value: boolean, subscribe(fn): () => void }   fn called once on the false -> true change
+  health() nodes() clips() sessions() ports()   read-through, each returns Cached<T> = { data, asOf: number, fromCache: boolean }
+       (nodes/clips/sessions/ports return Page<..>; health returns Health; all parsed with the zod schemas)
+  request({ method, path, body?, headers?, idempotencyKey?, retries?, schema? })  the low-level call the above use
+  events.subscribe(onEvent(e: SseEvent), { onState?(s: "connecting" | "open" | "retrying" | "closed") }): () => void
+  outbox: Outbox,  cache: Cache
+Outbox   (also exported; the client owns one)
+  enqueue(kind, payload, { idempotencyKey? }?): Promise<OutboxItem>   persisted before it resolves; key default crypto.randomUUID()
+  list(): Promise<OutboxItem[]>   pendingCount: number (sync, valid after client.ready)   onChange(fn)
+  flush(): Promise<{ sent, remaining, blocked: null | "network" | "auth" }>   one in-order pass, single-flight (concurrent calls share it)
+  start(): void   stop(): void   idle(): Promise<void>   replay loop, see below
+OutboxItem = { id, idempotencyKey, kind, payload, attempts, state: "pending" | "sending", createdAt }
+Cache({ storage, clock, maxBodyBytes? })
+  getJson(key) -> { data, asOf } | undefined      putJson(key, data)      readThrough(key, fetcher) -> { data, asOf, fromCache }
+  putBody(id, bytes) -> boolean (false: bigger than the whole limit, nothing evicted)   getBody(id) -> Uint8Array | undefined   bodyBytes()   wipe()
+DEFAULT_MAX_BODY_BYTES = 100 * 1024 * 1024
+uploadFile(client, { name, mime, data: Uint8Array }, { key?, retries?, onProgress?({ confirmed, total }) }) -> { uploadId, sha256, size }
+backoffDelay(attempt, random) -> ms        createMemoryStorage()        class NettingError { status, code, message }
+Storage (async KV): get(key), set(key, value), delete(key), keys(prefix?)   createMemoryStorage() also has dump(): Record<string, unknown>
+```
+- **Errors:** every failure is a `NettingError` with `status` (0 for network), `code`: the server's `code` for HTTP errors, else `network_error`, `bad_response` (zod or JSON failure), `revoked` (call refused locally). It carries no `cause`, never the token, URL query, or headers (the underlying fetch error message is not copied). **(decided)** after `revoked` fires, every call rejects `revoked` without a request until `setToken`.
+- **Retry (decided):** `request` retries network errors and 502/503/504 up to `retries` times, waiting `clock.sleep(backoffDelay(attempt, random))`, attempt from 0. Never 401/403, never other 4xx. `flush()` and `events` do their own retry (below). `bad_response` is not retried and not cached.
+- **backoffDelay (decided):** `ceil = min(60000, 1000 * 2^attempt)`, `delay = ceil * (0.5 + 0.5 * random())` ("equal jitter": random 1 = 1 s, 2 s, 4 s ... 60 s; random 0 = half). Always finite.
+- **Auth:** `Authorization: Bearer <token>` on every request including `/health`; token only in memory (the app keeps it elsewhere, H3); never written to storage; never in URL (Last-Event-ID is a header).
+- **SSE (decided):** the client parses `text/event-stream` from `fetch` itself (native `EventSource` cannot send `Authorization`, and the token must not go in the URL), so no `eventSource` option. Sends `Accept: text/event-stream`, and `Last-Event-ID` (the last delivered id, kept in memory) on every reconnect; ignores events whose id is not greater than the last delivered one (ids are decimal strings, compare as numbers). On a dropped stream or a network/5xx failure: state `retrying`, wait `backoffDelay(attempt)` (attempt resets to 0 after an open), reconnect. 401/403: state `closed`, no retry (401 also fires `revoked`). Unsubscribe aborts and stops.
+- **Outbox kinds and payloads (decided):** `note` `{ sessionId, body, uploadIds? }` -> `POST /frag/sessions/{sessionId}/notes` `{ body, uploadIds }`; `clip` `{ type: "text", body }` -> `POST /jolt/clips`; `md-save` `{ fileId, body, etag }` -> `PUT /jolt/files/{fileId}` text body, `If-Match: etag`; `upload` `{ name, mime, data: Uint8Array, folder? }` -> `uploadFile(..., { key: item.idempotencyKey })`, then, if `folder` is set, `POST /jolt/files` `{ folder, name, uploadId }`. Every request of an item uses its `idempotencyKey` (an upload uses `<key>:create`, `<key>:complete`, `<key>:place` style derived keys, stable across attempts). An item is deleted from storage only after a 2xx. `flush()` sends items in enqueue order and stops at the first failure: network/5xx -> `blocked: "network"`, `attempts + 1`, item kept; 401/403 -> `blocked: "auth"` (401 fires `revoked`). A 412 or other 4xx on an item is not tested in H2 (H8 decides conflicts).
+- **Replay loop:** `start()` flushes at once; after a blocked pass it waits `backoffDelay(n)` (n counts consecutive blocked passes, reset on success) and flushes again; `enqueue` while started triggers a flush synchronously (so `idle()` called right after waits for it); it ends (and `idle()` resolves) when the queue is empty, on `stop()`, or on `blocked: "auth"` (no sleep).
+- **Cache:** keys are the client's own; entries `{ data, asOf }` with `asOf = clock.now()` at the time of the successful fetch (a 304 refreshes it). `readThrough` falls back to the cached entry on `network_error` and 5xx; rethrows 401/403, `bad_response`, and when nothing is cached. List reads send `If-None-Match` with the stored ETag. Body LRU: by last `getBody`/`putBody`, evicts oldest until the total fits; a restart (new `Cache` on the same storage) knows the stored sizes. `health, nodes, clips, sessions, ports` are all cached.
+- **Uploads:** `POST /uploads { name, mime, size }` (server answers `{ id, partSize, partCount }`, partSize 5 MB), `PUT /uploads/{id}/parts/{n}` (n from 1, `application/octet-stream`), `POST /uploads/{id}/complete { sha256 }` (hex, computed by the client with `crypto.subtle`). A failed part is retried (with `retries`/backoff) without re-sending confirmed parts. With `key`, the upload id and the confirmed parts are saved in storage so a new call (or a new client on the same storage) resumes; without `key`, resume works only inside the call. Empty files are rejected before any request.
+
+## Fake server additions (`app/fake/`, in-memory; all state is in `freshState()` so `/__fake/reset` clears it, including open SSE streams)
+- `createFake()` (already exported) is mounted in-process by the tests on a free port. Valid token: `FAKE_TOKEN = "hoard-fake-token-0001"` (invented). `GET /api/v1/health` needs no token (H1); every other `/api/v1/*` route does. Missing/unknown/revoked token -> 401 `{ code: "unauthorized", message }`; each 401 or 403 (also forced) counts as an auth failure.
+- Seeds: nodes `pc-1` (online) and `pc-2` (offline); clips: at least 2, one `masked: true`; session `sess-1`; file `file-1` with etag `etag-1`; at least one mobile port. All must parse with the `netting-api` schemas.
+- Endpoints (SPEC table): `GET /me`, `GET /nodes`, `GET /nodes/:id`, `GET /jolt/clips` and other list routes return `{ items, nextCursor }`, honour `limit` and `cursor`, send `ETag` and answer `If-None-Match` with 304. `POST /frag/sessions/:id/notes` `{ body, uploadIds? }` -> 201 FragItem (`kind: "note"`, `fromDevice: "[phone-1]"`); `POST /jolt/clips` `{ type, body }` -> 201 Clip; `PUT /jolt/files/:id` (text body) -> 200 `{ id, etag }` with a new etag, 428 `precondition_required` without `If-Match`, 412 `precondition_failed` if it is not the current etag; `POST /jolt/files` `{ folder, name, uploadId? }` -> 201 FileEntry; uploads as above (`complete` -> 422 `incomplete` or `checksum_mismatch`, else 200 `{ id, size, sha256 }`; parts are read raw, not through the 1 MB JSON reader). `GET /events` SSE: `content-type: text/event-stream`, an initial comment line to flush headers, frames `id: N\nevent: <type>\ndata: <json>\n\n`, replays the events with id > `Last-Event-ID`. Pairing, devices, jolt browse, ports/open and frag messages exist too (shapes from the schemas) but H2 tests do not call them.
+- **Idempotency:** every POST needs `Idempotency-Key` (else 400 `idempotency_key_required`). The first response for (method, path, key) is stored; a repeat returns the same status and body with `Idempotent-Replay: true` and changes nothing. The check comes before `If-Match`, so a replayed `PUT` with a now-stale etag returns the stored 200. Applies to `PUT /jolt/files/:id` too.
+- **Control (JSON POST, like H1):** `match` is `"METHOD /api/v1/path"`, `*` = one path segment, omitted = any `/api/v1` request; `times` default 1.
+  - `POST /__fake/fail { match?, status, times? }` -> the next `times` matching requests get `status` with `{ code, message }` (`unauthorized` for 401, `forbidden` for 403, else `forced_error`); checked before auth.
+  - `POST /__fake/drop { match?, when?: "before" | "mid-body" | "after-apply", times? }` -> destroy the socket: `before` = on arrival; `mid-body` = after about 1 MB of the request body has been read (before applying it); `after-apply` = apply the change (and record the idempotent response), then destroy without answering.
+  - `POST /__fake/respond { match, status?, body, times? }` -> canned answer; a string `body` is sent as is (`text/html`), anything else as JSON.
+  - `POST /__fake/revoke {}` -> the default token now gets 401. `POST /__fake/reset {}` clears everything (log, faults, effects, uploads, events, auth count, revocation, state).
+  - `GET /__fake/log` -> `{ requests: [{ n, method, url /* path + query */, headers /* lower-case names, as received */, status /* null if dropped */ }] }`; `/__fake/*` calls are not logged.
+  - `GET /__fake/auth` -> `{ failures }`. `GET /__fake/effects` -> `{ changes: [{ kind: "note" | "clip" | "md-save" | "upload" | "upload-complete" | "file", id, idempotencyKey, body? }] }`, one entry per applied change in order, none for replays (`body` = note/clip/md text).
+  - `GET /__fake/uploads/:id` -> `{ id, name, size, parts: number[] /* confirmed, ascending */, complete, sha256 /* computed by the server over the assembled bytes once complete, else null */ }`.
+  - `POST /__fake/events { type, data }` -> appends to the event log (ids "1", "2", ...), broadcasts to open streams, answers `{ id }`. `POST /__fake/events/drop {}` closes every open stream. `POST /__fake/events/config { overlap?: n }` -> on resume, replay starts n events before `Last-Event-ID` (an at-least-once server).
+
+## App (H2 part)
+- `src/` creates one `client` singleton (`createClient` with an IndexedDB storage adapter: database name **`hoard`**, any object stores; falls back to `createMemoryStorage()` when `indexedDB` is undefined, as in jsdom). Until pairing (H3) there is no token: no API request is made and `connection` stays `"unknown"`.
+- `window.__hoard.state()` = H1 keys plus `connection` (one of `unknown | online | relayed | no-tailnet | server-down | ca-untrusted | revoked`) and `outbox: { pending: number }` (`client.outbox.pendingCount`).
+
+## Soak
+`soak.test.ts` uses a mock `fetch` (an in-memory server model with seeded flakiness) rather than the in-process fake, because real sockets and fake timers do not mix; every fake-server behaviour it relies on is covered by the other files.
+
+## Tests (counts at hand-over)
+`netting-api/test`: `schemas`, `openapi`. `netting-client/test`: `backoff`, `auth`, `outbox`, `events`, `upload`, `cache`, `soak`, `fake`. `app/test/h2-hook.test.tsx` (jsdom), `app/e2e/client.spec.ts` (Playwright, 3 tests x 2 projects).
