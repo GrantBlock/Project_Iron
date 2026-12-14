@@ -30,7 +30,7 @@ export interface Core {
   listen(): Promise<{ url: string }>;
   close(): Promise<void>;
   /** In-process publisher for the event feed (SPEC 3.2). */
-  events: { publish(e: PublishInput): FeedEvent };
+  events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
 }
 
 export function isLoopback(host: string): boolean {
@@ -80,7 +80,7 @@ export function createCore(opts: CoreOptions): Core {
 
   return {
     app,
-    events: { publish: (e) => events.publish(e) },
+    events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
