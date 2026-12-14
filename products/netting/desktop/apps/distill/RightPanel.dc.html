@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — right panel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>body{margin:0}button{font-family:inherit;cursor:pointer}</style>
+</helmet>
+<div style="width:300px;height:702px;box-sizing:border-box;display:flex;flex-direction:column;background:#F3F2EF;border-left:1px solid #D6D3CC;font-family:Inter,system-ui,sans-serif;color:#0B0B0A">
+
+<div style="display:flex;align-items:center;gap:2px;padding:8px 8px 6px;border-bottom:1px solid #DAD7D0">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+<sc-if value="{{t.on}}" hint-placeholder-val="{{false}}"><button onClick="{{t.pick}}" style="border:0;background:#FCFCFC;box-shadow:0 0 0 1px #D6D3CC;border-radius:5px;padding:5px 9px;font-size:12px;font-weight:600;color:#0B0B0A">{{t.label}}</button></sc-if>
+<sc-if value="{{t.off}}" hint-placeholder-val="{{true}}"><button onClick="{{t.pick}}" style="border:0;background:none;border-radius:5px;padding:5px 9px;font-size:12px;color:#4A5050">{{t.label}}</button></sc-if>
+</sc-for>
+<div style="flex:1"></div>
+<button aria-label="Collapse panel" style="border:0;background:none;padding:4px;display:flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5050" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+</div>
+
+<!-- CLIPBOARD -->
+<sc-if value="{{isClip}}" hint-placeholder-val="{{true}}">
+<div style="flex:1;overflow:auto;padding:10px 10px 12px">
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+<span style="width:18px;height:18px;border-radius:5px;background:#E25822;display:inline-block"></span>
+<b style="font-size:13px">Jolt clipboard</b><div style="flex:1"></div>
+<button onClick="{{toggleSync}}" aria-label="Sync clips" style="border:0;padding:0;width:32px;height:18px;border-radius:9px;background:{{syncBg}};position:relative"><span style="position:absolute;top:2px;left:{{knob}};width:14px;height:14px;border-radius:7px;background:#FCFCFC"></span></button>
+</div>
+<div style="display:flex;gap:4px;margin-bottom:10px">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="4">
+<sc-if value="{{f.on}}" hint-placeholder-val="{{false}}"><button onClick="{{f.pick}}" style="border:0;background:#0B0B0A;color:#F4F1EA;border-radius:10px;padding:3px 9px;font-size:11px">{{f.label}}</button></sc-if>
+<sc-if value="{{f.off}}" hint-placeholder-val="{{true}}"><button onClick="{{f.pick}}" style="border:1px solid #D6D3CC;background:#FCFCFC;color:#2B2F2F;border-radius:10px;padding:2px 9px;font-size:11px">{{f.label}}</button></sc-if>
+</sc-for>
+</div>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+<div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;margin:8px 2px 6px">{{g.label}}</div>
+<sc-for list="{{g.clips}}" as="c" hint-placeholder-count="2">
+<button onClick="{{c.pick}}" style="display:block;width:100%;text-align:left;background:#FCFCFC;border:1px solid {{c.border}};border-radius:6px;padding:8px 9px;margin-bottom:6px">
+<sc-if value="{{c.isImg}}" hint-placeholder-val="{{false}}"><div style="height:54px;border-radius:4px;background:#2A2B29;margin-bottom:6px;display:flex;align-items:center;justify-content:center"><svg width="120" height="34" viewBox="0 0 120 34" aria-hidden="true"><rect x="0" y="12" width="120" height="12" fill="#4C4E4A"/><path d="M0 8 H60 L76 11 H120" stroke="#C9CBC6" stroke-width="2" fill="none"/><rect x="54" y="13" width="14" height="9" fill="#B8A27A"/></svg></div></sc-if>
+<div style="font-size:12px;line-height:1.45;color:#0B0B0A;font-family:{{c.font}};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap">{{c.text}}</div>
+<div style="display:flex;align-items:center;gap:5px;margin-top:5px;font-size:11px;color:#5B6060"><span style="width:6px;height:6px;border-radius:3px;background:{{c.dot}}"></span>{{c.dev}} · {{c.app}}<span style="flex:1"></span>{{c.age}}</div>
+<sc-if value="{{c.sel}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;gap:4px;margin-top:8px">
+<span style="flex:1;text-align:center;background:#5C7474;color:#F4F1EA;border-radius:4px;padding:4px 0;font-size:11px;font-weight:600">Insert at cursor</span>
+<span style="text-align:center;border:1px solid #D6D3CC;border-radius:4px;padding:3px 7px;font-size:11px">{{c.pinLabel}}</span>
+<span style="text-align:center;border:1px solid #D6D3CC;border-radius:4px;padding:3px 7px;font-size:11px">New page</span>
+</div>
+</sc-if>
+</button>
+</sc-for>
+</sc-for>
+<div style="font-size:11px;color:#5B6060;margin-top:6px;line-height:1.4">2 clips hidden: Jolt flagged them as secrets.</div>
+</div>
+</sc-if>
+
+<!-- AI NOTES -->
+<sc-if value="{{isAi}}" hint-placeholder-val="{{false}}">
+<div style="flex:1;overflow:auto;padding:10px 10px 12px">
+<div style="font-size:12px;line-height:1.45;color:#2B2F2F;background:#E8E6E1;border-radius:6px;padding:8px 10px;margin-bottom:10px"><b>Manual note.</b> AI output stays here and never enters the page body (O7). Saved as <span style="font-family:'JetBrains Mono',monospace;font-size:11px">.assets/ai-notes.md</span></div>
+<sc-if value="{{aiEmpty}}" hint-placeholder-val="{{false}}">
+<div style="text-align:center;color:#4A5050;font-size:13px;padding:40px 12px;line-height:1.5">No AI notes yet.<br>Run <b>Distill ▾ → Summarize</b>.<div style="font-size:11px;color:#5B6060;margin-top:8px">Sends to Netting core · local model on netting-host</div></div>
+</sc-if>
+<sc-for list="{{aiNotes}}" as="n" hint-placeholder-count="2">
+<div style="background:#FCFCFC;border:1px solid {{n.border}};border-radius:6px;padding:10px;margin-bottom:8px">
+<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#4A5050;margin-bottom:6px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5C7474" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg><b style="color:#0B0B0A">{{n.action}}</b><span style="flex:1"></span>{{n.meta}}</div>
+<div style="font-size:12.5px;line-height:1.5;color:#0B0B0A;white-space:pre-line">{{n.body}}</div>
+<div style="display:flex;gap:4px;margin-top:8px;font-size:11px">
+<span style="border:1px solid #D6D3CC;border-radius:4px;padding:3px 7px">Copy</span><span style="border:1px solid #D6D3CC;border-radius:4px;padding:3px 7px">Delete</span>
+<span style="border:1px dashed #C4C0B8;color:#6E716D;border-radius:4px;padding:3px 7px" title="Only in AI-enabled notes">Insert into page — AI off</span>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<!-- INFO -->
+<sc-if value="{{isInfo}}" hint-placeholder-val="{{false}}">
+<div style="flex:1;overflow:auto;padding:10px 12px 12px;font-size:12.5px">
+<div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;margin:4px 0 6px">OUTLINE</div>
+<div style="line-height:1.9;color:#2B2F2F">Scope<br>Tasks<br>&nbsp;&nbsp;Drive comparison<br>From Frag · Line 3 jam review</div>
+<div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;margin:14px 0 6px">BACKLINKS · 3</div>
+<div style="line-height:1.6;color:#2B2F2F">Meeting 12-11 · site visit<br>Line 3 jam review<br>Weekly 12-08</div>
+<div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;margin:14px 0 6px">FILE</div>
+<pre style="margin:0;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:6px;padding:8px;font:11px/1.55 'JetBrains Mono',monospace;color:#2B2F2F;white-space:pre-wrap">---
+id: 01JF3Z8K6Q2W9X7V4T0RMB5N1C
+title: Conveyor retrofit
+status: Active
+tags: [conveyor, retrofit, line3]
+due: 2027-01-02
+ai: manual
+updated: 2026-12-12T18:41:02Z
+---</pre>
+<div style="margin-top:8px;color:#4A5050;line-height:1.5">Work vault/Projects/Conveyor retrofit.md<br>Open in Jolt · Open in Collide</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tab":{"editor":null,"default":"clip"},"mode":{"editor":null,"default":"editor"},"aiAfter":{"editor":null,"default":false},"$preview":{"width":300,"height":702}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { tab:null, filter:'all', sel:'c3', sync:true, pinned:{ c1:true, c2:true } }; }
+  renderVals() {
+    const s = this.state, P = this.props;
+    const tab = s.tab ?? P.tab ?? 'clip';
+    const tabs = [['clip','Clipboard'],['ai','AI notes'],['info','Info']].map(([id,label]) => ({ label, on: tab===id, off: tab!==id, pick: () => this.setState({ tab:id }) }));
+    const all = [
+      { id:'c1', type:'text', text:'Line 3 infeed: 42 ft/min @ 60 Hz, 1.5 HP gearmotor, 56C', dev:'pc-2', app:'Collide', age:'2 d', dot:'#4C87C4' },
+      { id:'c2', type:'code', text:'P0.04 = 60.0   ; max frequency, Hz\nP0.11 = 4.0    ; accel, s', dev:'pc-1', app:'Shatter', age:'5 h', dot:'#6C7464' },
+      { id:'c3', type:'image', text:'Frag shot · infeed guide gap', dev:'pc-3', app:'Frag', age:'12 min', dot:'#5B3A29' },
+      { id:'c4', type:'text', text:'Order 30 ft UHMW wear strip, 1/4 x 1-1/2 in', dev:'Hoard · phone', app:'Hoard', age:'40 min', dot:'#9A7420' },
+      { id:'c5', type:'text', text:'## Next steps\n- Confirm drive frame\n- Send guide detail to shop', dev:'pc-2', app:'Collide', age:'1 h', dot:'#4C87C4' },
+      { id:'c6', type:'text', text:'Site contact: retrofit window Dec 28 – Jan 2', dev:'pc-1', app:'Outlook', age:'3 h', dot:'#646C6C' } ];
+    const want = { all:null, text:'text', images:'image', code:'code' }[s.filter];
+    const mk = c => ({ ...c, isImg: c.type==='image', font: c.type==='code' ? "'JetBrains Mono',monospace" : 'Inter,sans-serif',
+      sel: s.sel===c.id, border: s.sel===c.id ? '#5C7474' : '#DAD7D0', pinLabel: s.pinned[c.id] ? 'Unpin' : 'Pin',
+      pick: () => this.setState({ sel: s.sel===c.id ? null : c.id }) });
+    const vis = all.filter(c => !want || c.type===want);
+    const pins = vis.filter(c => s.pinned[c.id]).map(mk), rec = vis.filter(c => !s.pinned[c.id]).map(mk);
+    const groups = [{ label:'PINNED · ' + pins.length, clips:pins }, { label:'RECENT · ' + rec.length, clips:rec }];
+    const filters = [['all','All'],['text','Text'],['images','Images'],['code','Code']].map(([id,label]) => ({ label, on: s.filter===id, off: s.filter!==id, pick: () => this.setState({ filter:id }) }));
+    const mode = P.mode ?? 'editor', after = !!P.aiAfter;
+    let aiNotes = [];
+    if (mode==='editor') aiNotes = [{ action:'Suggest title and tags', meta:'Netting core · Dec 10', body:'Title: Conveyor retrofit (keep)\nTags: #conveyor #retrofit #line3 #shutdown', border:'#DAD7D0' }];
+    if (mode==='jam' && after) aiNotes = [
+      { action:'Summarize', meta:'Netting core · 12:44', border:'#5C7474', body:'Jams start at roller 14, where the side guide narrows about 3/8 in. Product yaws on the step and catches the next carton. Three of the four shots show the same spot. Speed is not the cause: jams happen at 38 and 42 ft/min alike.' },
+      { action:'Extract actions', meta:'Netting core · 12:44', border:'#DAD7D0', body:'- [ ] Reset side guide to 11-1/4 in at roller 14\n- [ ] Add a 2 in lead-in before the merge\n- [ ] Re-run the jam count for one shift — owner: maintenance' } ];
+    return { tabs, isClip: tab==='clip', isAi: tab==='ai', isInfo: tab==='info', filters, groups,
+      syncBg: s.sync ? '#5C7474' : '#B9B5AD', knob: s.sync ? '16px' : '2px', toggleSync: () => this.setState({ sync: !s.sync }),
+      aiNotes, aiEmpty: aiNotes.length===0 };
+  }
+}
+</script>
+</body>
+</html>

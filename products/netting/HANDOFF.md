@@ -1,0 +1,185 @@
+# Netting — Run 1 Starting Handoff (planning, ready for the queue)
+
+Updated 2026-12-12 by the plan chat (Grant). **Nothing built.** Brief: `SPEC.md` (this folder). **Grant answered every conflict (C1–C28) and open decision (N1–N26) with "use defaults"** *(Grant 2026-12-12)*; the answers are in `SPEC.md` §9. **Board approved** with those answers. Queue slot: `docs/run-queue.md` item 6, unchanged *(Grant 2026-12-12: do not change the queue order)*. The run cuts `tickets/NT01.md`–`NT16.md` and `V1.md`–`V9.md`, `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
+
+## Goal
+
+Netting is the hub every other app depends on: an always-on, self-hosted private server and AI orchestrator that connects the apps and unifies the PCs *(Grant 2026-12-12)*. It is for people who want off Google, Apple and Microsoft. Everything is self-owned and the data lives only on the user's own server.
+
+**Netting OS is the feature to nail down first** *(Grant 2026-12-12)*. `SPEC.md` fixes the contracts every app plugs into (`packages/netting-api`, §3). The apps are changed to fit them later. Grant gives feedback on the built apps first, and the Netting changes are made in those runs (`SPEC.md` §10).
+
+**Decided (Grant 2026-12-12)**
+
+- **Components:** Netting core (server), Netting Agent (lightweight app on each PC), access clients (desktop browser, iPad, phone through Hoard), Netting desktop app.
+- **Desktop app:** a copy of the Shatter design with a Windows-style lower taskbar for the applications; the upper tab bar keeps each app's own tabs.
+- **Host:** Linux on a dedicated or partly dedicated PC. A Linux VM under Windows is for testing only. A dedicated PC is the isolated setup and allows Netting hardware sales later. **The first host is the Boxx, booted into Linux.**
+- **Network:** self-hosted Headscale; its built-in DERP relay on the host plus peer relays (planned; no second-location device yet); fail2ban on port 443.
+- **Remote view:** VNC servers on each PC run only on request and are viewed through noVNC; the websockify bridge runs on core.
+- **Agent:** Windows and Linux first, macOS later. Jobs: registration and auth, online status, CPU/GPU/RAM/storage, authorized drives and folders, app launch and window streaming, local clip capture for Jolt with the password/key filter, AI workload hosting.
+- **3D on the host:** parametric modeling plus opening and manipulating mesh files only.
+- **Storage:** about 2 TB at the start; backups deferred to a later phase. **On the Boxx: Ubuntu on the 500 GB drive; the two 1 TB drives mirrored (RAID 1), about 0.9 TB for Shared** (Grant 2026-12-12).
+- **AI:** core does all AI processing for every app; the service is configurable per user; offline, apps show no AI actions unless connected to Claude.
+- **Voice:** built into core, self-hosted only (Parakeet on the host), for talking through open issues from Hoard; no ElevenLabs or other providers.
+- **Licensing:** core, Collide, Frag, Jolt AGPLv3 with dual licensing (commercial licence only from Grant); Agent, SDK and API Apache-2.0; Shatter and designengineering.ai proprietary. Enterprise is supplied on hardware as a completely private AI orchestrator that custom apps are built to use.
+- **Stack:** React (as Collide), not Next.js.
+
+**From the defaults (SPEC §9), in short:**
+
+- **Contract:** `https://[netting-host]/api/v1` on 443, private-CA HTTPS. PC apps call only their Agent at `127.0.0.1:3800`. Pairing codes give scoped device tokens. One SSE event feed. 412 on stale writes.
+- **Storage:** sessions, pins and Shared files on core; 10 versions per file; Trash 30 days.
+- **Host:** Ubuntu Server 24.04 on the Boxx. Ubuntu on the 500 GB drive; the two 1 TB drives are a LUKS-encrypted mirror with Shared data at `/srv/netting`. Headscale is the only public listener, with Let's Encrypt on `[headscale-url]`.
+- **Run split:** Run 1a is core, Agent, desktop app and install; Run 1b is voice.
+
+## Run 1 scope vs later phases
+
+| Area | Run 1a | Run 1b | Later (Run 2+) |
+| --- | --- | --- | --- |
+| Contract | `packages/netting-api` + `netting-client` (Apache-2.0), contract suites per app (SPEC §3.3 "Now") | — | `/v2` only for a breaking change |
+| Identity | Users (admin, member), pairing, device tokens with scopes, Agent app tokens, revoke | — | SSO and multi-tenant for enterprise hardware |
+| Devices | Registry from Headscale, heartbeat, figures (10 s / 60 s, 7 days), authorized roots, agent link | — | Fleet views |
+| Files | Shared store, versions, Trash, uploads, quota, exports (stubbed renderers) | — | Per-file encryption (J6), backups |
+| Clips | Pins, relayed listing and Pull; Agent capture + `@netting/clip-filter` | — | — |
+| Sessions | Store for `shatter`, `frag` | `voice` records as Frag `.jolt` | Cross-app session views |
+| AI | Router: `claude`, `openai`, `local`; per user; queue 2 | `voice.*` actions | Agent-hosted workloads |
+| Voice | — | V1–V9 (`VOICE.md` as written) | More voices, languages |
+| Remote | VNC on request, websockify per session, port registry + proxy | — | Window streaming; 3D apps on the host (FreeCAD, MeshLab) |
+| Schedules | Burst store, occurrences, runs, ingest, rules, Netting hook script | — | Netting as the scheduler; `.ics`; CalDAV editing |
+| Desktop app | Shell (Electron + browser build), taskbar, tab bar, hub D1–D8 | — | Kiosk mode for hardware |
+| Install | Host installer (Ubuntu `.deb` + systemd), Agent installers (Windows offline, Linux `.deb`) | Speech model download step | macOS Agent; hardware image |
+| Network | Headscale + embedded DERP, ACL tags, fail2ban jail | — | Peer relays at a second location |
+
+## Components and boundaries
+
+**Who owns what.** "Owns" means it defines the schema and the UI. "Stores" means where the bytes live.
+
+| Thing | Owns | Stores | Captures or creates |
+| --- | --- | --- | --- |
+| Shared files | Jolt (explorer, conflict window) | Core, `/srv/netting/shared/<user>/` | Any app through the Agent's Jolt calls |
+| Local files | Jolt (This PC, whole PC minus protected folders, J1) | The PC | The PC's apps; other devices see only authorized roots (default none) |
+| Clipboard history | Jolt | Agent (unpinned), core (pinned) | Agent capture + filter |
+| .jolt format | `@netting/jolt-format` in `products/jolt/format/` | Shared store; core keeps versions | Collide, Frag, Agent, core |
+| Shatter sessions | Shatter | Core session store, kind `shatter` | Shatter |
+| Frag sessions | Frag | Local on the PC; Shared on core, kind `frag` | Frag, Hoard (notes, Ask), voice |
+| Talk-through records | Netting core | Frag `.jolt` session on core | Voice (Run 1b) |
+| Remote connections | Shatter (UI), core (broker) | Ephemeral on core | Shatter; the Agent starts the VNC server |
+| Ports | Shatter creates them | Core registry and proxy | Shatter only |
+| Notes | Distill | Plain `.md` in Local or Shared libraries | Distill, Hoard (Distill web build), voice Answers |
+| Schedules, runs | Burst (views) | Core | Iron manifest poller, Netting hook script, systemd, Frag |
+| Personal events | Burst | Radicale on the host | Burst, phone calendars |
+| AI, voice | Netting core | Request log (ids only); voice records as above | Every app |
+| Users, devices, tokens | Netting core (hub) | Core (hashes only) | Hub pairing |
+
+**Process boundaries:**
+
+- Apps never read core's database or disks directly.
+- A PC app talks only to its own Agent.
+- The Agent is the only Netting process on a PC, and the only thing on a PC that holds a core credential.
+- Core is the only process that calls Headscale's API.
+- The speech service talks only to core.
+
+## Build order across Netting and the apps
+
+The queue order is unchanged *(Grant 2026-12-12)*. Apps keep building against their own fakes, and their Netting changes wait for Grant's feedback.
+
+| # | Step | Note |
+| --- | --- | --- |
+| 1 | Frag Run 1 | Done 2026-12-12 (`frag/run`, draft PR) |
+| 2 | Jolt Run 1 (queue 3) | As approved, on its own fakes |
+| 3 | Distill Run 1 (queue 4a) | As approved |
+| 4 | Hoard Run 1 (queue 4) | As approved; its `packages/netting-api` draft is the starting point for Netting NT02 |
+| 5 | Shatter Run 2 (queue 5) | `RUN2.md`, after Grant's feedback (S9) |
+| 6 | **Netting Run 1a, then 1b** (queue 6) | This board |
+| 7 | Burst Run 1 (queue 7) | Against its fake, or against real core if Run 1a is done (O11) |
+| 8 | Grant's feedback on the built apps + the Netting changes per app (`SPEC.md` §10) | One change run per app, in Grant's order |
+| 9 | Netting Run 2 | Window streaming, Agent AI workloads, 3D on the host, backups, peer relays, macOS Agent |
+
+## Board (approved 2026-12-12 with the defaults)
+
+### Run 1a: core, Agent, desktop app, install
+
+| ID | Task | Acceptance | Depends on |
+| --- | --- | --- | --- |
+| NT01 | Scaffold `products/netting/core/` (Node 22 + TS), `agent/`, `app/` (React: Electron + browser build), SQLite, SPDX headers (`AGPL-3.0-only` core and app, `Apache-2.0` Agent and packages), `__netting` test hook | Health answers; Agent and app smoke tests pass | — |
+| NT02 | `packages/netting-api` (OpenAPI 3.1 + zod) and `packages/netting-client` from SPEC §3–4, starting from Hoard's draft; one recorded-call contract suite per app ("Now" column) | Every suite validates against the schema; the client handles SSE resume, backoff, idempotency | NT01 |
+| NT03 | Identity: users and roles, pairing codes, device tokens and scopes, revoke (Headscale node expiry) | NA4, NA5 | NT02 |
+| NT04 | Device registry: Headscale API adapter, agent link (WebSocket), figures and history, authorized roots, relayed folder browsing | NA3 | NT03 |
+| NT05 | Event feed: SSE topics, `Last-Event-ID` resume | Events within 1 s; a reconnect back-fills with no gap | NT02 |
+| NT06 | Shared store: files by id and path, `If-Match`/412, versions (10), Trash (30 days), uploads (5 MB parts), quota, export stub | NA6, NA15 | NT03, NT05 |
+| NT07 | Clips: pins (clean only), relayed listing and Pull, text pin | NA7 | NT04, NT06 |
+| NT08 | Session store: kinds `shatter`, `frag`; append-only items; Hoard notes and messages | Shatter and Frag fixture sessions round-trip; the LOCAL-SHARED merge rules hold | NT06 |
+| NT09 | AI router: `claude`, `openai`, `local`; per-user config and Test; queue 2; action list; no bodies in logs | NA8 | NT03 |
+| NT10 | Agent (Windows, Linux): enrol, CA trust, credential store, heartbeat, figures (NVIDIA), roots, clip capture (Windows flags; X11 and Wayland) + `@netting/clip-filter`, local API `127.0.0.1:3800` with app tokens, forwarding to core | NA3, NA7 | NT03, NT04 |
+| NT11 | Remote: VNC on request through the agent link (UltraVNC, x11vnc, wayvnc adapters), websockify per session with tickets, 30 min idle stop, View only/Control; port registry, health probes, `*.ports` proxy | NA11 | NT10 |
+| NT12 | Schedule store: run agents, schedules, occurrences, runs, logs, `run-events`, conflict rules (Burst B09 module), Netting hook script, Radicale behind `/dav/` | Burst A14 contract test passes against core | NT05 |
+| NT13 | Desktop app: shell, taskbar (order Netting … Burst), tab bar, hub D1–D8, unreachable state | NA13 | NT03, NT04 |
+| NT14 | Install: host installer (Ubuntu 24.04 `.deb` + systemd units, CA, Headscale config and ACL, fail2ban jail, loopback first-run page D5); Agent installers (Windows offline via resedit, Linux `.deb`); written guide = SPEC §7 | NA1, NA16 | NT10, NT13 |
+| NT15 | Security suite: bind addresses, 421, 401 never retried, brute-force delay, body caps, egress allowlist, never-sync list (one test each), secrets scan | NA2, NA12, NA14 | NT06, NT10 |
+| NT16 | Handoff for 1a; host, Windows and Linux checks in `TESTER-NOTES.md` | The board matches; checks listed | All attempted |
+
+**Must:** NT01–NT07, NT09, NT10, NT13–NT16. **Stretch:** NT08, NT11, NT12 (they move to the start of Run 1b if they don't finish).
+
+### Run 1b: voice
+
+V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7). They depend on NT05, NT06, NT08 and NT09. Then a short handoff for 1b.
+
+## Acceptance criteria (Run 1)
+
+| # | Criterion | Check |
+| --- | --- | --- |
+| NA1 | The SPEC §7.1 install on the Boxx ends with core, Headscale + DERP, speech, CalDAV, fail2ban and the CA running, and all of them are back after a reboot | Host check (Grant); installer test in a Linux VM |
+| NA2 | Core answers only on the tailnet IP and loopback; another interface gets no answer; a wrong Host header gets 421 | Integration |
+| NA3 | A new PC joins with the SPEC §7.2 steps, shows online within 5 s, and its figures refresh every 10 s while watched | e2e (fake OS) + Windows check |
+| NA4 | A phone pairs in 6 steps or fewer (Hoard criterion 1) | Hoard H3 suite against core |
+| NA5 | A revoked device gets 401 everywhere within 5 s, and its agent link closes; no client retries 401 or 403 | Integration |
+| NA6 | A Shared write on one PC shows on the others within 5 s; a stale write gets 412, and both conflict paths keep every version | Three-instance e2e |
+| NA7 | A pin on PC A shows on PC B within 2 s; non-clean clips can't be pinned, pulled or listed with content; unpinned content never stored on core | e2e + filter fixtures |
+| NA8 | AI goes only to the user's configured service through the router; logs hold no bodies; with core unreachable, apps hide AI unless the Claude Code CLI is signed in | Contract test with a fake service |
+| NA9 | Every app's "Now" contract suite passes against core | `packages/netting-api` suites |
+| NA10 | `VOICE.md` success criteria 1–8 (Run 1b) | V checks |
+| NA11 | VNC starts only on request, stops on disconnect or after 30 min idle, and is viewed through noVNC over core's websockify; View only is the default; Control only for the owner or an admin | e2e with x11vnc |
+| NA12 | Core and the Agent contact only: the configured AI service, tailnet peers and DERP, Let's Encrypt, and package and model sources at install | Egress test |
+| NA13 | The desktop app shows the taskbar in the agreed order and the active app's tabs, and a clear unreachable state | Playwright + reference screenshots |
+| NA14 | No secret is in the repo, logs, settings, Shared, events or URLs | Secrets scan + log tests |
+| NA15 | Used, free and per-user quota on the mirror are reported, and a degraded mirror (one drive dropped) shows red on the Services tab | Integration |
+| NA16 | The Windows and Linux Agent builds install and uninstall cleanly; Windows by the resedit route (no Wine) | Build + Windows check |
+
+## Risks
+
+| Risk | Effect | Mitigation |
+| --- | --- | --- |
+| Apps keep their own fakes until their change runs | Several contracts live side by side for a while | `SPEC.md` §3.3 maps each one; each change run replaces its fake with the app's "Now" suite |
+| Port forwards and a public DNS name are needed for off-site use | No off-site join or DERP without them | Only Headscale is public; core stays on the tailnet; fail2ban on 443 |
+| One host, no backups until Run 2 | A disk failure loses Shared files, pins, sessions and the CA | Disk health on the Services tab; backups are the first Run 2 item (N23) |
+| The Boxx is partly dedicated (dual boot) | Booting Windows takes Netting offline | Linux is the default boot; power-on after power loss; the hub records downtime (A) |
+| GPU shared by voice, a local model and later 3D | Voice latency targets missed | One GPU queue; speech has priority |
+| Licence mixing (proprietary Shatter on the AGPL shell) | Dual licensing holds only while Grant owns every copyright | All agent work assigned to Grant; CLA before outside contributions |
+| The Agent can read the whole PC and run VNC | A stolen token is high value | Scoped tokens, loopback app tokens, authorized roots default none, VNC off until allowed, revoke in 5 s |
+| The cloud can't test GPU, Windows, a real tailnet or the Boxx | Bugs show only on Grant's machines | Adapters with fakes; `TESTER-NOTES.md` checks |
+| Board size (16 + 9) | Two or more nights | Run 1a and 1b; stretch tasks roll over |
+
+## For Grant
+
+- **Have ready before the host check:** a dynamic-DNS name for `[headscale-url]` *(Grant 2026-12-12)*; a router per `SPEC.md` §7.0 (today the Nest Wifi Pro, option A; recommended B, an OPNsense appliance); the two forwards (443/TCP, 3478/UDP); a public WAN IPv4 (no CGNAT); and the Boxx's drives cleared for Linux (`SPEC.md` §7.1).
+- **Netting icon:** still Draft (`design/app-icons/Netting/`); the run uses it as is.
+- **After your feedback on the built apps:** the Planner adds the `SPEC.md` §10 changes to each app's next run, with your feedback first.
+
+## Run setup (filled when the queue starts it)
+
+- Brief: `SPEC.md`; tickets cut at the start; board in `PROGRESS.md`; plan in `PLAN.md`.
+- Queue rules (`docs/run-queue.md`): 9:00 PM – 9:00 AM Central, no new task after 8:30 AM, park and push at a usage limit. Planner and Coder Opus 5.5, Tester and Reviewer Sonnet.
+- Branch: `netting/run`, cut from Grant's newest session branch (this one or newer). Task branches `netting/NT<nn>-<slug>` and `netting/V<n>-<slug>`. One draft pull request into `development` at the end of 1a and of 1b. Grant merges.
+- Task loop: Lydia tests first → Hrongar builds → Farengar reviews (two rounds at most) → Lydia retests; Blocked after two failed Coder cycles.
+- The run never edits another product's folder; contract suites for the apps live in `packages/netting-api/`.
+- Starting state: `products/netting/` holds `README.md`, `VOICE.md`, this file, `SPEC.md` and the `desktop/` prototype; no Netting code.
+
+## Grant: test after the run
+
+1. SPEC §7.1 on the Boxx. Reboot; the hub's Services tab is all green (NA1).
+2. Enrol two Windows PCs and one Linux PC (NA3).
+3. Pair a phone over cellular data (NA4); it should show direct or relayed.
+4. Shared file round trip between PCs; edit the same file on both, one offline (NA6).
+5. Copy a fake key on a PC: it is blocked, can't be pinned, and nothing reaches the host (NA7).
+6. Set your AI service in the hub and use Test (NA8).
+7. Request VNC to a PC: View only first, then Control; it stops after you disconnect (NA11).
+8. Revoke a PC: it loses access within 5 s (NA5).
+9. Run 1b: talk through an issues file from Hoard (NA10).

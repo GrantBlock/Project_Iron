@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — AI actions before and after</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.ptag{font:500 10px/1.3 'JetBrains Mono',monospace;color:#5A4A00;background:#FFF6C8;border:1px dashed #B39B1E;border-radius:3px;padding:2px 6px}
+.wl{color:#3F5858;border-bottom:1px solid #9DB2B0}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;background:#0B0B0A;overflow:hidden">
+<div style="display:flex;height:852px">
+<dc-import name="LeftNav" active="jam" hint-size="280px,852px"></dc-import>
+<div style="width:1160px;display:flex;flex-direction:column;background:#F3F2EF">
+<dc-import name="TabBar" active="jam" hint-size="1160px,40px"></dc-import>
+
+<div style="height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #DAD7D0;background:#F7F6F3;position:relative">
+<div style="font-size:13px;color:#4A5050">Work vault <span style="color:#9A9C98">›</span> Frag sessions <span style="color:#9A9C98">›</span> <b style="color:#0B0B0A;font-weight:600">Line 3 jam review</b></div>
+<span style="font:600 10px/1 'JetBrains Mono',monospace;letter-spacing:.06em;color:#F4F1EA;background:#5C7474;border-radius:3px;padding:4px 6px">SHARED</span>
+<span style="font-size:12px;color:#4A5050">source: frag · L3-jam</span>
+<div style="flex:1"></div>
+<div style="display:flex;border:1px dashed #B39B1E;border-radius:6px;overflow:hidden;font-size:12px;background:#FFF6C8">
+<span style="padding:6px 8px;font:500 10px 'JetBrains Mono',monospace;color:#5A4A00">PROTOTYPE</span>
+<sc-for list="{{phases}}" as="p" hint-placeholder-count="2">
+<sc-if value="{{p.on}}" hint-placeholder-val="{{false}}"><button onClick="{{p.pick}}" style="border:0;background:#0B0B0A;color:#F4F1EA;padding:6px 10px;font-size:12px">{{p.label}}</button></sc-if>
+<sc-if value="{{p.off}}" hint-placeholder-val="{{true}}"><button onClick="{{p.pick}}" style="border:0;background:none;color:#5A4A00;padding:6px 10px;font-size:12px">{{p.label}}</button></sc-if>
+</sc-for>
+</div>
+<button onClick="{{toggleMenu}}" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#0B0B0A;border:1px solid {{menuBorder}};border-radius:6px;padding:6px 10px;background:#FCFCFC">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5C7474" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Distill ▾</button>
+<span style="font-size:12px;color:#4A5050">AI: Manual</span>
+
+<sc-if value="{{menu}}" hint-placeholder-val="{{true}}">
+<div style="position:absolute;right:70px;top:40px;z-index:8;width:320px;background:#FCFCFC;border:1px solid #CFCBC3;border-radius:8px;box-shadow:0 12px 34px rgba(11,11,10,.2);padding:6px;font-size:13px">
+<div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;padding:6px 8px 4px">NO AI · ALWAYS WORKS OFFLINE</div>
+<button onClick="{{closeMenu}}" style="display:block;width:100%;text-align:left;border:0;background:none;border-radius:5px;padding:6px 8px;font-size:13px">Outline<span style="float:right;color:#5B6060;font-size:11px">headings</span></button>
+<button onClick="{{closeMenu}}" style="display:block;width:100%;text-align:left;border:0;background:none;border-radius:5px;padding:6px 8px;font-size:13px">Collect actions<span style="float:right;color:#5B6060;font-size:11px">→ new page</span></button>
+<button onClick="{{closeMenu}}" style="display:block;width:100%;text-align:left;border:0;background:none;border-radius:5px;padding:6px 8px;font-size:13px">Collect highlights<span style="float:right;color:#5B6060;font-size:11px">==text==, quotes</span></button>
+<div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;padding:10px 8px 4px;border-top:1px solid #ECEAE5;margin-top:4px">AI · THROUGH NETTING CORE</div>
+<button onClick="{{run}}" style="display:block;width:100%;text-align:left;border:0;background:#E3E9E8;border-radius:5px;padding:6px 8px;font-size:13px;font-weight:600;color:#1F3434">Summarize<span style="float:right;font-weight:400;font-size:11px">note</span></button>
+<button onClick="{{run}}" style="display:block;width:100%;text-align:left;border:0;background:none;border-radius:5px;padding:6px 8px;font-size:13px">Extract actions</button>
+<button onClick="{{run}}" style="display:block;width:100%;text-align:left;border:0;background:none;border-radius:5px;padding:6px 8px;font-size:13px">Condense Frag session</button>
+<button onClick="{{run}}" style="display:block;width:100%;text-align:left;border:0;background:none;border-radius:5px;padding:6px 8px;font-size:13px">Suggest title and tags</button>
+<div style="padding:6px 8px;color:#7A7D78">Distill selection<span style="float:right;font-size:11px">select text first</span></div>
+<div style="margin-top:4px;padding:8px;background:#F3F2EF;border-radius:5px;font-size:11px;line-height:1.45;color:#2B2F2F">Sends to <b>Netting core → local model on netting-host</b>. Output goes to AI notes; this page's body is not touched.</div>
+</div>
+</sc-if>
+</div>
+
+<div style="height:742px;display:flex">
+<div style="width:860px;height:742px;overflow:auto;position:relative;background-color:#E9E7E2;background-image:radial-gradient(#CFCBC2 1px,transparent 1px);background-size:16px 16px">
+<sc-if value="{{after}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;left:90px;top:10px;z-index:3;display:flex;align-items:center;gap:8px;background:#0B0B0A;color:#F4F1EA;font-size:12px;border-radius:6px;padding:7px 12px">✓ Summary and 3 actions added to AI notes · body unchanged (manual note)</div>
+</sc-if>
+<div style="width:680px;margin:48px auto 40px;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:4px;padding:40px 64px 44px;box-sizing:border-box">
+<div style="font-size:12px;color:#4A5050;display:flex;align-items:center;gap:6px"><span style="width:14px;height:14px;border-radius:4px;background:#5B3A29"></span>New page from Frag session · Dec 11, 14:05–14:40 · pc-3</div>
+<h1 style="margin:10px 0 16px;font-size:30px;font-weight:700">Line 3 jam review</h1>
+<h2 style="font-size:17px;margin:0 0 6px">Context</h2>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6">Took four shots of the infeed during second shift. Cartons cock sideways and stack up just after the merge, roughly every 20 minutes. Maintenance thinks it is speed; I am not sure.</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px">
+<svg width="270" height="110" viewBox="0 0 270 110" role="img" aria-label="Frag shot 1: carton turned at roller 14" style="background:#2A2B29;border-radius:4px;width:100%"><rect x="0" y="44" width="270" height="26" fill="#4C4E4A"/><path d="M0 36 H140 L170 40 H270" stroke="#C9CBC6" stroke-width="3" fill="none"/><path d="M0 78 H270" stroke="#C9CBC6" stroke-width="3"/><rect x="150" y="46" width="34" height="20" fill="#B8A27A" transform="rotate(12 167 56)"/></svg>
+<svg width="270" height="110" viewBox="0 0 270 110" role="img" aria-label="Frag shot 2: two cartons stacked at the merge" style="background:#2A2B29;border-radius:4px;width:100%"><rect x="0" y="44" width="270" height="26" fill="#4C4E4A"/><path d="M0 36 H140 L170 40 H270" stroke="#C9CBC6" stroke-width="3" fill="none"/><path d="M0 78 H270" stroke="#C9CBC6" stroke-width="3"/><rect x="140" y="47" width="34" height="20" fill="#B8A27A"/><rect x="168" y="42" width="34" height="20" fill="#A8925F" transform="rotate(-10 185 52)"/></svg>
+</div>
+<h2 style="font-size:17px;margin:0 0 6px">What Frag found</h2>
+<p style="margin:0 0 10px;font-size:15px;line-height:1.6">The guide steps in about 3/8" past roller 14. Every jam in the shots starts at that step. At 38 and 42 ft/min the jam rate looked the same, so speed alone doesn't explain it.</p>
+<p style="margin:0 0 10px;font-size:15px;line-height:1.6">Talked to the shift lead: the guide was moved in October for a narrower SKU and never moved back. Fix belongs in <span class="wl">Conveyor retrofit</span>.</p>
+<h2 style="font-size:17px;margin:14px 0 6px">My notes</h2>
+<ul style="margin:0;padding-left:20px;font-size:15px;line-height:1.7"><li>Check the October change log</li><li>Lead-in might be enough without moving the guide</li><li>Ask about the narrow SKU schedule</li></ul>
+</div>
+<div style="position:absolute;left:90px;bottom:12px"><span class="ptag">Before: Distill ▾ open · click Summarize (or After) · the page body stays byte-identical in a manual note (success criterion 9)</span></div>
+</div>
+<dc-import name="RightPanel" tab="ai" mode="jam" ai-after="{{after}}" hint-size="300px,702px"></dc-import>
+</div>
+<dc-import name="StatusBar" scope="SHARED" words="186 words" view="DOCUMENT" spec="§ AI (&quot;distill&quot;) · O7, O9" hint-size="1160px,26px"></dc-import>
+</div>
+</div>
+<dc-import name="Taskbar" hint-size="1440px,48px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { after:false, menu:true }; }
+  renderVals() {
+    const s = this.state;
+    const phases = [['before','Before',false],['after','After',true]].map(([id,label,v]) => ({ label, on: s.after===v, off: s.after!==v, pick: () => this.setState({ after:v, menu: !v }) }));
+    return { phases, after: s.after, menu: s.menu, menuBorder: s.menu ? '#5C7474' : '#CFCBC3',
+      toggleMenu: () => this.setState({ menu: !s.menu }), closeMenu: () => this.setState({ menu:false }),
+      run: () => this.setState({ after:true, menu:false }) };
+  }
+}
+</script>
+</body>
+</html>

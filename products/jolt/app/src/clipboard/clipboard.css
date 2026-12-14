@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T6: the Clipboard column, after the prototype's clipHtml() styles (.sync, .sw, .clipf, .ph, .ci, .cia). Tokens only. */
+.pacts { margin-left: auto; display: inline-flex; gap: var(--space-1); }
+.pacts + .pcol { margin-left: 0; }
+.clips { display: flex; flex-direction: column; min-width: 0; }
+
+/* The sync switch: a button with aria-pressed (the prototype's), the flame when on. */
+.csync { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--t3); margin-bottom: var(--space-2); min-width: 0; }
+.csync span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.csw { width: var(--switch-w); height: var(--switch-h); border-radius: var(--radius-pill); background: var(--accent); position: relative; flex: none; border: 0; padding: 0; }
+.csw::after { content: ""; position: absolute; top: var(--switch-inset); left: calc(var(--switch-w) - var(--switch-knob) - var(--switch-inset)); width: var(--switch-knob); height: var(--switch-knob); border-radius: 50%; background: var(--on-accent); transition: left var(--dur-2) var(--ease-out); }
+.csw[aria-pressed="false"] { background: var(--t4); }
+.csw[aria-pressed="false"]::after { left: var(--switch-inset); }
+
+/* Type filters (pills) and the Device / App selects, one compact block. */
+.clipf { display: flex; gap: var(--space-1-5); flex-wrap: wrap; margin-bottom: var(--space-1-5); }
+.clipf button { height: var(--seg-h); padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 0; background: var(--raised); font-size: var(--fs-xs); color: var(--t3); }
+.clipf button[aria-pressed="true"] { background: var(--t1); color: var(--bg); }
+.cselects { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1-5); }
+.cselects select { min-width: 0; height: var(--seg-h); padding: 0 var(--space-2); border-radius: var(--radius-pill); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t2); font: inherit; font-size: var(--fs-xs); }
+
+/* Sections and cards. */
+.clips .ph { font-weight: 700; font-size: var(--fs-xs); color: var(--t4); margin: var(--space-3) 0 var(--space-2); }
+.clips .cempty { margin: 0 0 var(--space-1); }
+.ci { display: block; width: 100%; text-align: left; padding: var(--space-2) var(--space-3); margin-bottom: var(--space-1-5); border-radius: var(--r-card); background: var(--raised); cursor: pointer; min-width: 0; }
+.ci:hover { background: var(--hover); }
+.ci[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.ci .ctop { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.ci .tx { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ci .tx.code { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.ci .tx.stub { color: var(--t3); font-style: italic; }
+.ci .ctype { flex: none; font-size: var(--fs-micro); color: var(--t4); }
+.ci .cthumb { display: block; width: 100%; height: var(--clip-thumb-h); object-fit: cover; border-radius: var(--radius-sm); margin-bottom: var(--space-1); }
+.ci .meta { display: flex; align-items: center; gap: var(--space-1-5); margin-top: var(--space-1); font-size: var(--fs-xs); color: var(--t4); white-space: nowrap; min-width: 0; }
+.ci .meta .g { flex: 1; }
+.ci .cia { display: flex; flex-wrap: wrap; gap: var(--space-1-5); margin-top: var(--space-2); }
+
+/* T7: pinned rows (marker, label), the label field, Other PCs; greyed while offline (J2, T4's meaning). */
+.ci .cpin { color: var(--accent); }
+.ci .clabel { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--t2); margin-bottom: var(--space-1); overflow-wrap: anywhere; min-width: 0; }
+.ci .cpinlabel { display: block; width: 100%; min-width: 0; box-sizing: border-box; margin-top: var(--space-2); height: var(--seg-h); padding: 0 var(--space-2); border-radius: var(--radius-pill); border: var(--border-w) solid var(--line-2); background: var(--bg); color: var(--t1); font: inherit; font-size: var(--fs-xs); }
+.ci.peer { cursor: default; }
+.ci .grow { flex: 1; }
+.ci[data-offline="true"] { opacity: var(--opacity-offline-row); }

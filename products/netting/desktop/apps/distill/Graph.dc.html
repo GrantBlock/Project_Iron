@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — Graph view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.ptag{font:500 10px/1.3 'JetBrains Mono',monospace;color:#5A4A00;background:#FFF6C8;border:1px dashed #B39B1E;border-radius:3px;padding:2px 6px}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;background:#0B0B0A;overflow:hidden">
+<div style="display:flex;height:852px">
+<dc-import name="LeftNav" active="graph" hint-size="280px,852px"></dc-import>
+<div style="width:1160px;display:flex;flex-direction:column;background:#F3F2EF">
+<dc-import name="TabBar" active="graph" hint-size="1160px,40px"></dc-import>
+<div style="height:786px;display:flex">
+<div style="width:240px;border-right:1px solid #DAD7D0;padding:16px 14px;box-sizing:border-box;font-size:13px;display:flex;flex-direction:column;gap:14px;background:#F7F6F3">
+<div style="font-size:16px;font-weight:700">Graph</div>
+<div style="display:flex;background:#E0DDD6;border-radius:6px;padding:2px">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="2">
+<sc-if value="{{m.on}}" hint-placeholder-val="{{false}}"><button onClick="{{m.pick}}" style="flex:1;border:0;background:#FCFCFC;border-radius:4px;padding:5px;font-size:12px;font-weight:600">{{m.label}}</button></sc-if>
+<sc-if value="{{m.off}}" hint-placeholder-val="{{true}}"><button onClick="{{m.pick}}" style="flex:1;border:0;background:none;border-radius:4px;padding:5px;font-size:12px;color:#4A5050">{{m.label}}</button></sc-if>
+</sc-for>
+</div>
+<div><div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;margin-bottom:6px">GROUPS (BY SECTION)</div>
+<div style="line-height:1.9"><span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:#5C7474;margin-right:8px"></span>Projects<br><span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:#8C6A52;margin-right:8px"></span>Meetings<br><span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:#5B3A29;margin-right:8px"></span>Frag sessions<br><span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:#9A9C98;margin-right:8px"></span>Tags</div></div>
+<div><div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;margin-bottom:6px">SHOW</div>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" defaultChecked="{{true}}" style="accent-color:#5C7474">Tags as nodes</label>
+<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" style="accent-color:#5C7474">Attachments</label>
+<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" style="accent-color:#5C7474">Orphans</label></div>
+<div><div style="font-size:11px;font-weight:600;letter-spacing:.05em;color:#5B6060;margin-bottom:6px">SELECTED</div>
+<div style="font-weight:600">Conveyor retrofit</div><div style="color:#4A5050;margin-top:2px">5 links out · 3 backlinks</div>
+<a href="Main.dc.html" style="display:inline-block;margin-top:8px;background:#5C7474;color:#F4F1EA;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:600;text-decoration:none">Open page</a></div>
+<div style="flex:1"></div>
+<span class="ptag">Node map is a later run (O14). Shown so the v2 layout leaves room for it.</span>
+</div>
+<div style="flex:1;position:relative;background:#FCFCFC">
+<sc-if value="{{isGlobal}}" hint-placeholder-val="{{true}}">
+<svg width="920" height="786" viewBox="0 0 920 786" role="img" aria-label="Graph of linked notes around Conveyor retrofit">
+<g stroke="#C9C5BD" stroke-width="1.4">
+<path d="M460 380 L300 250"/><path d="M460 380 L620 240"/><path d="M460 380 L640 470"/><path d="M460 380 L300 520"/><path d="M460 380 L470 600"/><path d="M460 380 L180 380"/>
+<path d="M300 250 L180 380"/><path d="M620 240 L760 160"/><path d="M620 240 L780 320"/><path d="M640 470 L780 320"/><path d="M300 520 L470 600"/><path d="M300 250 L250 120"/><path d="M640 470 L760 600"/><path d="M180 380 L110 520"/><path d="M250 120 L420 110"/>
+</g>
+<g font-family="Inter" font-size="12" fill="#2B2F2F" text-anchor="middle">
+<circle cx="460" cy="380" r="16" fill="#5C7474"/><circle cx="460" cy="380" r="22" fill="none" stroke="#5C7474" stroke-width="2" opacity=".35"/><text x="460" y="420" font-weight="600" fill="#0B0B0A">Conveyor retrofit</text>
+<circle cx="300" cy="250" r="11" fill="#5C7474"/><text x="300" y="276">Line 3 guides</text>
+<circle cx="620" cy="240" r="9" fill="#5C7474"/><text x="620" y="264">VFD sizing</text>
+<circle cx="640" cy="470" r="11" fill="#5B3A29"/><text x="640" y="496">Line 3 jam review</text>
+<circle cx="300" cy="520" r="11" fill="#8C6A52"/><text x="300" y="546">Meeting 12-11</text>
+<circle cx="470" cy="600" r="8" fill="#8C6A52"/><text x="470" y="624">Weekly 12-08</text>
+<circle cx="180" cy="380" r="7" fill="#9A9C98"/><text x="180" y="402">#line3</text>
+<circle cx="760" cy="160" r="6" fill="#9A9C98"/><text x="760" y="182">#vfd</text>
+<circle cx="780" cy="320" r="8" fill="#5C7474"/><text x="780" y="344">Powered side guides</text>
+<circle cx="250" cy="120" r="6" fill="#9A9C98"/><text x="250" y="142">#conveyor</text>
+<circle cx="420" cy="110" r="7" fill="#5C7474"/><text x="420" y="132">Chain spacing study</text>
+<circle cx="760" cy="600" r="6" fill="#5B3A29"/><text x="760" y="622">Guide gap check</text>
+<circle cx="110" cy="520" r="6" fill="#646C6C"/><text x="110" y="542">2024 line audit</text>
+</g>
+</svg>
+</sc-if>
+<sc-if value="{{isLocal}}" hint-placeholder-val="{{false}}">
+<svg width="920" height="786" viewBox="0 0 920 786" role="img" aria-label="Local graph: Conveyor retrofit and its direct links">
+<g stroke="#C9C5BD" stroke-width="1.6"><path d="M460 390 L300 260"/><path d="M460 390 L630 260"/><path d="M460 390 L650 480"/><path d="M460 390 L290 520"/><path d="M460 390 L460 600"/></g>
+<g font-family="Inter" font-size="13" fill="#2B2F2F" text-anchor="middle">
+<circle cx="460" cy="390" r="20" fill="#5C7474"/><text x="460" y="434" font-weight="600" fill="#0B0B0A">Conveyor retrofit</text>
+<circle cx="300" cy="260" r="12" fill="#5C7474"/><text x="300" y="290">Line 3 guides</text>
+<circle cx="630" cy="260" r="12" fill="#5C7474"/><text x="630" y="290">VFD sizing</text>
+<circle cx="650" cy="480" r="12" fill="#5B3A29"/><text x="650" y="510">Line 3 jam review</text>
+<circle cx="290" cy="520" r="12" fill="#8C6A52"/><text x="290" y="550">Meeting 12-11</text>
+<circle cx="460" cy="600" r="10" fill="#8C6A52"/><text x="460" y="628">Weekly 12-08</text>
+</g>
+</svg>
+</sc-if>
+<div style="position:absolute;right:16px;bottom:16px;display:flex;gap:6px;font-size:12px"><span style="background:#F3F2EF;border:1px solid #DAD7D0;border-radius:5px;padding:5px 9px">−</span><span style="background:#F3F2EF;border:1px solid #DAD7D0;border-radius:5px;padding:5px 9px">Fit</span><span style="background:#F3F2EF;border:1px solid #DAD7D0;border-radius:5px;padding:5px 9px">+</span></div>
+</div>
+</div>
+<dc-import name="StatusBar" scope="ALL NOTEBOOKS" words="13 nodes · 15 links" view="GRAPH" spec="§ Later · node map (O14)" hint-size="1160px,26px"></dc-import>
+</div>
+</div>
+<dc-import name="Taskbar" hint-size="1440px,48px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { mode:'global' }; }
+  renderVals() {
+    const s = this.state;
+    const modes = [['global','Whole vault'],['local','This page']].map(([id,label]) => ({ label, on: s.mode===id, off: s.mode!==id, pick: () => this.setState({ mode:id }) }));
+    return { modes, isGlobal: s.mode==='global', isLocal: s.mode==='local' };
+  }
+}
+</script>
+</body>
+</html>

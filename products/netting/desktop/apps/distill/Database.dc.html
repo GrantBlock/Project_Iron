@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — Projects as a database</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.ptag{font:500 10px/1.3 'JetBrains Mono',monospace;color:#5A4A00;background:#FFF6C8;border:1px dashed #B39B1E;border-radius:3px;padding:2px 6px}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;background:#0B0B0A;overflow:hidden">
+<div style="display:flex;height:852px">
+<dc-import name="LeftNav" active="db" hint-size="280px,852px"></dc-import>
+<div style="width:1160px;display:flex;flex-direction:column;background:#F3F2EF">
+<dc-import name="TabBar" active="db" hint-size="1160px,40px"></dc-import>
+<div style="height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #DAD7D0;background:#F7F6F3">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5C7474" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+<div style="font-size:13px;color:#4A5050">Work vault <span style="color:#9A9C98">›</span> <b style="color:#0B0B0A;font-weight:600">Projects</b></div>
+<span style="font:600 10px/1 'JetBrains Mono',monospace;letter-spacing:.06em;color:#F4F1EA;background:#5C7474;border-radius:3px;padding:4px 6px">SHARED</span>
+<span style="font-size:12px;color:#4A5050">Folder view · 6 pages · saved as Projects/.distill/view.yml</span>
+<div style="flex:1"></div>
+<a href="Main.dc.html" style="font-size:12px;font-weight:600;color:#F4F1EA;background:#5C7474;border-radius:6px;padding:7px 12px">+ New project</a>
+</div>
+
+<div style="padding:22px 28px 0;flex:1;overflow:auto">
+<h1 style="margin:0 0 4px;font-size:28px;font-weight:700">Projects</h1>
+<div style="font-size:13px;color:#4A5050;margin-bottom:16px">Every page in this folder. Columns are front-matter keys, so editing a cell edits that page's YAML.</div>
+
+<div style="display:flex;align-items:center;gap:4px;border-bottom:1px solid #DAD7D0;padding-bottom:8px;margin-bottom:12px;font-size:13px">
+<sc-for list="{{views}}" as="v" hint-placeholder-count="3">
+<sc-if value="{{v.on}}" hint-placeholder-val="{{false}}"><button onClick="{{v.pick}}" style="border:0;background:#E3E9E8;color:#1F3434;font-weight:600;border-radius:5px;padding:6px 11px;font-size:13px">{{v.label}}</button></sc-if>
+<sc-if value="{{v.off}}" hint-placeholder-val="{{true}}"><button onClick="{{v.pick}}" style="border:0;background:none;color:#4A5050;border-radius:5px;padding:6px 11px;font-size:13px">{{v.label}}</button></sc-if>
+</sc-for>
+<span style="color:#7A7D78;padding:6px 8px">+ Calendar (later)</span>
+<div style="flex:1"></div>
+<span style="color:#2B2F2F;padding:6px 8px">Filter: not Done</span><span style="color:#2B2F2F;padding:6px 8px">Sort: Due ↑</span><span style="color:#2B2F2F;padding:6px 8px">Properties</span>
+</div>
+
+<sc-if value="{{isTable}}" hint-placeholder-val="{{true}}">
+<div style="border:1px solid #DAD7D0;border-radius:6px;overflow:hidden;background:#FCFCFC;font-size:13px">
+<div style="display:grid;grid-template-columns:2.2fr 1fr 1.6fr 1fr 1.1fr 1fr;background:#F3F2EF;color:#4A5050;font-weight:600">
+<div style="padding:8px 12px">Name</div><div style="padding:8px 12px">status</div><div style="padding:8px 12px">tags</div><div style="padding:8px 12px">due</div><div style="padding:8px 12px">where</div><div style="padding:8px 12px">updated</div>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:2.2fr 1fr 1.6fr 1fr 1.1fr 1fr;border-top:1px solid #E4E2DC;align-items:center">
+<a href="{{r.href}}" style="padding:9px 12px;color:#0B0B0A;font-weight:600;display:flex;gap:8px;align-items:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5C7474" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>{{r.name}}</a>
+<div style="padding:9px 12px"><button onClick="{{r.cycle}}" style="border:0;border-radius:10px;padding:2px 9px;font-size:12px;font-weight:600;background:{{r.sBg}};color:{{r.sInk}}">{{r.status}}</button></div>
+<div style="padding:9px 12px;color:#2B2F2F">{{r.tags}}</div>
+<div style="padding:9px 12px">{{r.due}}</div>
+<div style="padding:9px 12px;font:11px 'JetBrains Mono',monospace;color:#4A5050">{{r.where}}</div>
+<div style="padding:9px 12px;color:#4A5050">{{r.updated}}</div>
+</div>
+</sc-for>
+<div style="border-top:1px solid #E4E2DC;padding:8px 12px;color:#5B6060">+ New page</div>
+</div>
+<div style="margin-top:10px"><span class="ptag">Click a status chip to step Planned → Active → On hold → Done · v2: Notion database / Obsidian Bases over plain .md</span></div>
+</sc-if>
+
+<sc-if value="{{isBoard}}" hint-placeholder-val="{{false}}">
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<sc-for list="{{cols}}" as="c" hint-placeholder-count="4">
+<div style="background:#ECEAE5;border-radius:8px;padding:10px;min-height:420px">
+<div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-bottom:10px"><span style="width:8px;height:8px;border-radius:4px;background:{{c.dot}}"></span>{{c.label}}<span style="color:#5B6060;font-weight:400">{{c.n}}</span></div>
+<sc-for list="{{c.cards}}" as="r" hint-placeholder-count="2">
+<a href="{{r.href}}" style="display:block;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:6px;padding:10px;margin-bottom:8px;color:#0B0B0A">
+<div style="font-size:13px;font-weight:600">{{r.name}}</div>
+<div style="font-size:12px;color:#4A5050;margin-top:4px">{{r.tags}}</div>
+<div style="display:flex;justify-content:space-between;font-size:11px;color:#5B6060;margin-top:8px"><span>Due {{r.due}}</span><span>{{r.tasks}}</span></div>
+</a>
+</sc-for>
+<div style="font-size:12px;color:#5B6060;padding:4px">+ New</div>
+</div>
+</sc-for>
+</div>
+<div style="margin-top:10px"><span class="ptag">Drag a card to another column = write status: in that page's front-matter</span></div>
+</sc-if>
+</div>
+<dc-import name="StatusBar" scope="SHARED" words="6 pages" view="TABLE VIEW" spec="§ Note format · Front-matter (v2 views)" hint-size="1160px,26px"></dc-import>
+</div>
+</div>
+<dc-import name="Taskbar" hint-size="1440px,48px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { view:'table', st:{} }; }
+  renderVals() {
+    const s = this.state;
+    const order = ['Planned','Active','On hold','Done'];
+    const chip = { Planned:['#E4E2DC','#2B2F2F'], Active:['#DDE8E6','#1F3434'], 'On hold':['#F4E8CF','#6A4A00'], Done:['#E3E9E8','#4A5050'] };
+    const base = [
+      ['p1','Conveyor retrofit','Active','#conveyor #retrofit','Jan 2','Shared','12:41','3 / 4','Main.dc.html'],
+      ['p2','Powered side guides','Active','#conveyor #line3','Jan 2','Shared','Dec 11','1 / 5','Main.dc.html'],
+      ['p3','Line 3 guides','Active','#line3','Dec 22','Shared','Dec 11','2 / 2','Main.dc.html'],
+      ['p4','VFD sizing','Planned','#vfd','Dec 18','Shared','Dec 10','0 / 3','Main.dc.html'],
+      ['p5','Cobot weld cell','On hold','#welding','Feb 15','Shared','Dec 9','2 / 7','Main.dc.html'],
+      ['p6','Chain spacing study','Done','#conveyor','Nov 30','Local · pc-1','Nov 28','4 / 4','Main.dc.html'] ];
+    const rows = base.map(([id,name,st0,tags,due,where,updated,tasks,href]) => {
+      const status = s.st[id] ?? st0;
+      return { name, status, tags, due, where, updated, tasks, href, sBg: chip[status][0], sInk: chip[status][1],
+        cycle: () => this.setState({ st: { ...s.st, [id]: order[(order.indexOf(status)+1) % 4] } }) };
+    });
+    const dots = { Planned:'#9A9C98', Active:'#5C7474', 'On hold':'#A07A2A', Done:'#4A5050' };
+    const cols = order.map(label => { const cards = rows.filter(r => r.status===label); return { label, cards, n: String(cards.length), dot: dots[label] }; });
+    const views = [['table','Table'],['board','Board']].map(([id,label]) => ({ label, on: s.view===id, off: s.view!==id, pick: () => this.setState({ view:id }) }));
+    return { rows, cols, views, isTable: s.view==='table', isBoard: s.view==='board' };
+  }
+}
+</script>
+</body>
+</html>

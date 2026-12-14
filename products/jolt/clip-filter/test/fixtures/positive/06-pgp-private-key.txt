@@ -1,0 +1,3 @@
+# rule: pgp-private-key
+# exported with gpg --armor --export-secret-keys demo@example.test
+{{PGP_KEY}}

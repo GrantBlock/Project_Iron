@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netting OS</title>
+<meta name="claude:search" content="A desktop emulation of Netting OS that runs the Netting ecosystem prototypes as apps: Netting, Shatter, Collide, Frag and Jolt, plus Distill, Burst and the Hoard phone concept. Each app opens in its own window with a screen picker, fit-to-window, minimize, maximize and close, launched from a black taskbar or a launcher. Grey-green desktop with pixel speckle app icons, like a Windows or Chrome OS desktop mock-up.">
+<link rel="icon" href="icons/netting.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="os/shell.css">
+</head>
+<body>
+<div id="desk" aria-label="Desktop">
+  <ul id="icons" aria-label="Apps"></ul>
+  <div id="windows"></div>
+  <div id="shield" hidden></div>
+</div>
+<div id="launcher" hidden role="dialog" aria-label="Launcher">
+  <input id="find" type="search" placeholder="Search apps and screens" autocomplete="off" aria-label="Search apps and screens">
+  <div id="results"></div>
+  <div class="lfoot">
+    <button type="button" id="tile">Tile windows</button>
+    <button type="button" id="closeall">Close all</button>
+    <button type="button" id="reset">Reset desktop</button>
+  </div>
+</div>
+<nav id="bar" aria-label="Taskbar">
+  <button type="button" id="start" aria-haspopup="dialog" aria-expanded="false">NETTING</button>
+  <div id="tasks"></div>
+  <div id="tray">
+    <span class="host"><i></i>netting-host · tailnet</span>
+    <span class="pc">pc-1 · office</span>
+    <span id="clock"></span>
+    <span id="date"></span>
+  </div>
+</nav>
+<script src="os/apps.js"></script>
+<script src="os/shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Burst · week planner</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="font-family: {{T.font}}; font-size: 13.5px; line-height: 1.45; color: {{T.t1}}; background: {{T.bg}}; height: 1000px; display: flex; flex-direction: column; box-sizing: border-box">
+
+<header style="display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #0d0c0b; color: #e9e5df; flex-wrap: wrap; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <svg width="22" height="22" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true"><rect width="32" height="32" rx="7.2" fill="#8F8793"></rect><path fill="#F3F2EF" d="M1 1h2v1h-2zM4 1h1v1h-1zM15 1h1v1h-1zM1 2h2v1h-2zM2 3h3v1h-3zM4 4h2v1h-2zM4 5h5v1h-5zM4 6h5v1h-5zM4 7h5v1h-5zM29 7h1v1h-1zM7 8h3v1h-3zM7 9h3v1h-3zM9 10h2v1h-2zM12 10h1v1h-1zM8 11h1v1h-1zM10 11h3v1h-3zM23 11h1v1h-1zM10 12h4v1h-4zM12 13h3v1h-3zM13 14h4v1h-4zM22 14h1v1h-1zM14 15h3v1h-3zM10 16h1v1h-1zM14 16h5v1h-5zM24 16h1v1h-1zM15 17h4v1h-4zM21 17h1v1h-1zM17 18h3v1h-3zM23 18h1v1h-1zM18 19h3v1h-3zM20 20h2v1h-2zM20 21h2v1h-2zM20 22h1v1h-1zM22 22h2v1h-2zM22 23h6v1h-6zM23 24h4v1h-4zM20 25h1v1h-1zM22 25h1v1h-1zM24 25h3v1h-3zM2 26h1v1h-1zM23 26h1v1h-1zM25 26h3v1h-3zM29 26h1v1h-1zM26 27h3v1h-3zM27 28h2v1h-2zM25 29h2v1h-2zM29 29h2v1h-2zM5 30h1v1h-1zM8 30h1v1h-1zM30 30h1v1h-1zM4 31h1v1h-1zM31 31h1v1h-1z"></path></svg>
+  <b style="font-size: 13px">Burst concept prototype</b>
+  <span style="font-size: 11.5px; color: #b5b0a9">Design reference for Project Iron, not production code · fixture data · fake clock Wed Dec 16, 10:40 AM Central</span>
+  <nav aria-label="Screens" style="display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap">
+    <sc-for list="{{screens}}" as="s" hint-placeholder-count="5"><button onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="{{s.css}}">{{s.label}}</button></sc-for>
+    <button onClick="{{toggleLabels}}" aria-pressed="{{labels}}" style="{{labelsCss}}">Section labels</button>
+  </nav>
+</header>
+
+<div style="flex: 1; min-height: 0; display: flex; position: relative">
+
+  <aside aria-label="Burst sidebar" style="width: 276px; flex: none; background: {{T.side}}; border-right: {{T.bw}} solid {{T.line}}; display: flex; flex-direction: column; min-height: 0; position: relative">
+    <sc-if value="{{labels}}" hint-placeholder-val="{{ true }}"><span style="{{css.chip}}; top: 50px; right: 10px">UI · Left sidebar (Collide shell)</span></sc-if>
+    <div style="display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px">
+      <svg width="26" height="26" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true"><path fill="{{T.t1}}" d="M1 1h2v1h-2zM4 1h1v1h-1zM15 1h1v1h-1zM1 2h2v1h-2zM2 3h3v1h-3zM4 4h2v1h-2zM4 5h5v1h-5zM4 6h5v1h-5zM4 7h5v1h-5zM29 7h1v1h-1zM7 8h3v1h-3zM7 9h3v1h-3zM9 10h2v1h-2zM12 10h1v1h-1zM8 11h1v1h-1zM10 11h3v1h-3zM23 11h1v1h-1zM10 12h4v1h-4zM12 13h3v1h-3zM13 14h4v1h-4zM22 14h1v1h-1zM14 15h3v1h-3zM10 16h1v1h-1zM14 16h5v1h-5zM24 16h1v1h-1zM15 17h4v1h-4zM21 17h1v1h-1zM17 18h3v1h-3zM23 18h1v1h-1zM18 19h3v1h-3zM20 20h2v1h-2zM20 21h2v1h-2zM20 22h1v1h-1zM22 22h2v1h-2zM22 23h6v1h-6zM23 24h4v1h-4zM20 25h1v1h-1zM22 25h1v1h-1zM24 25h3v1h-3zM2 26h1v1h-1zM23 26h1v1h-1zM25 26h3v1h-3zM29 26h1v1h-1zM26 27h3v1h-3zM27 28h2v1h-2zM25 29h2v1h-2zM29 29h2v1h-2zM5 30h1v1h-1zM8 30h1v1h-1zM30 30h1v1h-1zM4 31h1v1h-1zM31 31h1v1h-1z"></path></svg>
+      <span style="font-weight: {{T.titleW}}; letter-spacing: {{T.titleTrack}}; font-size: 17px">Burst</span>
+      <button onClick="{{openSettings}}" title="Connected to the Netting server" style="{{css.modePill}}"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{T.ok}}"></span>Netting</button>
+      <button aria-label="Collapse sidebar" style="{{css.btnIconSm}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg></button>
+    </div>
+    <div style="display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 4px 12px 10px">
+      <button onClick="{{autoFill}}" title="Fill the target night's two runs from the Action list, in list order" style="{{css.btnP}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m15 4 5 5L9 20H4v-5L15 4z"></path><path d="M3 3l2 2M19 15l2 2M14 2v2M2 14h2"></path></svg>Auto-fill</button>
+      <span role="radiogroup" aria-label="Target night" style="{{css.segtog}}">
+        <sc-for list="{{nightSeg}}" as="v" hint-placeholder-count="4"><button role="radio" aria-checked="{{v.on}}" onClick="{{v.pick}}" title="{{v.tip}}" style="{{v.css}}">{{v.label}}</button></sc-for>
+      </span>
+      <button onClick="{{clearNight}}" title="Send the target night's actions back to the Action list" style="{{css.btn}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"></path></svg>Clear night</button>
+      <span role="radiogroup" aria-label="Target run" style="{{css.segtog}}">
+        <sc-for list="{{runSeg}}" as="v" hint-placeholder-count="2"><button role="radio" aria-checked="{{v.on}}" onClick="{{v.pick}}" title="{{v.tip}}" style="{{v.css}}">{{v.label}}</button></sc-for>
+      </span>
+      <button onClick="{{goToday}}" style="{{css.btnWide}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Today</button>
+    </div>
+    <label style="{{css.search}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input aria-label="Search actions" placeholder="Search actions" value="{{q}}" onChange="{{onQ}}" style="border: 0; background: none; outline: none; flex: 1; min-width: 0; color: {{T.t1}}; font: inherit"></input></label>
+
+    <div style="flex: 1; overflow: auto; padding: 0 8px 8px; min-height: 0">
+      <div style="{{css.sec}}"><span style="{{css.label}}">{{miniTitle}}</span></div>
+      <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; font-size: 11px; text-align: center; color: {{T.t3}}; padding: 0 4px">
+        <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+        <sc-for list="{{mini}}" as="m" hint-placeholder-count="35"><button onClick="{{m.pick}}" aria-label="{{m.aria}}" style="{{m.css}}">{{m.n}}</button></sc-for>
+      </div>
+      <div style="{{css.sec}}"><span style="{{css.label}}">Where</span></div>
+      <span role="radiogroup" aria-label="Local or Shared" style="{{css.segtogFull}}">
+        <sc-for list="{{scopeSeg}}" as="v" hint-placeholder-count="2"><button role="radio" aria-checked="{{v.on}}" onClick="{{v.pick}}" style="{{v.css}}">{{v.label}}</button></sc-for>
+      </span>
+      <div style="font-size: 11.5px; color: {{T.t4}}; padding: 4px 6px 0">{{scopeNote}}</div>
+
+      <div style="{{css.sec}}"><span style="{{css.label}}">Project Iron</span></div>
+      <sc-for list="{{projList}}" as="a" hint-placeholder-count="2">
+        <div style="display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px; border-radius: {{T.rCtl}}">
+          <input type="checkbox" id="{{a.fid}}" checked="{{a.on}}" onChange="{{a.toggle}}" style="margin: 0; accent-color: {{T.t1}}"></input>
+          <span style="{{a.dot}}"></span>
+          <label for="{{a.fid}}" style="flex: 1; font-weight: 500">{{a.name}} <span style="color: {{T.t4}}; font-size: 11.5px; font-weight: 400">{{a.sub}}</span></label>
+          <button onClick="{{a.solo}}" aria-label="{{a.soloAria}}" style="{{css.mini}}">only</button>
+        </div>
+      </sc-for>
+
+      <div style="{{css.sec}}; position: relative"><span style="{{css.label}}">Night runs · {{tgtName}}</span></div>
+      <sc-for list="{{runList}}" as="a" hint-placeholder-count="2">
+        <div style="padding: 4px 6px 6px">
+          <div style="display: flex; align-items: center; gap: 8px; height: 26px">
+            <input type="checkbox" id="{{a.fid}}" checked="{{a.on}}" onChange="{{a.toggle}}" style="margin: 0; accent-color: {{T.t1}}"></input>
+            <label for="{{a.fid}}" style="flex: 1; font-weight: 500">{{a.name}} <span style="color: {{T.t4}}; font-size: 11.5px; font-weight: 400">{{a.span}}</span></label>
+            <span style="font-size: 11.5px; color: {{T.t3}}; font-variant-numeric: tabular-nums">{{a.fill}}</span>
+          </div>
+          <div style="height: 6px; border-radius: 99px; background: {{T.sunk}}; overflow: hidden; margin-left: 22px"><div style="{{a.bar}}"></div></div>
+        </div>
+      </sc-for>
+
+      <div style="{{css.sec}}"><span style="{{css.label}}">Status</span></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 4px; padding: 0 4px">
+        <sc-for list="{{statusList}}" as="s" hint-placeholder-count="4"><button onClick="{{s.toggle}}" aria-pressed="{{s.on}}" style="{{s.css}}"><span style="{{s.sw}}"></span>{{s.label}}</button></sc-for>
+      </div>
+
+      <div style="{{css.sec}}"><span style="{{css.label}}">Calendars</span></div>
+      <div style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px">
+        <input type="checkbox" id="cal-personal" checked="{{personal}}" onChange="{{togglePersonal}}" style="margin: 0; accent-color: {{T.t1}}"></input>
+        <span style="width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid {{T.ink2}}; box-sizing: border-box"></span>
+        <label for="cal-personal">My working day <span style="color: {{T.t4}}; font-size: 11.5px">CalDAV</span></label>
+      </div>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-top: {{T.bw}} solid {{T.line}}; position: relative">
+      <sc-if value="{{pop}}" hint-placeholder-val="{{ false }}">
+        <div role="dialog" aria-label="Appearance" style="{{css.pop}}">
+          <button role="switch" aria-checked="{{sysOn}}" onClick="{{toggleSystem}}" style="display: flex; align-items: center; justify-content: space-between; width: 100%; height: 30px; padding: 0 2px; border: 0; background: transparent; color: {{T.t2}}; font: 500 12px {{T.font}}; cursor: pointer"><span>Match system</span><span style="{{css.knob}}"><span style="{{css.knobDot}}"></span></span></button>
+          <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px">
+            <sc-for list="{{looks}}" as="l" hint-placeholder-count="5"><button onClick="{{l.pick}}" aria-label="{{l.name}}" title="{{l.name}}" aria-pressed="{{l.on}}" style="{{l.css}}"><span style="{{l.dot}}"></span></button></sc-for>
+          </div>
+          <span style="color: {{T.t4}}; font-size: 11.5px">{{lookHint}}</span>
+          <sc-if value="{{labels}}"><span style="{{css.chip}}; top: -12px; right: 8px">Collide Appearance</span></sc-if>
+        </div>
+      </sc-if>
+      <button onClick="{{togglePop}}" aria-expanded="{{pop}}" style="{{css.btnG}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4z"></path><circle cx="7.5" cy="10.5" r="1"></circle><circle cx="11" cy="7" r="1"></circle><circle cx="15.5" cy="7.5" r="1"></circle></svg>Appearance</button>
+      <span style="flex: 1"></span>
+      <button onClick="{{openSettings}}" title="Settings" aria-label="Settings" style="{{css.btnIconG}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button>
+    </div>
+  </aside>
+
+  <section aria-label="Workspace" style="flex: 1; min-width: 0; display: flex; flex-direction: column; background: {{T.bg}}; position: relative">
+    <div role="tablist" aria-label="Open items" style="display: flex; align-items: flex-end; gap: 2px; height: 38px; padding: 0 8px; background: {{T.side}}; border-bottom: {{T.bw}} solid {{T.line}}; flex: none; position: relative">
+      <sc-if value="{{labels}}" hint-placeholder-val="{{ true }}"><span style="{{css.chip}}; top: 4px; right: 12px">UI · shell: Collide tab bar + header</span></sc-if>
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+        <div role="tab" aria-selected="{{t.on}}" style="{{t.css}}">
+          <button onClick="{{t.pick}}" style="display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; padding: 0">
+            <sc-if value="{{t.isCal}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></sc-if>
+            <sc-if value="{{t.isSet}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"></path></svg></sc-if>
+            <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left">{{t.label}}</span>
+            <span style="{{t.dot}}"></span>
+          </button>
+          <sc-if value="{{t.closable}}"><button onClick="{{t.close}}" aria-label="Close tab" style="width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: {{T.t4}}; cursor: pointer">✕</button></sc-if>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px; border-bottom: {{T.bw}} solid {{T.line}}; background: {{T.panel}}; flex: none; position: relative">
+      <span style="display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: {{T.sunk}}; color: {{T.t2}}; flex: none">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>
+      </span>
+      <div style="min-width: 0; display: grid">
+        <span style="font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{headName}}</span>
+        <span style="color: {{T.t4}}; font: 11.5px {{T.mono}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{headPath}}</span>
+      </div>
+      <span style="flex: 1"></span>
+      <sc-if value="{{isCalTab}}" hint-placeholder-val="{{ true }}">
+        <span style="display: flex; align-items: center; gap: 6px; flex-wrap: nowrap">
+          <button onClick="{{goToday}}" style="{{css.btn}}">Today</button>
+          <button onClick="{{goPrev}}" aria-label="Previous" style="{{css.btnIcon}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg></button>
+          <button onClick="{{goNext}}" aria-label="Next" style="{{css.btnIcon}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></button>
+          <span role="radiogroup" aria-label="View" style="{{css.segtog}}">
+            <sc-for list="{{viewSeg}}" as="v" hint-placeholder-count="4"><button role="radio" aria-checked="{{v.on}}" onClick="{{v.pick}}" style="{{v.css}}">{{v.label}}</button></sc-for>
+          </span>
+          <span role="radiogroup" aria-label="Lanes" style="{{css.segtog}}">
+            <sc-for list="{{laneSeg}}" as="v" hint-placeholder-count="2"><button role="radio" aria-checked="{{v.on}}" onClick="{{v.pick}}" disabled="{{v.off}}" style="{{v.css}}">{{v.label}}</button></sc-for>
+          </span>
+        </span>
+      </sc-if>
+    </div>
+
+    <div style="flex: 1; min-height: 0; display: flex">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: {{T.bg}}">
+        <sc-if value="{{labels}}" hint-placeholder-val="{{ true }}"><span style="{{css.chip}}; top: 8px; right: 12px">{{viewChip}}</span></sc-if>
+        <sc-if value="{{isWeek}}" hint-placeholder-val="{{ true }}">
+          <div style="flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 18px; background: {{T.canvas}}">
+            <div style="display: flex; align-items: center; gap: 10px; border-top: 3px solid {{T.t1}}; border-bottom: 1px solid {{T.t1}}; padding: 4px 0 4px 2px">
+              <span style="font-size: 21px; flex: 1; letter-spacing: {{T.titleTrack}}">{{pTitle}}</span>
+              <span style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 6px; background: {{T.accent}}; color: {{T.onAccent}}; border-radius: {{T.rCtl}}"><svg width="18" height="18" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 1h2v1h-2zM4 1h1v1h-1zM15 1h1v1h-1zM1 2h2v1h-2zM2 3h3v1h-3zM4 4h2v1h-2zM4 5h5v1h-5zM4 6h5v1h-5zM4 7h5v1h-5zM29 7h1v1h-1zM7 8h3v1h-3zM7 9h3v1h-3zM9 10h2v1h-2zM12 10h1v1h-1zM8 11h1v1h-1zM10 11h3v1h-3zM23 11h1v1h-1zM10 12h4v1h-4zM12 13h3v1h-3zM13 14h4v1h-4zM22 14h1v1h-1zM14 15h3v1h-3zM10 16h1v1h-1zM14 16h5v1h-5zM24 16h1v1h-1zM15 17h4v1h-4zM21 17h1v1h-1zM17 18h3v1h-3zM23 18h1v1h-1zM18 19h3v1h-3zM20 20h2v1h-2zM20 21h2v1h-2zM20 22h1v1h-1zM22 22h2v1h-2zM22 23h6v1h-6zM23 24h4v1h-4zM20 25h1v1h-1zM22 25h1v1h-1zM24 25h3v1h-3zM2 26h1v1h-1zM23 26h1v1h-1zM25 26h3v1h-3zM29 26h1v1h-1zM26 27h3v1h-3zM27 28h2v1h-2zM25 29h2v1h-2zM29 29h2v1h-2zM5 30h1v1h-1zM8 30h1v1h-1zM30 30h1v1h-1zM4 31h1v1h-1zM31 31h1v1h-1z"></path></svg><b style="font-size: 18px">{{pYear}}</b></span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: minmax(0, 1.3fr) 200px minmax(0, 1fr); gap: 16px; margin-top: 12px">
+              <div style="{{css.planBox}}">
+                <span style="position: absolute; top: -10px; left: 10px; background: {{T.canvas}}; padding: 0 6px; font-size: 13px">Planning · {{tgtName}}</span>
+                <sc-for list="{{planRuns}}" as="p" hint-placeholder-count="2">
+                  <button onClick="{{p.pick}}" style="display: grid; grid-template-columns: 74px 1fr 92px; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 3px 0; font: inherit; font-size: 12px; text-align: left; cursor: pointer; color: {{T.t1}}">
+                    <b>{{p.name}}</b>
+                    <span style="height: 8px; border-radius: 99px; background: {{T.sunk}}; overflow: hidden"><span style="{{p.bar}}"></span></span>
+                    <span style="color: {{T.t3}}; font-variant-numeric: tabular-nums">{{p.fill}}</span>
+                  </button>
+                  <div style="font-size: 11px; color: {{T.t3}}; padding: 0 0 4px 82px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{p.list}}</div>
+                </sc-for>
+              </div>
+              <div>
+                <div style="display: grid; grid-template-columns: 28px repeat(7, minmax(0, 1fr)); gap: 2px; font-size: 9.5px; text-align: center; color: {{T.t3}}">
+                  <span></span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+                  <sc-for list="{{pMini}}" as="m" hint-placeholder-count="40"><span style="{{m.css}}">{{m.n}}</span></sc-for>
+                </div>
+              </div>
+              <div>
+                <div style="font-size: 13px; padding-bottom: 2px">Notes</div>
+                <sc-for list="{{notes}}" as="n" hint-placeholder-count="5"><div style="{{css.noteLine}}">{{n.txt}}</div></sc-for>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-top: 14px; align-items: flex-start">
+              <div style="width: 190px; flex: none; display: flex; flex-direction: column; gap: 12px; position: relative">
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 12px"><span>Key Focus</span><span style="font-size: 9.5px; color: {{T.t3}}">this week</span></div>
+                  <div style="{{css.focusBox}}">{{focus}}</div>
+                </div>
+                <div>
+                  <sc-if value="{{labels}}"><span style="{{css.chip}}; top: 104px; left: 0">Action list (new · predefined)</span></sc-if>
+                  <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; margin-bottom: 3px"><span>Action list</span><span style="font-size: 10px; color: {{T.t3}}">→ {{tgtName}}</span></div>
+                  <sc-for list="{{actionRows}}" as="a" hint-placeholder-count="10">
+                    <div style="{{a.rowCss}}">
+                      <span style="{{a.dot}}"></span>
+                      <button onClick="{{a.pick}}" title="{{a.tip}}" style="flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; text-align: left; font: inherit; font-size: 11.5px; line-height: 1.25; color: {{T.t1}}; cursor: pointer">
+                        <span style="{{a.titleCss}}">{{a.title}}</span>
+                        <span style="display: block; font-size: 10px; color: {{T.t3}}">{{a.meta}}</span>
+                      </button>
+                      <sc-if value="{{a.free}}">
+                        <button onClick="{{a.to1}}" aria-label="{{a.aria1}}" title="{{a.aria1}}" style="{{css.allocBtn}}">1</button>
+                        <button onClick="{{a.to2}}" aria-label="{{a.aria2}}" title="{{a.aria2}}" style="{{css.allocBtn}}">2</button>
+                      </sc-if>
+                      <sc-if value="{{a.placed}}"><button onClick="{{a.remove}}" aria-label="{{a.ariaX}}" title="{{a.ariaX}}" style="{{css.allocBtn}}">✕</button></sc-if>
+                    </div>
+                  </sc-for>
+                  <sc-if value="{{noActions}}"><div style="font-size: 11.5px; color: {{T.t3}}; padding: 8px 2px">No actions match.</div></sc-if>
+                </div>
+              </div>
+              <div style="flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+                <sc-for list="{{pcols}}" as="c" hint-placeholder-count="7">
+                  <div style="min-width: 0">
+                    <button onClick="{{c.pick}}" style="{{c.headCss}}">{{c.head}}</button>
+                    <div style="{{c.sumCss}}">
+                      <sc-for list="{{c.sum}}" as="k" hint-placeholder-count="2"><span style="{{k.css}}">{{k.txt}}</span></sc-for>
+                    </div>
+                    <sc-for list="{{c.groups}}" as="g" hint-placeholder-count="4">
+                      <button onClick="{{g.pick}}" title="{{g.tip}}" style="{{g.headCss}}"><span>{{g.name}}</span><span style="opacity: .75">{{g.span}}</span></button>
+                      <div style="{{g.areaCss}}">
+                        <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="4"><div style="{{r.css}}">{{r.label}}</div></sc-for>
+                        <sc-for list="{{g.notes}}" as="n" hint-placeholder-count="1"><div style="{{n.css}}">{{n.txt}}</div></sc-for>
+                        <sc-for list="{{g.items}}" as="b" hint-placeholder-count="3">
+                          <button onClick="{{b.pick}}" title="{{b.tip}}" aria-label="{{b.tip}}" style="{{b.css}}"><span style="{{b.brCss}}"></span><span style="{{b.lblCss}}">{{b.label}}</span><sc-if value="{{b.showSub}}"><span style="{{b.subCss}}">{{b.sub}}</span></sc-if></button>
+                        </sc-for>
+                        <sc-if value="{{g.now}}"><div style="{{g.nowCss}}"></div></sc-if>
+                      </div>
+                      <sc-if value="{{g.isRun}}"><div style="{{g.footCss}}">{{g.fill}}</div></sc-if>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isDay}}" hint-placeholder-val="{{ false }}">
+          <div style="flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 14px; display: flex; flex-direction: column">
+            <div style="display: flex; align-items: flex-start; gap: 14px">
+              <span style="width: 60px; height: 60px; flex: none; display: grid; place-items: center">
+                <sc-if value="{{dh.isFail}}"><svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="{{T.fail}}"></circle><path d="m8.5 8.5 7 7M15.5 8.5l-7 7" stroke="#fff" stroke-width="2.2" stroke-linecap="round"></path></svg></sc-if>
+                <sc-if value="{{dh.isOk}}"><svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="{{T.okFill}}"></circle><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="{{T.onOk}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+                <sc-if value="{{dh.isPlan}}"><svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="{{T.t2}}" stroke-width="1.8" stroke-dasharray="3 2.2"></circle><path d="M12 7v5l3.5 2" fill="none" stroke="{{T.t2}}" stroke-width="1.8" stroke-linecap="round"></path></svg></sc-if>
+                <sc-if value="{{dh.isNone}}"><svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="{{T.t4}}" stroke-width="1.5"></circle></svg></sc-if>
+              </span>
+              <span style="font-size: 54px; line-height: 1; font-weight: 300; letter-spacing: -0.02em">{{dh.big}}</span>
+              <span style="display: flex; gap: 2px; font-size: 15px; padding-top: 4px">
+                <button onClick="{{unitCount}}" style="{{dh.u1}}">actions</button><span style="color: {{T.t4}}">|</span><button onClick="{{unitHrs}}" style="{{dh.u2}}">hrs</button>
+              </span>
+              <span style="display: flex; flex-direction: column; font-size: 12px; color: {{T.t3}}; padding-top: 3px; line-height: 1.45">
+                <span>{{dh.s1}}</span><span>{{dh.s2}}</span><span>{{dh.s3}}</span>
+              </span>
+              <span style="flex: 1"></span>
+              <span style="display: flex; flex-direction: column; align-items: flex-end; text-align: right; padding-top: 18px">
+                <b style="font-size: 20px; font-weight: 400">Agent day</b>
+                <span style="font-size: 15px; color: {{T.t3}}">{{dh.when}}</span>
+                <span style="font-size: 15px; color: {{T.t3}}">{{dh.cond}}</span>
+              </span>
+            </div>
+            <div role="tablist" style="display: flex; margin: 14px 0 22px">
+              <sc-for list="{{dayTabs}}" as="t" hint-placeholder-count="2"><button role="tab" onClick="{{t.pick}}" aria-selected="{{t.on}}" style="{{t.css}}">{{t.label}}</button></sc-for>
+            </div>
+            <div style="position: relative; flex: none">
+              <sc-for list="{{dsects}}" as="w" hint-placeholder-count="4"><div style="{{w.css}}"><span style="{{w.lblCss}}">{{w.label}}</span></div></sc-for>
+              <sc-if value="{{tabTasks}}" hint-placeholder-val="{{ true }}">
+                <div style="padding: 4px 0; position: relative">
+                  <sc-for list="{{drows}}" as="r" hint-placeholder-count="3">
+                    <div style="display: flex; align-items: center; height: 38px; position: relative; z-index: 1">
+                      <span style="{{r.labCss}}">{{r.label}}</span>
+                      <div style="flex: 1; position: relative; height: 24px">
+                        <sc-for list="{{r.bars}}" as="b" hint-placeholder-count="3"><button onClick="{{b.pick}}" title="{{b.tip}}" aria-label="{{b.tip}}" style="{{b.css}}">{{b.label}}</button></sc-for>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{tabFill}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex">
+                  <span style="width: 92px; flex: none; font-size: 11px; color: {{T.t3}}; padding-top: 4px">Run fill · % of 5 h</span>
+                  <div style="flex: 1; position: relative; height: 176px">
+                    <svg width="100%" height="160" viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: 0; top: 16px; overflow: visible">
+                      <path d="{{chart.area}}" fill="{{T.accentSoft}}"></path>
+                      <path d="{{chart.line}}" fill="none" stroke="{{T.t1}}" stroke-width="2.2" vector-effect="non-scaling-stroke"></path>
+                    </svg>
+                    <sc-for list="{{chart.labels}}" as="l" hint-placeholder-count="2"><span style="{{l.css}}">{{l.txt}}</span></sc-for>
+                  </div>
+                </div>
+              </sc-if>
+              <sc-if value="{{dayIsToday}}"><div style="{{dayNowCss}}"></div></sc-if>
+            </div>
+            <div style="position: relative; height: 18px; margin: 4px 0 12px 92px; font-size: 12px; color: {{T.t3}}">
+              <sc-for list="{{axis}}" as="x" hint-placeholder-count="8"><span style="{{x.css}}">{{x.txt}}</span></sc-for>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; position: relative">
+              <sc-if value="{{labels}}" hint-placeholder-val="{{ true }}"><span style="{{css.chip}}; top: -12px; left: 0">10-day strip · last night + 9 ahead</span></sc-if>
+              <sc-for list="{{tiles}}" as="t" hint-placeholder-count="10">
+                <button onClick="{{t.pick}}" aria-pressed="{{t.on}}" aria-label="{{t.aria}}" style="{{t.css}}">
+                  <span style="font-size: 15px">{{t.wd}}</span>
+                  <span style="font-size: 10.5px; color: {{T.t3}}; margin-top: -2px">{{t.date}}</span>
+                  <span style="width: 34px; height: 34px; display: grid; place-items: center; margin: 4px 0">
+                    <sc-if value="{{t.isFail}}"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="{{T.fail}}"></circle><path d="m8.5 8.5 7 7M15.5 8.5l-7 7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"></path></svg></sc-if>
+                    <sc-if value="{{t.isOk}}"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="{{T.okFill}}"></circle><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="{{T.onOk}}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+                    <sc-if value="{{t.isPlan}}"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="{{T.t2}}" stroke-width="1.8" stroke-dasharray="3 2.2"></circle><path d="M12 7v5l3.5 2" fill="none" stroke="{{T.t2}}" stroke-width="1.8" stroke-linecap="round"></path></svg></sc-if>
+                    <sc-if value="{{t.isNone}}"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="{{T.t4}}" stroke-width="1.5"></circle></svg></sc-if>
+                  </span>
+                  <span style="font-size: 12px; white-space: nowrap"><b>{{t.a}}</b> <span style="color: {{T.t3}}">{{t.b}}</span></span>
+                </button>
+              </sc-for>
+            </div>
+            <div style="margin-top: 12px; border-top: {{T.bw1}} solid {{T.line2}}">
+              <sc-for list="{{dayList}}" as="r" hint-placeholder-count="8">
+                <button onClick="{{r.pick}}" style="{{r.css}}">
+                  <span style="width: 74px; flex: none; font-variant-numeric: tabular-nums">{{r.time}}</span>
+                  <span style="{{r.dot}}"></span>
+                  <b style="width: 82px; flex: none; font-weight: 600">{{r.proj}}</b>
+                  <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.title}}</span>
+                  <span style="width: 90px; flex: none; color: {{T.t3}}">{{r.run}}</span>
+                  <span style="{{r.stCss}}">{{r.st}}</span>
+                  <span style="width: 50px; flex: none; text-align: right; color: {{T.t3}}">{{r.dur}}</span>
+                </button>
+              </sc-for>
+              <sc-if value="{{dayEmpty}}"><div style="padding: 14px 4px; color: {{T.t3}}">Nothing allocated to this night. Pick it as the target night and use the Action list or Auto-fill.</div></sc-if>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isMonth}}" hint-placeholder-val="{{ false }}">
+          <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: {{T.bw1}} solid {{T.line2}}; font-size: 12px; color: {{T.t3}}; flex: none">
+            <span style="padding: 8px 10px">Mon</span><span style="padding: 8px 10px">Tue</span><span style="padding: 8px 10px">Wed</span><span style="padding: 8px 10px">Thu</span><span style="padding: 8px 10px">Fri</span><span style="padding: 8px 10px">Sat</span><span style="padding: 8px 10px">Sun</span>
+          </div>
+          <div style="flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(118px, 1fr)">
+            <sc-for list="{{month}}" as="m" hint-placeholder-count="35">
+              <button onClick="{{m.pick}}" aria-label="{{m.aria}}" style="{{m.css}}">
+                <span style="{{m.numCss}}">{{m.n}}</span>
+                <span style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; font-weight: 600; margin: 4px 0 4px">
+                  <sc-for list="{{m.counts}}" as="k" hint-placeholder-count="2"><span style="{{k.css}}">{{k.txt}}</span></sc-for>
+                </span>
+                <sc-for list="{{m.first}}" as="f" hint-placeholder-count="3"><span style="{{f.css}}">{{f.txt}}</span></sc-for>
+                <sc-if value="{{m.more}}"><span style="font-size: 11px; color: {{T.t3}}">{{m.moreTxt}}</span></sc-if>
+              </button>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isYear}}" hint-placeholder-val="{{ false }}">
+          <div style="flex: 1; min-height: 0; overflow: auto; padding: 10px 14px 14px">
+            <div style="font-weight: 700; font-size: 13px; padding: 0 0 6px 2px">{{yTitle}}</div>
+            <div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); border-left: 1px solid {{T.line2}}">
+              <sc-for list="{{ycols}}" as="c" hint-placeholder-count="12">
+                <div style="min-width: 0; border-right: 1px solid {{T.line2}}">
+                  <button onClick="{{c.pick}}" style="{{c.headCss}}">{{c.name}}</button>
+                  <sc-for list="{{c.days}}" as="x" hint-placeholder-count="31"><button onClick="{{x.pick}}" aria-label="{{x.aria}}" title="{{x.tip}}" style="{{x.css}}"><span style="white-space: nowrap; overflow: hidden">{{x.txt}}</span><span style="{{x.mark}}"></span></button></sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isSetTab}}" hint-placeholder-val="{{ false }}">
+          <div style="flex: 1; min-height: 0; overflow: auto; padding: 18px 22px; display: grid; gap: 14px; align-content: start; position: relative">
+            <sc-if value="{{labels}}"><span style="{{css.chip}}; top: 8px; right: 12px">Settings (Collide cards)</span></sc-if>
+            <sc-for list="{{setCards}}" as="c" hint-placeholder-count="4">
+              <section style="{{css.card}}">
+                <h3 style="margin: 0; font-size: 14px; font-weight: 600">{{c.title}}</h3>
+                <sc-for list="{{c.fields}}" as="f" hint-placeholder-count="2">
+                  <label style="display: grid; gap: 5px"><span style="color: {{T.t4}}; font-size: 11.5px">{{f.label}}</span><input value="{{f.value}}" readOnly="{{ true }}" style="{{css.input}}"></input></label>
+                </sc-for>
+                <span style="color: {{T.t4}}; font-size: 11.5px">{{c.hint}}</span>
+              </section>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <div style="display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-top: {{T.bw1}} solid {{T.line2}}; font-size: 11.5px; color: {{T.t3}}; flex: none; position: relative; flex-wrap: wrap; background: {{T.panel}}">
+          <sc-for list="{{legend}}" as="g" hint-placeholder-count="4"><span style="display: inline-flex; align-items: center; gap: 6px"><span style="{{g.sw}}"></span>{{g.label}}</span></sc-for>
+          <span style="margin-left: auto">{{legendNote}}</span>
+        </div>
+      </div>
+      <sc-if value="{{isCalTab}}" hint-placeholder-val="{{ true }}">
+        <aside aria-label="Action detail" style="width: 300px; flex: none; border-left: {{T.bw}} solid {{T.line}}; background: {{T.panel}}; display: flex; flex-direction: column; min-height: 0; position: relative">
+          <sc-if value="{{labels}}" hint-placeholder-val="{{ true }}"><span style="{{css.chip}}; top: 8px; right: 10px">UI · Right sidebar: detail panel</span></sc-if>
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: {{T.bw}} solid {{T.line}}"><span style="{{css.label}}">Action detail</span></div>
+          <div style="flex: 1; overflow: auto; padding: 12px 14px 18px">
+            <sc-if value="{{noSel}}" hint-placeholder-val="{{ false }}"><div style="padding: 40px 10px; text-align: center; color: {{T.t3}}">Select an action on the planner to see when it runs and what it produced.</div></sc-if>
+            <sc-if value="{{hasRun}}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-direction: column; gap: 14px">
+                <div style="display: flex; align-items: center; gap: 10px">
+                  <span style="{{d.swatch}}"></span>
+                  <div style="flex: 1; min-width: 0">
+                    <b style="display: block; font-size: 15px">{{d.proj}} · {{d.task}}</b>
+                    <span style="font-size: 11.5px; color: {{T.t3}}">Project Iron · {{d.nightLine}}</span>
+                  </div>
+                  <span style="{{d.statusCss}}">{{d.statusLabel}}</span>
+                </div>
+                <div style="font-size: 14px; font-weight: 600">{{d.title}}</div>
+                <dl style="margin: 0; display: grid; grid-template-columns: 84px 1fr; row-gap: 5px; column-gap: 10px; font-size: 12.5px">
+                  <sc-for list="{{d.facts}}" as="f" hint-placeholder-count="6"><dt style="color: {{T.t3}}">{{f.k}}</dt><dd style="margin: 0; font-weight: 500">{{f.v}}</dd></sc-for>
+                </dl>
+                <sc-if value="{{d.editable}}">
+                  <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                    <button onClick="{{d.move}}" style="{{css.btn}}">{{d.moveLabel}}</button>
+                    <button onClick="{{d.remove}}" style="{{css.btnG}}">Back to Action list</button>
+                  </div>
+                </sc-if>
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px">
+                    <b style="font-size: 12.5px">Logs</b><span style="font-size: 11px; color: {{T.t4}}">last 200 lines</span>
+                    <button onClick="{{d.fullLog}}" style="{{css.btnSm}}; margin-left: auto">Open full log</button>
+                  </div>
+                  <div style="background: #141311; color: #d9d5cf; border-radius: {{T.rCard}}; padding: 8px 10px; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 170px; overflow: auto">
+                    <sc-for list="{{d.logs}}" as="l" hint-placeholder-count="6"><div style="{{l.css}}"><span style="color: #8e8982">{{l.t}}</span> {{l.msg}}</div></sc-for>
+                  </div>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 10px">
+                  <div>
+                    <b style="font-size: 12.5px">Outputs</b> <span style="font-size: 11px; color: {{T.t4}}">Jolt</span>
+                    <sc-if value="{{d.noOutputs}}"><div style="font-size: 12px; color: {{T.t3}}; margin-top: 4px">No outputs yet.</div></sc-if>
+                    <sc-for list="{{d.outputs}}" as="o" hint-placeholder-count="2">
+                      <div style="{{css.outRow}}">
+                        <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600; font-size: 12px">{{o.name}}</span><span style="display: block; font: 10.5px ui-monospace, Menlo, monospace; color: {{T.t3}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{o.path}}</span></span>
+                        <button onClick="{{o.open}}" style="{{css.btnSm}}">Open in Jolt</button>
+                      </div>
+                    </sc-for>
+                  </div>
+                  <div>
+                    <b style="font-size: 12.5px">Summary</b>
+                    <p style="margin: 4px 0 8px; font-size: 12.5px">{{d.summary}}</p>
+                    <button onClick="{{d.distill}}" style="{{css.btnSm}}">Send to Distill</button>
+                  </div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+                    <button onClick="{{d.shatter}}" style="{{css.btnP}}">Open in Shatter</button>
+                    <sc-for list="{{d.links}}" as="k" hint-placeholder-count="2"><button onClick="{{k.open}}" style="{{css.btnSm}}">{{k.label}}</button></sc-for>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+        </aside>
+      </sc-if>
+      <sc-if value="{{isSetTab}}" hint-placeholder-val="{{ false }}">
+        <aside aria-label="Sections" style="width: 288px; flex: none; border-left: {{T.bw}} solid {{T.line}}; background: {{T.panel}}; display: flex; flex-direction: column">
+          <div style="padding: 12px 14px; border-bottom: {{T.bw}} solid {{T.line}}"><span style="{{css.label}}">Sections · 4</span></div>
+          <div style="padding: 8px; display: grid; gap: 6px">
+            <sc-for list="{{setCards}}" as="c" hint-placeholder-count="4">
+              <div style="{{css.elRow}}"><span style="{{css.num}}">{{c.n}}</span><span style="font-size: 12.5px">{{c.title}}</span></div>
+            </sc-for>
+          </div>
+        </aside>
+      </sc-if>
+    </div>
+
+    <div style="height: 28px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-top: {{T.bw}} solid {{T.line}}; background: {{T.panel}}; color: {{T.t4}}; flex: none; font: 11px {{T.mono}}; white-space: nowrap; overflow: hidden">
+      <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{T.ok}}"></span>Netting · connected</span>
+      <span>{{statusTonight}}</span>
+      <span>{{statusUnalloc}}</span>
+      <span style="margin-left: auto">America/Chicago</span>
+    </div>
+  </section>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; background: {{T.t1}}; color: {{T.bg}}; font: 400 12.5px/1.35 {{T.font}}; box-shadow: 0 12px 32px rgba(0,0,0,.25); white-space: nowrap">{{toast}}</div>
+  </sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startView":{"editor":"enum","options":["day","week","month","year"],"default":"week"},"startLook":{"editor":"enum","options":["system","paper","lichen","ash","slate","dark"],"default":"system"},"startSel":{"editor":null},"startDay":{"editor":null},"startTab":{"editor":null},"$preview":{"width":1440,"height":1000}}'>
+const BASE = Date.UTC(2026, 11, 14);
+const NOW_D = 2, NOW_M = 640;
+const DAYN = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DAYL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const CAP = 300, CYC0 = 420;
+const RUNS = {
+  r1: { id: 'r1', name: 'Night run 1', short: 'Run 1', start: 1260, end: 1560, span: '9 PM–2 AM', tiny: '9P–2A' },
+  r2: { id: 'r2', name: 'Night run 2', short: 'Run 2', start: 1560, end: 1860, span: '2–7 AM', tiny: '2A–7A' }
+};
+const PROJECTS = [
+  { id: 'netting', name: 'Netting', color: '#3F6E8F' },
+  { id: 'designer', name: 'Designer', color: '#B7791F' }
+];
+const PJ = {}; PROJECTS.forEach(p => PJ[p.id] = p);
+const ACTIONS = [
+  { id: 'a1', project: 'netting', task: 'Fix', title: 'T44 fixes (3 failing specs)', est: 40 },
+  { id: 'a2', project: 'netting', task: 'Code', title: 'T45 run list model', est: 70 },
+  { id: 'a3', project: 'netting', task: 'Review', title: 'Review PR #58', est: 30 },
+  { id: 'a4', project: 'netting', task: 'Test', title: 'Netting e2e test pass', est: 20 },
+  { id: 'a5', project: 'netting', task: 'Code', title: 'T46 live status socket', est: 60 },
+  { id: 'a6', project: 'netting', task: 'Code', title: 'T47 occurrence API', est: 50 },
+  { id: 'a12', project: 'netting', task: 'Plan', title: 'Plan next tickets', est: 20 },
+  { id: 'a13', project: 'netting', task: 'Docs', title: 'Update HANDOFF.md', est: 15 },
+  { id: 'a7', project: 'designer', task: 'Code', title: 'D7 canvas tool palette', est: 60 },
+  { id: 'a8', project: 'designer', task: 'Code', title: 'D8 snap to grid', est: 45 },
+  { id: 'a9', project: 'designer', task: 'Code', title: 'D9 export to PDF', est: 50 },
+  { id: 'a10', project: 'designer', task: 'Test', title: 'Designer test pass', est: 20 },
+  { id: 'a11', project: 'designer', task: 'Review', title: 'Review PR #12', est: 30 }
+];
+const AC = {}; ACTIONS.forEach(a => AC[a.id] = a);
+const ALLOC0 = { a1: { d: 2, run: 'r1', seq: 1 }, a2: { d: 2, run: 'r1', seq: 2 }, a3: { d: 2, run: 'r1', seq: 3 }, a4: { d: 2, run: 'r1', seq: 4 }, a7: { d: 2, run: 'r2', seq: 5 }, a8: { d: 2, run: 'r2', seq: 6 }, a10: { d: 2, run: 'r2', seq: 7 }, a5: { d: 3, run: 'r1', seq: 8 }, a12: { d: 3, run: 'r1', seq: 9 } };
+const HIST = Math.round((Date.UTC(2026, 10, 13) - BASE) / 864e5);
+const PERS = { 0: [[600, 60, 'Customer call']], 1: [[780, 120, 'Quote work']], 2: [[540, 150, 'Site visit'], [840, 60, 'Supplier call']], 3: [[600, 90, 'Design review']], 4: [[660, 60, 'Team sync'], [900, 120, 'Shop time']] };
+const RH = 14, NH = 28;
+const LOGO = 'M1 1h2v1h-2zM4 1h1v1h-1zM15 1h1v1h-1zM1 2h2v1h-2zM2 3h3v1h-3zM4 4h2v1h-2zM4 5h5v1h-5zM4 6h5v1h-5zM4 7h5v1h-5zM29 7h1v1h-1zM7 8h3v1h-3zM7 9h3v1h-3zM9 10h2v1h-2zM12 10h1v1h-1zM8 11h1v1h-1zM10 11h3v1h-3zM23 11h1v1h-1zM10 12h4v1h-4zM12 13h3v1h-3zM13 14h4v1h-4zM22 14h1v1h-1zM14 15h3v1h-3zM10 16h1v1h-1zM14 16h5v1h-5zM24 16h1v1h-1zM15 17h4v1h-4zM21 17h1v1h-1zM17 18h3v1h-3zM23 18h1v1h-1zM18 19h3v1h-3zM20 20h2v1h-2zM20 21h2v1h-2zM20 22h1v1h-1zM22 22h2v1h-2zM22 23h6v1h-6zM23 24h4v1h-4zM20 25h1v1h-1zM22 25h1v1h-1zM24 25h3v1h-3zM2 26h1v1h-1zM23 26h1v1h-1zM25 26h3v1h-3zM29 26h1v1h-1zM26 27h3v1h-3zM27 28h2v1h-2zM25 29h2v1h-2zM29 29h2v1h-2zM5 30h1v1h-1zM8 30h1v1h-1zM30 30h1v1h-1zM4 31h1v1h-1zM31 31h1v1h-1z';
+
+const GROUNDS = {
+  paper: { name: 'Paper', bg: '#e4e4e4', surface: '#ececec', tile: '#f3f3f3', sunk: '#d4d4d4', ink: '#0b0b0a', line: '#c4c4c4', darkish: false },
+  lichen: { name: 'Lichen', bg: '#9ca49c', surface: '#a8afa8', tile: '#b4bab4', sunk: '#919991', ink: '#0b0b0a', line: '#868d86', darkish: false },
+  ash: { name: 'Ash', bg: '#848484', surface: '#939393', tile: '#a2a2a2', sunk: '#7b7b7b', ink: '#0b0b0a', line: '#727272', darkish: true },
+  slate: { name: 'Slate', bg: '#5c7474', surface: '#708585', tile: '#839595', sunk: '#566c6c', ink: '#0b0b0a', line: '#4f6464', darkish: true }
+};
+function theme(look) {
+  if (look === 'dark') return { dark: true, bg: '#09090B', side: '#0E0E11', panel: '#131317', raised: '#18181D', hover: '#1E1E24', sunk: '#0E0E11', canvas: '#0E0E11', paper: '#131317', line: 'rgba(255,255,255,.06)', line2: 'rgba(255,255,255,.10)', t1: '#F3F2EF', t2: '#C4C3C8', t3: '#98989F', t4: '#6D6D77', bw: '1px', bw1: '1px', rBtn: '6px', rCtl: '6px', rCard: '10px', rPanel: '14px', font: "'Geist', 'Helvetica Neue', Helvetica, Arial, sans-serif", mono: "'Geist Mono', ui-monospace, Menlo, Consolas, monospace", labelCase: 'uppercase', labelTrack: '.14em', labelSize: '10.5px', labelW: 500, titleW: 600, titleTrack: '-.02em', accent: '#8F8793', onAccent: '#0b0b0a', accentSoft: 'rgba(143,135,147,.24)', ok: '#3FAF7A', okFill: '#4C87C4', onOk: '#ffffff', fail: '#FF3D1F', ink2: '#74A4D6', activeBg: '#18181D', activeFg: '#F3F2EF', shadow: '0 1px 0 rgba(255,255,255,.06) inset, 0 24px 60px rgba(0,0,0,.55)' };
+  const g = GROUNDS[look] || GROUNDS.paper;
+  const mix = (p) => 'color-mix(in srgb, ' + g.ink + ' ' + p + '%, ' + g.surface + ')';
+  return { dark: false, bg: g.bg, side: g.bg, panel: g.surface, raised: g.tile, hover: g.tile, sunk: g.sunk, canvas: g.surface, paper: g.tile, line: 'transparent', line2: g.line, t1: g.ink, t2: g.ink, t3: mix(g.darkish ? 80 : 72), t4: mix(g.darkish ? 68 : 58), bw: '0px', bw1: '1px', rBtn: '999px', rCtl: '14px', rCard: '18px', rPanel: '24px', font: "'Helvetica Neue', Helvetica, Arimo, Arial, sans-serif", mono: "ui-monospace, Menlo, Consolas, monospace", labelCase: 'none', labelTrack: '0', labelSize: '12px', labelW: 700, titleW: 700, titleTrack: '-.03em', accent: '#8F8793', onAccent: '#0b0b0a', accentSoft: 'rgba(143,135,147,.32)', ok: g.ink, okFill: g.ink, onOk: g.surface, fail: '#C8301C', ink2: '#1F4F8F', activeBg: g.ink, activeFg: g.surface, shadow: '0 12px 32px rgba(0,0,0,.18)' };
+}
+function stStyle(T, s) {
+  if (s === 'planned') return { label: 'Planned', bg: 'transparent', bd: '1.5px dashed ' + T.t2, fg: T.t1, glyph: '○' };
+  if (s === 'running') return { label: 'Running', bg: T.accent, bd: '1.5px solid ' + T.accent, fg: T.onAccent, glyph: '●' };
+  if (s === 'failed') return { label: 'Failed', bg: T.fail, bd: '1.5px solid ' + T.fail, fg: '#ffffff', glyph: '✗' };
+  return { label: 'Succeeded', bg: T.okFill, bd: '1.5px solid ' + T.okFill, fg: T.onOk, glyph: '✓' };
+}
+const STATUS_KEYS = ['planned', 'running', 'succeeded', 'failed'];
+
+function dinfo(d) { const t = new Date(BASE + d * 864e5); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), n: t.getUTCDate(), wd: (t.getUTCDay() + 6) % 7 }; }
+function dOf(y, m, n) { return Math.round((Date.UTC(y, m, n) - BASE) / 864e5); }
+function p2(n) { return String(n).padStart(2, '0'); }
+function fmtT(min) { min = Math.round(min); const h = Math.floor(min / 60) % 24, m = min % 60; return (h % 12 || 12) + ':' + p2(m) + ' ' + (h < 12 ? 'AM' : 'PM'); }
+function fmtTs(min, sec) { min = Math.floor(min); return p2(Math.floor(min / 60) % 24) + ':' + p2(min % 60) + ':' + p2(sec || 0); }
+function fmtDur(m) { m = Math.round(m); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? p2(m % 60) : ''); }
+function dlabel(d) { const i = dinfo(d); return DAYN[i.wd] + ' ' + MON[i.m] + ' ' + i.n; }
+function iso(d) { const i = dinfo(d); return i.y + '-' + p2(i.m + 1) + '-' + p2(i.n); }
+function isoWeek(d) { const t = new Date(BASE + d * 864e5); const wd = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - wd + 3); const j = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - j) / 864e5 - 3 + ((j.getUTCDay() + 6) % 7)) / 7); }
+function hash(s) { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+function persFor(d) { if (d < HIST) return []; return (PERS[dinfo(d).wd] || []).map(([s, l, label]) => ({ start: s, dur: l, label })); }
+
+const HCACHE = {};
+function history(d) {
+  if (HCACHE[d]) return HCACHE[d];
+  const out = [];
+  if (d >= HIST && d < NOW_D) {
+    const plan = { r1: [['netting', 'Plan', 'Plan next tickets', 20], ['netting', 'Code', 'T' + (42 + d) + ' build', 70], ['netting', 'Review', 'Review PR', 30], ['netting', 'Test', 'Netting e2e test pass', 20]], r2: [['designer', 'Code', 'D' + (5 + d) + ' build', 60], ['designer', 'Review', 'Designer review', 30], ['designer', 'Test', 'Designer test pass', 20]] };
+    let k = 0;
+    ['r1', 'r2'].forEach(run => {
+      let t = RUNS[run].start + 1;
+      plan[run].forEach((p, ix) => {
+        const id = 'h-' + d + '-' + k, j = hash(id), dur = Math.max(5, p[3] + (j % 9) - 4);
+        const failed = d === 1 && run === 'r1' && ix === 3;
+        out.push({ id, d, project: p[0], task: p[1], title: p[2], run, start: t, dur, est: p[3], status: failed ? 'failed' : 'succeeded', order: ix + 1, of: plan[run].length, exitCode: failed ? 1 : 0, summary: failed ? '3 of 41 e2e specs failed (A5 live status, A7 log tail, A9 run detail). T44 fixes are queued first in Wed Run 1.' : p[2] + ' finished inside ' + RUNS[run].name + '.' });
+        t += dur + 2; k++;
+      });
+    });
+  }
+  HCACHE[d] = out;
+  return out;
+}
+function tasksFor(d, alloc) {
+  if (d < NOW_D) return history(d);
+  const out = [];
+  ['r1', 'r2'].forEach(run => {
+    const ids = Object.keys(alloc).filter(id => alloc[id].d === d && alloc[id].run === run).sort((a, b) => alloc[a].seq - alloc[b].seq);
+    let t = RUNS[run].start;
+    ids.forEach((id, ix) => { const a = AC[id]; out.push({ id, d, project: a.project, task: a.task, title: a.title, run, start: t, dur: a.est, est: a.est, status: 'planned', order: ix + 1, of: ids.length }); t += a.est; });
+  });
+  return out;
+}
+function used(d, run, alloc) { return tasksFor(d, alloc).filter(r => r.run === run).reduce((s, r) => s + r.dur, 0); }
+
+function logsFor(r) {
+  const L = [], t0 = r.start;
+  const add = (dm, sec, msg, tone) => L.push({ t: fmtTs(t0 + dm, sec), msg, css: tone === 'bad' ? 'color: #ff9b7f' : tone === 'ok' ? 'color: #a9c7a0' : '' });
+  if (r.status === 'planned') return [{ t: '—', msg: 'No log yet. Starts ' + fmtT(r.start) + ' in ' + RUNS[r.run].name + ', #' + r.order + ' in the queue.', css: '' }];
+  add(0, 2, 'session start · ' + RUNS[r.run].name + ' · Team A');
+  add(0, 6, 'read HANDOFF.md, issue #2 thread');
+  if (r.status === 'failed') {
+    add(2, 12, 'pnpm test:e2e (41 specs)');
+    add(r.dur * .7, 31, 'FAIL A5 live-status.spec.ts', 'bad');
+    add(r.dur * .75, 2, 'FAIL A7 run-detail.spec.ts · log tail empty', 'bad');
+    add(r.dur * .8, 47, 'FAIL A9 run-detail.spec.ts · outputs list', 'bad');
+    add(r.dur * .9, 10, '38 passed · 3 failed', 'bad');
+    add(r.dur, 8, 'exit 1', 'bad');
+    return L;
+  }
+  add(Math.min(3, r.dur * .2), 18, r.task === 'Code' ? 'branch ' + r.project + '/run · ' + r.title : r.task === 'Review' ? 'review diff (412 lines)' : r.task === 'Plan' ? 'write tickets to issue #2' : 'pnpm test:e2e');
+  add(r.dur * .6, 40, r.task === 'Code' ? 'pnpm ref · screenshots updated' : 'checks running', 'ok');
+  add(r.dur - 1, 30, 'comment posted to issue #2');
+  add(r.dur, 0, 'exit 0', 'ok');
+  return L;
+}
+
+class Component extends DCLogic {
+  componentWillUnmount() { clearTimeout(this._t); }
+  toast(msg) { clearTimeout(this._t); this.setState({ toast: msg }); this._t = setTimeout(() => this.setState({ toast: null }), 2800); }
+  renderVals() {
+    const S = this.state || {}, P = this.props || {};
+    const set = (p) => this.setState(p);
+    const view = S.view || P.startView || 'week';
+    const lanes = S.lanes || 'project';
+    const anchor = S.anchor != null ? S.anchor : (P.startDay != null ? Number(P.startDay) : NOW_D);
+    const sel = S.sel !== undefined ? S.sel : (P.startSel || 'a2');
+    const labels = S.labels !== undefined ? S.labels : true;
+    const look = S.look || P.startLook || 'system';
+    const lookIn = look === 'system' ? 'paper' : look;
+    const T = theme(lookIn);
+    const alloc = S.alloc || ALLOC0;
+    const tgtD = S.tgtD != null ? S.tgtD : NOW_D, tgtRun = S.tgtRun || 'r1';
+    const hP = S.hP || {}, hR = S.hR || {}, hS = S.hS || {};
+    const personal = S.personal !== undefined ? S.personal : true, scope = S.scope || 'shared';
+    const setOpen = S.setOpen !== undefined ? S.setOpen : P.startTab === 'settings';
+    const tab = S.tab || (P.startTab === 'settings' ? 'settings' : 'cal');
+    const q = (S.q || '').trim().toLowerCase();
+    const vis = (r) => !hP[r.project] && !hR[r.run] && !hS[r.status] && scope === 'shared';
+    const pickRun = (id) => () => set({ sel: id });
+    const nextSeq = () => Object.keys(alloc).reduce((m, k) => Math.max(m, alloc[k].seq), 0) + 1;
+    const nightName = (d) => (d === NOW_D ? 'Tonight' : DAYN[dinfo(d).wd]) + ' · ' + DAYN[dinfo(d).wd] + ' ' + dinfo(d).n;
+    const allocate = (id, d, run) => {
+      if (d < NOW_D) { this.toast('That night has already run'); return; }
+      const cur = alloc[id], others = Object.assign({}, alloc); delete others[id];
+      const u = used(d, run, others), a = AC[id];
+      if (u + a.est > CAP) { this.toast(RUNS[run].short + ' on ' + DAYN[dinfo(d).wd] + ' night is full: ' + fmtDur(u) + ' of 5h used, ' + a.title + ' needs ' + fmtDur(a.est)); return; }
+      others[id] = { d, run, seq: cur && cur.d === d && cur.run === run ? cur.seq : nextSeq() };
+      set({ alloc: others });
+    };
+    const unalloc = (id) => { const n = Object.assign({}, alloc); delete n[id]; set({ alloc: n, sel: sel === id ? null : sel }); };
+
+    // ---------- style kit (Collide shell)
+    const segItem = (on) => 'min-width: 0; padding: 0 9px; border: 0; border-radius: calc(' + T.rBtn + ' - 2px); background: ' + (on ? T.activeBg : 'transparent') + '; color: ' + (on ? T.activeFg : T.t3) + '; font: 500 11.5px ' + T.font + '; white-space: nowrap; cursor: pointer' + (on && T.dark ? '; box-shadow: 0 1px 2px rgba(0,0,0,.4)' : '');
+    const btnBase = 'display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: ' + T.rBtn + '; font: 500 13px ' + T.font + '; white-space: nowrap; cursor: pointer; box-sizing: border-box; ';
+    const css = {
+      chip: 'position: absolute; z-index: 9; padding: 3px 8px; border-radius: 6px; background: ' + T.accent + '; color: ' + T.onAccent + "; font: 700 10.5px/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; white-space: nowrap; pointer-events: none",
+      btn: btnBase + 'border: ' + T.bw + ' solid ' + T.line2 + '; background: ' + T.raised + '; color: ' + T.t1,
+      btnWide: btnBase + 'grid-column: 1 / -1; border: ' + T.bw + ' solid ' + T.line2 + '; background: ' + T.raised + '; color: ' + T.t1,
+      btnP: btnBase + 'border: 0; background: ' + T.accent + '; color: ' + T.onAccent + '; font-weight: 600',
+      btnG: btnBase + 'border: 0; background: transparent; color: ' + T.t2,
+      btnSm: 'display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: ' + T.rBtn + '; border: ' + T.bw + ' solid ' + T.line2 + '; background: ' + T.raised + '; color: ' + T.t1 + '; font: 500 11.5px ' + T.font + '; cursor: pointer; white-space: nowrap',
+      btnIcon: btnBase + 'width: 32px; padding: 0; border: ' + T.bw + ' solid ' + T.line2 + '; background: ' + T.raised + '; color: ' + T.t1,
+      btnIconSm: btnBase + 'width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: ' + T.t3,
+      btnIconG: btnBase + 'width: 32px; padding: 0; border: 0; background: transparent; color: ' + T.t2,
+      modePill: 'margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; border: 0; background: ' + T.raised + '; color: ' + T.t3 + '; font: ' + T.labelW + ' ' + T.labelSize + '/1 ' + (T.dark ? T.mono : T.font) + '; letter-spacing: ' + T.labelTrack + '; text-transform: ' + T.labelCase + '; cursor: pointer',
+      segtog: 'display: inline-flex; align-items: stretch; height: 32px; padding: 2px; gap: 2px; box-sizing: border-box; border-radius: ' + T.rBtn + '; background: ' + T.sunk + '; border: ' + T.bw + ' solid ' + T.line2,
+      segtogFull: 'display: flex; align-items: stretch; height: 32px; padding: 2px; gap: 2px; box-sizing: border-box; margin: 0 4px; border-radius: ' + T.rBtn + '; background: ' + T.sunk + '; border: ' + T.bw + ' solid ' + T.line2,
+      search: 'margin: 0 12px 10px; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: ' + T.rCtl + '; background: ' + T.sunk + '; border: ' + T.bw + ' solid ' + T.line + '; color: ' + T.t3,
+      sec: 'padding: 12px 6px 6px; display: flex; align-items: center; justify-content: space-between',
+      label: 'font: ' + T.labelW + ' ' + T.labelSize + '/1 ' + (T.dark ? T.mono : T.font) + '; letter-spacing: ' + T.labelTrack + '; text-transform: ' + T.labelCase + '; color: ' + T.t3,
+      mini: 'height: 22px; padding: 0 8px; border: 0; border-radius: ' + T.rBtn + '; background: ' + T.raised + '; font: 500 10.5px ' + T.font + '; color: ' + T.t3 + '; cursor: pointer',
+      pop: 'position: absolute; left: 10px; bottom: 54px; width: 254px; padding: 12px; box-sizing: border-box; border-radius: ' + T.rPanel + '; background: ' + T.raised + '; border: ' + T.bw + ' solid ' + T.line2 + '; box-shadow: ' + T.shadow + '; z-index: 30; display: grid; gap: 10px',
+      knob: 'position: relative; width: 30px; height: 18px; border-radius: 999px; box-sizing: border-box; background: ' + (look === 'system' ? T.t1 : T.sunk) + '; border: ' + T.bw + ' solid ' + T.line2,
+      knobDot: 'position: absolute; top: 2px; left: ' + (look === 'system' ? 14 : 2) + 'px; width: 12px; height: 12px; border-radius: 50%; background: ' + (look === 'system' ? T.bg : T.t3),
+      planBox: 'position: relative; border: 1.5px solid ' + T.t1 + '; padding: 18px 12px 10px; background-color: ' + T.paper + '; background-image: radial-gradient(' + T.line2 + ' 1px, transparent 1.2px); background-size: 12px 12px; min-height: 96px',
+      noteLine: 'border-bottom: 1px solid ' + T.line2 + '; border-left: 1px solid ' + T.line2 + '; height: 20px; font-size: 11.5px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px',
+      focusBox: 'border: 1px solid ' + T.line2 + '; background: ' + T.paper + '; padding: 8px; font-size: 12px; min-height: 70px; margin-top: 3px',
+      allocBtn: 'width: 22px; height: 22px; flex: none; padding: 0; display: grid; place-items: center; border: ' + T.bw + ' solid ' + T.line2 + '; border-radius: ' + (T.dark ? '5px' : '999px') + '; background: ' + T.raised + '; color: ' + T.t1 + '; font: 700 11px ' + T.font + '; cursor: pointer',
+      card: 'background: ' + T.raised + '; border: ' + T.bw + ' solid ' + T.line + '; border-radius: ' + T.rCard + '; padding: 14px; display: grid; gap: 10px; max-width: 640px; min-width: 0',
+      input: 'height: 32px; box-sizing: border-box; border-radius: ' + T.rCtl + '; border: ' + T.bw + ' solid ' + T.line2 + '; background: ' + T.sunk + '; padding: 0 10px; color: ' + T.t1 + '; font: inherit; min-width: 0',
+      outRow: 'display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border-radius: ' + T.rCtl + '; background: ' + T.raised,
+      elRow: 'display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: center; padding: 9px; border-radius: ' + T.rCard + '; border: ' + T.bw + ' solid ' + T.line + '; background: ' + T.raised,
+      num: 'width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: ' + (T.dark ? '#4C87C4' : T.t1) + '; color: ' + (T.dark ? '#fff' : T.panel) + '; font: 600 11px/1 ' + T.mono
+    };
+    const stats = (list) => ({ ok: list.filter(r => r.status === 'succeeded').length, f: list.filter(r => r.status === 'failed').length, p: list.filter(r => r.status === 'planned').length, n: list.length });
+    const kindOf = (d) => { const s = stats(tasksFor(d, alloc).filter(vis)); return Object.assign(s, { isFail: s.f > 0, isOk: s.f === 0 && s.ok > 0, isPlan: s.ok === 0 && s.f === 0 && s.p > 0, isNone: s.n === 0 }); };
+    const runFill = (d, run) => fmtDur(used(d, run, alloc)) + ' / 5h';
+
+    // ---------- WEEK planner
+    const ai = dinfo(anchor), weekStart = anchor - ai.wd;
+    const week7 = [0, 1, 2, 3, 4, 5, 6].map(i => weekStart + i);
+    const WROWS = []; for (let k = 0; k < 24; k++) { const half = k % 2 === 1, h = 9 + Math.floor(k / 2); WROWS.push({ label: half ? ':30' : (h === 12 ? '12:00' : (h % 12) + ':00'), css: 'height: ' + RH + 'px; box-sizing: border-box; border-bottom: 1px solid ' + T.line2 + '; font-size: ' + (half ? 8.5 : 9.5) + 'px; line-height: ' + (RH - 2) + 'px; padding-left: ' + (half ? 7 : 1) + 'px; color: ' + (half ? T.t4 : T.t1) + '; font-weight: ' + (half ? 400 : 700) + (half ? '; border-bottom-style: dotted' : '') }); }
+    const RROWS = []; for (let k = 0; k < 5; k++) RROWS.push({ label: '', css: 'height: ' + NH + 'px; box-sizing: border-box; border-bottom: 1px dotted ' + T.line2 });
+    const pcols = week7.map(d => {
+      const i = dinfo(d), isToday = d === NOW_D, list = tasksFor(d, alloc).filter(vis), s = stats(list), prev = d - 1 < NOW_D ? stats(history(d - 1)) : null;
+      const groups = [];
+      groups.push({ name: 'Morning', span: '7–9', isRun: false, tip: 'Morning review of last night', pick: () => set({ view: 'day', anchor: d - 1 }), headCss: 'display: flex; justify-content: space-between; width: 100%; box-sizing: border-box; border: 0; margin-top: 6px; padding: 2px 5px; font: 700 10px ' + T.font + '; background: ' + T.sunk + '; color: ' + T.t1 + '; border-radius: 3px; cursor: pointer', areaCss: 'position: relative; height: 34px; border-bottom: 1px solid ' + T.line2, rows: [], items: [], now: false, nowCss: '', fill: '', footCss: '',
+        notes: [{ txt: d - 1 < HIST ? '' : prev ? 'Last night ✓ ' + prev.ok + (prev.f ? '  ✗ ' + prev.f : '') : 'Review ' + tasksFor(d - 1, alloc).length + ' planned', css: 'position: absolute; inset: 0; padding: 4px 5px; font-size: 10.5px; font-weight: 700; color: ' + (prev && prev.f ? T.fail : T.t2) }] });
+      const pers = personal ? persFor(d).map(p => ({ label: p.label, tip: p.label + ' · ' + fmtT(p.start) + '–' + fmtT(p.start + p.dur), sub: '', showSub: false, pick: () => {},
+        css: 'position: absolute; z-index: 2; top: ' + ((p.start - 540) / 30 * RH) + 'px; height: ' + (p.dur / 30 * RH) + 'px; left: 32px; right: 1px; border: 0; padding: 0; background: transparent; text-align: left; overflow: hidden; cursor: default',
+        brCss: 'position: absolute; left: 0; top: 0; bottom: 0; width: 5px; box-sizing: border-box; border: 2px solid ' + T.ink2 + '; border-right: 0',
+        lblCss: 'position: relative; display: block; padding-left: 8px; font: 700 10px/1.15 ' + T.font + '; color: ' + T.ink2 + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis', subCss: '' })) : [];
+      groups.push({ name: 'Work day', span: '9–9', isRun: false, tip: 'Your working day', pick: () => set({ view: 'day', anchor: d }), headCss: 'display: flex; justify-content: space-between; width: 100%; box-sizing: border-box; border: 0; margin-top: 6px; padding: 2px 5px; font: 700 10px ' + T.font + '; background: ' + T.sunk + '; color: ' + T.t1 + '; border-radius: 3px; cursor: pointer', areaCss: 'position: relative', rows: WROWS, items: pers, notes: [], now: isToday && NOW_M >= 540 && NOW_M < 1260, nowCss: 'position: absolute; z-index: 5; left: 0; right: 0; top: ' + ((NOW_M - 540) / 30 * RH) + 'px; height: 2px; background: ' + T.t1 + '; pointer-events: none', fill: '', footCss: '' });
+      ['r1', 'r2'].forEach(run => {
+        const R = RUNS[run], items = hR[run] ? [] : list.filter(r => r.run === run).map(r => {
+          const st = stStyle(T, r.status), h = Math.max(r.dur / 60 * NH, 11), on = sel === r.id;
+          return { label: r.title, sub: fmtDur(r.dur), showSub: h >= 22, tip: PJ[r.project].name + ' · ' + r.title + ' · ' + fmtT(r.start) + ' · ' + st.label, pick: pickRun(r.id),
+            css: 'position: absolute; z-index: ' + (on ? 4 : 2) + '; top: ' + ((r.start - R.start) / 60 * NH) + 'px; height: ' + h + 'px; left: 0; right: 0; box-sizing: border-box; padding: 0 3px 0 5px; text-align: left; overflow: hidden; cursor: pointer; border-radius: 3px; background: ' + st.bg + '; border: ' + st.bd + '; border-left: 4px solid ' + PJ[r.project].color + '; color: ' + st.fg + (on ? '; outline: 2px solid ' + T.t1 + '; outline-offset: 1px' : ''),
+            brCss: 'display: none', lblCss: 'display: block; font: 600 10px/1.2 ' + T.font + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis', subCss: 'display: block; font: 400 9.5px/1.2 ' + T.font + '; opacity: .85' };
+        });
+        const tgt = d === tgtD && run === tgtRun, u = used(d, run, alloc);
+        groups.push({ name: R.short, span: R.tiny, isRun: true, tip: d >= NOW_D ? 'Make ' + DAYN[i.wd] + ' ' + R.short + ' the target for the Action list' : 'Open this night', pick: () => d >= NOW_D ? set({ tgtD: d, tgtRun: run }) : set({ view: 'day', anchor: d }),
+          headCss: 'display: flex; justify-content: space-between; width: 100%; box-sizing: border-box; border: 0; margin-top: 6px; padding: 2px 5px; font: 700 10px ' + T.font + '; background: ' + (tgt ? T.t1 : T.accentSoft) + '; color: ' + (tgt ? T.bg : T.t1) + '; border-radius: 3px; cursor: pointer',
+          areaCss: 'position: relative; height: ' + (5 * NH) + 'px; background: ' + (d < NOW_D ? 'transparent' : 'repeating-linear-gradient(135deg, transparent 0 6px, ' + T.accentSoft + ' 6px 7px)') + (tgt ? '; box-shadow: inset 0 0 0 1.5px ' + T.t1 : ''),
+          rows: RROWS, items, notes: [], now: false, nowCss: '', fill: d < HIST ? '' : fmtDur(u) + ' / 5h', footCss: 'font-size: 10px; color: ' + T.t3 + '; padding: 2px 3px 0; text-align: right; font-variant-numeric: tabular-nums' });
+      });
+      const sum = d < HIST ? [] : d < NOW_D ? [{ txt: '✓ ' + s.ok, css: 'color: ' + T.t1 }].concat(s.f ? [{ txt: '✗ ' + s.f, css: 'color: ' + T.fail }] : []) : [{ txt: 'R1 ' + fmtDur(used(d, 'r1', alloc)), css: 'color: ' + T.t1 }, { txt: 'R2 ' + fmtDur(used(d, 'r2', alloc)), css: 'color: ' + T.t1 }];
+      return { head: DAYL[i.wd] + ' ' + i.n, pick: () => set({ view: 'day', anchor: d }), groups, sum,
+        headCss: 'display: block; width: 100%; border: 0; text-align: left; padding: 3px 6px; background: ' + (isToday ? T.accent : T.t1) + '; color: ' + (isToday ? T.onAccent : T.bg) + '; font: 700 12px ' + T.font + '; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: ' + (T.dark ? '3px' : '6px'),
+        sumCss: 'background: ' + T.paper + '; height: 26px; margin: 3px 0 0; padding: 0 6px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700' };
+    });
+    const wsI = dinfo(weekStart), weI = dinfo(weekStart + 6);
+    const pTitle = MON[wsI.m] + ' ' + wsI.n + ' – ' + (weI.m !== wsI.m ? MON[weI.m] + ' ' : '') + weI.n + ' Weekly View';
+    const planRuns = ['r1', 'r2'].map(run => { const l = tasksFor(tgtD, alloc).filter(r => r.run === run), u = used(tgtD, run, alloc); return { name: RUNS[run].short, fill: fmtDur(u) + ' / 5h', list: l.length ? l.map(r => r.title).join(' → ') : 'Empty: allocate from the Action list', pick: () => set({ tgtRun: run }), bar: 'display: block; height: 100%; width: ' + Math.min(100, u / CAP * 100) + '%; background: ' + T.t1 + '; border-radius: 99px' }; });
+    const pMini = []; const mFirst = dOf(wsI.y, wsI.m, 1), mStart = mFirst - dinfo(mFirst).wd;
+    for (let w = 0; w < 5; w++) { const wk = mStart + w * 7, cur = wk === weekStart; pMini.push({ n: 'W' + isoWeek(wk), css: 'font-weight: 700; color: ' + (cur ? T.t1 : T.t3) + '; text-align: left' }); for (let k = 0; k < 7; k++) { const dd = wk + k, ii = dinfo(dd), inM = ii.m === wsI.m; pMini.push({ n: inM ? ii.n : '', css: 'height: 17px; line-height: 17px; border-radius: 3px; background: ' + (!inM ? 'transparent' : dd === NOW_D ? T.accent : cur ? T.sunk : T.paper) + '; color: ' + (dd === NOW_D ? T.onAccent : T.t1) }); } }
+    const thisWeek = weekStart === NOW_D - dinfo(NOW_D).wd;
+    const notes = [{ txt: thisWeek ? 'Tue night: Netting e2e test failed, T44 fixes first tonight' : '' }, { txt: thisWeek ? 'Thu: Run 2 still empty, Designer D9 waiting' : '' }, { txt: thisWeek ? 'Fri: Shop time 3–5 PM' : '' }, { txt: '' }, { txt: '' }];
+    const focus = thisWeek ? 'Get Netting tests green, then keep Designer moving: fill both night runs every night.' : '';
+    const unallocated = ACTIONS.filter(a => !alloc[a.id]);
+    const actionRows = ACTIONS.filter(a => !hP[a.project] && (!q || (a.title + ' ' + PJ[a.project].name + ' ' + a.task).toLowerCase().indexOf(q) >= 0)).map(a => {
+      const pl = alloc[a.id];
+      return { title: a.title, tip: pl ? 'Show on the planner' : 'Not allocated yet', meta: PJ[a.project].name + ' · ' + a.task + ' · ' + fmtDur(a.est) + (pl ? ' · ' + DAYN[dinfo(pl.d).wd] + ' ' + RUNS[pl.run].short : ''), free: !pl, placed: !!pl,
+        dot: 'width: 8px; height: 8px; border-radius: 2px; flex: none; margin-top: 4px; background: ' + PJ[a.project].color,
+        titleCss: 'display: block; ' + (pl ? 'color: ' + T.t3 : 'font-weight: 600'),
+        rowCss: 'display: flex; align-items: flex-start; gap: 6px; padding: 5px 4px; border-bottom: 1px solid ' + T.line2 + (sel === a.id ? '; background: ' + T.hover : ''),
+        pick: () => pl ? set({ sel: a.id, anchor: pl.d }) : null,
+        to1: () => allocate(a.id, tgtD, 'r1'), to2: () => allocate(a.id, tgtD, 'r2'), remove: () => unalloc(a.id),
+        aria1: 'Add to ' + DAYN[dinfo(tgtD).wd] + ' Run 1', aria2: 'Add to ' + DAYN[dinfo(tgtD).wd] + ' Run 2', ariaX: 'Back to the Action list' };
+    });
+
+    // ---------- DAY (agent day, 7 AM to 7 AM)
+    const X = (t) => ((t - CYC0) / 14.4);
+    const dayTasks = tasksFor(anchor, alloc).filter(vis).sort((a, b) => a.start - b.start);
+    const dk = kindOf(anchor), dayTab = S.dayTab || 'tasks', unitH = !!S.unitH;
+    const prevS = anchor - 1 < NOW_D && anchor - 1 >= HIST ? stats(history(anchor - 1)) : null;
+    const uCss = (on) => 'border: 0; background: transparent; padding: 0 2px; font: inherit; cursor: pointer; color: ' + (on ? T.t1 : T.t3) + '; text-decoration: ' + (on ? 'none' : 'underline');
+    const persA = persFor(anchor);
+    const dh = Object.assign({}, dk, {
+      big: unitH ? (dayTasks.reduce((s, r) => s + r.dur, 0) / 60).toFixed(1) : String(dayTasks.length), u1: uCss(!unitH), u2: uCss(unitH),
+      s1: 'Run 1 ' + runFill(anchor, 'r1') + ' · Run 2 ' + runFill(anchor, 'r2'),
+      s2: 'Working day: ' + (persA.length ? persA.map(p => p.label).join(', ') : 'open'),
+      s3: prevS ? 'Morning review: ✓ ' + prevS.ok + (prevS.f ? ' ✗ ' + prevS.f : '') + ' from the night before' : 'Morning review: nothing ran the night before',
+      when: anchor === NOW_D ? DAYL[ai.wd] + ' ' + fmtT(NOW_M) : DAYL[ai.wd] + ', ' + MON[ai.m] + ' ' + ai.n,
+      cond: dk.isNone ? 'Nothing allocated' : dk.f ? dk.f + ' failure' : dk.isPlan ? 'Planned · ' + dk.p + ' actions' : 'All succeeded'
+    });
+    const dayTabs = [['tasks', 'Tasks'], ['fill', 'Run fill']].map(([k, l]) => ({ label: l, on: dayTab === k, pick: () => set({ dayTab: k }), css: 'height: 34px; padding: 0 14px; border: 0; border-right: 1px solid ' + T.line2 + '; background: transparent; font: inherit; font-size: 14px; cursor: pointer; color: ' + T.t1 + '; box-shadow: ' + (dayTab === k ? 'inset 0 -3px 0 ' + T.accent : 'none') + '; font-weight: ' + (dayTab === k ? 600 : 400) }));
+    const SECTS = [{ name: 'Morning', from: 420, to: 540, bg: 'transparent' }, { name: 'Work day', from: 540, to: 1260, bg: 'transparent' }, { name: 'Night run 1', from: 1260, to: 1560, bg: T.accentSoft }, { name: 'Night run 2', from: 1560, to: 1860, bg: T.accentSoft }];
+    const dsects = SECTS.map(w => ({ label: w.name, css: 'position: absolute; top: 0; bottom: 0; z-index: 0; pointer-events: none; left: calc(92px + (100% - 92px) * ' + ((w.from - CYC0) / 1440).toFixed(4) + '); width: calc((100% - 92px) * ' + ((w.to - w.from) / 1440).toFixed(4) + '); background: ' + w.bg + '; border-left: 1px dashed ' + T.line2, lblCss: 'position: absolute; top: -17px; left: 3px; font-size: 10.5px; font-weight: 700; white-space: nowrap; color: ' + T.t3 }));
+    const barFor = (r) => { const st = stStyle(T, r.status), w = r.dur / 14.4, on = sel === r.id; return { tip: PJ[r.project].name + ' · ' + r.title + ' · ' + fmtT(r.start) + ' · ' + st.label, pick: pickRun(r.id), label: w * 8 > 56 ? r.task : '', css: 'position: absolute; top: 2px; height: 20px; left: ' + X(r.start) + '%; width: ' + w + '%; min-width: 4px; box-sizing: border-box; padding: 0 3px; overflow: hidden; white-space: nowrap; font: 600 10px/16px ' + T.font + '; text-align: left; cursor: pointer; border-radius: 3px; background: ' + st.bg + '; border: ' + st.bd + '; border-left: 3px solid ' + PJ[r.project].color + '; color: ' + st.fg + (on ? '; outline: 2px solid ' + T.t1 + '; outline-offset: 1px; z-index: 3' : '') }; };
+    const labCss = (c) => 'width: 92px; flex: none; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid ' + c + '; padding-left: 6px; box-sizing: border-box';
+    let drows = lanes === 'project' ? PROJECTS.filter(p => !hP[p.id]).map(p => ({ label: p.name, labCss: labCss(p.color), bars: dayTasks.filter(r => r.project === p.id).map(barFor) })) : [{ label: 'All actions', labCss: labCss(T.t3), bars: dayTasks.map(barFor) }];
+    if (personal) drows = drows.concat([{ label: 'My day', labCss: labCss(T.ink2), bars: persA.map(p => ({ tip: p.label + ' · ' + fmtT(p.start), pick: () => {}, label: p.dur / 14.4 * 8 > 56 ? p.label : '', css: 'position: absolute; top: 2px; height: 20px; left: ' + X(p.start) + '%; width: ' + (p.dur / 14.4) + '%; box-sizing: border-box; padding: 0 4px; overflow: hidden; white-space: nowrap; font: 700 10px/16px ' + T.font + '; text-align: left; cursor: default; border-radius: 3px; background: transparent; border: 2px solid ' + T.ink2 + '; color: ' + T.ink2 })) }]);
+    const mkPath = (pts) => pts.map((p, ix) => (ix ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const fillAt = (t) => { const run = t >= 1260 && t < 1560 ? 'r1' : t >= 1560 && t <= 1860 ? 'r2' : null; if (!run) return 0; return dayTasks.filter(r => r.run === run).reduce((s, r) => s + Math.max(0, Math.min(r.start + r.dur, t) - r.start), 0) / CAP * 100; };
+    const fpts = []; for (let t = CYC0; t <= 1860; t += 5) fpts.push([(t - CYC0) / 1.44, 150 - fillAt(t) * 1.4]);
+    const chart = { line: mkPath(fpts), area: mkPath(fpts) + ' L1000,160 L0,160 Z', labels: ['r1', 'r2'].map(run => { const u = used(anchor, run, alloc), end = RUNS[run].start + u; return { txt: RUNS[run].short + ' ' + fmtDur(u) + ' / 5h', css: 'position: absolute; left: calc(' + X(Math.max(end, RUNS[run].start + 40)) + '% - 60px); top: ' + (16 + 150 - u / CAP * 140 - 20) + 'px; font-size: 11.5px; font-weight: 700; white-space: nowrap; color: ' + T.t1 }; }) };
+    const axis = [[420, '7 AM'], [540, '9 AM'], [720, '12 PM'], [900, '3 PM'], [1080, '6 PM'], [1260, '9 PM'], [1440, '12 AM'], [1560, '2 AM'], [1860, '7 AM']].map(([t, l], ix, arr) => ({ txt: l, css: 'position: absolute; left: ' + X(t) + '%; transform: translateX(' + (ix === 0 ? '0' : ix === arr.length - 1 ? '-100%' : '-50%') + '); white-space: nowrap' }));
+    const tiles = []; for (let k = -1; k <= 8; k++) { const d = NOW_D + k, i = dinfo(d), kk = kindOf(d), on = d === anchor; tiles.push(Object.assign(kk, { wd: k === -1 ? 'Last night' : k === 0 ? 'Tonight' : DAYN[i.wd], date: MON[i.m] + ' ' + i.n, a: d < NOW_D ? '✓ ' + kk.ok : kk.n + ' act.', b: d < NOW_D ? '✗ ' + kk.f : fmtDur(used(d, 'r1', alloc) + used(d, 'r2', alloc)), on, aria: dlabel(d), pick: () => set({ anchor: d }), css: 'display: flex; flex-direction: column; align-items: center; padding: 8px 2px 9px; border: 0; border-radius: ' + T.rCard + '; font: inherit; cursor: pointer; color: ' + T.t1 + '; background: ' + (on ? T.raised : 'transparent') })); }
+    const dayList = dayTasks.map(r => { const st = stStyle(T, r.status), on = sel === r.id; return { pick: pickRun(r.id), time: fmtT(r.start), proj: PJ[r.project].name, title: r.title, run: RUNS[r.run].short + ' · #' + r.order, st: st.glyph + ' ' + st.label, dur: fmtDur(r.dur), dot: 'width: 9px; height: 9px; border-radius: 2px; flex: none; margin-right: 8px; background: ' + PJ[r.project].color, stCss: 'width: 92px; flex: none; font-weight: 600; color: ' + (r.status === 'failed' ? T.fail : T.t2), css: 'display: flex; align-items: center; width: 100%; height: 30px; padding: 0 6px; border: 0; border-bottom: 1px solid ' + T.line2 + '; background: ' + (on ? T.raised : 'transparent') + '; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; color: ' + T.t1 }; });
+
+    // ---------- MONTH and YEAR
+    const first = dOf(ai.y, ai.m, 1), gridStart = first - dinfo(first).wd;
+    const cells = []; for (let k = 0; k < 35; k++) cells.push(gridStart + k);
+    const month = cells.map(d => {
+      const i = dinfo(d), inM = i.m === ai.m, list = tasksFor(d, alloc).filter(vis), s = stats(list), isT = d === NOW_D;
+      const counts = []; if (s.ok) counts.push({ txt: '✓ ' + s.ok, css: 'color: ' + T.t1 }); if (s.f) counts.push({ txt: '✗ ' + s.f, css: 'color: ' + T.fail }); if (s.p) counts.push({ txt: s.p + ' planned', css: 'color: ' + T.t3 + '; font-weight: 500' });
+      return { n: i.n, aria: dlabel(d) + ', open Day view', pick: () => set({ view: 'day', anchor: d }), counts, first: list.slice(0, 3).map(r => ({ txt: fmtT(r.start).replace(':00', '') + ' ' + PJ[r.project].name + ' ' + r.task, css: 'display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; border-left: 3px solid ' + PJ[r.project].color + '; margin-top: 2px; color: ' + (r.status === 'failed' ? T.fail : T.t1) })), more: list.length > 3, moreTxt: '+' + (list.length - 3) + ' more',
+        css: 'display: flex; flex-direction: column; align-items: stretch; text-align: left; min-width: 0; padding: 6px 8px; border: 0; border-right: 1px solid ' + T.line2 + '; border-bottom: 1px solid ' + T.line2 + '; background: ' + (isT ? T.raised : 'transparent') + '; font: inherit; color: ' + T.t1 + '; cursor: pointer; opacity: ' + (inM ? 1 : .5) + '; overflow: hidden',
+        numCss: 'align-self: flex-start; font-weight: 700; font-size: 12.5px; padding: 1px 7px; border-radius: 999px; ' + (isT ? 'background: ' + T.accent + '; color: ' + T.onAccent : '') };
+    });
+    const ycols = MON.map((mn, m) => {
+      const nDays = new Date(Date.UTC(ai.y, m + 1, 0)).getUTCDate(), days = [];
+      for (let n = 1; n <= nDays; n++) {
+        const d = dOf(ai.y, m, n), i = dinfo(d), we = i.wd >= 5, kk = kindOf(d), isT = d === NOW_D;
+        const mark = kk.isNone ? 'background: transparent' : kk.f ? 'background: ' + T.fail : kk.isPlan ? 'box-shadow: inset 0 0 0 1.5px ' + T.t2 : 'background: ' + T.okFill;
+        days.push({ txt: p2(n) + ' ' + DAYN[i.wd], aria: dlabel(d) + ', open Day view', tip: dlabel(d) + ' · ' + (kk.isNone ? 'nothing ran' : kk.n + ' actions' + (kk.f ? ', ' + kk.f + ' failed' : '')), pick: () => set({ view: 'day', anchor: d }), mark: 'width: 8px; height: 8px; border-radius: 2px; flex: none; ' + mark, css: 'display: flex; align-items: center; justify-content: space-between; gap: 2px; width: 100%; height: 20px; padding: 0 4px; box-sizing: border-box; border: 0; border-bottom: 1px solid ' + T.line2 + '; font: inherit; font-size: 10.5px; text-align: left; cursor: pointer; background: ' + (isT ? T.accent : we ? T.sunk : T.paper) + '; color: ' + (isT ? T.onAccent : T.t1) + '; font-weight: ' + (isT ? 700 : 400) });
+      }
+      return { name: mn, days, pick: () => set({ view: 'month', anchor: dOf(ai.y, m, 1) }), headCss: 'display: block; width: 100%; border: 0; border-bottom: 1px solid ' + T.line2 + '; padding: 4px 0; background: ' + (m === ai.m ? T.raised : T.panel) + '; font: 700 18px ' + T.font + '; cursor: pointer; color: ' + T.t1 };
+    });
+
+    // ---------- sidebar
+    const mini = cells.map(d => { const i = dinfo(d), inM = i.m === ai.m, isT = d === NOW_D; const shown = view === 'week' ? week7.indexOf(d) >= 0 : view === 'day' ? d === anchor : inM; return { n: i.n, aria: dlabel(d), pick: () => set({ anchor: d }), css: 'height: 24px; border: 0; padding: 0; font: inherit; font-size: 11px; cursor: pointer; border-radius: ' + (isT ? '999px' : '4px') + '; background: ' + (isT ? T.accent : shown ? T.raised : 'transparent') + '; color: ' + (isT ? T.onAccent : inM ? T.t1 : T.t4) + '; font-weight: ' + (isT ? 700 : 400) }; });
+    const projList = PROJECTS.map(p => ({ fid: 'pj-' + p.id, name: p.name, sub: ACTIONS.filter(a => a.project === p.id && !alloc[a.id]).length + ' not allocated', on: !hP[p.id], dot: 'width: 10px; height: 10px; border-radius: 3px; flex: none; background: ' + p.color, toggle: () => set({ hP: Object.assign({}, hP, { [p.id]: !hP[p.id] }) }), solo: () => { const h = {}; PROJECTS.forEach(z => h[z.id] = z.id !== p.id); set({ hP: h }); }, soloAria: 'Show only ' + p.name }));
+    const runList = ['r1', 'r2'].map(run => { const u = used(tgtD, run, alloc); return { fid: 'run-' + run, name: RUNS[run].name, span: RUNS[run].span, fill: fmtDur(u) + ' / 5h', on: !hR[run], toggle: () => set({ hR: Object.assign({}, hR, { [run]: !hR[run] }) }), bar: 'height: 100%; width: ' + Math.min(100, u / CAP * 100) + '%; background: ' + T.t1 + '; border-radius: 99px' }; });
+    const swatch = (k, size) => { const st = stStyle(T, k); return 'width: ' + size + 'px; height: ' + Math.round(size * .7) + 'px; border-radius: 3px; flex: none; box-sizing: border-box; display: inline-block; background: ' + st.bg + '; border: ' + st.bd; };
+    const statusList = STATUS_KEYS.map(k => ({ label: stStyle(T, k).label, on: !hS[k], sw: swatch(k, 12), toggle: () => set({ hS: Object.assign({}, hS, { [k]: !hS[k] }) }), css: 'display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: ' + T.rBtn + '; font: inherit; font-size: 11.5px; cursor: pointer; border: 0; background: ' + (!hS[k] ? T.raised : 'transparent') + '; color: ' + (!hS[k] ? T.t1 : T.t4) + '; text-decoration: ' + (!hS[k] ? 'none' : 'line-through') }));
+    const nights = [NOW_D, NOW_D + 1, NOW_D + 2, NOW_D + 3];
+    const nightSeg = nights.map(d => ({ label: d === NOW_D ? 'Tonight' : DAYN[dinfo(d).wd], tip: 'Target: ' + dlabel(d) + ' night', on: tgtD === d, pick: () => set({ tgtD: d }), css: segItem(tgtD === d) }));
+    const runSeg = ['r1', 'r2'].map(run => ({ label: RUNS[run].short, tip: RUNS[run].name + ' · ' + RUNS[run].span, on: tgtRun === run, pick: () => set({ tgtRun: run }), css: segItem(tgtRun === run) }));
+    const scopeSeg = [['local', 'Local'], ['shared', 'Shared']].map(([k, l]) => ({ label: l, on: scope === k, pick: () => set({ scope: k }), css: segItem(scope === k) + '; flex: 1' }));
+    const autoFill = () => {
+      let n = Object.assign({}, alloc), seq = nextSeq(), added = 0;
+      ACTIONS.filter(a => !n[a.id] && !hP[a.project]).forEach(a => {
+        for (const run of [tgtRun, tgtRun === 'r1' ? 'r2' : 'r1']) { if (used(tgtD, run, n) + a.est <= CAP) { n[a.id] = { d: tgtD, run, seq: seq++ }; added++; break; } }
+      });
+      set({ alloc: n }); this.toast(added ? 'Auto-filled ' + DAYN[dinfo(tgtD).wd] + ' night: ' + added + ' actions added' : 'Nothing fits: both runs on ' + DAYN[dinfo(tgtD).wd] + ' night are full or the list is empty');
+    };
+    const clearNight = () => { const n = {}; let c = 0; Object.keys(alloc).forEach(k => { if (alloc[k].d === tgtD) c++; else n[k] = alloc[k]; }); set({ alloc: n, sel: null }); this.toast(c + ' actions back on the Action list'); };
+    const LOOKS = [['paper', 'Paper'], ['lichen', 'Lichen'], ['ash', 'Ash'], ['slate', 'Slate'], ['dark', 'Dark']];
+    const looks = LOOKS.map(([id, name]) => { const g = GROUNDS[id], on = lookIn === id; return { name, on, pick: () => set({ look: id }), css: 'aspect-ratio: 1; width: 100%; border-radius: 50%; border: 0; position: relative; padding: 0; cursor: pointer; background: ' + (g ? g.bg : '#0E0E11') + (id === 'dark' ? '; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12)' : '') + (on ? '; outline: 2px solid ' + T.t1 + '; outline-offset: 2px' : ''), dot: 'position: absolute; right: -1px; bottom: -1px; width: 38%; height: 38%; border-radius: 50%; background: #8F8793' }; });
+
+    // ---------- detail
+    let d = null;
+    const findTask = (id) => { if (!id) return null; if (id.indexOf('h-') === 0) { const dd = Number(id.split('-')[1]); return history(dd).find(r => r.id === id) || null; } const pl = alloc[id]; return pl ? tasksFor(pl.d, alloc).find(r => r.id === id) || null : null; };
+    const r = findTask(sel);
+    if (r) {
+      const st = stStyle(T, r.status), R = RUNS[r.run], other = r.run === 'r1' ? 'r2' : 'r1';
+      const outs = r.status === 'planned' ? [] : (r.status === 'failed' ? ['e2e-report.md', 'failures.zip'] : ['report.md']).map(n => { const path = 'Shared/Burst/runs/' + iso(r.d) + '/' + r.id + '/' + n; return { name: n, path, open: () => this.toast('Jolt: open ' + path) }; });
+      d = {
+        proj: PJ[r.project].name, task: r.task, nightLine: dlabel(r.d) + ' night', title: r.title,
+        swatch: 'width: 12px; height: 34px; border-radius: 4px; flex: none; background: ' + PJ[r.project].color,
+        statusLabel: st.label, statusCss: 'flex: none; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: ' + st.bg + '; color: ' + st.fg + '; border: ' + st.bd,
+        facts: [{ k: 'Run', v: R.name + ' · ' + R.span }, { k: 'Queue', v: '#' + r.order + ' of ' + r.of }, { k: r.status === 'planned' ? 'Starts' : 'Ran', v: fmtT(r.start) + (r.status === 'planned' ? '' : '–' + fmtT(r.start + r.dur)) }, { k: 'Estimate', v: fmtDur(r.est) + (r.status === 'planned' ? '' : ' · took ' + fmtDur(r.dur)) }, { k: 'Run fill', v: runFill(r.d, r.run) }, { k: 'Account', v: 'Team A · claude.ai' }].concat(r.exitCode ? [{ k: 'Exit', v: String(r.exitCode) }] : []),
+        editable: r.status === 'planned', moveLabel: 'Move to ' + RUNS[other].short, move: () => allocate(r.id, r.d, other), remove: () => unalloc(r.id),
+        logs: logsFor(r), outputs: outs, noOutputs: outs.length === 0,
+        summary: r.summary || 'Queued #' + r.order + ' in ' + R.name + '. Not run yet.',
+        distill: () => this.toast('Distill: summary appended to note "Agent log · ' + iso(r.d) + '"'),
+        shatter: () => this.toast('Shatter: open session sess_' + (hash(r.id) % 100000).toString(36) + ' (sessionRef)'),
+        fullLog: () => this.toast('Netting: GET /api/runs/' + r.id + '/log'),
+        links: [{ label: 'Issue #2', open: () => this.toast('GitHub: issue #2') }, { label: r.project + '/run', open: () => this.toast('GitHub: branch ' + r.project + '/run') }]
+      };
+    }
+
+    // ---------- chrome
+    const screens = [
+      { label: '1 Week · planner', p: { view: 'week', anchor: NOW_D, tab: 'cal', sel: 'a2' }, on: tab === 'cal' && view === 'week' },
+      { label: '2 Day · 10-day', p: { view: 'day', anchor: NOW_D, tab: 'cal', sel: 'a1' }, on: tab === 'cal' && view === 'day' && anchor === NOW_D },
+      { label: '3 Month', p: { view: 'month', anchor: NOW_D, tab: 'cal' }, on: tab === 'cal' && view === 'month' },
+      { label: '4 Year', p: { view: 'year', anchor: NOW_D, tab: 'cal' }, on: tab === 'cal' && view === 'year' },
+      { label: '5 Last night · failed', p: { view: 'day', anchor: 1, tab: 'cal', sel: 'h-1-3' }, on: tab === 'cal' && view === 'day' && anchor === 1 },
+      { label: '6 Settings', p: { tab: 'settings', setOpen: true }, on: tab === 'settings' }
+    ].map(s => ({ label: s.label, on: s.on, pick: () => set(s.p), css: "height: 28px; padding: 0 12px; border-radius: 999px; font: 12px 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor: pointer; border: 1px solid " + (s.on ? '#8F8793' : 'rgba(233,229,223,.3)') + '; background: ' + (s.on ? '#8F8793' : 'transparent') + '; color: ' + (s.on ? '#0d0c0b' : '#e9e5df') + '; font-weight: ' + (s.on ? 700 : 400) }));
+    const rangeTitle = view === 'year' ? String(ai.y) : view === 'month' ? MONL[ai.m] + ' ' + ai.y : view === 'day' ? DAYL[ai.wd] + ', ' + MON[ai.m] + ' ' + ai.n + ' · agent day' : MON[wsI.m] + ' ' + wsI.n + ' – ' + (weI.m !== wsI.m ? MON[weI.m] + ' ' : '') + weI.n + ', ' + weI.y;
+    const nav = (dir) => view === 'day' ? anchor + dir : view === 'week' ? anchor + 7 * dir : view === 'month' ? dOf(ai.y, ai.m + dir, 1) : dOf(ai.y + dir, ai.m, Math.min(ai.n, 28));
+    const tabCss = (on) => 'display: flex; align-items: center; gap: 4px; height: 32px; max-width: 220px; min-width: 140px; padding: 0 6px 0 10px; box-sizing: border-box; border-radius: ' + T.rCtl + ' ' + T.rCtl + ' 0 0; color: ' + (on ? T.t1 : T.t3) + '; background: ' + (on ? T.panel : 'transparent') + (on && T.dark ? '; box-shadow: inset 0 2px 0 ' + T.accent : '');
+    const sdot = 'width: 8px; height: 8px; border-radius: 50%; flex: none; ' + (T.dark ? 'background: ' + T.ok : 'box-shadow: inset 0 0 0 1.5px ' + T.t1);
+    const tabs = [{ label: view === 'year' ? String(ai.y) : view === 'month' ? MONL[ai.m] : view === 'day' ? 'Day · ' + DAYN[ai.wd] + ' ' + ai.n : 'Week of ' + MON[wsI.m] + ' ' + wsI.n, isCal: true, isSet: false, closable: false, on: tab === 'cal', pick: () => set({ tab: 'cal' }), close: () => {} }].concat(setOpen ? [{ label: 'Settings', isCal: false, isSet: true, closable: true, on: tab === 'settings', pick: () => set({ tab: 'settings' }), close: () => set({ setOpen: false, tab: 'cal' }) }] : []).map(t => Object.assign(t, { css: tabCss(t.on), dot: sdot }));
+    const viewSeg = ['day', 'week', 'month', 'year'].map(v => ({ label: v.charAt(0).toUpperCase() + v.slice(1), on: view === v, pick: () => set({ view: v }), css: segItem(view === v) }));
+    const lanesOk = view === 'day';
+    const laneSeg = [['off', 'Off'], ['project', 'Project']].map(([k, l]) => ({ label: l, on: lanes === k, off: !lanesOk, pick: () => set({ lanes: k }), css: segItem(lanes === k) + (!lanesOk ? '; opacity: .45; cursor: default' : '') }));
+    const isCalTab = tab === 'cal', isSetTab = tab === 'settings';
+    const viewChip = isSetTab ? 'Settings' : view === 'year' ? 'UI · Views · Year (new)' : view === 'month' ? 'UI · Views · Month' : view === 'day' ? 'UI · Views · Day (agent day 7 AM → 7 AM)' : 'UI · Views · Week (planner, grouped hours)';
+    let legend, legendNote;
+    if (isSetTab) { legend = []; legendNote = 'Settings are stored on this computer and on Netting'; }
+    else if (view === 'year') { legend = [{ label: 'All succeeded', sw: 'width: 10px; height: 10px; border-radius: 2px; background: ' + T.okFill }, { label: 'Failure', sw: 'width: 10px; height: 10px; border-radius: 2px; background: ' + T.fail }, { label: 'Planned', sw: 'width: 10px; height: 10px; border-radius: 2px; box-sizing: border-box; box-shadow: inset 0 0 0 1.5px ' + T.t2 }]; legendNote = 'Weekends shaded · history starts Nov 13, 2026'; }
+    else if (view === 'month') { legend = [{ label: '✓ succeeded · ✗ failed · planned count per night', sw: 'display: none' }]; legendNote = 'Click a day for its agent day'; }
+    else { legend = ['planned', 'succeeded', 'failed'].map(k => ({ label: stStyle(T, k).label, sw: swatch(k, 18) })).concat([{ label: 'My working day', sw: 'width: 7px; height: 14px; box-sizing: border-box; border: 2px solid ' + T.ink2 + '; border-right: 0' }]); legendNote = 'Left edge = project colour · each night run holds 5 h'; }
+    const setCards = [
+      { n: 1, title: 'Night runs', fields: [{ label: 'Night run 1 starts', value: '9:00 PM' }, { label: 'Night run 2 starts', value: '2:00 AM' }, { label: 'Length of each run', value: '5 h (one Claude usage window)' }], hint: 'Actions run in queue order. A run never holds more than 5 h of estimated work.' },
+      { n: 2, title: 'Working day', fields: [{ label: 'Starts', value: '9:00 AM' }, { label: 'Ends', value: '9:00 PM' }, { label: 'Morning review', value: '7:00–9:00 AM' }], hint: 'Your own hours on the weekly planner. Agent actions are not placed here.' },
+      { n: 3, title: 'Action list', fields: [{ label: 'Source', value: 'agents/actions.yaml on Netting core' }, { label: 'Projects', value: 'Netting, Designer (Project Iron)' }], hint: 'The predefined list you allocate to the two night runs.' },
+      { n: 4, title: 'Netting server', fields: [{ label: 'Address', value: '[Netting host]:443' }, { label: 'Personal calendar (CalDAV)', value: '/dav/ on the Netting host' }], hint: 'Nothing leaves the Netting server.' }
+    ];
+    const tonight = 'Tonight · Run 1 ' + runFill(NOW_D, 'r1') + ' · Run 2 ' + runFill(NOW_D, 'r2');
+
+    return {
+      T, css, labels, toggleLabels: () => set({ labels: !labels }), labelsCss: "height: 28px; padding: 0 12px; border-radius: 999px; font: 12px 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor: pointer; border: 1px solid rgba(233,229,223,.3); background: " + (labels ? '#e9e5df' : 'transparent') + '; color: ' + (labels ? '#0d0c0b' : '#e9e5df'),
+      screens, tabs, viewSeg, laneSeg, scopeSeg, nightSeg, runSeg, headName: isSetTab ? 'Settings' : rangeTitle, headPath: isSetTab ? 'This computer' : 'Project Iron · Netting + Designer · Team A', isCalTab, isSetTab,
+      scopeNote: scope === 'local' ? 'Nothing local: Project Iron runs in claude.ai cloud sessions' : 'Stored on Netting · every device',
+      goToday: () => set({ anchor: NOW_D, tab: 'cal' }), goPrev: () => set({ anchor: nav(-1) }), goNext: () => set({ anchor: nav(1) }),
+      openSettings: () => set({ setOpen: true, tab: 'settings' }), autoFill, clearNight,
+      q: S.q || '', onQ: (e) => set({ q: e && e.target ? e.target.value : '' }),
+      miniTitle: MONL[ai.m] + ' ' + ai.y, mini, projList, runList, statusList, tgtName: nightName(tgtD),
+      personal, togglePersonal: () => set({ personal: !personal }),
+      pop: !!S.pop, togglePop: () => set({ pop: !S.pop }), sysOn: look === 'system', toggleSystem: () => set({ look: look === 'system' ? 'paper' : 'system' }), looks, lookHint: look === 'system' ? 'Follows Windows: Paper.' : (GROUNDS[lookIn] ? GROUNDS[lookIn].name : 'Dark'),
+      isWeek: isCalTab && view === 'week', isDay: isCalTab && view === 'day', isMonth: isCalTab && view === 'month', isYear: isCalTab && view === 'year',
+      pTitle, pYear: String(wsI.y), planRuns, pMini, notes, focus, actionRows, noActions: actionRows.length === 0, pcols,
+      dh, unitCount: () => set({ unitH: false }), unitHrs: () => set({ unitH: true }), dayTabs, tabTasks: dayTab === 'tasks', tabFill: dayTab === 'fill', dsects, drows, chart, axis, tiles, dayList, dayEmpty: dayList.length === 0,
+      dayIsToday: anchor === NOW_D, dayNowCss: 'position: absolute; z-index: 4; top: 0; bottom: 0; width: 2px; background: ' + T.t1 + '; pointer-events: none; left: calc(92px + (100% - 92px) * ' + ((NOW_M - CYC0) / 1440).toFixed(4) + ')',
+      month, yTitle: ai.y + ' Calendar', ycols, viewChip, legend, legendNote, setCards,
+      noSel: !r, hasRun: !!r, d: d || {},
+      statusTonight: tonight, statusUnalloc: 'Action list · ' + unallocated.length + ' not allocated',
+      hasToast: !!S.toast, toast: S.toast || ''
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+The image element looks like <img src="data:image/png;base64," alt="logo"> and the payload follows
+the comma. For JPEG use data:image/jpeg;base64, instead.

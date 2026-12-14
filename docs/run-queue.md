@@ -1,4 +1,4 @@
-# Run queue (weekly limit to Monday 7:00 AM Central)
+# Run queue (weekly limits to Monday 2026-12-14 and Monday 2026-12-21, 7:00 AM Central)
 
 Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the complete weekly limit, resetting on monday at 7am". The queue is worked from this planning session (`session_01EJCU4GBPpheBtz1t9Pd1E6`) by scheduled wakes, because scheduled tasks cannot push.
 
@@ -7,6 +7,7 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 - Grant's working hours are **9:00 AM – 9:00 PM Central**. Agents run **9:00 PM – 9:00 AM** only. Daytime runs **only when Grant says so** that day.
 - Whatever is next in the queue moves up to the next open window; no run waits for a fixed night.
 - Use the whole weekly limit by Monday 7:00 AM: at a 5-hour limit, park and push, and the hourly wake resumes after the reset. Stop starting tasks at 8:30 AM and finish by 9:00 AM.
+- **Extended past the Monday reset (Grant 2026-12-12):** the queue keeps going in off hours only (9:00 PM – 9:00 AM Central) through the next weekly limit, to Monday 2026-12-21 9:00 AM.
 - Models (A, as Shatter night 2): Coder Opus 5.5, Tester and Reviewer Sonnet.
 
 ## Queue
@@ -15,11 +16,12 @@ Planner (Irileth), 2026-12-12. Grant: "get a queue going ... to utilize the comp
 |---|---|---|---|
 | 1 | Sat 12-12 9:00 PM → Sun 9:00 AM | **Frag Run 1**, continue from `frag/run` (T1–T3 done in Grant's session on 12-11), T4 onward | Yes: `START.md`, defaults D1–D25, design in `products/frag/design/` |
 | 2 | Sun 12-13 9:00 PM → Mon 9:00 AM | Finish Frag Run 1, then the first ready item below | Frag yes |
-| 3 | after Frag | **Jolt Run 1** | No `START.md` yet. Prototype in `products/jolt/design/prototype/` |
-| 4a | after Jolt | **Distill Run 1** (Grant 2026-12-12: after Jolt, before Hoard) | No `START.md` yet (Distill planning chat) |
-| 4 | after Distill | **Hoard Run 1** | No `START.md` yet. Design canvas in `products/hoard/design/screens/` |
-| 5 | when 3–4 are not ready | **Shatter Run 2** (START.md "Run 2": Frag in Shatter, Collide as a tab type, Live/Mark) | Needs Frag T8 |
-| 6 | last | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | No brief; stub and `VOICE.md` in `products/netting/` |
+| 3 | after Frag | **Jolt Run 1** | **Yes** (Grant 2026-12-12: J1–J12 answered in `SPEC.md` "Decisions J1–J12"; board T1–T11 + T9b approved) |
+| 4a | after Jolt | **Distill Run 1** (Grant 2026-12-12: after Jolt, before Hoard) | **Yes** (Grant 2026-12-12: board T1–T16 approved; `SPEC.md` draft v5); design in `products/netting/desktop/apps/distill/` |
+| 4 | after Distill | **Hoard Run 1** | **Yes** (Grant 2026-12-12: recommended defaults; board H1–H10 approved; the run folds in the 2026-12-12 decisions in `products/hoard/README.md`) |
+| 5 | when 3–4 are not ready | **Shatter Run 2** (`products/shatter/RUN2.md`, S1–S11) | Not yet: Draft list in; waits on Grant's feedback (S9, other chat) and his approval |
+| 6 | after Hoard | Netting OS: Netting core Run 1, including voice V1–V9 (Grant 2026-12-12) | **Yes** (Grant 2026-12-12: defaults for every conflict and OPEN; brief `products/netting/HANDOFF.md`, `SPEC.md`; Run 1a core + Agent + desktop app, Run 1b voice) |
+| 7 | last (new apps go on the end, Grant 2026-12-12) | **Burst Run 1** | **Yes** (Grant 2026-12-12: O1–O14 recommended defaults, board approved; icon and `#8F8793` received) |
 
 Not in the queue: Collide (Grant is using it and working on it himself), Designer (DEAI, parked), Lite (parked), Team A routines (paused).
 
@@ -27,4 +29,5 @@ Not in the queue: Collide (Grant is using it and working on it himself), Designe
 
 - Sat 9:00 PM: start queue item 1. Hourly resume checks 10:05 PM – 8:05 AM. 
 - Sun 9:00 PM: start queue item 2. Hourly resume checks 10:05 PM – 8:05 AM.
+- Mon 12-14 to Mon 12-21 (extended, Grant 2026-12-12): every night 9:02 PM start check, hourly resume checks to 8:02 AM; nothing in working hours. Same scheduled task, end date moved to Mon 2026-12-21 9:00 AM.
 - The Frag planning session's own 8:30 PM, 10 PM and 3 AM wakes are disabled (they would start Frag from the wrong branch).

@@ -1,0 +1,5 @@
+Security tips for the team
+
+Never share your password or your RSA private key. API keys such as ghp_ tokens or sk-ant- keys belong in
+the secrets store, not in chat. Rotate anything that was pasted by mistake. Tailscale auth keys start with
+tskey-auth- and Slack tokens with xoxb-, but we never write real ones down.

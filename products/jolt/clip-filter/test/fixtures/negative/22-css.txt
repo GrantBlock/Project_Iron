@@ -1,0 +1,6 @@
+:root {
+  --acc: #E25822;
+  --radius: 8px;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.titlebar { display: flex; align-items: center; gap: 8px; }

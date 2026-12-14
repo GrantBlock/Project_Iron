@@ -1,0 +1,5 @@
+https://example.test/docs/getting-started?lang=en
+https://user@example.test/team/repo.git
+ssh://git@example.test:22/team/repo.git
+http://[::1]:8080/health
+redis://cache.example.test:6379/0

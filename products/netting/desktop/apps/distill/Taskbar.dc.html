@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Netting OS taskbar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:1440px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 12px;background:#0B0B0A;font-family:Inter,system-ui,sans-serif;color:#F3F2EF">
+<div style="display:flex;align-items:center;gap:8px;padding-right:12px;border-right:1px solid #2A2B29;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#C9CBC6">NETTING</div>
+<sc-for list="{{apps}}" as="a" hint-placeholder-count="6">
+<div style="width:44px;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:6px;background:{{a.bg}}" title="{{a.name}}">
+<sc-if value="{{a.isDistill}}" hint-placeholder-val="{{false}}"><img src="/_blob/bdcd9a459a3de081f2d661a8e8c0c4bf" alt="Distill" style="width:28px;height:28px"></sc-if>
+<sc-if value="{{a.isOther}}" hint-placeholder-val="{{true}}"><div role="img" aria-label="{{a.name}}" style="width:28px;height:28px;border-radius:6px;background:{{a.ground}};display:flex;align-items:center;justify-content:center;font:600 12px 'JetBrains Mono',monospace;color:#F3F2EF;box-shadow:inset 0 0 0 1px #3A3B38">{{a.letter}}</div></sc-if>
+<span style="width:{{a.bar}};height:3px;border-radius:2px;background:#8FA8A6"></span>
+</div>
+</sc-for>
+<div style="flex:1"></div>
+<div style="display:flex;align-items:center;gap:14px;font-size:12px;color:#C9CBC6">
+<span style="display:flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:4px;background:#7FB39B"></span>netting-host · tailnet</span>
+<span>pc-1 · office</span>
+<span style="font-family:'JetBrains Mono',monospace;color:#F3F2EF">12:41</span>
+<span>Sat Dec 12</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":48}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const list = [['Netting','N','#0B0B0A'],['Shatter','S','#6C7464'],['Collide','C','#4C87C4'],['Frag','F','#5B3A29'],['Jolt','J','#E25822'],['Distill','D','#5C7474']];
+    const open = { Collide:true, Jolt:true, Distill:true };
+    const apps = list.map(([name,letter,ground]) => ({ name, letter, ground, isDistill: name==='Distill', isOther: name!=='Distill',
+      bg: name==='Distill' ? '#1F2120' : 'transparent', bar: name==='Distill' ? '18px' : (open[name] ? '6px' : '0px') }));
+    return { apps };
+  }
+}
+</script>
+</body>
+</html>

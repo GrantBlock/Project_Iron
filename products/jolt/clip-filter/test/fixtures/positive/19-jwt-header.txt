@@ -1,0 +1,5 @@
+# rule: jwt
+GET /v1/status HTTP/1.1
+Host: api.example.test
+Authorization: Bearer {{JWT}}
+Accept: application/json

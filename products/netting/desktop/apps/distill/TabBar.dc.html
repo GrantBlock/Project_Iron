@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — tab bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:1160px;height:40px;box-sizing:border-box;display:flex;align-items:flex-end;gap:2px;padding:0 0 0 8px;background:#E0DDD6;border-bottom:1px solid #D6D3CC;font-family:Inter,system-ui,sans-serif;color:#0B0B0A">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+<sc-if value="{{t.on}}" hint-placeholder-val="{{false}}">
+<a href="{{t.href}}" style="height:32px;box-sizing:border-box;display:flex;align-items:center;gap:7px;padding:0 10px;background:#F7F6F3;border:1px solid #D6D3CC;border-bottom:0;border-radius:7px 7px 0 0;font-size:12px;font-weight:600;color:#0B0B0A;text-decoration:none;margin-bottom:-1px;max-width:220px">
+<span style="width:8px;height:8px;border-radius:2px;background:{{t.color}}"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.label}}</span>
+<sc-if value="{{t.conflict}}" hint-placeholder-val="{{false}}"><span style="font:600 9px/1 'JetBrains Mono',monospace;color:#FCFCFC;background:#A8320E;border-radius:3px;padding:3px 4px">CONFLICT</span></sc-if>
+<span style="color:#5B6060;font-size:13px" aria-hidden="true">×</span></a>
+</sc-if>
+<sc-if value="{{t.off}}" hint-placeholder-val="{{true}}">
+<a href="{{t.href}}" style="height:30px;box-sizing:border-box;display:flex;align-items:center;gap:7px;padding:0 10px;border-radius:7px 7px 0 0;font-size:12px;color:#2B2F2F;text-decoration:none;max-width:200px">
+<span style="width:8px;height:8px;border-radius:2px;background:{{t.color}}"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.label}}</span>
+<sc-if value="{{t.dirty}}" hint-placeholder-val="{{false}}"><span style="width:6px;height:6px;border-radius:3px;background:#5C7474"></span></sc-if></a>
+</sc-if>
+</sc-for>
+<button aria-label="New tab" style="height:30px;border:0;background:none;padding:0 10px;font-size:16px;color:#4A5050;cursor:pointer">+</button>
+<div style="flex:1"></div>
+<div style="align-self:center;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:12px;padding:4px 10px;margin-right:10px;background:{{pillBg}};color:{{pillInk}}"><span style="width:7px;height:7px;border-radius:4px;background:{{pillDot}}"></span>{{pill}}</div>
+<div style="align-self:stretch;display:flex" aria-hidden="true">
+<span style="width:44px;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2B2F2F" stroke-width="2"><path d="M5 12h14"/></svg></span>
+<span style="width:44px;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2B2F2F" stroke-width="2"><rect x="5" y="5" width="14" height="14"/></svg></span>
+<span style="width:44px;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2B2F2F" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":null,"default":"editor"},"conflict":{"editor":null,"default":false},"$preview":{"width":1160,"height":40}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const act = this.props.active ?? 'editor', cf = !!this.props.conflict;
+    const list = [
+      ['editor','Conveyor retrofit','Main.dc.html','#5C7474',false],
+      ['meet','Meeting 12-11 · site visit','Canvas.dc.html','#8C6A52',true],
+      ['db','Projects','Database.dc.html','#5C7474',false],
+      ['jam','Line 3 jam review','Distill.dc.html','#5B3A29',false],
+      ['graph','Graph','Graph.dc.html','#646C6C',false]
+    ];
+    const tabs = list.map(([id,label,href,color,dirty]) => ({ label, href: cf && id==='editor' ? 'Conflict.dc.html' : href, color, dirty, on: act===id, off: act!==id, conflict: cf && id==='editor' }));
+    const pill = cf ? 'Conflict · 1' : 'Synced';
+    return { tabs, pill, pillBg: cf ? '#F6DFD6' : '#DDE8E6', pillInk: cf ? '#7A2508' : '#2F4545', pillDot: cf ? '#A8320E' : '#5C7474' };
+  }
+}
+</script>
+</body>
+</html>

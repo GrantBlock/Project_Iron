@@ -1,0 +1,4 @@
+/home/user/project-files/2026/q4/report-final.pdf
+C:\Users\Public\Documents\Notes 2026\report.docx
+~/.config/netting/agent.json
+\\fileserver\share\design\icons\jolt-icon-512.svg

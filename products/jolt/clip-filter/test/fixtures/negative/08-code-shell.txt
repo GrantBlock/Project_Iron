@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PASSWORD_FILE="$HOME/.config/demo/password"
+TOKEN="$(cat "$PASSWORD_FILE")"
+curl -s -H "Authorization: Bearer ${TOKEN}" "https://api.example.test/v1/status"
+tailscale up --authkey "$TS_AUTHKEY"

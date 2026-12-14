@@ -1,6 +1,6 @@
 # App roadmap: Phase 1 for every app
 
-2026-12-11 · Planner (Irileth) with Grant. **Priority order decided by Grant 2026-12-11: Collide, Shatter, Frag, Jolt, Hoard, then Netting OS last, to connect all the prototypes together.** **Grant 2026-12-12: Distill goes after Jolt and before Hoard; Netting core's Run 1 includes the voice work (`products/netting/VOICE.md`, V1–V9).** Lite is parked (already built; its leftovers wait). Designer is left out of this roadmap: it is part of Design Engineering AI (DEAI) and was a fill-in run (Grant 2026-12-11). The rest is Draft (not yet approved by Grant). Numbers marked (A) are estimates from Shatter Run 1, night 1.
+2026-12-11 · Planner (Irileth) with Grant. **Priority order decided by Grant 2026-12-11: Collide, Shatter, Frag, Jolt, Hoard, then Netting OS last, to connect all the prototypes together.** **Grant 2026-12-12: Distill goes after Jolt and before Hoard; Netting core's Run 1 includes the voice work (`products/netting/VOICE.md`, V1–V9).** **Grant 2026-12-12: new apps, such as Burst, are added on the end of the order. Collide and Shatter are the only apps built so far; the others are prototypes (Frag Run 1 is in progress).** Lite is parked (already built; its leftovers wait). Designer is left out of this roadmap: it is part of Design Engineering AI (DEAI) and was a fill-in run (Grant 2026-12-11). The rest is Draft (not yet approved by Grant). Numbers marked (A) are estimates from Shatter Run 1, night 1.
 
 **Phase 1 (A)** = the app's Run 1 board done: tests pass on the cloud, reviewed, and a Windows test build (or, for Hoard, an installable phone build) Grant can try. Real-world checks on Grant's PCs come after.
 
@@ -12,10 +12,11 @@
 | Lite (P16), parked | Offline viewer from the prototype | Built (2026-11-17) | 0–1: test build | — |
 | Shatter (2) | Multi-PC sessions, clipboard, VNC, transfer | T1–T3 done; T4 built | 8: T4–T11 | Settings values later |
 | Frag (3) | Screen-reading assistant (sidebar + own app) | Brief + design; run set for 2026-12-12 | 12: T1–T12 | Design copied at the prep check |
-| Distill (5, Grant 2026-12-12) | Notes and context editor; runs inside Hoard on phone and iPad | Planned in its own chat (`products/distill/`) | after a brief | Distill brief |
-| Hoard (6) | Mobile app for Shatter (Android, iOS, iPadOS); hosts Distill, voice client for Netting core | Logo + stub | ~9 (A) after a brief | Brief (Grant, another chat) |
+| Distill (5, Grant 2026-12-12) | Notes and context editor; runs inside Hoard on phone and iPad | Prototype v2 (8 screens) in `products/netting/desktop/apps/distill/`; `SPEC.md` draft v5, board T1–T16 | 16 (T11 later) | — (board approved 2026-12-12) |
+| Hoard (6) | Mobile app for Shatter (Android, iOS, iPadOS); hosts Distill, voice client for Netting core | `SPEC.md` + `HANDOFF.md` (PWA, board H1–H10); logo | 10 (H1–H10) | — (defaults 2026-12-12) |
 | Netting OS (7, last) | Connects all the prototypes together; Netting core is its AI (all AI for every app, speech services, voice agent) | Stub `products/netting/README.md`, `VOICE.md` (V1–V9); logo: Netting web icon, black ink (draft) | V1–V9 + rest after a brief (A) | What it connects and how (after Hoard) |
-| Jolt (4) | Not described yet | Logo (draft) | ~10 (A) after a brief | What Jolt is |
+| Jolt (4) | File explorer (Local/Shared), synced clipboard, picker for the other apps | Prototype (artifact v1797098099); `SPEC.md` and `HANDOFF.md` (draft board T1–T11, 2026-12-11) | 11 (A) | — (J1–J12 defaults, 2026-12-12) |
+| Burst (8, end; Grant 2026-12-12) | Planner for the agents' nightly runs (week, day, month, year views) | Prototype (6 boards) in `products/netting/desktop/apps/burst/`; stub `products/burst/README.md` | 12 (B01–B12) | — |
 
 **Total left: about 40 tasks (A)** for Collide, Shatter, Frag, Jolt and Hoard, plus briefs for Jolt, Hoard and Netting OS, and Frag's design hand-off. Netting OS is sized after its brief.
 

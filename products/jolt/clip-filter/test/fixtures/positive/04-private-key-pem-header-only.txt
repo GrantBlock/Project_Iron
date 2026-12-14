@@ -1,0 +1,2 @@
+# rule: private-key-pem
+{{PEM_HEADER_ONLY}}

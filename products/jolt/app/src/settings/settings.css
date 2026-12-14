@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T9: the Settings view, in Collide's Settings card frame (products/collide/app/src/shell/shell.css "Settings"): a column
+   of cards on the panel, one Save at the foot. Tokens only; on a phone the cards fill the width and stack. */
+.settings { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
+.sethead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; flex: none; }
+.sethead h2 { margin: 0; font-size: var(--fs-h4); font-weight: var(--title-weight); letter-spacing: var(--title-track); }
+.setcards { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-3); align-content: start; justify-items: start; grid-template-columns: minmax(0, 1fr); }
+.settings .setcard { width: 100%; max-width: var(--modal-wide-w); min-width: 0; background: var(--raised); border: var(--border-w) solid var(--line); border-radius: var(--r-card); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
+.settings .setcard h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; display: flex; gap: var(--space-2); align-items: center; }
+.settings .setfield { display: grid; gap: var(--space-1); min-width: 0; }
+.settings .setfield input { height: var(--tool-h); min-width: 0; width: 100%; border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--sunk); padding: 0 var(--space-2); color: var(--t1); outline: 0; }
+.settings .setfield input[aria-invalid="true"] { box-shadow: inset 0 0 0 var(--space-0-5) var(--accent); }
+.settings .row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
+.settings .row .setfield.grow { flex: 1 1 auto; }
+.settings .addbtn { align-self: flex-end; }
+.settings .mono { font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; min-width: 0; }
+.settings .code { font: 600 var(--fs-body) var(--font-mono); letter-spacing: var(--label-track); background: var(--sunk); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
+.settings .err { color: var(--accent); font-size: var(--fs-xs); font-weight: 600; overflow-wrap: anywhere; }
+.settings .pill { padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--sunk); color: var(--t3); font-size: var(--fs-xs); }
+.settings .pill[data-state="connected"] { background: var(--accent-soft); color: var(--t1); }
+.settings .pill[data-state="unreachable"] { background: transparent; color: var(--t4); box-shadow: inset 0 0 0 var(--border-w) var(--line-2); }
+.settings .denylist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-0-5); max-height: var(--diff-max-h); overflow: auto; }
+.settings .denylist li { display: flex; align-items: center; gap: var(--space-2); min-height: var(--row-h); padding: 0 var(--space-2); border-radius: var(--r-ctl); background: var(--sunk); }
+.settings .denylist li .mono { flex: 1; }
+.settings .round.sm { width: var(--pin); height: var(--pin); }
+.settings .markwrap { display: inline-grid; place-items: center; color: var(--t1); }
+.setfoot { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-4); flex: none; border-top: var(--border-w) solid var(--line); background: var(--panel); }
+.setstatus { font-size: var(--fs-xs); color: var(--t3); }
+.titlebar .setbtn { flex: none; margin: 0 0 var(--space-1) var(--space-1); align-self: flex-end; }
+.titlebar .setbtn[aria-pressed="true"] { background: var(--hover); }
+@media (max-width: 720px) {
+  .setcards, .sethead, .setfoot { padding-left: var(--space-3); padding-right: var(--space-3); }
+}

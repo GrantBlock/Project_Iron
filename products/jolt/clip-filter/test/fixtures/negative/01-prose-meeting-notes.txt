@@ -1,0 +1,6 @@
+Meeting notes, Monday
+
+- The roadmap review moved to Thursday at 10:00.
+- Sam will draft the onboarding checklist and share it by Friday.
+- We agreed that the password reset flow needs clearer wording.
+- Next sync: 2026-12-17, same room.

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — Canvas page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.ptag{font:500 10px/1.3 'JetBrains Mono',monospace;color:#5A4A00;background:#FFF6C8;border:1px dashed #B39B1E;border-radius:3px;padding:2px 6px}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;background:#0B0B0A;overflow:hidden">
+<div style="display:flex;height:852px">
+<dc-import name="LeftNav" active="meet" hint-size="280px,852px"></dc-import>
+<div style="width:1160px;display:flex;flex-direction:column;background:#F3F2EF">
+<dc-import name="TabBar" active="meet" hint-size="1160px,40px"></dc-import>
+
+<div style="height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #DAD7D0;background:#F7F6F3">
+<div style="font-size:13px;color:#4A5050">Work vault <span style="color:#9A9C98">›</span> Meetings <span style="color:#9A9C98">›</span> <b style="color:#0B0B0A;font-weight:600">Meeting 12-11 · site visit</b></div>
+<span style="font:600 10px/1 'JetBrains Mono',monospace;letter-spacing:.06em;color:#F4F1EA;background:#5C7474;border-radius:3px;padding:4px 6px">SHARED</span>
+<span style="font-size:12px;color:#5A4A2A;background:#F1EBDA;border-radius:4px;padding:3px 7px">Meeting template</span>
+<span style="font-size:12px;color:#4A5050">● Unsaved ink</span>
+<div style="flex:1"></div>
+<div style="display:flex;border:1px solid #CFCBC3;border-radius:6px;overflow:hidden;font-size:12px">
+<a href="Main.dc.html" style="padding:6px 10px;color:#0B0B0A;background:#FCFCFC;text-decoration:none">Document</a>
+<button style="border:0;background:#0B0B0A;color:#F4F1EA;padding:6px 10px;font-size:12px">Canvas</button>
+</div>
+<a href="Distill.dc.html" style="font-size:12px;font-weight:600;color:#0B0B0A;border:1px solid #CFCBC3;border-radius:6px;padding:6px 10px;background:#FCFCFC;text-decoration:none">Distill ▾</a>
+</div>
+
+<!-- Draw ribbon -->
+<div style="height:40px;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid #DAD7D0;background:#F7F6F3;font-size:12px">
+<span style="color:#4A5050;padding:6px 10px">Home</span><span style="color:#4A5050;padding:6px 10px">Insert</span><span style="background:#E3E9E8;color:#2F4545;font-weight:600;border-radius:5px;padding:6px 10px">Draw</span><span style="color:#4A5050;padding:6px 10px">View</span>
+<div style="width:1px;height:20px;background:#D6D3CC;margin:0 6px"></div>
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="6">
+<sc-if value="{{t.on}}" hint-placeholder-val="{{false}}"><button onClick="{{t.pick}}" style="border:0;background:#0B0B0A;color:#F4F1EA;border-radius:5px;padding:6px 10px;font-size:12px">{{t.label}}</button></sc-if>
+<sc-if value="{{t.off}}" hint-placeholder-val="{{true}}"><button onClick="{{t.pick}}" style="border:0;background:none;color:#0B0B0A;border-radius:5px;padding:6px 10px;font-size:12px">{{t.label}}</button></sc-if>
+</sc-for>
+<div style="width:1px;height:20px;background:#D6D3CC;margin:0 6px"></div>
+<sc-for list="{{inks}}" as="c" hint-placeholder-count="4">
+<button onClick="{{c.pick}}" aria-label="{{c.name}}" style="width:22px;height:22px;border-radius:11px;border:2px solid {{c.ring}};background:{{c.hex}};padding:0"></button>
+</sc-for>
+<div style="flex:1"></div>
+<span style="color:#4A5050">Pressure · palm rejection</span>
+</div>
+
+<div style="height:702px;position:relative;overflow:hidden;background-color:#FCFCFC;background-image:radial-gradient(#D9D6CF 1px,transparent 1px);background-size:20px 20px">
+<!-- OneNote page title -->
+<div style="position:absolute;left:48px;top:26px;width:520px">
+<div style="font-size:28px;font-weight:700;border-bottom:1px solid #C9C5BD;padding-bottom:6px">Meeting 12-11 · site visit</div>
+<div style="font-size:12px;color:#4A5050;margin-top:6px">Friday, December 11, 2026 · 14:00 · Line 3, plant floor</div>
+</div>
+
+<!-- container: Objective -->
+<button onClick="{{selObj}}" style="position:absolute;left:48px;top:120px;width:340px;text-align:left;background:none;border:1px {{objBorder}};border-radius:3px;padding:10px 12px;font:14px/1.55 Inter,sans-serif;color:#0B0B0A">
+<sc-if value="{{objSel}}" hint-placeholder-val="{{true}}"><span style="position:absolute;left:-1px;right:-1px;top:-9px;height:8px;background:#C9D6D4;border-radius:3px 3px 0 0"></span></sc-if>
+<span style="display:block;font-size:12px;font-weight:600;letter-spacing:.05em;color:#3F5858;margin-bottom:4px">OBJECTIVE</span>
+Walk the infeed with maintenance, confirm where cartons jam and agree what ships before the shutdown.</button>
+
+<!-- container: Assignments -->
+<div style="position:absolute;left:420px;top:120px;width:300px;padding:10px 12px;font-size:14px;line-height:1.7">
+<div style="font-size:12px;font-weight:600;letter-spacing:.05em;color:#3F5858;margin-bottom:2px">ASSIGNMENTS TO SCHEDULE</div>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" defaultChecked="{{true}}" style="accent-color:#5C7474">Measure guide gap, rollers 12–16</label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="accent-color:#5C7474">Photos of drive nameplate</label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="accent-color:#5C7474">Ask for spare wear strip</label>
+</div>
+
+<!-- container: Projects links -->
+<div style="position:absolute;left:752px;top:120px;width:200px;padding:10px 12px;font-size:14px">
+<div style="font-size:12px;font-weight:600;letter-spacing:.05em;color:#3F5858;margin-bottom:6px">PROJECTS</div>
+<a href="Main.dc.html" style="display:block;border:1px solid #DAD7D0;border-radius:4px;padding:6px 8px;margin-bottom:5px;color:#3F5858;text-decoration:none">Conveyor retrofit</a>
+<div style="border:1px solid #DAD7D0;border-radius:4px;padding:6px 8px;margin-bottom:5px;color:#3F5858">Line 3 guides</div>
+<div style="border:1px dashed #C9C5BD;border-radius:4px;padding:6px 8px;color:#6E716D">+ link a page</div>
+</div>
+
+<!-- ink sketch -->
+<svg width="640" height="250" viewBox="0 0 640 250" role="img" aria-label="Handwritten sketch of the infeed with the guide pinch at roller 14" style="position:absolute;left:40px;top:290px">
+<path d="M20 70 C120 66 200 72 300 70 C340 70 360 84 400 86 C470 88 560 86 620 87" stroke="{{ink}}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path d="M20 160 C140 158 280 162 400 160 C500 158 560 161 620 160" stroke="{{ink}}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path d="M60 115 h40 M140 115 h40 M220 115 h40 M300 115 h40 M380 115 h40 M460 115 h40" stroke="#9A9C98" stroke-width="2" stroke-linecap="round"/>
+<ellipse cx="372" cy="80" rx="34" ry="22" stroke="#CC0414" stroke-width="2.4" fill="none"/>
+<path d="M408 64 C450 30 500 28 540 34" stroke="#CC0414" stroke-width="2.2" fill="none"/>
+<text x="470" y="26" font-family="Caveat" font-size="24" fill="#CC0414">pinch 3/8"</text>
+<path d="M300 200 C330 216 380 216 410 200" stroke="#5C7474" stroke-width="2.2" fill="none"/>
+<text x="290" y="240" font-family="Caveat" font-size="24" fill="#3F5858">add 2" lead-in here</text>
+<rect x="18" y="168" width="250" height="40" fill="#ECD434" opacity=".35"/>
+<text x="24" y="196" font-family="Caveat" font-size="24" fill="#0B0B0A">roller 14 → guide reset 11-1/4"</text>
+</svg>
+<div style="position:absolute;left:40px;top:540px"><span class="ptag">Ink = ![[ink-01JF3Z9A.excalidraw.md]] · opens in Obsidian's Excalidraw plugin (O15)</span></div>
+
+<!-- Frag shot pasted -->
+<div style="position:absolute;left:720px;top:300px;width:250px;border:1px solid #DAD7D0;border-radius:4px;background:#FCFCFC">
+<svg width="248" height="120" viewBox="0 0 248 120" role="img" aria-label="Frag shot of the infeed" style="display:block;background:#2A2B29"><rect x="0" y="48" width="248" height="28" fill="#4C4E4A"/><path d="M0 40 H130 L160 44 H248" stroke="#C9CBC6" stroke-width="3" fill="none"/><path d="M0 84 H248" stroke="#C9CBC6" stroke-width="3"/><rect x="110" y="52" width="30" height="18" fill="#B8A27A"/></svg>
+<div style="padding:6px 8px;font-size:11px;color:#4A5050">Frag shot · pc-3 · 14:22</div>
+</div>
+
+<!-- audio -->
+<div style="position:absolute;left:720px;top:470px;width:250px;display:flex;align-items:center;gap:10px;border:1px solid #DAD7D0;border-radius:20px;padding:6px 12px 6px 6px;background:#FCFCFC;font-size:12px">
+<span style="width:26px;height:26px;border-radius:13px;background:#5C7474;display:flex;align-items:center;justify-content:center" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="#F4F1EA"><path d="M7 4v16l13-8z"/></svg></span>
+<span style="flex:1">audio-1402.m4a · 18:42</span><span style="color:#2F4545;font-weight:600">Transcribed</span>
+</div>
+
+<!-- next steps -->
+<div style="position:absolute;left:48px;top:580px;width:620px;padding:8px 12px;font-size:14px;line-height:1.6;border-top:2px solid #0B0B0A">
+<span style="font-size:12px;font-weight:600;letter-spacing:.05em;color:#3F5858">NEXT STEPS</span><br>Reset the guide on Monday, re-run the jam count for one shift, then decide on the lead-in.</div>
+
+<div style="position:absolute;right:24px;top:24px;width:230px"><span class="ptag">Canvas mode (OneNote): click anywhere to start a container. Saved as ## sections in reading order, positions in front-matter layout:. Document mode shows the same file as one column.</span></div>
+</div>
+<dc-import name="StatusBar" scope="SHARED" words="148 words · 1 ink" view="CANVAS" spec="§ Templates · Meeting, Handwriting (O15)" hint-size="1160px,26px"></dc-import>
+</div>
+</div>
+<dc-import name="Taskbar" hint-size="1440px,48px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { tool:'pen', ink:'#0B0B0A', obj:true }; }
+  renderVals() {
+    const s = this.state;
+    const tools = [['select','Select'],['type','Type'],['pen','Pen'],['hl','Highlighter'],['erase','Eraser'],['lasso','Lasso'],['shape','Shapes'],['space','Insert space']]
+      .map(([id,label]) => ({ label, on: s.tool===id, off: s.tool!==id, pick: () => this.setState({ tool:id }) }));
+    const inks = [['Black','#0B0B0A'],['Slate','#5C7474'],['Red','#CC0414'],['Cobalt','#345CC4']]
+      .map(([name,hex]) => ({ name, hex, ring: s.ink===hex ? '#0B0B0A' : '#FCFCFC', pick: () => this.setState({ ink:hex, tool:'pen' }) }));
+    return { tools, inks, ink: s.ink, objSel: s.obj, objBorder: s.obj ? 'solid #9DB2B0' : 'solid transparent', selObj: () => this.setState({ obj: !s.obj }) };
+  }
+}
+</script>
+</body>
+</html>

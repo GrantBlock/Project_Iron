@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distill — Jolt file picker</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.ptag{font:500 10px/1.3 'JetBrains Mono',monospace;color:#5A4A00;background:#FFF6C8;border:1px dashed #B39B1E;border-radius:3px;padding:2px 6px}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0B0B0A;background:#0B0B0A;overflow:hidden">
+<div style="display:flex;height:852px">
+<dc-import name="LeftNav" active="editor" hint-size="280px,852px"></dc-import>
+<div style="width:1160px;display:flex;flex-direction:column;background:#F3F2EF">
+<dc-import name="TabBar" active="editor" hint-size="1160px,40px"></dc-import>
+<div style="height:786px;position:relative;overflow:hidden;background-color:#E9E7E2;background-image:radial-gradient(#CFCBC2 1px,transparent 1px);background-size:16px 16px">
+<div style="width:680px;height:760px;margin:30px auto 0;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:4px;padding:44px 64px;box-sizing:border-box">
+<div style="font-size:30px;font-weight:700">Conveyor retrofit</div>
+<div style="width:520px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:24px"></div><div style="width:470px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:10px"></div>
+<sc-if value="{{done}}" hint-placeholder-val="{{false}}">
+<div style="margin-top:18px;display:flex;align-items:center;gap:8px;font-size:14px;background:#EEF2F1;border-radius:4px;padding:6px 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E25822" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span style="color:#3F5858;border-bottom:1px solid #9DB2B0">{{selName}}</span><span style="font:11px 'JetBrains Mono',monospace;color:#5B6060">{{selUri}}</span></div>
+<sc-if value="{{selLocal}}" hint-placeholder-val="{{false}}"><div style="margin-top:6px;font-size:12px;color:#7A4E00;background:#F7EBD2;border-radius:4px;padding:4px 8px;display:inline-block">Local file on pc-1 · pc-2 and pc-3 will see a broken-link marker</div></sc-if>
+<div style="margin-top:12px"><button onClick="{{reopen}}" style="border:1px solid #CFCBC3;background:#FCFCFC;border-radius:6px;padding:6px 10px;font-size:12px">Open the picker again</button></div>
+</sc-if>
+<div style="width:500px;height:12px;background:#ECEAE5;border-radius:3px;margin-top:18px"></div>
+</div>
+
+<sc-if value="{{open}}" hint-placeholder-val="{{true}}">
+<div style="position:absolute;inset:0;background:rgba(11,11,10,.3)"></div>
+<div style="position:absolute;left:120px;top:56px;width:920px;height:600px;background:#F7F6F3;border:1px solid #BDB8AE;border-radius:10px;box-shadow:0 20px 60px rgba(11,11,10,.3);overflow:hidden;display:flex;flex-direction:column">
+<div style="height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;background:#E0DDD6;border-bottom:1px solid #D6D3CC">
+<span style="width:20px;height:20px;border-radius:5px;background:#E25822;display:flex;align-items:center;justify-content:center;font:600 10px 'JetBrains Mono',monospace;color:#F3F2EF" aria-hidden="true">J</span>
+<b style="font-size:13px">Jolt</b><span style="font-size:13px;color:#4A5050">Link a file into “Conveyor retrofit”</span>
+<div style="flex:1"></div>
+<a href="Main.dc.html" aria-label="Close" style="display:flex;padding:4px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2B2F2F" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></a>
+</div>
+<div style="height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #DAD7D0;font-size:13px">
+<span style="color:#4A5050">‹ ›</span>
+<div style="flex:1;display:flex;align-items:center;gap:6px;background:#FCFCFC;border:1px solid #D6D3CC;border-radius:6px;padding:5px 10px;color:#2B2F2F"><span style="font:600 9px/1 'JetBrains Mono',monospace;color:#F4F1EA;background:#5C7474;border-radius:3px;padding:3px 5px">SHARED</span>Drawings <span style="color:#9A9C98">›</span> Line 3</div>
+<div style="width:200px;display:flex;align-items:center;gap:6px;background:#FCFCFC;border:1px solid #D6D3CC;border-radius:6px;padding:5px 10px;color:#5B6060">Search Line 3</div>
+</div>
+<div style="flex:1;display:flex;min-height:0">
+<div style="width:200px;border-right:1px solid #DAD7D0;padding:10px 8px;font-size:13px;line-height:1.5;overflow:auto">
+<div style="color:#2B2F2F;padding:4px 8px">Recent</div><div style="color:#2B2F2F;padding:4px 8px">Pinned</div>
+<div style="font-weight:600;padding:8px 8px 2px">▾ Shared · netting-host</div>
+<div style="padding:3px 8px 3px 22px">▾ Drawings</div>
+<div style="padding:3px 8px 3px 36px;background:#F6DCCF;border-radius:4px;color:#6A2A0C;font-weight:600">Line 3</div>
+<div style="padding:3px 8px 3px 36px">Line 2</div>
+<div style="padding:3px 8px 3px 22px">› Quotes</div><div style="padding:3px 8px 3px 22px">› Frag sessions</div>
+<div style="font-weight:600;padding:8px 8px 2px">▾ From device</div>
+<div style="padding:3px 8px 3px 22px">pc-1 · office</div><div style="padding:3px 8px 3px 22px">pc-2 · shop</div><div style="padding:3px 8px 3px 22px">pc-3 · laptop</div>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;min-width:0">
+<div style="display:grid;grid-template-columns:2.4fr 0.8fr 0.8fr 1.1fr;padding:8px 12px;font-size:12px;font-weight:600;color:#4A5050;border-bottom:1px solid #DAD7D0"><div>Name</div><div>Kind</div><div>Size</div><div>Modified</div></div>
+<sc-for list="{{files}}" as="f" hint-placeholder-count="6">
+<button onClick="{{f.pick}}" style="display:grid;grid-template-columns:2.4fr 0.8fr 0.8fr 1.1fr;align-items:center;text-align:left;border:0;padding:8px 12px;font-size:13px;color:#0B0B0A;background:{{f.bg}}">
+<span style="display:flex;align-items:center;gap:8px;min-width:0"><span style="width:8px;height:10px;border-radius:2px;background:{{f.color}}"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{f.name}}</span></span>
+<span style="color:#4A5050">{{f.kind}}</span><span style="color:#4A5050">{{f.size}}</span><span style="color:#4A5050">{{f.mod}}</span>
+</button>
+</sc-for>
+</div>
+<div style="width:230px;border-left:1px solid #DAD7D0;padding:12px;font-size:12px;color:#2B2F2F">
+<div style="height:150px;background:#FCFCFC;border:1px solid #DAD7D0;border-radius:4px;display:flex;align-items:center;justify-content:center">
+<svg width="180" height="120" viewBox="0 0 180 120" aria-hidden="true"><rect x="8" y="8" width="164" height="104" fill="none" stroke="#9A9C98"/><path d="M20 50 H100 L120 54 H160 M20 74 H160" stroke="#0B0B0A" stroke-width="1.5" fill="none"/><path d="M30 62 h12 M56 62 h12 M82 62 h12 M108 62 h12 M134 62 h12" stroke="#9A9C98"/><text x="20" y="100" font-family="Inter" font-size="8" fill="#4A5050">L3 INFEED · REV C</text></svg>
+</div>
+<div style="font-weight:600;font-size:13px;margin-top:10px">{{selName}}</div>
+<div style="margin-top:4px;color:#4A5050;line-height:1.5">{{selMeta}}</div>
+<div style="margin-top:6px;font:10.5px/1.5 'JetBrains Mono',monospace;color:#4A5050;word-break:break-all">{{selUri}}</div>
+<div style="margin-top:8px;color:#4A5050">Preview of the last save · view only</div>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid #DAD7D0;background:#EFEDE8;font-size:12px">
+<sc-if value="{{selLocal}}" hint-placeholder-val="{{false}}"><span style="color:#7A4E00;background:#F7EBD2;border-radius:4px;padding:4px 8px">This file is Local to pc-1. Other PCs won't be able to open the link.</span></sc-if>
+<sc-if value="{{selShared}}" hint-placeholder-val="{{true}}"><span style="color:#2B2F2F">Inserted as a <b>link</b> to its Jolt path, not a copy (O4)</span></sc-if>
+<div style="flex:1"></div>
+<a href="Main.dc.html" style="border:1px solid #CFCBC3;background:#FCFCFC;border-radius:6px;padding:7px 12px;font-size:12px;color:#0B0B0A">Cancel</a>
+<button onClick="{{link}}" style="border:0;background:#5C7474;color:#F4F1EA;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600">Link file</button>
+</div>
+</div>
+<div style="position:absolute;left:120px;top:672px"><span class="ptag">Jolt window chrome uses Jolt's flame; Distill's primary button stays slate · try the pc-1 file to see the Local-in-Shared warning</span></div>
+</sc-if>
+</div>
+<dc-import name="StatusBar" scope="SHARED" words="412 words" view="DOCUMENT" spec="§ Integrations · Jolt file picker (O4)" hint-size="1160px,26px"></dc-import>
+</div>
+</div>
+<dc-import name="Taskbar" hint-size="1440px,48px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { sel:'f1', open:true, done:false }; }
+  renderVals() {
+    const s = this.state;
+    const raw = [
+      ['f1','Line3_infeed_layout.pdf','PDF','1.2 MB','Dec 10 · pc-2','#CC0414','shared','jolt://shared/Drawings/Line 3/Line3_infeed_layout.pdf'],
+      ['f2','Side guide detail.dxf','DXF','240 KB','Dec 9 · pc-1','#345CC4','shared','jolt://shared/Drawings/Line 3/Side guide detail.dxf'],
+      ['f3','infeed-photo-01.jpg','Image','3.4 MB','Dec 11 · Hoard','#9A7420','shared','jolt://shared/Drawings/Line 3/infeed-photo-01.jpg'],
+      ['f4','Line 3 jam.jolt','Session','8.9 MB','Dec 11 · pc-3','#5B3A29','shared','jolt://shared/Drawings/Line 3/Line 3 jam.jolt'],
+      ['f5','VFD wiring.pdf','PDF','610 KB','Nov 30 · pc-2','#CC0414','shared','jolt://shared/Drawings/Line 3/VFD wiring.pdf'],
+      ['f6','guide-measurements.xlsx  (pc-1 · Desktop)','Sheet','38 KB','Dec 11 · pc-1','#6C7464','local','jolt://local/pc-1/Desktop/guide-measurements.xlsx'] ];
+    const files = raw.map(([id,name,kind,size,mod,color]) => ({ name, kind, size, mod, color, bg: s.sel===id ? '#F6DCCF' : 'transparent', pick: () => this.setState({ sel:id }) }));
+    const cur = raw.find(r => r[0]===s.sel);
+    return { files, selName: cur[1].replace(/\s+\(.*\)$/,''), selMeta: cur[2] + ' · ' + cur[3] + ' · ' + cur[4], selUri: cur[7],
+      selLocal: cur[6]==='local', selShared: cur[6]!=='local', open: s.open, done: s.done,
+      link: () => this.setState({ open:false, done:true }), reopen: () => this.setState({ open:true, done:false }) };
+  }
+}
+</script>
+</body>
+</html>
