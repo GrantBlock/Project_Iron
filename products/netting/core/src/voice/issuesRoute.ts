@@ -3,7 +3,7 @@
 // NT06 store (read-only) and uses the caller's NT09 config for the `voice.extract-issues` fallback.
 import type { FastifyInstance } from "fastify";
 import { HttpError } from "../identity";
-import { extractIssues, type IssuesAi } from "./issues";
+import { extractIssues, MAX_BYTES, TooLargeError, type IssuesAi } from "./issues";
 
 export interface VoiceIssuesDeps {
   files: { readCurrent(userId: string, id: string): Buffer };
@@ -21,10 +21,18 @@ export function registerVoiceIssues(app: FastifyInstance, deps: VoiceIssuesDeps)
     const fileId = (req.body as { fileId?: unknown } | undefined)?.fileId;
     if (typeof fileId !== "string" || !fileId) throw new HttpError(400, "bad_request", "fileId must be a string");
     const who = { userId: a.user.id, deviceId: a.device.id };
-    const markdown = deps.files.readCurrent(who.userId, fileId).toString("utf8");
+    const bytes = deps.files.readCurrent(who.userId, fileId);
+    const tooLarge = () => new HttpError(413, "too_large", `The file is over ${MAX_BYTES} bytes`);
+    if (bytes.length > MAX_BYTES) throw tooLarge();
+    const markdown = bytes.toString("utf8");
     const ai: IssuesAi | undefined = deps.ai.hasConfig(who.userId)
       ? { run: async (r) => { let s = ""; for await (const c of deps.ai.run(who, r.action, r.input, "voice")) s += c; return s; } }
       : undefined;
-    return { issues: await extractIssues(markdown, { ai }) };
+    try {
+      return { issues: await extractIssues(markdown, { ai }) };
+    } catch (e) {
+      if (e instanceof TooLargeError) throw tooLarge(); // lossy decoding can grow the text past the cap
+      throw e;
+    }
   });
 }

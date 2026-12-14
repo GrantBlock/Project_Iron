@@ -18,19 +18,69 @@ export interface Answer { n: number; label: string; answer?: string; note?: stri
 export interface IssuesAi { run(req: { action: "voice.extract-issues"; input: { markdown: string } }): Promise<unknown> }
 
 export const MAX_ISSUES = 200; // (A)
+/** r2 B3 (A): largest file `extractIssues` accepts (bytes), and the largest `input.markdown` sent to the AI. */
+export const MAX_BYTES = 1_048_576;
+export const MAX_AI_BYTES = 65_536;
 
-type Raw = { title: string; options: string[]; start: number; end: number; excerpt: string[] };
+export class TooLargeError extends Error {
+  code = "too_large" as const;
+  constructor(bytes: number) { super(`File is ${bytes} bytes; the limit is ${MAX_BYTES}`); }
+}
+
+/** `id` is the file's own short id (Q3, O2, #4, G1, Question 2); the label falls back to `Issue N`. */
+type Raw = { id?: string; title: string; options: string[]; start: number; end: number; excerpt: string[] };
 
 const LIST_RE = /^(\s*)(?:\d+[.)]|[-*+])\s+(.*)$/;
-const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
-const FENCE_RE = /^\s*(```|~~~)/;
+
+/**
+ * r2 B1: ATX heading by hand (linear; no regex around a lazy group). At most 3 leading spaces, 1-6 `#`, then a
+ * space or tab (or end); a closing run of `#` after whitespace and trailing whitespace are not part of the text.
+ */
+export function headingOf(line: string): { level: number; text: string } | undefined {
+  let i = 0;
+  while (i < line.length && line[i] === " ") i++;
+  if (i > 3) return undefined;
+  let j = i;
+  while (j < line.length && line[j] === "#") j++;
+  const level = j - i;
+  if (level < 1 || level > 6) return undefined;
+  if (j < line.length && line[j] !== " " && line[j] !== "\t" && line[j] !== "\r") return undefined;
+  let t = line.slice(j).trim();
+  let k = t.length;
+  while (k > 0 && t[k - 1] === "#") k--;
+  if (k === 0) t = "";
+  else if (k < t.length && (t[k - 1] === " " || t[k - 1] === "\t")) t = t.slice(0, k).trimEnd();
+  return { level, text: t };
+}
+
+/** Fenced code tracking (``` or ~~~, 3+ markers, up to 3 spaces of indent; closed by the same char, as long or longer). */
+export function fenceTracker() {
+  let open: { ch: string; len: number } | undefined;
+  return {
+    /** Feeds one line; true when the line is a fence marker or inside a fence. */
+    step(line: string): boolean {
+      let i = 0;
+      while (i < line.length && line[i] === " ") i++;
+      const ch = line[i];
+      let len = 0;
+      if (i <= 3 && (ch === "`" || ch === "~")) while (line[i + len] === ch) len++;
+      if (len >= 3) {
+        if (!open) { open = { ch, len }; return true; }
+        if (ch === open.ch && len >= open.len && line.slice(i + len).trim() === "") { open = undefined; return true; }
+      }
+      return open !== undefined;
+    },
+    get open() { return open; },
+  };
+}
 const SEP_RE = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
-const PREFIX_RE = /^(?:Q\d+|O\d+|Issue\s+\d+|Question\s+\d+)(?=[\s:\-—–]|$)\s*[:\-—–]?\s*(.*)$/i;
-const LIST_PREFIX_RE = /^(?:O\d+|Issue\s+\d+|Question\s+\d+)(?=[\s:\-—–]|$)\s*[:\-—–]?\s*(.*)$/i;
+const PREFIX_RE = /^(Q\d+|O\d+|N\d+|#\d+|Issue[ \t]+\d+|Question[ \t]+\d+)(?=[\s:\-—–]|$)[ \t]*[:\-—–]?(.*)$/i;
+const LIST_PREFIX_RE = /^(O\d+|Issue[ \t]+\d+|Question[ \t]+\d+)(?=[\s:\-—–]|$)[ \t]*[:\-—–]?(.*)$/i;
 const OPTIONS_LINE_RE = /^\s*Options?\s*:\s*(.+)$/i;
-const BOLD_Q_INNER = /^\*\*Question\s+\d+\s*:\s*(.+?)\*\*\s*$/i;
-const BOLD_Q_AFTER = /^\*\*Question\s+\d+\*\*\s*:\s*(.+)$/i;
-const BOLD_Q_ALONE = /^\*\*Question\s+\d+\*\*\s*$/i;
+// Lines are trimmed before these run, so no trailing-whitespace quantifier is needed.
+const BOLD_Q_INNER = /^\*\*(Question[ \t]+\d+)[ \t]*:(.+)\*\*$/i;
+const BOLD_Q_AFTER = /^\*\*(Question[ \t]+\d+)\*\*[ \t]*:(.+)$/i;
+const BOLD_Q_ALONE = /^\*\*(Question[ \t]+\d+)\*\*$/i;
 const TITLE_CELLS = new Set(["question", "issue", "open question", "decision"]);
 
 const unbold = (s: string) => s.replace(/\*\*/g, "");
@@ -38,42 +88,45 @@ const indentOf = (s: string) => (/^\s*/.exec(s)![0].replace(/\t/g, "    ")).leng
 const isBlank = (s: string) => s.trim() === "";
 const cells = (row: string) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 const cleanCell = (c: string) => unbold(c).replace(/`/g, "").trim();
-const splitOptions = (s: string) => s.split(/\s+\/\s+|\s*\|\s*|\s*;\s*/).map((o) => cleanCell(o)).filter(Boolean);
+// Split on `|`, `;` and ` / ` with single-character patterns only (linear on long runs of spaces).
+const splitOptions = (s: string) =>
+  s.split(/[|;]/).flatMap((p) => p.split(/\s\/\s/)).map((o) => cleanCell(o)).filter(Boolean);
+const idOf = (s: string) => s.replace(/[ \t]+/g, " ");
 const optionText = (s: string) =>
   unbold(s).trim().replace(/^(?:Option\s+[A-Za-z0-9]+\s*[:.)\-]\s*|\(?[A-Za-z0-9]\)\s+|[A-Za-z]\.\s+)/i, "").trim();
 
+type Titled = { title: string; id?: string };
 /** Title of an issue-shaped list item, or undefined for statements and steps. */
-function listTitle(text: string): string | undefined {
+function listTitle(text: string): Titled | undefined {
   const t = unbold(text).trim();
-  const q = /^Q:\s*(.+)$/i.exec(t);
-  if (q) return q[1].trim();
+  if (/^Q:/i.test(t) && t.slice(2).trim()) return { title: t.slice(2).trim() };
   const p = LIST_PREFIX_RE.exec(t);
-  if (p) return p[1].trim() || t;
-  return t.endsWith("?") ? t : undefined;
+  if (p) return { title: p[2].trim() || t, id: idOf(p[1]) };
+  return t.endsWith("?") ? { title: t } : undefined;
 }
-function headingTitle(text: string): string | undefined {
+function headingTitle(text: string): Titled | undefined {
   const t = unbold(text).trim();
   const p = PREFIX_RE.exec(t);
-  if (p) return p[1].trim() || t;
-  return t.endsWith("?") ? t : undefined;
+  if (p) return { title: p[2].trim() || t, id: idOf(p[1]) };
+  return t.endsWith("?") ? { title: t } : undefined;
 }
 
 function parse(lines: string[]): Raw[] {
   // Ignored lines: fenced code and everything under an "Answers" heading (until a heading of the same or higher level).
   const ignored: boolean[] = new Array(lines.length).fill(false);
-  let fence = false, answersLevel = 0;
+  const heads = lines.map(headingOf);
+  const fence = fenceTracker();
+  let answersLevel = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (FENCE_RE.test(lines[i])) { ignored[i] = true; fence = !fence; continue; }
-    if (fence) { ignored[i] = true; continue; }
-    const h = HEADING_RE.exec(lines[i]);
+    if (fence.step(lines[i])) { ignored[i] = true; continue; }
+    const h = heads[i];
     if (h) {
-      const level = h[1].length;
-      if (answersLevel && level <= answersLevel) answersLevel = 0;
-      if (!answersLevel && /^answers\b/i.test(unbold(h[2]).trim())) answersLevel = level;
+      if (answersLevel && h.level <= answersLevel) answersLevel = 0;
+      if (!answersLevel && isAnswersHeading(h.text)) answersLevel = h.level;
     }
     if (answersLevel) ignored[i] = true;
   }
-  const isHeading = (i: number) => HEADING_RE.test(lines[i]);
+  const isHeading = (i: number) => heads[i] !== undefined;
   const tableHeader = (i: number) => lines[i].trim().startsWith("|") && i + 1 < lines.length && !ignored[i + 1] && SEP_RE.test(lines[i + 1].trim())
     && lines[i + 1].includes("-");
   const boldTitleStart = (i: number) => { const t = lines[i].trim(); return BOLD_Q_INNER.test(t) || BOLD_Q_AFTER.test(t) || BOLD_Q_ALONE.test(t); };
@@ -81,8 +134,8 @@ function parse(lines: string[]): Raw[] {
     if (ignored[i]) return false;
     const l = LIST_RE.exec(lines[i]);
     if (l && listTitle(l[2]) !== undefined) return true;
-    const h = HEADING_RE.exec(lines[i]);
-    if (h) return headingTitle(h[2]) !== undefined;
+    const h = heads[i];
+    if (h) return headingTitle(h.text) !== undefined;
     return boldTitleStart(i) || tableHeader(i);
   };
   /** Options and excerpt from block lines (from..to inclusive), skipping `skip` lines. */
@@ -111,6 +164,7 @@ function parse(lines: string[]): Raw[] {
       const head = cells(line).map((c) => cleanCell(c).toLowerCase());
       const ti = head.findIndex((c) => TITLE_CELLS.has(c));
       const oi = head.findIndex((c) => c === "options" || c === "option");
+      const ii = head.findIndex((c) => c === "id" || c === "#");
       let k = i + 2;
       for (; k < lines.length && !ignored[k] && lines[k].trim().startsWith("|"); k++) {
         if (ti < 0) continue;
@@ -118,29 +172,33 @@ function parse(lines: string[]): Raw[] {
         const title = cleanCell(row[ti] ?? "");
         if (!title) continue;
         const options = oi >= 0 ? splitOptions(row[oi] ?? "") : [];
-        const excerpt = row.map(cleanCell).filter((c, j) => j !== ti && j !== oi && c);
-        out.push({ title, options, start: k, end: k, excerpt: excerpt.length ? [excerpt.join(" | ")] : [] });
+        const excerpt = row.map(cleanCell).filter((c, j) => j !== ti && j !== oi && j !== ii && c);
+        const rawId = ii >= 0 ? cleanCell(row[ii] ?? "") : "";
+        const id = rawId ? (head[ii] === "#" && !rawId.startsWith("#") ? "#" + rawId : rawId) : undefined;
+        out.push({ title, id, options, start: k, end: k, excerpt: excerpt.length ? [excerpt.join(" | ")] : [] });
       }
       i = k;
       continue;
     }
     // (3) headings
-    const h = HEADING_RE.exec(line);
+    const h = heads[i];
     if (h) {
-      const title = headingTitle(h[2]);
-      if (title === undefined) { i++; continue; }
+      const ht = headingTitle(h.text);
+      if (ht === undefined) { i++; continue; }
       let k = i + 1;
       while (k < lines.length && !ignored[k] && !isHeading(k) && !startsIssue(k)) k++;
       const end = trimEnd(i, k - 1);
       const b = body(i + 1, end, () => true);
-      out.push({ title, options: b.options, start: i, end, excerpt: b.excerpt });
+      out.push({ ...ht, options: b.options, start: i, end, excerpt: b.excerpt });
       i = k;
       continue;
     }
     // (4) Claude-reply bold blocks
     const t = line.trim();
     if (boldTitleStart(i)) {
-      let title = (BOLD_Q_INNER.exec(t) ?? BOLD_Q_AFTER.exec(t))?.[1];
+      const bm = BOLD_Q_INNER.exec(t) ?? BOLD_Q_AFTER.exec(t);
+      const id = idOf((bm ?? BOLD_Q_ALONE.exec(t))![1]);
+      let title = bm?.[2];
       let k = i + 1;
       if (title === undefined) {
         while (k < lines.length && !ignored[k] && isBlank(lines[k])) k++;
@@ -152,21 +210,21 @@ function parse(lines: string[]): Raw[] {
       while (k < lines.length && !ignored[k] && !isBlank(lines[k]) && !isHeading(k) && !startsIssue(k)) k++;
       const end = Math.max(from - 1, k - 1);
       const b = body(from, end, () => true);
-      out.push({ title: unbold(title).trim(), options: b.options, start: i, end, excerpt: b.excerpt });
+      out.push({ title: unbold(title).trim(), id, options: b.options, start: i, end, excerpt: b.excerpt });
       i = k;
       continue;
     }
     // (2) numbered and bullet items
     const l = LIST_RE.exec(line);
     if (l) {
-      const title = listTitle(l[2]);
-      if (title === undefined) { i++; continue; }
+      const lt = listTitle(l[2]);
+      if (lt === undefined) { i++; continue; }
       const ind = indentOf(line);
       let k = i + 1;
       while (k < lines.length && !ignored[k] && (isBlank(lines[k]) || indentOf(lines[k]) > ind)) k++;
       const end = trimEnd(i, k - 1);
       const b = body(i + 1, end, (x) => indentOf(lines[x]) > ind);
-      out.push({ title, options: b.options, start: i, end, excerpt: b.excerpt });
+      out.push({ ...lt, options: b.options, start: i, end, excerpt: b.excerpt });
       i = k;
       continue;
     }
@@ -177,7 +235,7 @@ function parse(lines: string[]): Raw[] {
 
 function toEntries(raw: Raw[]): IssueEntry[] {
   return raw.slice(0, MAX_ISSUES).map((r, idx) => ({
-    n: idx + 1, label: r.title, question: r.title, options: r.options,
+    n: idx + 1, label: r.id ?? `Issue ${idx + 1}`, question: r.title, options: r.options,
     sourceExcerpt: r.excerpt.join("\n"), status: "open" as const,
     sourceLines: { start: r.start + 1, end: r.end + 1 },
   }));
@@ -224,44 +282,72 @@ function validateAi(reply: unknown, lines: string[]): Raw[] {
   return found.sort((a, b) => a.pos - b.pos);
 }
 
-/** VOICE "Issues file": the issues in a pasted file, in file order. Never throws, never invents. */
+/** A heading that starts an Answers section (any level), as the parser and the writer both see it. */
+function isAnswersHeading(text: string) { return /^answers\b/i.test(unbold(text).trim()); }
+
+/** The longest prefix of `s` that is at most `max` UTF-8 bytes. */
+function bytePrefix(s: string, max: number): string {
+  if (Buffer.byteLength(s) <= max) return s;
+  let lo = 0, hi = Math.min(s.length, max);
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (Buffer.byteLength(s.slice(0, mid)) <= max) lo = mid; else hi = mid - 1; }
+  return s.slice(0, lo);
+}
+
+/**
+ * VOICE "Issues file": the issues in a pasted file, in file order. Never invents. Rejects (code `too_large`) a file
+ * over MAX_BYTES; otherwise never throws. The AI sees at most MAX_AI_BYTES (a prefix of the file).
+ */
 export async function extractIssues(markdown: string, opts: { ai?: IssuesAi } = {}): Promise<IssueEntry[]> {
-  if (typeof markdown !== "string" || markdown.trim() === "") return [];
-  const lines = markdown.split(/\r?\n/);
-  const parsed = parse(lines);
+  if (typeof markdown !== "string") return [];
+  const bytes = Buffer.byteLength(markdown);
+  if (bytes > MAX_BYTES) throw new TooLargeError(bytes);
+  if (markdown.trim() === "") return [];
+  const parsed = parse(markdown.split(/\r?\n/));
   if (parsed.length) return toEntries(parsed);
   if (!opts.ai) return [];
   try {
-    const reply = await opts.ai.run({ action: "voice.extract-issues", input: { markdown } });
-    return toEntries(validateAi(reply, lines));
+    const seen = bytePrefix(markdown, MAX_AI_BYTES);
+    const reply = await opts.ai.run({ action: "voice.extract-issues", input: { markdown: seen } });
+    return toEntries(validateAi(reply, seen.split(/\r?\n/)));
   } catch {
     return [];
   }
 }
 
-const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
 /**
- * VOICE "Answers": appends (or replaces the trailing) `## Answers` section. Every byte before it is unchanged;
- * the same answers give the same text; empty answers return the input.
+ * VOICE "Answers": appends an `## Answers` section, or replaces the trailing one. Every byte before it is unchanged;
+ * the same answers give the same text; empty answers return the input; one line per `n` (the last one wins).
+ * "Trailing" means: the last heading outside code is an Answers heading (any level) and no code fence follows it.
+ * Replacing drops everything after that heading, user text included (by design). Headings inside fenced or
+ * indented code are never taken for the section.
  */
 export function writeAnswers(markdown: string, answers: Answer[], opts: { heading?: string } = {}): string {
   if (!answers.length) return markdown;
   const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
-  // Find the last heading; if it is an `## Answers...` heading, the section from it to the end is replaced.
-  let base = markdown;
-  const re = /^#{1,6}[ \t].*$/gm;
-  let m: RegExpExecArray | null, last: RegExpExecArray | undefined;
-  while ((m = re.exec(markdown))) last = m;
-  if (last && /^##[ \t]+Answers\b/.test(last[0])) base = markdown.slice(0, last.index);
-  let sep = "";
-  if (base.length) {
-    if (base.endsWith(eol + eol) || base === eol) sep = "";
-    else if (base.endsWith(eol)) sep = eol;
-    else sep = eol + eol;
+  const fence = fenceTracker();
+  let offset = 0, lastHead: { at: number; answers: boolean } | undefined, fenceAfter = false;
+  for (const raw of markdown.split("\n")) {
+    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (fence.step(line)) { fenceAfter = true; }
+    else {
+      const h = headingOf(line);
+      if (h) { lastHead = { at: offset, answers: isAnswersHeading(h.text) }; fenceAfter = false; }
+    }
+    offset += raw.length + 1;
   }
+  let base = markdown;
+  if (lastHead?.answers && !fenceAfter && !fence.open) base = markdown.slice(0, lastHead.at);
+  let sep = "";
+  if (base.length && !base.endsWith(eol + eol) && base !== eol) sep = base.endsWith(eol) ? eol : eol + eol;
+  // An unclosed fence would swallow the new section: close it first (the original stays a byte-exact prefix).
+  const open = fence.open;
+  if (open && base === markdown) sep = (base.endsWith(eol) ? "" : eol) + open.ch.repeat(open.len) + eol + eol;
   const heading = oneLine(opts.heading ?? "Answers") || "Answers";
-  const rows = [...answers].sort((a, b) => a.n - b.n).map((a) => {
+  const byN = new Map<number, Answer>();
+  for (const a of answers) byN.set(a.n, a);
+  const rows = [...byN.values()].sort((a, b) => a.n - b.n).map((a) => {
     const text = a.status === "deferred" ? "Deferred." : oneLine(a.answer ?? "");
     const note = a.note !== undefined && oneLine(a.note) ? ` Note: ${oneLine(a.note)}` : "";
     return `${a.n}. **${oneLine(a.label)}**: ${text}${note}`;

@@ -24,6 +24,8 @@ import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type L
 import { assertAiEndpoint } from "./egress";
 import { createFirstRun } from "./firstRun";
 import { registerVoiceIssues } from "./voice/issuesRoute";
+import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
+import { createSpeech } from "./voice/speech";
 
 export interface CoreOptions {
   dataDir: string;
@@ -33,7 +35,9 @@ export interface CoreOptions {
   testHook?: boolean;
   /** With testHook: create an admin user and bootstrap device; GET /__netting/bootstrap returns its token. */
   bootstrapAdmin?: boolean;
-  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter; websockify?: WebsockifyAdapter; ports?: PortsAdapter };
+  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter; websockify?: WebsockifyAdapter; ports?: PortsAdapter; speech?: SpeechAdapter };
+  /** V1: speech status timeout in ms (default 2000, A); slower means "down". */
+  speechTimeoutMs?: number;
   /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
   aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
@@ -132,6 +136,7 @@ export function createCore(opts: CoreOptions): Core {
     testHook: opts.testHook === true, testAllowTargets: opts.testAllowTargets,
   });
   remote.register(app);
+  createSpeech({ speech: opts.adapters?.speech ?? noopSpeech(), timeoutMs: opts.speechTimeoutMs }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
