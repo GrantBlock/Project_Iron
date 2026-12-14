@@ -17,6 +17,9 @@ export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results",
   timeout: 120_000,
+  // One worker (B07): every spec shares the one fake server, and a spec's POST /__test/reset in another worker would
+  // wipe this spec's recorded calls mid-test.
+  workers: 1,
   use: {
     baseURL: appUrl,
     trace: "off",

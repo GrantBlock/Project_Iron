@@ -7,6 +7,8 @@ import { BurstMark } from "./ds";
 import type { ColumnState, Lanes, Scope, Store, View } from "./shell/store";
 import { addDays, localOf, mondayOf, weekLabel } from "./data/time";
 import { WeekView } from "./views/WeekView";
+import { RunDetail } from "./views/RunDetail";
+import type { Client } from "./data/client";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "day", label: "Day" },
@@ -44,7 +46,10 @@ function Switch<T extends string>(props: { label: string; items: { id: T; label:
   );
 }
 
-export function App({ store }: { store: Store }) {
+/** The data client, filled in once the Netting origin is known (B07 run detail calls it). */
+export type ClientRef = { current: Client | null };
+
+export function App({ store, client = { current: null } }: { store: Store; client?: ClientRef }) {
   const s = useSyncExternalStore(store.subscribe, store.get);
   const { left, right } = s.columns;
   return (
@@ -87,7 +92,7 @@ export function App({ store }: { store: Store }) {
           </div>
           <div className="col-body">
             <div className="label">Run detail</div>
-            <p className="empty-line">Select a run on the planner to see when it runs and what it produced.</p>
+            <RunDetail s={s} client={client} />
           </div>
         </aside>
       </div>
