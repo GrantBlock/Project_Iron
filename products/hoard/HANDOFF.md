@@ -6,7 +6,7 @@ Updated 2026-12-11 by the Planner (Claude) with Grant. **Pre-run. Nothing built.
 
 **Run 1 is done:** every board task H1–H13 is Done on `hoard/run`. Each was tested first by Lydia, built by Hrongar, reviewed by Farengar and retested by Lydia, then squash-merged. Started 03:56Z (Sun 9:56 PM Central); every task finished by 7:00 AM Central (parallel with Distill Run 1 session 2). One 5-hour usage limit at ~09:49Z (3:49 AM Central): H11/H12 work in progress was committed and pushed, then resumed at the reset. Stop reason: board complete; Grant's 6:45 AM stop rule (`PLAN.md`). Draft pull request `hoard/run` → `development` is open; nothing merged by an agent.
 
-**Tests (final H10 run on `hoard/run` + H10):** [H10 counts], at 390×844 and 360×800 (H13 also 820×1180) in Chromium against the fake Netting server. Reports per task in `reports/H<n>.md`, reviews in `reviews/`. Success criteria → tests table and phone checks in `TESTER-NOTES.md`.
+**Tests (final H10 run on `hoard/run` + H10):** lint and build clean, Vitest 340/340 (42 files), Playwright 573 passed and 1 skipped by design (phone-390 287, phone-360 286 + 1 ref board), 0 failed, at 390×844 and 360×800 (H13 also 820×1180) in Chromium against the fake Netting server. Reports per task in `reports/H<n>.md`, reviews in `reviews/`. Success criteria → tests table and phone checks in `TESTER-NOTES.md`.
 
 **Parallel worktrees:** to fit the night, H4/H5/H7, then H6/H8/H9, then H11/H12/H13 ran in separate git worktrees on separate fake-server ports; each branch merged `hoard/run` before its squash. Only `products/hoard/` changed.
 
