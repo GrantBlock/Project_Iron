@@ -19,6 +19,7 @@ import { pageSources, resolveConfig } from "./data/config";
 import { startSync } from "./data/sync";
 import { pageBackend, startPersist, withSettings } from "./shell/persist";
 import { pickThisDevice } from "./sidebar/thisDevice";
+import { eventsStore } from "./events/store";
 
 type ShellConfig = { config?: () => Promise<{ thisDeviceId?: string | null } | null> };
 
@@ -42,6 +43,7 @@ async function boot() {
   void resolveConfig(pageSources()).then((cfg) => {
     client.current = cfg ? createClient(cfg) : null;
     startSync(store, client.current);
+    void eventsStore.load(cfg); // B10: personal events (CalDAV REPORT on the same Netting origin)
   });
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>

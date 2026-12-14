@@ -5,6 +5,8 @@ import type { Agent, Conflict } from "../model";
 import { layoutInLanes, laneOf, type Block, type LaneDim } from "../data/blocks";
 import { clockLabel, hourLabel } from "../data/time";
 import { HOUR_PX, MIN_BLOCK_PX } from "../shell/store";
+import type { EventInstance } from "../data/caldav";
+import { DayEvents } from "../events/EventsLayer";
 
 export const HOURS = Array.from({ length: 24 }, (_, h) => h);
 export const STATUS_WORD: Record<string, string> = {
@@ -126,6 +128,8 @@ export function DayColumn(props: {
   laneName?: (id: string) => string;
   /** B09: run id → its conflicts. */
   conflicts?: Map<string, Conflict[]>;
+  /** B10: personal events of this day, drawn behind the blocks (not clickable). */
+  events?: EventInstance[];
 }) {
   const { date, agents, selectedId, onSelect } = props;
   const draw = (list: Block[], tight = false) =>
@@ -133,6 +137,7 @@ export function DayColumn(props: {
   const L = props.lanes;
   return (
     <div className={`day-col${props.nowMinute !== null ? " today" : ""}`} data-testid="day-col" data-date={date}>
+      <DayEvents items={props.events} />
       {L ? (
         <div className="lanes">
           {L.ids.map((id) => (

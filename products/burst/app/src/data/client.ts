@@ -27,6 +27,8 @@ export interface Client {
   agents(): Promise<Agent[]>;
   schedules(): Promise<Schedule[]>;
   runs(q?: RunQuery): Promise<Run[]>;
+  /** B08: `runs` plus the server clock at answer time (`x-netting-now`, null when the server does not send it). */
+  runsAt(q?: RunQuery): Promise<{ runs: Run[]; serverNow: string | null }>;
   run(id: string): Promise<Run>;
   occurrences(q: { from: string; to: string; agent?: string; device?: string }): Promise<Occurrence[]>;
   /** B09: the conflicts whose window overlaps [from, to) (Netting core runs the rules engine). */
@@ -89,6 +91,11 @@ export function createClient(config: DataConfig, fetchFn: typeof fetch = (...a) 
     agents: () => json(AgentSchema.array(), "/api/agents"),
     schedules: () => json(ScheduleSchema.array(), "/api/schedules"),
     runs: (q = {}) => json(RunSchema.array(), "/api/runs", { ...q }),
+    runsAt: async (q = {}) => {
+      const res = await get("/api/runs", { ...q });
+      const h = res.headers.get("x-netting-now");
+      return { runs: RunSchema.array().parse(await res.json()), serverNow: h && !Number.isNaN(Date.parse(h)) ? h : null };
+    },
     run: (id) => json(RunSchema, `/api/runs/${encodeURIComponent(id)}`),
     occurrences: (q) => json(OccurrenceSchema.array(), "/api/occurrences", { ...q }),
     conflicts: (q) => json(ConflictSchema.array(), "/api/conflicts", { ...q }),

@@ -7,7 +7,7 @@
 import type { Agent, Conflict, Device, Occurrence, Run, Schedule } from "../model";
 import { buildBlocks, countByStatus, mergeAll, type Block } from "../data/blocks";
 import { addDays, localOf, monthGrid, mondayOf, weekDates } from "../data/time";
-import { applyFilters, defaultFilters, filterKey, type Filters } from "../sidebar/filters";
+import { applyFilters, defaultFilters, filterKey, isUnfiltered, type Filters } from "../sidebar/filters";
 
 export type View = "day" | "week" | "month";
 export type Lanes = "off" | "agent" | "device";
@@ -30,6 +30,8 @@ export interface ShellState {
   nowPinned: boolean;
   selectedRunId: string | null;
   data: DataState;
+  /** B08: the live channel; null until it starts (no Netting, or before the first load). */
+  live: "connected" | "reconnecting" | null;
   /** B06: the sidebar filters. */
   filters: Filters;
   /** B06: the device that counts as "this device" (Local scope); "" = the first device Netting lists (A). */
@@ -71,6 +73,7 @@ export const defaultState = (theme: ThemeLook = "light", now: string = new Date(
   nowPinned,
   selectedRunId: null,
   data: emptyData(),
+  live: null,
   filters: defaultFilters(),
   thisDeviceId: "",
 });
@@ -119,6 +122,24 @@ export function conflictsByRun(s: ShellState): Map<string, Conflict[]> {
     conflictCache.set(list, m);
   }
   return m;
+}
+
+const shownCache = new WeakMap<DataState, Map<string, Conflict[]>>();
+/** B09 (review r2 nit 1): the conflicts the sidebar lists and counts: those with at least one run the filters and
+ *  scope let through (a conflict whose runs are all hidden is hidden too). */
+export function shownConflicts(s: ShellState): Conflict[] {
+  const ctx = filterContext(s);
+  if (isUnfiltered(ctx)) return s.data.conflicts;
+  const key = filterKey(ctx);
+  let cache = shownCache.get(s.data);
+  if (!cache) shownCache.set(s.data, (cache = new Map()));
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const ids = new Set(applyFilters(s.data.runs, ctx).map((r) => (r as Run).id));
+  const list = s.data.conflicts.filter((c) => c.runIds.some((id) => ids.has(id)));
+  if (cache.size > 16) cache.clear();
+  cache.set(key, list);
+  return list;
 }
 
 /** True when the loaded data covers every one of dates. */
@@ -200,6 +221,8 @@ export interface BurstHookState {
   date: string;
   blocks: Record<string, number>;
   selectedRunId: string | null;
+  /** B08: "connected" | "reconnecting", null before the live channel starts. */
+  live: "connected" | "reconnecting" | null;
   thisDeviceId: string;
   filters: Filters;
 }
@@ -219,6 +242,7 @@ export function snapshot(s: ShellState): BurstHookState {
     date: s.date,
     blocks: countByStatus(viewBlocks(s)),
     selectedRunId: s.selectedRunId,
+    live: s.live,
     thisDeviceId: thisDevice(s),
     filters: {
       hiddenAgents: [...s.filters.hiddenAgents],

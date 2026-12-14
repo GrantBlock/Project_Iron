@@ -31,6 +31,16 @@ describe("integration calls", () => {
     expect(await (await fetch(`${url}/__test/calls`)).json()).toEqual([]);
   });
 
+  it("B08 part 2: /api answers carry the fake clock in x-netting-now (exposed to CORS pages)", async () => {
+    await fetch(`${url}/__test/reset`, { method: "POST" });
+    await fetch(`${url}/__test/clock`, { method: "POST", body: JSON.stringify({ now: "2026-12-16T15:00:00Z" }) });
+    const r = await fetch(`${url}/api/runs`, { headers: AUTH });
+    expect(r.headers.get("x-netting-now")).toBe("2026-12-16T15:00:00.000Z");
+    expect(r.headers.get("access-control-expose-headers")).toContain("x-netting-now");
+    expect((await fetch(`${url}/__test/clock`)).headers.get("x-netting-now")).toBeNull();
+    await fetch(`${url}/__test/reset`, { method: "POST" });
+  });
+
   it("rejects integration bodies that fail the zod contract (B07) and records nothing", async () => {
     await fetch(`${url}/__test/reset`, { method: "POST" });
     const post = (p: string, body: unknown) => fetch(`${url}${p}`, { method: "POST", headers: AUTH, body: JSON.stringify(body) });
