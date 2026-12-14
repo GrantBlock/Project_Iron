@@ -16,6 +16,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     trace: "off",
+    colorScheme: "dark",
     screenshot: "off",
     video: "off",
     launchOptions: existsSync(preinstalled) ? { executablePath: preinstalled } : {},
