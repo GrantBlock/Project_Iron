@@ -34,3 +34,6 @@ The H1 tests (`test/`, `e2e/`) are the definition of done. Do not edit them; ask
 
 ## Reference test
 `e2e/ref.spec.ts` (`@ref`) writes `reports/H1/Home-design-402x874.png` and `Home-app-402x874.png` (project `phone-390` only). The board is served by a tiny static server inside the test; 404s for `/_blob/*` are expected.
+
+## Service worker (`e2e/sw.spec.ts`)
+In the production build the SW controls the page; Cache Storage holds `/hoard/` (index.html), the main JS and CSS bundles and `manifest.webmanifest`; no cache entry URL contains `/api/` or `/__fake/` after `fetch("/api/v1/health")`; with `context.setOffline(true)` a reload still shows `mobile-header` and `tab-bar`. SW network requests are visible to `context.on("request")` (`request.serviceWorker()` non-null) in Chromium, so `allowlist.spec.ts` does cover them.
