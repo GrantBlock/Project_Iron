@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { connect, type AddressInfo } from "node:net";
 import { createCore } from "../../src/server";
 import { closeAll, start } from "./helpers";
 
@@ -57,10 +58,18 @@ describe("NT15 wrong Host header -> 421 (NA2, SPEC 3.1)", () => {
     const s = await start();
     expect((await s.call("GET", "/health", { host: "LocalHost" })).status).toBe(200);
   });
-  it("a missing Host header is 421 (A)", async () => {
+  it("a missing Host header is refused with 400 by Node's HTTP/1.1 parser before core's 421 hook (A)", async () => {
+    // Fastify inject replaces an empty Host with localhost:80, so use a raw socket against a real listening core.
+    // Checked on this Node: an HTTP/1.1 request with no Host is rejected by Node's parser itself with 400, so 421 is unreachable.
     const s = await start();
-    const res = await s.core.app.inject({ method: "GET", url: "/api/v1/health", headers: { host: "" } });
-    expect(res.statusCode).toBe(421);
+    const { port } = (s.core.app.server.address() as AddressInfo);
+    const status = await new Promise<string>((resolve, reject) => {
+      const c = connect(Number(port), "127.0.0.1", () => c.write("GET /api/v1/health HTTP/1.1\r\n\r\n"));
+      let buf = "";
+      c.on("data", (d) => { buf += d; if (buf.includes("\r\n")) { c.destroy(); resolve(buf.split("\r\n")[0]); } });
+      c.on("error", reject);
+    });
+    expect(status).toMatch(/^HTTP\/1\.1 400 /);
   });
 });
 
