@@ -85,3 +85,30 @@ Cloud: lint, build, 293 Vitest, 15 H13 e2e plus 78 shell/home/allowlist e2e pass
 - [ ] iPad: the same, using the full screen; Back returns to Home
 - [ ] Before the build is on Netting: the card shows "Distill isn't installed on Netting yet"
 - [ ] Decide (ISSUES 40): accept same-origin Distill, or give it its own origin. Note: `allow=""` will block the microphone for Distill audio until revisited
+
+## Success criteria -> tests (H10, Lydia)
+Cloud specs are in `products/hoard/app/e2e/`; Vitest in `src/` and `packages/`. "Only Grant's phones" lists what a fake and Chromium cannot show.
+
+| # | Criterion | Spec files | Only Grant's phones |
+| --- | --- | --- | --- |
+| SC1 | Pair in 6 steps or fewer, incl. CA | `h3-pairing.spec.ts`, `h3-connection.spec.ts` | Real QR scan, Tailscale app, installing and trusting the Netting CA on iPhone and Android |
+| SC2 | Home online/offline within 5 s | `h4-home.spec.ts` | Real machines going on and off |
+| SC3 | Jolt Shared file opens in 2 taps; previews | `h5-files.spec.ts`, `h5-preview.spec.ts`, `h8-markdown.spec.ts` | PDF and photo on real iOS and Android viewers |
+| SC4 | Phone photo in Collide Recent within 10 s | `h5-upload.spec.ts` (phone side, fake) | Collide on a PC shows and opens it for markup |
+| SC5 | Phone `.md` edit reaches PC within 5 s, conflict keeps both | `h8-markdown.spec.ts`, `h8r1-coder.spec.ts` | Edit on phone and PC at once, check the conflict copy |
+| SC6 | Frag note/photo "from [phone-1]"; Ask streams | `h6-frag.spec.ts`, `h6r1-coder.spec.ts` | HEIC (iPhone) and JPEG (Android) photos, location removed, real Frag answer |
+| SC7 | "Show on phones" port in Hoard within 5 s, full screen | `h7-ports.spec.ts`, `h7r1-coder.spec.ts` | Real dev server with live reload on the phone |
+| SC8 | Offline open under 2 s, outbox once | `h10-test-build.spec.ts`, `h4-home.spec.ts`, `sw.spec.ts`, `client.spec.ts` | Airplane mode on both phones, queued note sends once |
+| SC9 | Traffic only to Netting origin and port subdomains | `allowlist.spec.ts`, `h10-test-build.spec.ts`, `h7-ports.spec.ts` | DERP relay on mobile data: Home shows "relayed" |
+| SC10 | Revoke wipes cache, back to pairing | `h3-pairing.spec.ts`, `h3-settings.spec.ts` | Revoke from the real dashboard |
+
+| # | Acceptance (Run 1) | Spec files | Only Grant's phones |
+| --- | --- | --- | --- |
+| A1 | Must tasks Done; Vitest and Playwright at 390x844 and 360x800 | all `e2e/*.spec.ts`, `pnpm test` | none |
+| A2 | SC1-10 pass against the fake and are listed here | this table | the right-hand column above |
+| A3 | Network test: Netting origin and port subdomains only | `allowlist.spec.ts`, `h10-test-build.spec.ts` | none |
+| A4 | No token or secret in repo, logs, caches, URLs; masked clip never full | `h3-pairing.spec.ts`, `h10-test-build.spec.ts`, `h9-send-clip.spec.ts`, `h5r1-coder.spec.ts` | fail2ban log shows no ban for the phone |
+| A5 | Never retries 401/403; soak under 1 failed auth/min | `h3-pairing.spec.ts`, `client.spec.ts`, soak in `test/` | none |
+| A6 | Offline open under 2 s; outbox replays without duplicates | `h10-test-build.spec.ts`, `h4-home.spec.ts`, `client.spec.ts` | Airplane mode on a real phone |
+| A7 | Shell matches mobile pattern, tokens, mark, 44 px, 200% text | `shell.spec.ts`, `pwa.spec.ts`, `h10-test-build.spec.ts` | Look and feel on both phones, install to home screen |
+| A8 | Draft PR into `development` open; nothing merged by an agent | none (process, checked on GitHub) | Grant merges |

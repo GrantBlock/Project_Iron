@@ -386,3 +386,13 @@ Draft (not yet approved by Grant, ISSUES 6). The H13 tests are the definition of
 
 ## Tests (counts at hand-over)
 `e2e/h13-distill.spec.ts`: 5 tests at each of 2 viewports plus 5 more (10 + 5 = 15 per project); `shell.spec.ts` Home test now expects 4 cards.
+
+# H10 test contract (Lydia -> Hrongar)
+
+H10 adds no UI. The test build is the production `pnpm build` served by the fake at `/hoard/` (`pnpm fake --serve-dist`, or the Playwright `webServer`: `pnpm build && node fake/server.mjs`). `e2e/h10-test-build.spec.ts` asserts:
+
+- **Installable (Chromium):** `<link rel="manifest">` linked; manifest has a `name`, `display: standalone`, `start_url` inside `scope` (scope under `/hoard/`), a 192 and a 512 PNG icon (real PNGs of that size, `image/png`), and a 512 icon with `purpose` containing `maskable`. A service worker is registered under `/hoard/`, active, controlling the page, and its source has a `fetch` handler. The page is a secure context (`http://localhost`). CDP `Page.getInstallabilityErrors` returns none other than `in-incognito` (Playwright contexts are incognito).
+- **Offline open:** paired and online once (Home shown, a chip drawn, worker controlling), `context.setOffline(true)`, reload: `screen-home` is visible within 2000 ms of the reload (also under 2000 ms navigation duration), `home-offline-banner` contains "as of", chips are drawn from the cache.
+- **Walk:** pair -> Home -> Jolt -> Frag -> Ports -> Home "Notes in Distill" (`action-card` 4, needs `setDistill(true)`) -> `distill-back` -> `avatar-button` -> Settings. Every request (page and service worker) goes to `http://localhost:<port>` or `http://<id>.ports.localhost:<port>`. After each step `localStorage` has no token (the fake token, or `token`/`bearer`), no Cache Storage URL contains the token, and `location.href` has none.
+- **Layout:** on every tab (Home, Jolt, Frag, Ports) and Settings: at 360 px with `html{font-size:200%}` there is no horizontal scroll (`scrollWidth <= clientWidth`) and the tab bar stays visible; every visible button, link and `role=button|tab|link` is at least 44 px wide and 44 px high.
+- No new `data-testid`, no new fake controls. Run with `HOARD_FAKE_PORT=4338`.
