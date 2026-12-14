@@ -631,6 +631,22 @@ export function createFiles(deps: FilesDeps) {
       if (r.kind === "folder") return { kind: "folder" };
       return { kind: "file", bytes: readFileSync(blobPath(userId, r.id, r.version)) };
     },
+    /** V6: the caller's live file at `path` with its version (undefined when missing or a folder). Read-only. */
+    readVersionByPath(userId: string, path: string): { bytes: Buffer; version: number } | undefined {
+      const r = liveAt(userId, path);
+      if (!r || r.kind !== "file") return undefined;
+      return { bytes: readFileSync(blobPath(userId, r.id, r.version)), version: r.version };
+    },
+    /** V6: the next version of the caller's file at `path`, only if its version is `ifMatch` (else rejects with status 412). */
+    writeIfMatch(c: Caller, path: string, data: Buffer, ifMatch: number): { id: string; version: number } {
+      const r = liveAt(c.userId, path);
+      if (!r || r.kind !== "file") throw notFound("File");
+      if (r.version !== ifMatch) throw Object.assign(new Error("The file changed since it was read"), { status: 412 });
+      checkQuota(c.userId, data.length - r.size);
+      const row = newVersion(c, r, data);
+      emit(c.userId, "file.changed", row.id, { version: row.version, path: row.path });
+      return { id: row.id, version: row.version };
+    },
     /** V2: writes `data` at `path` for the caller: a new file, or the next version of an existing one; emits file.changed. */
     writeByPath(c: Caller, path: string, data: Buffer, sourceApp: string): { id: string; version: number; path: string } {
       const existing = liveAt(c.userId, path);
