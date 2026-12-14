@@ -70,6 +70,8 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 :root {
   /* The design's sizes (LeftNav.dc.html 280 px, RightPanel.dc.html 300 px; collapsed strip 44 px as Jolt, A). */
   --header-h: 44px; --status-h: 28px; --col-left-w: 280px; --col-right-w: 300px; --col-strip-w: 44px; --mark: 22px;
+  /* T6: the drawn open / closed triangles (right panel sections, the left Tags tree): half the base, and the length. */
+  --caret-half: 4px; --caret-len: 5px;
 }
 
 /* ---------- Window frame ---------- */

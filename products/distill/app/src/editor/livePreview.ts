@@ -14,9 +14,13 @@ export interface EditorContext {
   loadNote(target: string): Promise<string | null>;
   /** A click on a `[[link]]` label (the whole target, `#heading` / `#^block` included); `split` with Ctrl (or Cmd). */
   openLink(target: string, split: boolean): void;
-  /** T6: false when a link's target is found in no reachable library (it is drawn as unresolved). */
-  isResolved?(target: string): boolean;
+  /**
+   * T6: where a link's target stands: found, found in no reachable library (drawn as unresolved), or not known yet
+   * because the index cannot answer (drawn pending, review r1 must-fix 1).
+   */
+  linkState?(target: string): LinkState;
 }
+export type LinkState = "resolved" | "unresolved" | "pending";
 export const editorContext = Facet.define<EditorContext, EditorContext | null>({ combine: (v) => v[0] ?? null });
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
@@ -33,19 +37,13 @@ export const revealed = StateField.define<boolean>({
   update: (v, tr) => v || tr.docChanged || tr.selection !== undefined,
 });
 
-/** T6: the link index changed, so the link marks (resolved or not) are drawn again. */
+/** T6: the link index changed, so the link marks (resolved, unresolved or pending) are drawn again. */
 export const indexChanged = StateEffect.define<null>();
-/** T6 (A): Escape draws the cursor's line as rendered too, until the next edit or cursor move. */
-export const showMarksOff = StateEffect.define<null>();
-export const marksHidden = StateField.define<boolean>({
-  create: () => false,
-  update: (v, tr) => (tr.effects.some((e) => e.is(showMarksOff)) ? true : tr.docChanged || tr.selection !== undefined ? false : v),
-});
 
 /** The line numbers that hold a cursor or a selection (none before `revealed`). */
 function activeLines(state: EditorState): Set<number> {
   const out = new Set<number>();
-  if (!state.field(revealed, false) || state.field(marksHidden, false)) return out;
+  if (!state.field(revealed, false)) return out;
   for (const r of state.selection.ranges) {
     const a = state.doc.lineAt(r.from).number;
     const b = state.doc.lineAt(r.to).number;
@@ -248,8 +246,14 @@ function build(view: EditorView): DecorationSet {
           else {
             hide(n.from, label.from);
             const ctx = state.facet(editorContext);
-            const missing = ctx?.isResolved ? !ctx.isResolved(t) : false;
-            out.push((missing ? markOf("cm-lp-wikilink cm-lp-unresolved", { "data-wikilink": t, "data-unresolved": "true" }) : markOf("cm-lp-wikilink", { "data-wikilink": t })).range(label.from, label.to));
+            const st = ctx?.linkState ? ctx.linkState(t) : "resolved";
+            const deco =
+              st === "unresolved"
+                ? markOf("cm-lp-wikilink cm-lp-unresolved", { "data-wikilink": t, "data-unresolved": "true" })
+                : st === "pending"
+                  ? markOf("cm-lp-wikilink cm-lp-pending", { "data-wikilink": t, "data-pending": "true" })
+                  : markOf("cm-lp-wikilink", { "data-wikilink": t });
+            out.push(deco.range(label.from, label.to));
             hide(label.to, n.to);
           }
           return false;
@@ -339,7 +343,7 @@ function buildEmbeds(state: EditorState): DecorationSet {
 const embedField = StateField.define<DecorationSet>({
   create: buildEmbeds,
   update(value, tr) {
-    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(showMarksOff)) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return buildEmbeds(tr.state);
+    if (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return buildEmbeds(tr.state);
     return value;
   },
   provide: (f) => EditorView.decorations.from(f),
@@ -352,7 +356,7 @@ const plugin = ViewPlugin.fromClass(
       this.decorations = build(view);
     }
     update(u: ViewUpdate) {
-      const tick = u.transactions.some((tr) => tr.effects.some((e) => e.is(indexChanged) || e.is(showMarksOff)));
+      const tick = u.transactions.some((tr) => tr.effects.some((e) => e.is(indexChanged)));
       if (tick || u.docChanged || u.selectionSet || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
     }
   },
@@ -373,5 +377,5 @@ const linkClicks = EditorView.domEventHandlers({
   },
 });
 
-export const livePreview = [marksHidden, embedField, plugin, linkClicks, EditorView.editorAttributes.of({ class: "cm-mode-live" })];
+export const livePreview = [embedField, plugin, linkClicks, EditorView.editorAttributes.of({ class: "cm-mode-live" })];
 export const sourceView = [EditorView.editorAttributes.of({ class: "cm-mode-source" })];

@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* T6: the right sidebar's sections (RightPanel.dc.html: labels 11 px bold spaced capitals, muted; lists 12.5 px; the raw
    front matter a monospace 11 px block with border, radius and its own background). Tokens only. */
-:root { --rp-list-fs: 12.5px; --rp-label-track: .05em; --rp-row-h: 22px; --rp-label: var(--t3); }
+:root { --rp-list-fs: 12.5px; --rp-label-track: .05em; --rp-row-h: 22px; --rp-label: var(--t3); --rp-key-w: 64px; }
 /* Aura's muted text is a colour mix; the labels take the ground's own muted ink, as the design does. */
 :root[data-app-theme="aura"] { --rp-label: var(--aura-ink-muted); }
 .rp { gap: 0; }
 .rp-section { display: flex; flex-direction: column; }
 .rp .section { gap: var(--space-2); }
 .section-label { font-size: var(--fs-micro); font-weight: var(--fw-semibold); letter-spacing: var(--rp-label-track); text-transform: uppercase; color: var(--rp-label); }
-.rp-caret { flex: none; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--t4); }
-.section[aria-expanded="false"] .rp-caret { border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid var(--t4); border-right: 0; }
+.rp-caret { flex: none; width: 0; height: 0; border-left: var(--caret-half) solid transparent; border-right: var(--caret-half) solid transparent; border-top: var(--caret-len) solid var(--t4); }
+.section[aria-expanded="false"] .rp-caret { border-top: var(--caret-half) solid transparent; border-bottom: var(--caret-half) solid transparent; border-left: var(--caret-len) solid var(--t4); border-right: 0; }
 .section-body { padding: var(--space-2) 0 var(--space-3); display: flex; flex-direction: column; gap: var(--space-1-5); }
 .rp-list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0-5); font-size: var(--rp-list-fs); color: var(--t1); min-width: 0; max-width: 100%; }
 .outline-item { border: 0; background: none; padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-xs); text-align: left; color: var(--t1); font-size: var(--rp-list-fs); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -27,9 +27,14 @@
 .rp-raw-toggle { border: 0; background: none; padding: 0 var(--space-1); color: var(--accent); font-size: var(--fs-xs); border-radius: var(--radius-xs); }
 .rp-raw-toggle:hover { background: var(--hover); }
 .properties-form { display: flex; flex-direction: column; gap: var(--space-1-5); margin: 0; }
-.prop { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--t3); }
+.prop { display: grid; grid-template-columns: var(--rp-key-w) 1fr; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--t3); }
 .prop input, .prop select { min-width: 0; height: var(--rp-row-h); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-xs); background: var(--raised); color: var(--t1); padding: 0 var(--space-1-5); font-size: var(--fs-xs); }
 .prop-ro { color: var(--t2); font-family: var(--font-mono); font-size: var(--fs-micro); overflow-wrap: anywhere; }
 .rp-raw { display: flex; flex-direction: column; gap: var(--space-1-5); align-items: flex-start; }
 .prop-raw { width: 100%; resize: vertical; font-family: var(--font-mono); font-size: var(--fs-micro); line-height: 1.5; color: var(--t1); background: var(--raised); border: var(--space-px) solid var(--line-2); border-radius: var(--radius-sm); padding: var(--space-2); white-space: pre; overflow: auto; }
+/* .prop-raw keeps a 1 px border (--space-px) in every theme: the design draws the block with a border even where
+   --border-w is 0 (Aura). */
 .prop-raw-error { margin: 0; color: var(--danger); font-size: var(--fs-xs); }
+/* T6 review r1 must-fix 2: the form refused on front matter that does not parse. */
+.prop-refusal { margin: 0; padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-xs); }
+.prop input:disabled, .prop select:disabled { color: var(--t4); background: var(--sunk); cursor: not-allowed; }

@@ -4,6 +4,7 @@
 // the T3 watcher, the app's own saves and renames, and the libraries poll. Contract: test/T6-CONTRACT.md "The app's index".
 import type { LibraryView, Platform, StoreWatchEvent } from "../platform/types";
 import { backlinksAcross, countsAcross, createLinkIndex, resolveAcross, type Counts, type LibraryIndex, type LinkIndex, type LinkRef, type Resolution } from "./links";
+import { eachLimited, READ_CONCURRENCY } from "./limit";
 import { buildTagTree, type TagNode } from "./tags";
 
 interface Lib {
@@ -11,8 +12,12 @@ interface Lib {
   index: LinkIndex;
   loaded: boolean;
   loading: boolean;
-  /** Per path: bumped by every update, so a read that started before a newer update is dropped. */
+  /**
+   * Per path with a read under way: the number of the latest update, so a read that started before a newer update is
+   * dropped. Numbers come from one counter per library and the entry goes once the path is settled (nothing grows).
+   */
   seq: Map<string, number>;
+  counter: number;
 }
 
 const isNote = (p: string) => /\.md$/i.test(p) && !p.split("/").some((s) => s.startsWith(".") || /\.assets$/i.test(s));
@@ -26,6 +31,9 @@ export class AppIndex {
   /** When the app itself last changed a library's files (a libraries list fetched before that is stale for the diff). */
   private lastOwn = new Map<string, number>();
   private cached: Counts | null = null;
+  /** A libraries list has arrived, and the last attempt to get one did not fail (review r1 must-fix 1). */
+  private listed = false;
+  private listOk = true;
 
   constructor(private platform: Platform) {}
 
@@ -57,12 +65,41 @@ export class AppIndex {
   index(library: string | null): LinkIndex | undefined {
     return library ? this.libs.get(library)?.index : undefined;
   }
-  /** Every reachable library has been read once. */
+  /**
+   * The index can answer "where does this link go": a libraries list has arrived, the last one did not fail, and every
+   * reachable library has been read once. Until then a link is neither resolved nor unresolved (it is pending).
+   */
   get ready(): boolean {
-    return this.order.filter((l) => l.reachable).every((l) => this.libs.get(l.id)?.loaded);
+    return this.listed && this.listOk && this.order.filter((l) => l.reachable).every((l) => this.libs.get(l.id)?.loaded);
   }
   isLoaded(library: string | null): boolean {
     return !!library && !!this.libs.get(library)?.loaded;
+  }
+  /** Ready, and (for a note in a library) that library is read: a link from there can be resolved now. */
+  canAnswer(library: string | null): boolean {
+    return this.ready && (library === null || this.isLoaded(library));
+  }
+  /** Resolves once `canAnswer(library)`, or with false after `ms`. */
+  whenAnswers(library: string | null, ms: number): Promise<boolean> {
+    if (this.canAnswer(library)) return Promise.resolve(true);
+    return new Promise((done) => {
+      const off = this.subscribe(() => {
+        if (!this.canAnswer(library)) return;
+        clearTimeout(timer);
+        off();
+        done(true);
+      });
+      const timer = setTimeout(() => {
+        off();
+        done(this.canAnswer(library));
+      }, ms);
+    });
+  }
+  /** The store's libraries list failed: the last one is kept but not trusted (links are pending until a list arrives). */
+  listFailed(): void {
+    if (!this.listOk) return;
+    this.listOk = false;
+    this.emit();
   }
 
   /** `state().index`: a fresh plain object each call. */
@@ -96,11 +133,17 @@ export class AppIndex {
   /** A libraries list from the store (`startedAt`: when it was asked for). New libraries are read in full. */
   sync(libraries: LibraryView[], startedAt: number): void {
     this.order = libraries;
+    this.listed = true;
+    this.listOk = true;
+    // A library that left the list is forgotten (an unreachable one keeps its index until it is back).
+    const ids = new Set(libraries.map((l) => l.id));
+    for (const id of [...this.libs.keys()]) if (!ids.has(id)) this.libs.delete(id);
+    for (const id of [...this.lastOwn.keys()]) if (!ids.has(id)) this.lastOwn.delete(id);
     for (const l of libraries) {
       if (!l.reachable) continue;
       let lib = this.libs.get(l.id);
       if (!lib) {
-        lib = { id: l.id, index: createLinkIndex(), loaded: false, loading: true, seq: new Map() };
+        lib = { id: l.id, index: createLinkIndex(), loaded: false, loading: true, seq: new Map(), counter: 0 };
         this.libs.set(l.id, lib);
         void this.load(lib, l.notes.filter(isNote));
         continue;
@@ -114,31 +157,32 @@ export class AppIndex {
     this.emit();
   }
   private async load(lib: Lib, paths: string[]) {
-    await Promise.all(paths.map((p) => this.read(lib, p)));
+    await eachLimited(paths, READ_CONCURRENCY, (p) => this.read(lib, p));
     lib.loading = false;
     lib.loaded = true;
     this.emit();
   }
-  private bump(lib: Lib, path: string): number {
-    const n = (lib.seq.get(path) ?? 0) + 1;
-    lib.seq.set(path, n);
-    return n;
+  /** A newer update of `path` settles it now: any read still under way for it is dropped. */
+  private settle(lib: Lib, path: string) {
+    lib.seq.delete(path);
   }
-  private set(lib: Lib, path: string, bytes: Uint8Array | null) {
-    this.bump(lib, path);
+  private async read(lib: Lib, path: string): Promise<void> {
+    const mine = ++lib.counter;
+    lib.seq.set(path, mine);
+    let bytes: Uint8Array | null;
+    try {
+      bytes = (await this.platform.store.read(lib.id, path)).bytes;
+    } catch {
+      bytes = null;
+    }
+    if (lib.seq.get(path) !== mine) return;
+    lib.seq.delete(path);
     lib.index.update(path, bytes);
     this.emit();
   }
-  private async read(lib: Lib, path: string): Promise<void> {
-    const mine = this.bump(lib, path);
-    try {
-      const { bytes } = await this.platform.store.read(lib.id, path);
-      if (lib.seq.get(path) !== mine) return;
-      lib.index.update(path, bytes);
-    } catch {
-      if (lib.seq.get(path) !== mine) return;
-      lib.index.update(path, null);
-    }
+  private set(lib: Lib, path: string, bytes: Uint8Array | null) {
+    this.settle(lib, path);
+    lib.index.update(path, bytes);
     this.emit();
   }
   touch(library: string) {
@@ -162,8 +206,8 @@ export class AppIndex {
     this.touch(fromLib);
     this.touch(toLib);
     if (a && a === b && a.index.note(from)) {
-      this.bump(a, from);
-      this.bump(a, to);
+      this.settle(a, from);
+      this.settle(a, to);
       a.index.move(from, to);
       this.emit();
       return;

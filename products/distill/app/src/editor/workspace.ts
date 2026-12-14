@@ -15,7 +15,7 @@ import { linkCompletion } from "./linkComplete";
 import type { LibraryView, Platform, StoreWatchEvent } from "../platform/types";
 import { assetEmbed, assetFileName, assetsFolderOf, pasteImageName } from "./assets";
 import { createAutosave, type Autosave } from "./autosave";
-import { editorContext, indexChanged, isImageTarget, linkTargetName, livePreview, revealed, sourceView, type EditorContext } from "./livePreview";
+import { editorContext, indexChanged, isImageTarget, linkTargetName, livePreview, revealed, sourceView, type EditorContext, type LinkState } from "./livePreview";
 import { obsidianMarkdown } from "./markdownExt";
 import { joltMarkerMode, joltMarkers } from "./joltMarks";
 import { findJoltLinks, newLocalJoltLinks } from "../sidebar/joltLinks";
@@ -108,6 +108,14 @@ export function frontMatterRange(text: string): { start: number; end: number } |
     return { start: first[0].length, end: m.index };
   }
   return null;
+}
+/** The Properties form's refusal for front matter that does not parse. */
+export const FRONT_MATTER_REFUSAL = "The front matter is not valid YAML. Fix it in Raw YAML first";
+/** A front-matter block is there (both fences) but it does not parse: the form must not touch the note. */
+export function frontMatterBroken(bytes: Uint8Array | null): boolean {
+  if (!bytes) return false;
+  if (!frontMatterRange(dec.decode(bytes).replace(/^\uFEFF/, ""))) return false;
+  return parseNote(bytes).frontMatter === null;
 }
 /** How many lines of the file come before the body (the front matter and its fences): file line = editor line + this. */
 export function bodyLineOffset(bytes: Uint8Array | null): number {
@@ -210,7 +218,11 @@ export class Workspace {
     try {
       this.libraries = await this.platform.libraries();
     } catch {
-      this.libraries = [];
+      // The list failed (review r1 must-fix 1): the last one stays, but the index does not trust it until a list arrives,
+      // so no link is read as "to nothing" and no click makes a note meanwhile.
+      this.index.listFailed();
+      this.emit();
+      return;
     }
     this.index.sync(this.libraries, startedAt);
     for (const l of this.libraries) {
@@ -310,7 +322,7 @@ export class Workspace {
       loadFile: (target) => this.loadFile(tab, target),
       loadNote: (target) => this.loadNote(tab, target),
       openLink: (target, split) => this.openLink(tab, target, split),
-      isResolved: (target) => this.isResolved(tab, target),
+      linkState: (target) => this.linkState(tab, target),
     };
     const ext: Extension[] = [
       tabId.of(tab.id),
@@ -843,20 +855,51 @@ export class Workspace {
   private fromPath(tab: Tab): string {
     return tab.path ?? join(tab.folder, "Untitled.md");
   }
-  /** T6: is a `[[link]]` target found in some reachable library? (true while the index is still being built) */
-  private isResolved(tab: Tab, raw: string): boolean {
+  /**
+   * T6: is a `[[link]]` target found in some reachable library? "pending" while the index cannot answer (not built, the
+   * note's library not read yet, or the last libraries list failed): such a link is neither good nor to nothing.
+   * Attachment links are not note links (ISSUES 47) and are never pending or unresolved.
+   */
+  private linkState(tab: Tab, raw: string): LinkState {
     const ref = refOf(raw);
-    if (ref.target !== "" && isAttachmentTarget(ref.target)) return true;
-    if (!this.index.ready) return true;
-    return this.index.resolve({ library: tab.library, path: this.fromPath(tab) }, ref).status === "resolved";
+    if (ref.target !== "" && isAttachmentTarget(ref.target)) return "resolved";
+    if (!this.index.canAnswer(tab.library)) return "pending";
+    return this.index.resolve({ library: tab.library, path: this.fromPath(tab) }, ref).status === "resolved" ? "resolved" : "unresolved";
   }
-  /** A click on a link: a new tab at the note (and the heading or block line); a link to nothing creates the note (A). */
+  /** How long a click on a pending link waits for the index before it says so. */
+  static LINK_WAIT_MS = 8000;
+  private linkWaits = new Set<string>();
+  /**
+   * A click on a link: a new tab at the note (and the heading or block line); a link to nothing creates the note (A).
+   * While the index cannot answer, nothing is made (review r1 must-fix 1): the click waits for the index and resolves
+   * again, or says to try again.
+   */
   private openLink(tab: Tab, raw: string, split: boolean) {
     if (split) {
       this.showNotice("split", "Split view is not built yet: the link stays closed and this note stays open.");
       return;
     }
     const ref = refOf(raw);
+    if (!(ref.target !== "" && isAttachmentTarget(ref.target)) && !this.index.canAnswer(tab.library)) {
+      const key = `${tab.id}\n${raw}`;
+      if (this.linkWaits.has(key)) return; // the same link clicked again while it waits
+      this.linkWaits.add(key);
+      this.showNotice("info", "Still reading the libraries: the link opens once they are read.");
+      void this.index.whenAnswers(tab.library, Workspace.LINK_WAIT_MS).then((ok) => {
+        this.linkWaits.delete(key);
+        if (!this.tabs.includes(tab)) return;
+        if (!ok) {
+          this.showNotice("info", "Still reading the libraries, try again");
+          return;
+        }
+        if (this.notice?.text.startsWith("Still reading")) {
+          this.notice = null;
+          this.emit();
+        }
+        this.openLink(tab, raw, false);
+      });
+      return;
+    }
     const r = this.index.resolve({ library: tab.library, path: this.fromPath(tab) }, ref);
     if (r.status === "resolved" && r.library) {
       void this.open(r.library, r.path, undefined, true, r.line ?? undefined);
@@ -870,29 +913,40 @@ export class Workspace {
     }
     void this.createLinked(tab, ref.target);
   }
-  /** T6 (A): an unresolved link's note, made in the linking note's folder with an id and `# Target`, then opened. */
+  /**
+   * T6 (A): an unresolved link's note, made with an id and `# Name`, then opened. `[[Name]]` goes in the linking note's
+   * folder; `[[Folder/Name]]` and `[[/Name]]` are paths from the library root, as Obsidian reads them. A path with a part
+   * that starts with "." (`.distill`, `.obsidian`, `..`) is refused.
+   */
   private async createLinked(tab: Tab, target: string) {
-    const name = target.replace(/\.md$/i, "").trim();
+    const clean = target.replace(/\.md$/i, "").trim();
+    const fromRoot = clean.includes("/");
+    const parts = clean.replace(/^\/+/, "").split("/").map((x) => x.trim());
+    const name = parts[parts.length - 1] ?? "";
     const library = tab.library ?? this.defaultLibrary();
     if (!name || !library) {
       this.showNotice("info", `No note named "${target}"`);
       return;
     }
+    if (parts.some((x) => x === "" || x.startsWith("."))) {
+      this.showNotice("info", `Not made: "${target}" names a hidden or empty folder`);
+      return;
+    }
     // A note of that name in the Trash is not made again (A): the user restores it (T4's Trash) or deletes it for good.
     try {
-      const want = name.toLowerCase();
+      const want = (fromRoot ? parts.join("/") : name).toLowerCase();
       const trashed = (await this.platform.store.listTrash(library)).find((t) => {
         const p = t.originalPath.replace(/\.md$/i, "").toLowerCase();
-        return p === want || p.endsWith("/" + want);
+        return p === want || (!fromRoot && p.endsWith("/" + want));
       });
       if (trashed) {
-        this.showNotice("info", `“${name}” is in the Trash. Restore it from Trash to follow this link.`);
+        this.showNotice("info", `“${trashed.originalPath}” is in the Trash. Restore it from Trash to follow this link.`);
         return;
       }
     } catch {
       /* no trash on this platform: make the note */
     }
-    const path = join(tab.path ? dirOf(tab.path) : tab.folder, `${name}.md`);
+    const path = fromRoot ? `${parts.join("/")}.md` : join(tab.path ? dirOf(tab.path) : tab.folder, `${name}.md`);
     const bytes = stampForSave(parseNote(enc.encode(`# ${name}\n`)), new Date().toISOString()).raw.slice();
     try {
       await this.platform.store.create(library, path, bytes);
@@ -1137,9 +1191,16 @@ export class Workspace {
       return tab.error;
     }
   }
-  /** Properties form: set (or with undefined, remove) front-matter keys; only those keys' lines change. */
+  /**
+   * Properties form: set (or with undefined, remove) front-matter keys; only those keys' lines change. A note whose
+   * front matter has its fences but does not parse is refused (review r1 must-fix 2): nothing is written, nothing is
+   * repaired; Raw YAML Apply is the way out.
+   */
   setProperties(id: string, changes: Record<string, unknown>): Promise<string | null> {
+    const tab = this.tabs.find((t) => t.id === id);
+    if (tab && frontMatterBroken(tab.bytes)) return Promise.resolve(FRONT_MATTER_REFUSAL);
     return this.editFrontMatter(id, (note) => {
+      if (frontMatterBroken(note.raw)) return FRONT_MATTER_REFUSAL;
       const fm = note.frontMatter ?? {};
       const real: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(changes)) if (v !== undefined || k in fm) real[k] = v;

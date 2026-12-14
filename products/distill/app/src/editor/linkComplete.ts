@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // `[[` autocomplete (T6): CodeMirror's completion list over `completeLink` (src/index/suggest.ts) for the note's own
 // library (A). Picking an entry puts `insert` and the closing `]]` in place of what was typed, never doubling brackets.
-import { autocompletion, completionStatus, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
-import { Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import type { EditorView } from "@codemirror/view";
 import type { Suggestion } from "../index/suggest";
-import { showMarksOff } from "./livePreview";
 
 /** The suggestions for what was typed after `[[` (the app's index of the note's library). */
 export type LinkSuggester = (typed: string) => Suggestion[];
@@ -35,19 +33,6 @@ export function linkCompletion(suggest: LinkSuggester) {
     return { from: m.from + 2, to: cx.pos, options, filter: false };
   };
   return [
-    // Escape with no list on screen: the cursor's line is drawn rendered (its links clickable) until the next edit or move
-    // (A). It runs before the list's own Escape and lets it run too (returns false).
-    Prec.highest(
-      keymap.of([
-        {
-          key: "Escape",
-          run: (view) => {
-            if (completionStatus(view.state) !== "active") view.dispatch({ effects: showMarksOff.of(null) });
-            return false;
-          },
-        },
-      ]),
-    ),
     autocompletion({ override: [source], activateOnTyping: true, interactionDelay: 0, icons: false, defaultKeymap: true }),
   ];
 }

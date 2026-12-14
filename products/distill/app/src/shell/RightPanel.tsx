@@ -3,7 +3,7 @@
 // AI notes as four collapsible sections (T1's headers), each one's state kept per device. Ids: test/T6-CONTRACT.md.
 import { useState, type KeyboardEvent } from "react";
 import type { Tab, Workspace } from "../editor/workspace";
-import { bodyLineOffset } from "../editor/workspace";
+import { bodyLineOffset, FRONT_MATTER_REFUSAL, frontMatterBroken } from "../editor/workspace";
 import { collectTags, parseHeadings } from "../model";
 import type { Sidebar } from "../sidebar/sidebar";
 import "./rightPanel.css";
@@ -152,6 +152,12 @@ function TagsProperties({ ws, sb, tab }: { ws: Workspace; sb: Sidebar; tab: Tab 
   const tags = tab.note ? collectTags(tab.note).map((t) => t.toLowerCase()) : [];
   const fm = tab.note?.frontMatter ?? {};
   const version = `${tab.id}:${tab.rev ?? "new"}`;
+  // The raw block is drawn again only when the front matter text itself changed (review r1 should-fix 10): a body change
+  // on disk or a save keeps what is being typed.
+  const rawText = ws.rawFrontMatter(tab);
+  const rawKey = `${tab.id}:${rawText}`;
+  /** Fences there, YAML that does not parse: the form is refused (review r1 must-fix 2); only Raw YAML Apply changes it. */
+  const broken = frontMatterBroken(tab.bytes);
   /** The note's front matter now (a commit compares with it, not with what the form was drawn from). */
   const current = () => ws.tabs.find((t) => t.id === tab.id)?.note?.frontMatter ?? {};
   const commitList = (key: "tags" | "aliases", value: string) => {
@@ -201,8 +207,8 @@ function TagsProperties({ ws, sb, tab }: { ws: Workspace; sb: Sidebar; tab: Tab 
         </button>
       </div>
       {raw ? (
-        <div className="rp-raw" data-testid="raw-yaml" key={version}>
-          <textarea className="prop-raw" data-testid="prop-raw" aria-label="Front matter (YAML)" spellCheck={false} defaultValue={ws.rawFrontMatter(tab)} rows={10} />
+        <div className="rp-raw" data-testid="raw-yaml" key={rawKey}>
+          <textarea className="prop-raw" data-testid="prop-raw" aria-label="Front matter (YAML)" spellCheck={false} defaultValue={rawText} rows={10} />
           {error && (
             <p className="prop-raw-error" data-testid="prop-raw-error" role="alert">
               {error}
@@ -222,22 +228,28 @@ function TagsProperties({ ws, sb, tab }: { ws: Workspace; sb: Sidebar; tab: Tab 
         </div>
       ) : (
         <form className="properties-form" data-testid="properties-form" key={version} onSubmit={(e) => e.preventDefault()}>
+          {broken && (
+            <p className="prop-refusal" data-testid="prop-refusal" role="alert">
+              {FRONT_MATTER_REFUSAL}
+            </p>
+          )}
           <label className="prop">
             <span>title</span>
-            <input data-testid="prop-title" defaultValue={typeof fm.title === "string" ? fm.title : ""} onKeyDown={onEnter(commitTitle)} onBlur={(e) => commitTitle(e.currentTarget.value)} />
+            <input data-testid="prop-title" disabled={broken} defaultValue={typeof fm.title === "string" ? fm.title : ""} onKeyDown={onEnter(commitTitle)} onBlur={(e) => commitTitle(e.currentTarget.value)} />
           </label>
           <label className="prop">
             <span>tags</span>
-            <input data-testid="prop-tags" defaultValue={listText(fm.tags)} onKeyDown={onEnter((v) => commitList("tags", v))} onBlur={(e) => commitList("tags", e.currentTarget.value)} />
+            <input data-testid="prop-tags" disabled={broken} defaultValue={listText(fm.tags)} onKeyDown={onEnter((v) => commitList("tags", v))} onBlur={(e) => commitList("tags", e.currentTarget.value)} />
           </label>
           <label className="prop">
             <span>aliases</span>
-            <input data-testid="prop-aliases" defaultValue={listText(fm.aliases)} onKeyDown={onEnter((v) => commitList("aliases", v))} onBlur={(e) => commitList("aliases", e.currentTarget.value)} />
+            <input data-testid="prop-aliases" disabled={broken} defaultValue={listText(fm.aliases)} onKeyDown={onEnter((v) => commitList("aliases", v))} onBlur={(e) => commitList("aliases", e.currentTarget.value)} />
           </label>
           <label className="prop">
             <span>ai</span>
             <select
               data-testid="prop-ai"
+              disabled={broken}
               defaultValue={fm.ai === "enabled" ? "enabled" : "manual"}
               onChange={(e) => {
                 const v = e.currentTarget.value;
@@ -261,7 +273,7 @@ function TagsProperties({ ws, sb, tab }: { ws: Workspace; sb: Sidebar; tab: Tab 
               {plain(fm.updated)}
             </span>
           </div>
-          {error && (
+          {error && error !== FRONT_MATTER_REFUSAL && (
             <p className="prop-raw-error" role="alert">
               {error}
             </p>

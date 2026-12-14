@@ -365,11 +365,13 @@ function TagsList({ sb }: { sb: Sidebar }) {
   const rows = visibleRows(tree, (t) => sb.isTagOpen(t));
   const results = sb.tagFilter ? sb.index.notesWithTag(sb.tagFilter) : null;
   return (
-    <div className="side-tags">
+    <div className={`side-tags${sb.tagsOpen ? " open" : ""}`}>
       <h2 className="label" data-testid="tags-heading">
-        Tags
+        <button type="button" className="group-toggle" data-testid="tags-toggle" aria-expanded={sb.tagsOpen} onClick={() => sb.toggleTags()}>
+          Tags
+        </button>
       </h2>
-      {tree.length === 0 ? (
+      {!sb.tagsOpen ? null : tree.length === 0 ? (
         <p className="empty-line" data-testid="empty-tags">
           No tags yet
         </p>
@@ -392,7 +394,7 @@ function TagsList({ sb }: { sb: Sidebar }) {
           ))}
         </div>
       )}
-      {results && (
+      {sb.tagsOpen && results && (
         <ul className="tag-results" data-testid="tag-results" aria-label={`Notes tagged #${sb.tagFilter}`}>
           {results.map((r) => (
             <li key={`${r.library}:${r.path}`}>

@@ -62,6 +62,16 @@ const storage = (): Storage | null => {
   }
 };
 
+/** T6: the left Tags section's open state, per device (`localStorage`). */
+const TAGS_KEY = "distill.leftTags";
+function loadTagsOpen(): boolean {
+  try {
+    return storage()?.getItem(TAGS_KEY) !== "closed";
+  } catch {
+    return true;
+  }
+}
+
 export class Sidebar {
   version = 0;
   private listeners = new Set<() => void>();
@@ -80,6 +90,8 @@ export class Sidebar {
   tagFilter: string | null = null;
   /** T6: expanded parent tags (parents start collapsed, A; in memory). */
   private tagOpen = new Set<string>();
+  /** T6 (ISSUES 49 #4, Planner (A)): the left Tags section is open (default) or collapsed, per device. */
+  tagsOpen = loadTagsOpen();
   menu: { x: number; y: number; target: MenuTarget } | null = null;
   editing: Editing | null = null;
   confirm: Confirm | null = null;
@@ -190,18 +202,27 @@ export class Sidebar {
     }, undo ? UNDO_NOTICE_MS : NOTICE_MS);
     this.emit();
   }
-  /** T6: "Updated 13 links in 5 notes" with Undo, after a rename or move that rewrote links. */
+  /** T6: "Updated 13 links in 5 notes" with Undo, after a rename or move that rewrote links; skipped notes are named. */
   private linksNotice(r: BatchResult) {
     const b = r.batch;
+    const counted = (links: number, notes: number) => `${links} ${links === 1 ? "link" : "links"} in ${notes} ${notes === 1 ? "note" : "notes"}`;
+    const skipped = r.skipped.length ? ` Skipped ${r.skipped.join(", ")} (not UTF-8, links there still name the old note).` : "";
     if (r.stopped) {
-      const done = b ? ` ${b.links} ${b.links === 1 ? "link" : "links"} in ${b.notes} ${b.notes === 1 ? "note" : "notes"} were updated.` : "";
-      this.showNotice(`Links not all updated: “${r.stopped}” changed meanwhile.${done}`, b);
+      const done = b ? ` ${counted(b.links, b.notes)} were updated.` : "";
+      const why = r.stopped.reason === "changed" ? "changed meanwhile" : `could not be written (${r.stopped.detail ?? "error"})`;
+      this.showNotice(`Links not all updated: “${r.stopped.note}” ${why}.${done}${skipped}`, b);
       return;
     }
-    if (!b) return;
-    this.showNotice(`Updated ${b.links} ${b.links === 1 ? "link" : "links"} in ${b.notes} ${b.notes === 1 ? "note" : "notes"}`, b);
+    if (!b) {
+      if (skipped) this.showNotice(`No links updated.${skipped}`);
+      return;
+    }
+    this.showNotice(`Updated ${counted(b.links, b.notes)}.${skipped}`, b);
   }
-  /** T6: Undo the whole batch (the note back to its path, every rewritten note to its bytes), all or nothing. */
+  /**
+   * T6: Undo the whole batch (the note back to its path, every rewritten note to its bytes), all or nothing (review r1
+   * must-fix 3). While it runs the Undo button is gone; when it did not finish, the Undo stays for another try.
+   */
   async undoLinks() {
     const b = this.noticeUndo;
     if (!b) return;
@@ -210,7 +231,19 @@ export class Sidebar {
     try {
       const r = await undoBatch(this.ws.batchHost, b);
       if (!r.ok) {
-        this.showNotice(`Not undone: “${r.changed}” changed since the rename. Nothing was changed.`);
+        if (r.kind === "refused") {
+          const why =
+            r.why === "changed"
+              ? `“${r.note}” changed since the rename`
+              : r.why === "taken"
+                ? `“${r.note}” already exists again, so the note cannot go back there`
+                : `“${r.note}” could not be checked (${r.detail ?? "error"})`;
+          this.showNotice(`Not undone: ${why}. Nothing was changed.`, b);
+        } else if (r.kind === "rolledBack") {
+          this.showNotice(`Not undone: “${r.note}” could not be written (${r.detail}). Every note is as it was before Undo.`, b);
+        } else {
+          this.showNotice(`Partly undone: “${r.note}” could not be written (${r.detail}), and putting back ${r.left.map((n) => `“${n}”`).join(", ")} failed too. Undo again to finish.`, b);
+        }
         return;
       }
       this.moved(b.library, b.to, b.library, b.from);
@@ -219,11 +252,20 @@ export class Sidebar {
       this.notice = null;
       this.emit();
     } catch (e) {
-      this.showNotice(`Not undone: ${errText(e)}`);
+      this.showNotice(`Not undone: ${errText(e)}`, b);
     }
   }
 
   // ---- T6: the Tags list ---------------------------------------------------------------------------------------
+  toggleTags() {
+    this.tagsOpen = !this.tagsOpen;
+    try {
+      storage()?.setItem(TAGS_KEY, this.tagsOpen ? "open" : "closed");
+    } catch {
+      /* private mode: the choice lasts for this session */
+    }
+    this.emit();
+  }
   isTagOpen(tag: string): boolean {
     return this.tagOpen.has(tag);
   }
