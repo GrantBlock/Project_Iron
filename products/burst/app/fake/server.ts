@@ -3,7 +3,7 @@
 // Test controls under /__test (no token). See CONTRACT-B02.md.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { RunEventSchema, RunStatusSchema, expandOccurrences } from "../src/model/index.ts";
+import { RunEventSchema, RunStatusSchema, detectConflicts, expandOccurrences } from "../src/model/index.ts";
 import type { Run, RunEvent } from "../src/model/index.ts";
 import { fixture, FIXTURE_NOW } from "./fixture.ts";
 
@@ -183,7 +183,18 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       );
       return send(res, 200, occ);
     }
-    if (path === "/api/conflicts") return send(res, 200, []); // B09 fills it
+    if (path === "/api/conflicts") {
+      // Same code as the app (B09): the rules engine over the runs (current state) starting in [from, to).
+      const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
+      const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;
+      if (Number.isNaN(from) || Number.isNaN(to)) return send(res, 400, { error: "from/to must be dates" });
+      const inWindow = s.runs.filter((r) => {
+        const t = startOf(r);
+        return t >= from && t < to;
+      });
+      const { devices, agents, schedules, events } = fixture;
+      return send(res, 200, detectConflicts(inWindow, { devices, agents, schedules, personalEvents: events, now: s.now }));
+    }
     if (path === "/api/runs") {
       const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
       const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;
