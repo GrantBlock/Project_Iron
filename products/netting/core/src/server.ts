@@ -23,6 +23,7 @@ import { registerDav } from "./schedules/dav";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
 import { assertAiEndpoint } from "./egress";
 import { createFirstRun } from "./firstRun";
+import { registerVoiceIssues } from "./voice/issuesRoute";
 import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
 import { createSpeech } from "./voice/speech";
 import { createTranscribe } from "./voice/transcribe";
@@ -40,6 +41,8 @@ export interface CoreOptions {
   speechTimeoutMs?: number;
   /** V2: how often core polls a speech job, in ms (default 1000). */
   speechPollMs?: number;
+  /** V2 r2: largest audio file core sends to the speech service, in bytes (default 500 MB, A). */
+  speechMaxBytes?: number;
   /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
   aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
@@ -127,6 +130,7 @@ export function createCore(opts: CoreOptions): Core {
   });
   files.register(app);
   createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter }).register(app);
+  registerVoiceIssues(app, { files, ai: aiRouter });
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
   const schedules = createSchedules({ db: getDb, clock, publish: (e) => events.publish(e) });
   schedules.register(app);
@@ -139,7 +143,7 @@ export function createCore(opts: CoreOptions): Core {
   remote.register(app);
   const speech = opts.adapters?.speech ?? noopSpeech();
   createSpeech({ speech, timeoutMs: opts.speechTimeoutMs }).register(app);
-  const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs });
+  const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs, maxBytes: opts.speechMaxBytes });
   transcribe.register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;

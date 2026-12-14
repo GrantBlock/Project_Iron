@@ -19,7 +19,7 @@ from .config import SpeechConfig
 from .gpu_queue import TTS
 from .jobs import JobQueue, fmt_of
 
-MAX_AUDIO = 2 * 1024 ** 3  # (A) 2 GiB per job
+MAX_AUDIO = 500_000_000  # (A) 500 MB per job, checked before conversion (core uses the same cap)
 _LANG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?")
 
 PARTS = ("stt", "tts", "vad", "gpu")
@@ -113,6 +113,10 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
 
     @app.post("/jobs")
     async def create_job(request: Request):
+        cap = MAX_AUDIO
+        clen = request.headers.get("content-length")
+        if clen is not None and (not clen.isdigit() or int(clen) > cap):
+            return _err(413, "too_large", "Audio is too large")  # body never read
         ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
         language = request.query_params.get("language") or None
         if ctype == "application/json":
@@ -133,12 +137,20 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
             if not target.is_file():
                 return _err(404, "not_found", "File not found")
             try:
+                if target.stat().st_size > cap:
+                    return _err(413, "too_large", "Audio is too large")
                 data = target.read_bytes()
             except OSError:
                 return _err(404, "not_found", "File not found")
         else:
             name = request.query_params.get("name", "")
-            data = await request.body()
+            chunks, n = [], 0
+            async for chunk in request.stream():
+                n += len(chunk)
+                if n > cap:
+                    return _err(413, "too_large", "Audio is too large")
+                chunks.append(chunk)
+            data = b"".join(chunks)
         if language is not None and (not isinstance(language, str) or not _LANG.fullmatch(language)):
             return _err(400, "bad_language", "Invalid language code")
         fmt = fmt_of(name)
@@ -146,7 +158,7 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
             return _err(400, "unsupported_format", "Unsupported audio format")
         if not data:
             return _err(400, "empty", "Empty audio")
-        if len(data) > MAX_AUDIO:
+        if len(data) > cap:
             return _err(413, "too_large", "Audio is too large")
         if _model(cfg.stt) is None:
             return _err(503, "stt_unavailable", "No speech-to-text model is installed")

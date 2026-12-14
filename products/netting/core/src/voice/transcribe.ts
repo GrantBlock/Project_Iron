@@ -10,6 +10,8 @@ import type { SpeechAdapter, SpeechJobState } from "../adapters/speech";
 import { checkPath, nameOf, parentOf } from "../files/paths";
 
 export const AUDIO_EXTS = new Set(["m4a", "webm", "wav", "mp3", "ogg", "opus", "flac", "mp4"]); // (A) same list as the speech service
+/** (A) 500 MB, the same cap as the speech service's MAX_AUDIO; checked before any byte is sent. */
+export const DEFAULT_MAX_BYTES = 500_000_000;
 const LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
 const MAX_POLL_ERRORS = 3; // (A) consecutive poll errors before the job fails
 const ERR_POLL = "The speech service lost track of this job; submit it again.";
@@ -26,6 +28,7 @@ export interface TranscribeDeps {
   files: TranscribeFiles;
   publish(e: PublishInput): unknown;
   pollMs?: number;
+  maxBytes?: number;
 }
 
 type State = "queued" | "running" | "done" | "failed";
@@ -45,6 +48,7 @@ const extOf = (name: string) => (name.includes(".") ? name.slice(name.lastIndexO
 
 export function createTranscribe(deps: TranscribeDeps) {
   const pollMs = Math.max(1, deps.pollMs ?? 1000);
+  const maxBytes = deps.maxBytes ?? DEFAULT_MAX_BYTES;
   const jobs = new Map<string, Job>();
   const idem = new Map<string, { body: string; jobId: Promise<string> }>(); // `${userId}\0${key}` (A: in memory, like jobs)
   let stopped = false;
@@ -115,6 +119,7 @@ export function createTranscribe(deps: TranscribeDeps) {
     const got = deps.files.readByPath(userId, path);
     if (!got) throw new HttpError(404, "not_found", "Source file not found");
     if (got.kind === "folder") throw new HttpError(400, "not_a_file", "The source is a folder");
+    if (got.bytes.length > maxBytes) throw new HttpError(413, "too_large", "The audio file is over the transcription size limit");
     let speechId: string;
     try {
       speechId = (await deps.speech.submit({ name: nameOf(path), bytes: got.bytes, language })).id;
