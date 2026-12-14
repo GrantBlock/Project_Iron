@@ -15,3 +15,12 @@ Branch `netting/V3-tts`, on Lydia's V3 tests (647a34b9) with `origin/netting/V2-
 
 ## Host checks (TESTER-NOTES)
 - Real Kokoro load with local files under `<models>/kokoro-82m/` (`*.pth`, `config.json`, `af_heart.pt`) and the 300 ms test sentence on the RTX A4000. The `kokoro` package's `KPipeline` may still try to fetch the G2P/voice data on first use: confirm no outbound traffic on the host.
+
+## r2 (review r1 CHANGES, Lydia r2 tests 8ff4abf2)
+- **Offline Kokoro:** `KokoroTts._load` forces `HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`, `HF_DATASETS_OFFLINE` = `1` before importing `kokoro`. It loads weights, `config.json`, the `af_heart` voice and G2P data only from `<models>/kokoro-82m/`. The spaCy wheel in `g2p/` is unpacked locally to `g2p/site` and put on `sys.path`, and `spacy.cli.download` is replaced with a fail-closed stub.
+- **Fail closed:** without `g2p/` data, the voice, the weights or the config, `model_id()` is None (`tts: null`) and `_load`/`stream` raise `model file missing`; `kokoro` is never imported.
+- **Install:** `install.MODELS` adds `kokoro-82m/config`, `kokoro-82m/voices`, `kokoro-82m/g2p` (spaCy `en_core_web_sm` wheel); urls and hashes are [placeholder] (ISSUES 43).
+- **Cancel tokens:** `GpuQueue.submit(priority, fn, cancel=None)` skips and cancels a queued item whose event is set. `FakeTts/KokoroTts.stream(text, voice=None, cancel=None)` stop between chunks. `FakeTts(chunk_delay_s, sleep)` exists for fake-clock tests.
+- **Aging (A):** `GpuQueue(clock=time.monotonic, aging_s=30.0)`: the oldest BATCH item waiting more than 30 s runs before items submitted after it.
+- **Results:** `pnpm test` 1307 passed, 16 todo. `pnpm build` green. `pnpm test:speech` 162 passed, 2 failed: V1 tests that contradict r2 (ISSUES 45, 46), not edited.
+- **Not done (V4):** `POST /tts` does not cancel when the client drops; the body is not capped before parsing (review nit).

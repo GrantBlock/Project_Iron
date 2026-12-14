@@ -29,6 +29,12 @@ MODELS = (
               PLACEHOLDER_SHA256, "parakeet-tdt-0.6b-v3/parakeet-tdt-0.6b-v3.nemo"),
     ModelSpec("kokoro-82m", "https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/kokoro-v1_0.pth",
               PLACEHOLDER_SHA256, "kokoro-82m/kokoro-v1_0.pth"),
+    ModelSpec("kokoro-82m/config", "https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/config.json",
+              PLACEHOLDER_SHA256, "kokoro-82m/config/config.json"),
+    ModelSpec("kokoro-82m/voices", "https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/voices/af_heart.pt",
+              PLACEHOLDER_SHA256, "kokoro-82m/voices/af_heart.pt"),  # the one fixed voice (A), adapters.tts.VOICE
+    ModelSpec("kokoro-82m/g2p", "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+              PLACEHOLDER_SHA256, "kokoro-82m/g2p/en_core_web_sm-3.8.0-py3-none-any.whl"),  # misaki G2P data (V3 r2), local only
     ModelSpec("silero", "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx",
               PLACEHOLDER_SHA256, "silero/silero_vad.onnx"),
 )
