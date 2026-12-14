@@ -2,6 +2,7 @@
 // NT10 r2 (Lydia): review r1 blockers B1-B3 and cheap non-blocking items. Raw http.request is used because fetch
 // normalises dot segments and forbids setting Host/Origin.
 import http from "node:http";
+import net from "node:net";
 import { describe, it, expect, afterEach } from "vitest";
 import { readyRig, startRig, enrol, authed, waitFor, PAIR_CODE, type Rig } from "./helpers";
 
@@ -78,7 +79,7 @@ describe("NT10 r2 B2: Host header allowlist (421, before any handler)", () => {
       expect((await raw(r, "/api/v1/agent/status", { host })).status, host).toBe(200);
     }
     const hosts = ["evil.example:" + p, "evil.example", "127.0.0.1", "localhost", "127.0.0.1:1", "localhost:" + (Number(p) + 1),
-      "127.0.0.1.evil.example:" + p, "localhost.evil.example:" + p, "[::1]:" + p, "0.0.0.0:" + p, "127.0.0.1:" + p + ".evil.example", ""];
+      "127.0.0.1.evil.example:" + p, "localhost.evil.example:" + p, "[::1]:" + p, "0.0.0.0:" + p, "127.0.0.1:" + p + ".evil.example"];
     for (const host of hosts) {
       for (const [m, path, body, h] of [
         ["GET", "/api/v1/agent/status", undefined, {}],
@@ -91,6 +92,28 @@ describe("NT10 r2 B2: Host header allowlist (421, before any handler)", () => {
         expect(res.status, `${m} ${path} Host=${host}`).toBe(421);
         expect(res.text).not.toMatch(/"token"\s*:/);
       }
+    }
+  });
+
+  // An empty or missing Host: Node's http.request rewrites an empty host header to the default, so it is sent on a raw
+  // socket. HTTP/1.1 without a Host is refused by Node's own parser (400) before the agent's handler, so 400 or 421 are
+  // both accepted; the point is that it is never served (200) and never reaches a handler.
+  it("an empty or missing Host header is never served", async () => {
+    const x = await readyRig(); r = x.r;
+    const p = Number(port(r));
+    const send = (head: string) => new Promise<string>((resolve, reject) => {
+      const s = net.connect(p, "127.0.0.1", () => s.write(head));
+      const c: Buffer[] = [];
+      s.on("data", (d) => c.push(d));
+      s.on("error", reject);
+      s.on("close", () => resolve(Buffer.concat(c).toString()));
+      setTimeout(() => s.destroy(), 1500);
+    });
+    for (const hostLine of ["Host: \r\n", ""]) {
+      const out = await send(`GET /api/v1/agent/status HTTP/1.1\r\n${hostLine}Connection: close\r\n\r\n`);
+      const status = Number(/^HTTP\/1\.1 (\d+)/.exec(out)?.[1]);
+      expect([400, 421], JSON.stringify(hostLine)).toContain(status);
+      expect(out).not.toMatch(/"token"\s*:/);
     }
   });
 
@@ -226,8 +249,7 @@ describe("NT10 r2 N1: re-enrol after revoke (A flow)", () => {
     expect((await raw(r, "/api/v1/files/list", { headers: authed(x.appToken) })).status).toBe(401);
     await waitFor(async () => (await (await fetch(r!.url + "/api/v1/agent/status")).json()).core === "revoked");
     const oldToken = r.core.token;
-    // new code, new device token on the core side
-    (r.core as any).token = "devtok-new-" + "n".repeat(30);
+    // the fake core issues a new device token on this second pairing
     r.core.mode = "ok";
     const upgradesBefore = r.core.upgrades;
     const e = await enrol(r, { code: "[code-654321]" });
