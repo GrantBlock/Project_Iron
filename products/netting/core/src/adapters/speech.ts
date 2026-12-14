@@ -8,15 +8,30 @@ export interface SpeechStatus {
   gpu: { name: string; vramTotal: number } | null;
 }
 
+/** V2: a speech-service transcription job as core sees it. */
+export interface SpeechJobState {
+  state: "queued" | "running" | "done" | "failed";
+  transcript?: string;
+  error?: string;
+}
+
 export interface SpeechAdapter {
   status(): Promise<SpeechStatus>;
+  /** V2: hands audio to the speech service's queue. Rejects when the service is down or has no STT model. */
+  submit?(a: { name: string; bytes: Buffer; language?: string }): Promise<{ id: string }>;
+  /** V2: reads a speech job. Rejects when the job is unknown or the service is down. */
+  job?(id: string): Promise<SpeechJobState>;
 }
 
 export const SPEECH_DOWN: SpeechStatus = { stt: null, tts: null, vad: null, agent: false, gpu: null };
 
 /** Default when no speech service is configured: everything null, agent false. */
 export function noopSpeech(): SpeechAdapter {
-  return { async status() { return { ...SPEECH_DOWN }; } };
+  return {
+    async status() { return { ...SPEECH_DOWN }; },
+    async submit() { throw new Error("no speech service configured"); },
+    async job() { throw new Error("no speech service configured"); },
+  };
 }
 
 function isLoopbackHost(hostname: string): boolean {
@@ -33,12 +48,29 @@ export function httpSpeech(baseUrl: string): SpeechAdapter {
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("speech base URL must be http(s)");
   if (u.username || u.password) throw new Error("speech base URL must not carry credentials");
   if (!isLoopbackHost(u.hostname)) throw new Error("speech service must be on loopback");
-  const url = u.origin + u.pathname.replace(/\/+$/, "") + "/status";
+  const base = u.origin + u.pathname.replace(/\/+$/, "");
+  const url = base + "/status";
   return {
     async status() {
       const res = await fetch(url, { method: "GET", redirect: "error" });
       if (!res.ok) throw new Error(`speech service answered ${res.status}`);
       return (await res.json()) as SpeechStatus;
+    },
+    async submit(a) {
+      const q = new URLSearchParams({ name: a.name, ...(a.language ? { language: a.language } : {}) });
+      const res = await fetch(`${base}/jobs?${q}`, {
+        method: "POST", redirect: "error", headers: { "content-type": "application/octet-stream" }, body: new Uint8Array(a.bytes),
+      });
+      if (!res.ok) throw new Error(`speech service answered ${res.status}`);
+      const b = (await res.json()) as { id?: unknown };
+      if (typeof b.id !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id)) throw new Error("speech service gave no job id");
+      return { id: b.id };
+    },
+    async job(id) {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error("bad speech job id");
+      const res = await fetch(`${base}/jobs/${id}`, { method: "GET", redirect: "error" });
+      if (!res.ok) throw new Error(`speech service answered ${res.status}`);
+      return (await res.json()) as SpeechJobState;
     },
   };
 }
