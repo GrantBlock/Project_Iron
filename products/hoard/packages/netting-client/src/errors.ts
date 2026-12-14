@@ -28,5 +28,15 @@ export const isTransient = (e: unknown) => {
   return !!x && (x.code === "network_error" || (typeof x.status === "number" && x.status >= 500));
 };
 
-/** Statuses `request` retries with backoff (besides network errors). */
-export const RETRY_STATUS = new Set([502, 503, 504]);
+/** Statuses `request` and the event stream retry with backoff (besides network errors): transient by definition. */
+export const RETRY_STATUS = new Set([408, 425, 429, 502, 503, 504]);
+
+const RETRY_AFTER_CAP_MS = 60_000;
+
+/** `Retry-After` in seconds (capped at 60 s) for 429/503, else null. HTTP-date values are ignored (A). */
+export function retryAfterMs(res: { status: number; headers: { get(name: string): string | null } }): number | null {
+  if (res.status !== 429 && res.status !== 503) return null;
+  const v = res.headers.get("retry-after");
+  if (!v || !/^\d+$/.test(v.trim())) return null;
+  return Math.min(RETRY_AFTER_CAP_MS, Number(v.trim()) * 1000);
+}

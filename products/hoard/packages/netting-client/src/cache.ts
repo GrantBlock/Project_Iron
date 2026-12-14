@@ -90,12 +90,16 @@ export class Cache {
       delete idx.items[id];
       const lru = Object.entries(idx.items).sort((a, b) => a[1].used - b[1].used);
       let total = this.total(idx);
+      const evicted: string[] = [];
       for (const [old, meta] of lru) {
         if (total + bytes.byteLength <= this.maxBodyBytes) break;
         delete idx.items[old];
         total -= meta.size;
-        await this.storage.delete(BODY_PREFIX + old);
+        evicted.push(old);
       }
+      // Index first, then the bodies: a crash in between leaves orphan bodies (harmless), never an over-count.
+      await this.storage.set(BODY_INDEX, idx);
+      for (const old of evicted) await this.storage.delete(BODY_PREFIX + old);
       await this.storage.set(BODY_PREFIX + id, bytes.slice());
       idx.items[id] = { size: bytes.byteLength, used: ++idx.seq };
       await this.storage.set(BODY_INDEX, idx);

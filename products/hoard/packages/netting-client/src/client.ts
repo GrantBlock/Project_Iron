@@ -58,6 +58,8 @@ export function createClient(o: ClientOptions): Client {
   const cache = new Cache({ storage: o.storage, clock, maxBodyBytes: o.maxBodyBytes });
   const outbox = new Outbox({ core, storage: o.storage });
   const events = createEvents(core);
+  // SPEC Connection model 4, Revoked: the cache is wiped when the token is refused (the app drops the token, H3).
+  core.revoked.subscribe(() => void cache.wipe().catch(() => undefined));
 
   /** Read-through with ETag: sends If-None-Match from the stored entry; a 304 re-stamps it as current. */
   async function cachedGet<T>(key: string, path: string, schema: ZodType<T>, conditional: boolean): Promise<Cached<T>> {

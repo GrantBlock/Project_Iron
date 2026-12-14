@@ -12,7 +12,8 @@ export type HoardState = {
   tab: Tab;
   theme: Theme;
   connection: Connection;
-  outbox: { pending: number };
+  /** pending: still to send; rejected: refused by the server for good (kept for H8 and the UI). */
+  outbox: { pending: number; rejected: number };
 };
 export type HoardHook = { state: () => HoardState };
 

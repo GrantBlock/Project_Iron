@@ -10,10 +10,10 @@ export { NettingError, isAuthError, isTransient, type ErrorCode } from "./errors
 export { createSseParser, type Events, type StreamState, type SubscribeOptions } from "./events";
 export { Outbox, type FlushResult, type OutboxItem, type OutboxKind, type OutboxPayload } from "./outbox";
 export { createMemoryStorage, type MemoryStorage, type Storage } from "./storage";
-export { PART_SIZE, sha256Hex, type UploadInput, type UploadOptions, type UploadResult } from "./upload";
+export { forgetUpload, MAX_UPLOAD_RESTARTS, PART_SIZE, sha256Hex, type UploadInput, type UploadOptions, type UploadResult } from "./upload";
 export type { FetchLike, RequestOptions, Signal } from "./core";
 
-/** Upload a file in resumable 5 MB parts; see upload.ts. */
+/** Upload a file in resumable 5 MB parts; see upload.ts. With `key`, call forgetUpload(client.storage, key) once done. */
 export function uploadFile(client: Client, file: UploadInput, opts?: UploadOptions): Promise<UploadResult> {
   return runUpload({ core: client.core, storage: client.storage }, file, opts);
 }

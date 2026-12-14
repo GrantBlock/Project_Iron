@@ -3,7 +3,8 @@
 // - Faults (/__fake/fail, drop, respond) come before auth. A 401 or 403 (forced or not) counts as an auth failure.
 // - Auth: `Authorization: Bearer <token>`; GET /health and POST /devices/pair need none.
 // - Idempotency: every POST needs Idempotency-Key (400 otherwise); a PUT may carry one. The first response for
-//   (method, path, key) is stored; a repeat gets it again with `Idempotent-Replay: true` and changes nothing.
+//   (method, path, key) is stored if it is a 2xx (a 4xx is never pinned to a key: the client may fix the cause and
+//   retry with the same key, review r1); a repeat gets it again with `Idempotent-Replay: true` and changes nothing.
 //   The check comes before If-Match, so a replayed PUT with a now-stale etag still gets its stored 200.
 import { failCode, takeFault } from "./faults.mjs";
 import { sendError, sendJson } from "./http.mjs";
@@ -76,7 +77,7 @@ export async function handleApi(ctx, route, req, res, url) {
   }
 
   const json = (status, body, headers = {}) => {
-    if (idemKey && status < 500) rt.idem.set(idemKey, { status, body, headers });
+    if (idemKey && status >= 200 && status < 300) rt.idem.set(idemKey, { status, body, headers });
     if (when === "after-apply") return drop();
     sendJson(res, status, body, headers);
   };

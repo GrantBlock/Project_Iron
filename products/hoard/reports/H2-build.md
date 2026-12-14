@@ -25,3 +25,14 @@ Branch `hoard/H2-client`. Ticket `tickets/H2.md`, contract `app/TEST-CONTRACT.md
 - `pnpm test`: 178 passed (15 files): netting-api schemas 50, openapi 28; netting-client auth 15, backoff 9, cache 11, events 7, fake 12, outbox 15, soak 1, upload 7; app H1 22, h2-hook 1. Five repeat runs green.
 - `pnpm e2e`: 35 passed, 1 skipped (ref, phone-390 only by design), incl. `client.spec.ts` 3 × 2.
 - ISSUES 11 (Open): `fake.test.ts` has two type errors, excluded from `tsc` only; fix proposed for the Tester.
+
+## Review r1 fixes (2026-12-14)
+- Must-fix 1: each SSE subscription keeps its own last id (a late subscriber starts live).
+- Must-fix 2 (Planner decision): a non-auth 4xx other than 408/425/429 marks the item `rejected` (persisted with `{ status, code, conflict }`, 412 = `conflict: true` until H8, A), skipped so the queue drains; `outbox.rejectedCount`, `outbox.discard(id)`; `__hoard.state().outbox` = `{ pending, rejected }`.
+- Must-fix 3 (Planner decision): 404/410 (or 422 `incomplete`/`checksum_mismatch`) for a known upload restarts it from part 1 with a new id (keys `<key>:g<n>:create|complete`; outbox `:place` key unchanged), at most 2 restarts, then `upload_lost`. The fake stores only 2xx answers against idempotency keys.
+- Must-fix 4 (Planner decision): `request` requires a `schema` (or `as: "text" | "bytes" | "none"`); outbox note/clip/md-save/place and part PUT are zod-checked; a 2xx with the wrong shape is retried by the outbox like a network failure.
+- Should-fix 5: 408/425/429 are retried (requests and SSE); 429/503 honour a numeric `Retry-After` (capped at 60 s; HTTP-date ignored, A).
+- Should-fix 6: `stop(); start()` chains a new replay loop after the old one unwinds.
+- Nits done: 7 (non-numeric ids never dropped as duplicates), 8 (BOM, trailing CR flushed at end, `retry:` ignored, documented), 10 (cache wiped on `revoked`), 11 (index written before evicted bodies are deleted), 12 (`forgetUpload` exported, documented), 13 (`partCount` checked against the size), 15 (openapi `required` lists compared with zod, in my test file).
+- Not done: nit 9 (reset backoff only after an event) contradicts Lydia's `events.test.ts` (expects 1 s after an open with no event); nit 14 (mask `authorization` in the fake log) contradicts `auth.test.ts`/`fake.test.ts`, which read it; nit 11 body key by `id + etag` waits for H5 (the `putBody(id)` API is the contract's); soak tightening is Lydia's file.
+- Counts: `pnpm test` 202 passed (16 files; `review-r1.test.ts` 24 new). `pnpm e2e` 35 passed, 1 skipped. Lint and build pass.

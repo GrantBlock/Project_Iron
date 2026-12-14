@@ -6,11 +6,11 @@
 import type { ZodType } from "zod";
 import { ApiError } from "@hoard/netting-api";
 import { backoffDelay, type Clock } from "./backoff";
-import { NettingError, RETRY_STATUS } from "./errors";
+import { NettingError, RETRY_STATUS, retryAfterMs } from "./errors";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-export type RequestOptions<T = unknown> = {
+type RequestBase = {
   method?: string;
   /** Relative to /api/v1, e.g. "/nodes?limit=20". */
   path: string;
@@ -20,11 +20,13 @@ export type RequestOptions<T = unknown> = {
   /** Sent as Idempotency-Key; a POST without one gets a fresh key that every retry of this call reuses. */
   idempotencyKey?: string;
   retries?: number;
-  schema?: ZodType<T>;
-  /** How to read a 2xx body (default json). */
-  as?: "json" | "text" | "bytes";
   signal?: AbortSignal;
 };
+
+/** Every call says how its 2xx answer is checked: a zod `schema` for JSON (always validated, review r1), or
+ *  `as: "text" | "bytes"` for raw bodies, or `as: "none"` when the body is ignored (e.g. 204). */
+export type RequestOptions<T = unknown> = RequestBase &
+  ({ schema: ZodType<T>; as?: "json" } | { as: "text" | "bytes" | "none"; schema?: undefined });
 
 export type Exchange<T> = { status: number; headers: Headers; data: T };
 
@@ -137,11 +139,13 @@ export function createCore(o: {
           if (r.signal?.aborted) throw new NettingError(0, "aborted", "Request cancelled.");
         }
         let failure: NettingError;
+        let wait: number | null = null;
         if (!res) {
           failure = new NettingError(0, "network_error", "Netting did not answer.");
         } else if ((res.status >= 200 && res.status < 300) || res.status === 304) {
           return { status: res.status, headers: res.headers, data: await readBody(res, r) };
         } else {
+          wait = retryAfterMs(res);
           failure = await toError(res);
           if (res.status === 401 || res.status === 403) {
             core.authFailed(res.status);
@@ -150,7 +154,8 @@ export function createCore(o: {
           if (!RETRY_STATUS.has(res.status)) throw failure;
         }
         if (attempt >= retries) throw failure;
-        await o.clock.sleep(backoffDelay(attempt, o.random));
+        const delay = backoffDelay(attempt, o.random);
+        await o.clock.sleep(wait === null ? delay : Math.max(delay, wait));
       }
     },
 
@@ -179,7 +184,7 @@ export function createCore(o: {
   }
 
   async function readBody<T>(res: Response, r: RequestOptions<T>): Promise<T> {
-    if (res.status === 204 || res.status === 304) {
+    if (res.status === 204 || res.status === 304 || r.as === "none") {
       await res.body?.cancel().catch(() => undefined);
       return undefined as T;
     }
@@ -200,7 +205,7 @@ export function createCore(o: {
         throw new NettingError(res.status, "bad_response", "Netting's answer was not JSON.");
       }
     }
-    if (!r.schema) return value as T;
+    if (!r.schema) throw new NettingError(res.status, "bad_response", "No schema to check Netting's answer.");
     const p = r.schema.safeParse(value);
     if (!p.success) throw new NettingError(res.status, "bad_response", "Netting's answer did not match the contract.");
     return p.data;

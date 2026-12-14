@@ -13,13 +13,13 @@ import { useTheme } from "./shell/useTheme";
 import "./design/tokens.css";
 import "./app.css";
 
-/** The outbox's pending count, kept current (H2). */
-function useOutboxPending() {
-  const [pending, setPending] = useState(0);
+/** The outbox's pending and rejected counts, kept current (H2). */
+function useOutboxCounts() {
+  const [counts, setCounts] = useState({ pending: 0, rejected: 0 });
   useEffect(() => {
     const outbox = getClient().outbox;
     let live = true;
-    const update = () => live && setPending(outbox.pendingCount);
+    const update = () => live && setCounts({ pending: outbox.pendingCount, rejected: outbox.rejectedCount });
     const off = outbox.onChange(update);
     outbox.ready.then(update, () => undefined);
     return () => {
@@ -27,7 +27,7 @@ function useOutboxPending() {
       off();
     };
   }, []);
-  return pending;
+  return counts;
 }
 
 function useRoute() {
@@ -51,9 +51,9 @@ export default function App() {
   const [route, navigate] = useRoute();
   const theme = useTheme();
   const connection: Connection = "unknown";
-  const pending = useOutboxPending();
+  const outbox = useOutboxCounts();
 
-  useHoardHook({ version, route: routePath(route), tab: route.tab, theme, connection, outbox: { pending } });
+  useHoardHook({ version, route: routePath(route), tab: route.tab, theme, connection, outbox });
 
   const goTab = useCallback((tab: Tab) => navigate({ tab, settings: false }), [navigate]);
   const openSettings = () => navigate({ tab: route.tab, settings: true }, true);

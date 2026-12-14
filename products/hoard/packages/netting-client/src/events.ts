@@ -1,10 +1,13 @@
 // Server-sent events over fetch (native EventSource cannot send Authorization, and the token must not go in a URL).
 // Resumes with Last-Event-ID (a header), drops ids it already delivered, and reconnects with the same backoff as
-// requests (attempt resets after an open). 401/403 close the stream for good (401 also fires `revoked`).
+// requests (attempt resets after an open). 401/403 close the stream for good (401 also fires `revoked`); network
+// errors, 5xx, 408, 425 and 429 reconnect (429/503 honour Retry-After); any other 4xx closes it. Each subscription
+// keeps its own last id, so two screens listening at once both get every event. The `retry:` field is ignored: the
+// client owns the backoff.
 import { SseEvent } from "@hoard/netting-api";
 import { backoffDelay } from "./backoff";
 import type { Core } from "./core";
-import { RETRY_STATUS } from "./errors";
+import { RETRY_STATUS, retryAfterMs } from "./errors";
 
 export type StreamState = "connecting" | "open" | "retrying" | "closed";
 export type SubscribeOptions = { onState?(s: StreamState): void };
@@ -16,19 +19,25 @@ export type Events = {
 
 type Frame = { id: string | null; event: string; data: string };
 
-/** Incremental `text/event-stream` parser: feed text, get complete frames (blank-line terminated). */
+/** Incremental `text/event-stream` parser: feed text, get complete frames (blank-line terminated). Call with
+ *  `final = true` at the end of the stream so a trailing lone CR still ends its line. A leading BOM is dropped. */
 export function createSseParser() {
   let buf = "";
+  let first = true;
   let cur: Frame = { id: null, event: "message", data: "" };
   let hasData = false;
-  return (chunk: string): Frame[] => {
+  return (chunk: string, final = false): Frame[] => {
     buf += chunk;
+    if (first && buf.length > 0) {
+      if (buf.charCodeAt(0) === 0xfeff) buf = buf.slice(1);
+      first = false;
+    }
     const out: Frame[] = [];
     let nl: number;
     while ((nl = buf.search(/\r\n|\r|\n/)) >= 0) {
       const line = buf.slice(0, nl);
       const sep = buf[nl] === "\r" && buf[nl + 1] === "\n" ? 2 : 1;
-      if (buf[nl] === "\r" && nl + 1 === buf.length) break; // wait: maybe a \r\n split across chunks
+      if (buf[nl] === "\r" && nl + 1 === buf.length && !final) break; // wait: maybe a \r\n split across chunks
       buf = buf.slice(nl + sep);
       if (line === "") {
         if (hasData || cur.id !== null) out.push(cur);
@@ -52,11 +61,17 @@ export function createSseParser() {
   };
 }
 
+const NUMERIC = /^\d+$/;
+/** Ids are decimal strings (contract); a non-numeric id is never treated as a duplicate. */
+const isNewer = (id: string, last: string | null) =>
+  last === null || !NUMERIC.test(id) || !NUMERIC.test(last) || (id.length === last.length ? id > last : id.length > last.length);
+
 export function createEvents(core: Core): Events {
-  let lastId: string | null = null;
-  const newer = (id: string) => lastId === null || Number(id) > Number(lastId);
+  let latest: string | null = null;
 
   function subscribe(onEvent: (e: SseEvent) => void, opts: SubscribeOptions = {}) {
+    let lastId: string | null = null;
+    const newer = (id: string) => isNewer(id, lastId);
     const ctl = new AbortController();
     let stopped = false;
     let state: StreamState | null = null;
@@ -95,6 +110,7 @@ export function createEvents(core: Core): Events {
           setState("closed");
           return;
         }
+        let wait: number | null = null;
         if (res && res.ok && res.body) {
           setState("open");
           attempt = 0;
@@ -106,10 +122,12 @@ export function createEvents(core: Core): Events {
           setState("closed");
           return;
         } else {
+          if (res) wait = retryAfterMs(res);
           await res?.body?.cancel().catch(() => undefined);
         }
         setState("retrying");
-        await core.clock.sleep(backoffDelay(attempt++, core.random));
+        const delay = backoffDelay(attempt++, core.random);
+        await core.clock.sleep(wait === null ? delay : Math.max(delay, wait));
       }
     };
 
@@ -120,8 +138,8 @@ export function createEvents(core: Core): Events {
       try {
         for (;;) {
           const { value, done } = await reader.read();
-          if (done || stopped) break;
-          for (const f of parse(decoder.decode(value, { stream: true }))) {
+          if (stopped) break;
+          for (const f of done ? parse(decoder.decode(), true) : parse(decoder.decode(value, { stream: true }))) {
             if (f.id === null || !newer(f.id)) continue;
             let data: unknown;
             try {
@@ -132,8 +150,10 @@ export function createEvents(core: Core): Events {
             const ev = SseEvent.safeParse({ id: f.id, type: f.event, data });
             if (!ev.success) continue; // unknown or malformed event: skipped, not fatal
             lastId = f.id;
+            latest = f.id;
             if (!stopped) onEvent(ev.data);
           }
+          if (done) break;
         }
       } catch {
         // dropped stream: the caller reconnects
@@ -154,7 +174,7 @@ export function createEvents(core: Core): Events {
   return {
     subscribe,
     get lastEventId() {
-      return lastId;
+      return latest;
     },
   };
 }
