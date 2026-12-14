@@ -28,6 +28,11 @@ export function registerDav(app: FastifyInstance, deps: DavDeps) {
       deps.authenticate(req); // throws 401
       if (!deps.radicaleUrl) throw new HttpError(501, "not_implemented", "No calendar server is configured");
       const rest = req.url.replace(/^\/dav\/?/, "");
+      // r2 N2: no dot segments (raw or percent-encoded), so the target stays below radicaleUrl's path.
+      const path = rest.split("?")[0];
+      let segs: string[];
+      try { segs = path.split("/").map((x) => decodeURIComponent(x)); } catch { throw new HttpError(400, "bad_request", "Malformed path"); }
+      if (segs.some((x) => x === ".." || x === "." || x.includes("/") || x.includes("\\"))) throw new HttpError(400, "bad_request", "Dot segments are not allowed");
       const target = deps.radicaleUrl.replace(/\/+$/, "") + "/" + rest;
       const headers: Record<string, string> = {};
       for (const h of FORWARD_REQ) {

@@ -14,6 +14,11 @@ import { detectConflicts } from "../../../../burst/app/src/model/conflicts";
 export const RUN_RETENTION_MS = 90 * 86_400_000;
 export const LOG_RETENTION_MS = 30 * 86_400_000;
 const MAINTENANCE_MS = 3_600_000;
+/** NT12 r2 B1 (A): GET /occurrences window and size caps. */
+export const MAX_RANGE_MS = 62 * 86_400_000;
+export const MAX_OCCURRENCES = 5000;
+/** NT12 r2 N3 (A): at most this many log lines per call. */
+export const MAX_TAIL = 2000;
 
 const STATUSES = ["planned", "queued", "running", "succeeded", "failed", "cancelled", "skipped", "missed", "parked"] as const;
 const TYPES = ["started", "queued", "status", "log", "heartbeat", "output", "ended"] as const;
@@ -51,11 +56,14 @@ export function migrateSchedules(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS schedules (id TEXT PRIMARY KEY, ord INTEGER NOT NULL, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS runs (
       id TEXT PRIMARY KEY, body TEXT NOT NULL, start_ms INTEGER, end_ms INTEGER, status TEXT NOT NULL,
-      agent_id TEXT NOT NULL, device_id TEXT NOT NULL, updated_ms INTEGER NOT NULL);
+      agent_id TEXT NOT NULL, device_id TEXT NOT NULL, updated_ms INTEGER NOT NULL, owner_user_id TEXT);
     CREATE TABLE IF NOT EXISTS run_events (
       run_id TEXT NOT NULL, seq INTEGER NOT NULL, ts TEXT NOT NULL, ts_ms INTEGER NOT NULL, type TEXT NOT NULL,
       payload TEXT NOT NULL, pruned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (run_id, seq));
   `);
+  // r2 N5: runs made before the owner column existed.
+  const cols = db.prepare("PRAGMA table_info(runs)").all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === "owner_user_id")) db.exec("ALTER TABLE runs ADD COLUMN owner_user_id TEXT");
 }
 
 const isoMs = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
@@ -169,7 +177,10 @@ export function createSchedules(deps: SchedulesDeps) {
     if (e.type === "status" && payload.status === undefined) throw badRequest("A status event needs payload.status");
     const d = db();
     if (d.prepare("SELECT 1 FROM run_events WHERE run_id = ? AND seq = ?").get(e.runId, e.seq)) return { applied: false, created: false };
-    const exists = !!d.prepare("SELECT 1 FROM runs WHERE id = ?").get(e.runId);
+    const row = d.prepare("SELECT owner_user_id FROM runs WHERE id = ?").get(e.runId) as { owner_user_id: string | null } | undefined;
+    // r2 N5 (A): only the user whose device started a run may append to it; to anyone else it does not exist.
+    if (row && row.owner_user_id && row.owner_user_id !== auth.user.id) throw runNotFound();
+    const exists = !!row;
     if (!exists) {
       if (!CREATING.has(e.type)) throw runNotFound();
       const agents = list("run_agents");
@@ -196,10 +207,10 @@ export function createSchedules(deps: SchedulesDeps) {
       const rows = d.prepare("SELECT run_id, seq, ts, type, payload FROM run_events WHERE run_id = ? ORDER BY seq").all(e.runId) as unknown as EventRow[];
       run = build(e.runId, rows);
       const start = run.startedAt ?? run.plannedStart;
-      d.prepare(`INSERT INTO runs (id, body, start_ms, end_ms, status, agent_id, device_id, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      d.prepare(`INSERT INTO runs (id, body, start_ms, end_ms, status, agent_id, device_id, updated_ms, owner_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET body = excluded.body, start_ms = excluded.start_ms, end_ms = excluded.end_ms, status = excluded.status,
         agent_id = excluded.agent_id, device_id = excluded.device_id, updated_ms = excluded.updated_ms`)
-        .run(e.runId, JSON.stringify(run), start ? Date.parse(start) : null, run.endedAt ? Date.parse(run.endedAt) : null, run.status, run.agentId, run.deviceId, now);
+        .run(e.runId, JSON.stringify(run), start ? Date.parse(start) : null, run.endedAt ? Date.parse(run.endedAt) : null, run.status, run.agentId, run.deviceId, now, auth.user.id);
       d.exec("COMMIT");
     } catch (err) {
       d.exec("ROLLBACK");
@@ -248,11 +259,18 @@ export function createSchedules(deps: SchedulesDeps) {
       need(req);
       const q = req.query;
       if (q.from === undefined || q.to === undefined) throw badRequest("from and to are required");
-      parseDate(q.from, "from"); parseDate(q.to, "to");
-      const scheds = list("schedules").filter((s) => !s.paused && s.type !== "manual");
-      let occ = expandOccurrences(scheds as any, { from: q.from, to: q.to });
-      if (q.agent) occ = occ.filter((o) => o.agentId === q.agent);
-      if (q.device) occ = occ.filter((o) => o.deviceId === q.device);
+      const from = parseDate(q.from, "from")!, to = parseDate(q.to, "to")!;
+      if (to - from > MAX_RANGE_MS) throw new HttpError(400, "range_too_large", "from..to may span at most 62 days");
+      const scheds = list("schedules").filter((s) => !s.paused && s.type !== "manual" && (!q.agent || s.agentId === q.agent) && (!q.device || s.deviceId === q.device));
+      const occ: Array<{ plannedStart: string; scheduleId: string }> = [];
+      for (const s of scheds) {
+        let one;
+        // r2 N1: a malformed seeded rule is skipped, never a 500 (A).
+        try { one = expandOccurrences([s] as any, { from: q.from, to: q.to }); } catch { continue; }
+        occ.push(...one);
+        if (occ.length > MAX_OCCURRENCES) throw new HttpError(400, "too_many", "More than 5000 occurrences in range; narrow from..to");
+      }
+      occ.sort((a, b) => Date.parse(a.plannedStart) - Date.parse(b.plannedStart) || a.scheduleId.localeCompare(b.scheduleId));
       return { items: occ, nextCursor: null };
     });
     app.get<{ Querystring: Record<string, string | undefined> }>("/api/v1/runs", async (req) => {
@@ -281,9 +299,9 @@ export function createSchedules(deps: SchedulesDeps) {
       const tail = req.query.tail;
       if (tail !== undefined && !/^[1-9]\d{0,6}$/.test(tail)) throw badRequest("tail must be a positive integer");
       if (!getRun(req.params.id)) throw runNotFound();
-      const rows = db().prepare("SELECT payload FROM run_events WHERE run_id = ? AND type = 'log' AND pruned = 0 ORDER BY seq").all(req.params.id) as Array<{ payload: string }>;
-      let lines = rows.map((r) => JSON.parse(r.payload).line).filter((l): l is string => typeof l === "string");
-      if (tail !== undefined) lines = lines.slice(-Number(tail));
+      const n = Math.min(tail === undefined ? MAX_TAIL : Number(tail), MAX_TAIL);
+      const rows = db().prepare("SELECT payload FROM run_events WHERE run_id = ? AND type = 'log' AND pruned = 0 ORDER BY seq DESC LIMIT ?").all(req.params.id, n) as Array<{ payload: string }>;
+      const lines = rows.reverse().map((r) => JSON.parse(r.payload).line).filter((l): l is string => typeof l === "string");
       return reply.type("text/plain; charset=utf-8").send(lines.map((l) => l + "\n").join(""));
     });
     app.post("/api/v1/run-events", async (req, reply) => {

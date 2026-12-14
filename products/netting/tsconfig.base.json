@@ -10,7 +10,6 @@
     "noEmit": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
-    "types": ["node"],
-    "paths": { "zod": ["./core/node_modules/zod"] }
+    "types": ["node"]
   }
 }

@@ -11,3 +11,8 @@
 ## Result
 - 73 of 74 NT12 tests pass. One wrong test left as is: ISSUES 31 (DST expectation for 00:30 local on the change day).
 - Assumptions: ISSUES 32.
+
+## r2 (review r1 CHANGES: B1, N1-N5)
+- B1: `/occurrences` returns 400 `range_too_large` when the range is over 62 days and 400 `too_many` above 5000 items. Missing `from`/`to` is 400. Schedules are filtered by agent/device before expansion and expanded one at a time, so the call stops as soon as the cap is passed. The never-matching cron test passes well under 500 ms.
+- N1: a malformed rule is skipped. N2: raw or percent-encoded dot segments in `/dav/` are 400 before Radicale is contacted. N3: `tail` is capped at 2000 and read with `ORDER BY seq DESC LIMIT`. N5: runs have an owner user, and other users get 404. N4: the `zod` path moved to the core and install tsconfigs.
+- Tests: 83 of 84 NT12 tests pass, 1103 overall. The N2 traversal test is wrong: `fetch` normalizes the paths before sending. See ISSUES 33; assumptions are in ISSUES 34.
