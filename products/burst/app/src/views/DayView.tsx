@@ -4,9 +4,10 @@
 // A block that crosses in from the day before is continued from 00:00 (not counted as this day's block).
 import { useEffect, useRef } from "react";
 import { laneIds } from "../data/blocks";
-import { dayLabel, localOf } from "../data/time";
+import { dayLabel, localOf, mondayOf } from "../data/time";
 import { HOUR_PX, covers, dayBlocks, type ShellState, type Store } from "../shell/store";
 import { DayColumn, HourRows, lanesFor } from "./columns";
+import { useWeekEvents } from "../events/EventsLayer";
 
 export function DayView({ s, store }: { s: ShellState; store: Store }) {
   const blocks = dayBlocks(s);
@@ -15,6 +16,7 @@ export function DayView({ s, store }: { s: ShellState; store: Store }) {
   const now = localOf(Date.parse(s.now));
   const body = useRef<HTMLDivElement>(null);
   const select = (id: string) => store.set({ selectedRunId: id });
+  const events = useWeekEvents(mondayOf(s.date)); // B10: personal events layer
   const ids = s.lanes === "off" ? [] : laneIds(blocks, s.lanes);
   const lanes = s.lanes === "off" ? null : lanesFor(blocks, s.lanes, ids);
   const laneName = (id: string) => (s.lanes === "agent" ? agents.get(id)?.name : devices.get(id)?.name) ?? id;
@@ -48,7 +50,7 @@ export function DayView({ s, store }: { s: ShellState; store: Store }) {
           <HourRows />
           <div className="week-cols">
             <DayColumn date={s.date} blocks={blocks} lanes={lanes} agents={agents} selectedId={s.selectedRunId} onSelect={select}
-              nowMinute={s.date === now.date ? now.minute : null} laneName={laneName} />
+              nowMinute={s.date === now.date ? now.minute : null} laneName={laneName} events={events.get(s.date)} />
           </div>
         </div>
         {s.data.status === "error" ? <p className="view-note" role="status">Not connected: {s.data.error}</p> : null}

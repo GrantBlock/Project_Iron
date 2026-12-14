@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { INTEGRATION_SCHEMAS, RunEventSchema, RunStatusSchema, expandOccurrences } from "../src/model/index.ts";
 import type { IntegrationPath, Run, RunEvent } from "../src/model/index.ts";
 import { fixture, FIXTURE_NOW } from "./fixture.ts";
+import { handleDav } from "./dav.ts";
 import { createLiveHub, type LiveHub } from "./live.ts";
 
 export const FAKE_TOKEN = "test-token";
@@ -167,8 +168,8 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse, live:
   // so a web page in the user's browser cannot reset or drive the local fake (review r1).
   if (!path.startsWith("/__test")) {
     res.setHeader("access-control-allow-origin", "*");
-    res.setHeader("access-control-allow-headers", "authorization, content-type");
-    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-allow-headers", "authorization, content-type, depth");
+    res.setHeader("access-control-allow-methods", "GET, POST, REPORT, OPTIONS"); // REPORT, depth: B10 CalDAV
     // B08 part 2: the fake clock at answer time, so the app can start the live channel with `since` = its load time.
     res.setHeader("access-control-expose-headers", "x-netting-now");
     res.setHeader("x-netting-now", s.now);
@@ -201,6 +202,7 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse, live:
   }
   if (path === "/__test/calls" && method === "GET") return send(res, 200, s.calls.map(({ path: p, body }) => ({ path: p, body })));
 
+  if (handleDav(req, res, path, FAKE_TOKEN)) return; // B10: read-only CalDAV fixture
   if (!path.startsWith("/api/") && path !== "/api") return send(res, 404, { error: "not found" });
   if (req.headers.authorization !== `Bearer ${FAKE_TOKEN}`) return send(res, 401, { error: "unauthorized" });
 

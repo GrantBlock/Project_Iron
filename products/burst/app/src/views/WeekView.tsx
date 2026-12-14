@@ -8,6 +8,7 @@ import { laneIds } from "../data/blocks";
 import { dateWords, localOf, weekDates } from "../data/time";
 import { HOUR_PX, covers, weekBlocks, type ShellState, type Store } from "../shell/store";
 import { DayColumn, HourRows, lanesFor } from "./columns";
+import { useWeekEvents } from "../events/EventsLayer";
 
 export function WeekView({ s, store }: { s: ShellState; store: Store }) {
   const dates = weekDates(s.week);
@@ -18,6 +19,7 @@ export function WeekView({ s, store }: { s: ShellState; store: Store }) {
   const select = (id: string) => store.set({ selectedRunId: id });
   const lanes = s.lanes === "off" ? null : lanesFor(blocks, s.lanes, laneIds(blocks, s.lanes));
   const laneName = (id: string) => (s.lanes === "agent" ? agents.get(id)?.name : s.data.devices.find((d) => d.id === id)?.name) ?? id;
+  const events = useWeekEvents(s.week); // B10: personal events layer
 
   // Open scrolled to an hour before the earliest block of the week (or 6 AM), once per week shown.
   const scrolledFor = useRef<string | null>(null);
@@ -48,7 +50,7 @@ export function WeekView({ s, store }: { s: ShellState; store: Store }) {
           <div className="week-cols">
             {dates.map((d) => (
               <DayColumn key={d} date={d} blocks={blocks} lanes={lanes} agents={agents} selectedId={s.selectedRunId} onSelect={select}
-                nowMinute={d === now.date ? now.minute : null} laneName={laneName} />
+                nowMinute={d === now.date ? now.minute : null} laneName={laneName} events={events.get(d)} />
             ))}
           </div>
         </div>

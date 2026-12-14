@@ -9,6 +9,7 @@ import { localOf, mondayOf } from "../data/time";
 import { thisDevice, type Lanes, type Scope, type ShellState, type Store } from "../shell/store";
 import { KINDS, setHidden, type Filters } from "./filters";
 import { MiniMonth } from "./MiniMonth";
+import { CalendarToggles } from "../events/CalendarToggles";
 
 const STATUSES = RunStatusSchema.options;
 const STATUS_WORD: Record<string, string> = {
@@ -123,6 +124,10 @@ export function Sidebar({ s, store }: { s: ShellState; store: Store }) {
         {STATUSES.map((st) => (
           <Check key={st} testId="filter-status" attrs={{ "data-status": st }} label={STATUS_WORD[st] ?? st} checked={!f.hiddenStatuses.includes(st)} onChange={(c) => setFilters({ hiddenStatuses: setHidden(store.get().filters.hiddenStatuses, st, !c) })} />
         ))}
+      </Group>
+
+      <Group title="Calendars">
+        <CalendarToggles />
       </Group>
 
       <div className="sb-conflicts" data-testid="filter-conflicts">
