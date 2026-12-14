@@ -10,10 +10,11 @@ import { backoffDelay } from "./backoff";
 import type { Core } from "./core";
 import { isAuthError, NettingError, RETRY_STATUS } from "./errors";
 import type { Storage } from "./storage";
-import { forgetUpload, runUpload } from "./upload";
+import { forgetUpload, runUpload, type UploadInput } from "./upload";
 
 export type OutboxKind = "note" | "upload" | "md-save" | "clip" | "rename";
-export type NotePayload = { sessionId: string; body: string; uploadIds?: string[] };
+/** H6: `photos` are uploaded first (keys `<item key>:p<n>`, resumable), then the note is posted with their ids. */
+export type NotePayload = { sessionId: string; body: string; uploadIds?: string[]; photos?: UploadInput[] };
 export type ClipPayload = { type: "text"; body: string };
 export type MdSavePayload = { fileId: string; body: string; etag: string };
 /** PATCH /me { name } (Draft, ISSUES 14). */
@@ -33,6 +34,8 @@ export type OutboxItem = {
   rejected?: { status: number; code: string; conflict: boolean };
 };
 export type FlushResult = { sent: number; remaining: number; blocked: null | "network" | "auth" };
+/** H6: how an item ended: sent (with the server's parsed answer, e.g. the FragItem of a note) or rejected for good. */
+export type Settled = { item: OutboxItem; ok: true; result: unknown } | { item: OutboxItem; ok: false; rejected: NonNullable<OutboxItem["rejected"]> };
 
 const PREFIX = "outbox/";
 const pad = (n: number) => String(n).padStart(12, "0");
@@ -45,6 +48,7 @@ export class Outbox {
   private count = 0;
   private rejectedN = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly settledListeners = new Set<(s: Settled) => void>();
   private inFlight: Promise<FlushResult> | null = null;
   private sending: string | null = null;
   // replay loop
@@ -73,6 +77,22 @@ export class Outbox {
   onChange(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** H6: called once per item when the server confirmed it (2xx) or refused it for good. */
+  onSettled(fn: (s: Settled) => void): () => void {
+    this.settledListeners.add(fn);
+    return () => this.settledListeners.delete(fn);
+  }
+
+  private settle(s: Settled) {
+    for (const fn of [...this.settledListeners]) {
+      try {
+        fn(s);
+      } catch {
+        // ignore listener errors
+      }
+    }
   }
 
   private setCount(n: number, rejected = this.rejectedN) {
@@ -134,7 +154,7 @@ export class Outbox {
     for (const row of await this.load()) {
       if (row.item.id !== id || row.item.state !== "rejected") continue;
       await this.storage.delete(row.key);
-      if (row.item.kind === "upload") await forgetUpload(this.storage, row.item.idempotencyKey);
+      await forgetUploads(this.storage, row.item);
       await this.load();
       return true;
     }
@@ -162,8 +182,9 @@ export class Outbox {
       // Another client may have sent and removed it meanwhile.
       if ((await this.storage.get(row.key)) === undefined) continue;
       this.sending = row.item.id;
+      let result: unknown;
       try {
-        await this.send(row.item);
+        result = await this.send(row.item);
       } catch (e) {
         this.sending = null;
         if (isAuthError(e)) return { sent, remaining: await remaining(), blocked: "auth" };
@@ -173,6 +194,7 @@ export class Outbox {
           const rejected = { status: err.status, code: String(err.code), conflict: err.status === 412 };
           await this.storage.set(row.key, { seq: row.seq, item: { ...item, state: "rejected", rejected } });
           await this.load();
+          this.settle({ item: { ...item, state: "rejected", rejected }, ok: false, rejected });
           continue;
         }
         await this.storage.set(row.key, { seq: row.seq, item });
@@ -180,42 +202,45 @@ export class Outbox {
       }
       this.sending = null;
       await this.storage.delete(row.key);
-      if (row.item.kind === "upload") await forgetUpload(this.storage, row.item.idempotencyKey);
+      await forgetUploads(this.storage, row.item);
       sent++;
       this.setCount(Math.max(0, this.count - 1));
+      this.settle({ item: { ...row.item }, ok: true, result });
     }
     return { sent, remaining: await remaining(), blocked: null };
   }
 
-  private async send(item: OutboxItem): Promise<void> {
+  private async send(item: OutboxItem): Promise<unknown> {
     const key = item.idempotencyKey;
     const core = this.core;
     switch (item.kind) {
       case "note": {
         const p = item.payload as NotePayload;
-        await core.request({
+        const uploaded: string[] = [];
+        for (const [i, photo] of (p.photos ?? []).entries()) {
+          const done = await runUpload({ core, storage: this.storage }, photo, { key: photoKey(key, i), retries: 0 });
+          uploaded.push(done.uploadId);
+        }
+        return core.request({
           method: "POST",
           path: `/frag/sessions/${encodeURIComponent(p.sessionId)}/notes`,
-          body: { body: p.body, uploadIds: p.uploadIds ?? [] },
+          body: { body: p.body, uploadIds: [...(p.uploadIds ?? []), ...uploaded] },
           idempotencyKey: key,
           retries: 0,
           schema: FragItem,
         });
-        return;
       }
       case "clip": {
         const p = item.payload as ClipPayload;
-        await core.request({ method: "POST", path: "/jolt/clips", body: { type: p.type, body: p.body }, idempotencyKey: key, retries: 0, schema: Clip });
-        return;
+        return core.request({ method: "POST", path: "/jolt/clips", body: { type: p.type, body: p.body }, idempotencyKey: key, retries: 0, schema: Clip });
       }
       case "rename": {
         const p = item.payload as RenamePayload;
-        await core.request({ method: "PATCH", path: "/me", body: { name: p.name }, idempotencyKey: key, retries: 0, schema: Device });
-        return;
+        return core.request({ method: "PATCH", path: "/me", body: { name: p.name }, idempotencyKey: key, retries: 0, schema: Device });
       }
       case "md-save": {
         const p = item.payload as MdSavePayload;
-        await core.request({
+        return core.request({
           method: "PUT",
           path: `/jolt/files/${encodeURIComponent(p.fileId)}`,
           body: p.body,
@@ -224,13 +249,12 @@ export class Outbox {
           retries: 0,
           schema: FileSaved,
         });
-        return;
       }
       case "upload": {
         const p = item.payload as UploadPayload;
         const done = await runUpload({ core, storage: this.storage }, { name: p.name, mime: p.mime, data: p.data }, { key, retries: 0 });
         if (p.folder !== undefined) {
-          await core.request({
+          return core.request({
             method: "POST",
             path: "/jolt/files",
             body: { folder: p.folder, name: p.name, uploadId: done.uploadId },
@@ -239,7 +263,7 @@ export class Outbox {
             schema: FileEntry,
           });
         }
-        return;
+        return done;
       }
     }
   }
@@ -309,6 +333,18 @@ export class Outbox {
       if (this.loopRun === run) this.loopRun = null;
     });
     this.loopRun = run;
+  }
+}
+
+/** The upload key of a note's n-th photo (H6). */
+const photoKey = (key: string, i: number) => `${key}:p${i}`;
+
+/** Drop the saved upload progress of an item that is done or discarded. */
+async function forgetUploads(storage: Storage, item: OutboxItem) {
+  if (item.kind === "upload") await forgetUpload(storage, item.idempotencyKey);
+  if (item.kind === "note") {
+    const n = (item.payload as NotePayload).photos?.length ?? 0;
+    for (let i = 0; i < n; i++) await forgetUpload(storage, photoKey(item.idempotencyKey, i));
   }
 }
 

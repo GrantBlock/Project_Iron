@@ -60,6 +60,12 @@ Cloud: lint, build, 236 Vitest, 153 e2e (1 skipped by design) pass against the f
 - [ ] A frame-refusing app (X-Frame-Options DENY) shows the refused card and Open in browser opens it in the phone browser
 - [ ] Stop the dev server: the port's dot turns red in Hoard
 
+### H6 (retest, Lydia)
+Cloud: lint, build, 296 Vitest, 160 e2e (H6, H4, shell, allowlist; none skipped) pass against the fake server. Phone checks for Grant:
+- [ ] A Frag note with an iPhone (HEIC) photo and an Android (JPEG) photo shows in that session on a PC, labelled "from [phone name]", within 5 s
+- [ ] Ask in a session gets an answer that streams in on the phone
+- [ ] Airplane mode: Ask is hidden and Note stays; write a note (it shows pending), reconnect; it is sent once and appears once on a PC
+
 ### H9 (retest, Lydia)
 Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 skipped) against the fake server. Phone checks for Grant:
 - [ ] Send a clip from the phone (Jolt, Clipboard, Send a clip), then paste it on a PC: the text arrives once and Recent on the phone shows it tagged "this phone"

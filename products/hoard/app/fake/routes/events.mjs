@@ -7,7 +7,9 @@ const frame = (e) => `id: ${e.id}\nevent: ${e.type}\ndata: ${JSON.stringify(e.da
 /** Append an event to the log and send it to every open stream. Returns its id. */
 export function appendEvent(state, type, data) {
   const rt = state.rt;
-  const e = { id: String(rt.events.length + 1), type, data };
+  // Ids keep counting even when the log was forgotten (/__fake/events/forget, H6 r1).
+  rt.eventSeq = (rt.eventSeq ?? 0) + 1;
+  const e = { id: String(rt.eventSeq), type, data };
   rt.events.push(e);
   for (const res of rt.streams) res.write(frame(e));
   return e.id;
