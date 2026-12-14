@@ -53,3 +53,9 @@ Cloud: lint, build, 251 Vitest, 209 e2e (1 skipped by design) pass against the f
 - [ ] Clipboard: copy a clip from a PC and paste it in a phone app; a masked clip shows only "Masked clip"
 - [ ] Share out a file and a photo from the preview to another phone app
 
+### H7 (retest, Lydia)
+Cloud: lint, build, 236 Vitest, 153 e2e (1 skipped by design) pass against the fake server; 2 failures are the known `h3r1-coder` hardcoded port 4318 (fixed on H5). Phone checks for Grant:
+- [ ] A dev server on a PC marked "Show on phones" in Shatter shows in Hoard Ports within 5 s and opens full screen in Hoard, and the same URL loads in Shatter
+- [ ] Live reload works on the phone (edit a file on the PC; the page in Hoard reloads, including over its WebSocket)
+- [ ] A frame-refusing app (X-Frame-Options DENY) shows the refused card and Open in browser opens it in the phone browser
+- [ ] Stop the dev server: the port's dot turns red in Hoard
