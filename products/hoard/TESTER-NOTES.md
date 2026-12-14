@@ -85,3 +85,9 @@ Cloud: lint, build, 293 Vitest, 15 H13 e2e plus 78 shell/home/allowlist e2e pass
 - [ ] iPad: the same, using the full screen; Back returns to Home
 - [ ] Before the build is on Netting: the card shows "Distill isn't installed on Netting yet"
 - [ ] Decide (ISSUES 40): accept same-origin Distill, or give it its own origin. Note: `allow=""` will block the microphone for Distill audio until revisited
+
+### H11 (retest, Lydia)
+Cloud: lint, build, 333 Vitest, full e2e (521 passed, 1 skipped) pass against the fake server with a fake MediaRecorder. Stretch and Draft (not yet approved by Grant). Phone checks for Grant:
+- [ ] iPhone and Android: Frag, Note mode, record an audio note (allow the microphone); it sends, and the transcript appears under the audio once Netting core's Parakeet runs
+- [ ] Airplane mode: record an audio note; it shows pending with "Transcription needs Netting"; reconnect and it uploads once and is transcribed
+- [ ] Decide a maximum clip length or size (none exists yet), and note that the Recording indicator keeps counting if you revoke microphone permission mid-recording
