@@ -14,7 +14,7 @@
 | NT10 Agent (Windows, Linux) | Not started | Must |
 | NT11 Remote: VNC on request, websockify, ports | Not started | Stretch |
 | NT12 Schedule store (Burst) | Not started | Stretch |
-| NT13 Desktop app: shell, taskbar, tab bar, hub D1–D8 | Not started | Must |
+| NT13 Desktop app: shell, taskbar, tab bar, hub D1–D8 | Done 2026-12-14 | Done (12:02Z): Vitest 26 app tests (608 total after merge), `vite build` green; one-window React shell: upper tab bar of the active app, lower taskbar Netting, Shatter, Collide, Frag, Jolt, Distill, Burst (no Hoard) with arrow/Home/End keys, hub tabs Devices, Services, Storage, AI, Remote, Users, This PC from the injected `@netting/client`, unreachable banner with Retry and AI hidden (D6), 401 → pairing; `window.__netting` absent from the production bundle; review 1 round PASS. Follow-ups (ISSUES 13, 14): D2 launcher, D5 first-run, D7 conflict window absent; D4 basic; D8 and Remote placeholders; PC name in the tray. |
 | NT14 Install: host `.deb`, Agent installers, guide | Not started | Must |
 | NT15 Security suite | Not started | Must |
 | NT16 Handoff for 1a | Not started | Must, last of 1a |

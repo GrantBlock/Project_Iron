@@ -68,4 +68,18 @@ Tests: `core/test/ai/{actions-config,run}.test.ts`; `helpers.ts` there holds `Fa
 - **Queue:** at most 2 in flight per user; later requests wait (no error) and start when one ends; other users are not delayed.
 - **Logging:** each request records `{ id, userId, deviceId, app, action, service, startedAt, endedAt, tokensIn?, tokensOut?, status: "ok"|"error" }` to `aiLog` and to `GET /__netting/ai-requests` (test hook only, 404 otherwise, returns array or `{ items }`). Prompt text, response text and keys never appear in the log, that route, error bodies or any `dataDir` file bytes.
 - **Not tested here:** real Claude/OpenAI/local HTTP clients, cancel via `signal` (A), the hub AI tab, Agent route and offline CLI fallback (NA8 second half, later tickets).
+## NT13 (Lydia, tests first; Hrongar implements, never edits these tests)
+
+Tests: `app/test/desktop-app.test.tsx` (Vitest + @testing-library/react, jsdom); `app/test/fake-client.ts` is the injected fake. App-only: `products/netting/app/**`. Add `@testing-library/react` usage as already in `package.json`; no new dependency. Roles and test ids only, no styling; fixtures synthetic (`[pc-1]`, `node-42`, `member-1`).
+
+- **Injection (A):** `<App client={client} />`, default export of `app/src/App.tsx`. The app uses only `client.request({ method?, path })` (paths without `/api/v1`), `client.revoked` (`{ value, subscribe }`) and may use `client.events`. No global `fetch`. Errors are keyed on `error.status` (0 = network, 401 = revoked), not class.
+- **Lists (A):** `GET /nodes`, `/admin/services`, `/users` return `{ items: [...] }` (`Page`). `GET /quota` returns `{ used, limit }` bytes. `GET /me` returns a `User` with `aiService`. Service items: `{ id, name, state: "ok" | "degraded" | "down", detail }`. Sizes shown in decimal units (`1.5 GB`, `10 GB`).
+- **Taskbar:** `netting-taskbar` has `role="toolbar"`; one `button` per app, ids `taskbar-app-netting|shatter|collide|frag|jolt|distill|burst`, text exactly the app name, in that order, no Hoard. Active has `aria-current="true"` (only one); Netting is active at start. ArrowRight/ArrowLeft move focus (wrapping), Home/End first/last, Enter activates.
+- **Tab bar:** `tab-bar` holds `role="tab"` elements with `aria-selected`. Netting: Devices, Services, Storage, AI, Remote, Users, This PC (A: the D3 tabs plus D8; D4 is an "Add device" button in Devices, D1/D2/D5-D7 are not tabs), Devices selected first. Every other app: one tab "Not built here yet" (A).
+- **Devices:** `device-<id>` row (name inside), `device-status-<id>` text "Online" or "Offline" (text, not colour only).
+- **Services:** `service-<id>`, `data-severity` `green|amber|red` and the state word as text (`ok`, `degraded`, `down`); degraded mirror is `red`.
+- **Users:** `user-<id>` with name, role, quota (`5 GB`). **AI:** `ai-service-kind`, `ai-model`, `ai-data-destination` (claude/openai: text includes "leaves your network"; local: "stays on your network" (A)), `ai-test-button`; any other AI action carries `ai-action`. **Storage:** `storage-quota` shows used and limit.
+- **Unreachable:** a network failure (`status` 0) on load shows `unreachable-banner` with the text "Netting core is unreachable" and a button "Retry"; Retry refetches and the banner clears on success; `ai-test-button` and `ai-action` are not rendered while unreachable; no pairing screen.
+- **Revoked:** 401 (or `client.revoked` firing) replaces the shell with `pairing-screen` (textbox named "Pairing code"); no taskbar, no banner.
+- **Hook (A):** `window.__netting` is an object when `import.meta.env.MODE !== "production"`, evaluated when `App` mounts; absent in production.
 
