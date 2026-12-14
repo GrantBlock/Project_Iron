@@ -443,6 +443,17 @@ export class Workspace {
     }
   }
 
+  /**
+   * T7: a note the app has just created (Quick open's Create note): its tab opens at once from the bytes written and the
+   * revision the create returned, with no second read (the file and the tab appear together). Caret at `line`.
+   */
+  openCreated(library: string, path: string, bytes: Uint8Array, rev: string, line?: number) {
+    this.listener?.opened(library, path);
+    const tab = this.makeTab({ library, path, bytes, rev });
+    this.add(tab);
+    if (line !== undefined) this.goToLine(tab.id, line);
+  }
+
   /** T6: caret on `fileLine` (1-based in the whole file, front matter counted), the line in view, focus in the editor. */
   goToLine(id: string, fileLine: number) {
     const tab = this.tabs.find((t) => t.id === id);

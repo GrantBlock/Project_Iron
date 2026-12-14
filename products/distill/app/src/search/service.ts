@@ -458,9 +458,10 @@ export class SearchService implements IndexFeed {
     let n = 1;
     let path = join(folder, `${base}.md`);
     while (taken(path)) path = join(folder, `${base} ${++n}.md`);
+    let rev: string;
     for (let tries = 0; ; tries++) {
       try {
-        await this.platform.store.create(library, path, bytes);
+        rev = (await this.platform.store.create(library, path, bytes)).rev;
         break;
       } catch (e) {
         if (errText(e).split(":")[0] === "exists" && tries < 20) {
@@ -471,10 +472,11 @@ export class SearchService implements IndexFeed {
         return;
       }
     }
+    // The tab first, in the same task as the create's answer (no second read), the caret at the end of the note (a line far
+    // past the last is the last); then the index, the tree and the libraries list.
+    this.ws.openCreated(library, path, bytes, rev, Number.MAX_SAFE_INTEGER);
     this.ws.index.saved(library, path, bytes);
     this.ws.listener?.changed(library, [path]);
     void this.ws.refreshLibraries();
-    // The caret at the end of the note (a line far past the last is the last).
-    await this.ws.open(library, path, undefined, true, Number.MAX_SAFE_INTEGER);
   }
 }

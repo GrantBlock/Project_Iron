@@ -104,9 +104,6 @@ export class Sidebar {
   constructor(private platform: Platform, private ws: Workspace) {
     const saved = loadMemory(storage());
     this.mem = saved ?? { expanded: [GROUP_LOCAL, GROUP_SHARED], recent: [], pinned: [], selected: null, seen: [], known: [] };
-    // T7 (A, ISSUES): the selection is this window's, not the device's: a new window starts with nothing selected (Quick
-    // open's Create note then goes where New note goes). Recent, Pinned and the open folders are still remembered.
-    this.mem.selected = null;
     this.expandedSet = new Set(this.mem.expanded);
     ws.listener = {
       opened: (library, path) => this.touchRecent(sidebarKey(library, path)),
