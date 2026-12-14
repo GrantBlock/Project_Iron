@@ -178,6 +178,9 @@ test("End from a .md preview returns to that preview", async ({ page }) => {
 });
 
 test("no host reachable: Talk through is hidden (removed) on the Frag thread and on a .md preview", async ({ page }) => {
+  // Planner, ISSUES 53: list the folders once online, so Jolt has saved copies offline.
+  await openPreview(page, "notes.md");
+  await page.goto("/hoard/");
   await openThread(page, "sess-1");
   await expect(tid(page, "frag-talk-through")).toBeVisible();
   await setConnection(page.request, "server-down");

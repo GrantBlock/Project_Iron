@@ -22,7 +22,8 @@ export const talkState = async (page: Page) => (await hoardState(page)).talk as 
 /** The stubbed `voiceTransport` (no getUserMedia, no real WebRTC). Call BEFORE `openPaired` (it is an init script). */
 export async function stubTransport(page: Page, opts: { denyMic?: boolean } = {}) {
   await page.addInitScript((o) => {
-    const w = window as unknown as Record<string, any>;
+    // Planner, ISSUES 51: typed (was Record<string, any>).
+    const w = window as unknown as { __voiceStub: { calls: string[]; denyMic: boolean }; __hoardVoiceTransport: unknown };
     const calls: string[] = [];
     w.__voiceStub = { calls, denyMic: !!o.denyMic };
     w.__hoardVoiceTransport = {

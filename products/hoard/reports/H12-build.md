@@ -28,3 +28,8 @@ All with `HOARD_FAKE_PORT=4328`.
 
 ## Left for the Planner
 ISSUES 50 (adopt the voice paths/events into the SPEC tables and Tester checks), 51 (lint line in the helper), 53 (offline test setup).
+
+## Planner-approved test changes (ISSUES 51, 53), 2026-12-14
+- `e2e/helpers/talk.ts`: the stub's `window` cast typed instead of `any` (marked "Planner, ISSUES 51").
+- `e2e/h12-talk-through.spec.ts` offline test: the preview is opened once online first (marked "Planner, ISSUES 53").
+- After: `pnpm lint` 0 problems; `pnpm test` 315/315; `pnpm build` pass; H12 spec 22/22; full e2e 483 passed, 0 failed, 1 skipped (ref, 360 by design), 21.9 min.
