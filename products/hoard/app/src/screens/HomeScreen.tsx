@@ -8,13 +8,15 @@ import type { Tab } from "../shell/tabs";
 export type HomeProps = {
   go: (tab: Tab) => void;
   openComputer: (id: string) => void;
+  /** H13: the 4th card opens the Distill screen (not a tab). */
+  openDistill: () => void;
   /** Netting is not answering, or the browser has no network: draw the cached copy, grey. */
   offline: boolean;
   health: Health | null;
 };
 
 /** S1 Home: heading, ActionCards, Computers strip, Netting health line, Recent in Shared (H4). */
-export function HomeScreen({ go, openComputer, offline, health }: HomeProps) {
+export function HomeScreen({ go, openComputer, openDistill, offline, health }: HomeProps) {
   const d = useSyncExternalStore(homeStore.subscribe, homeStore.get);
   // Recent in Shared is re-read every time Home opens.
   useEffect(() => {
@@ -36,6 +38,7 @@ export function HomeScreen({ go, openComputer, offline, health }: HomeProps) {
         <ActionCard hero eyebrow="Frag" label="Ask Frag about a session" icon="chat" onSelect={() => go("frag")} />
         <ActionCard eyebrow="Jolt" label="Photo to Jolt" icon="camera" onSelect={() => go("jolt")} />
         <ActionCard eyebrow="Ports" label="Open a port" icon="port" onSelect={() => go("ports")} />
+        <ActionCard eyebrow="Distill" label="Notes in Distill" icon="doc" onSelect={openDistill} />
       </div>
 
       <section className="home-section" aria-labelledby="computers-heading">
