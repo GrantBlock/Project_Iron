@@ -1,4 +1,5 @@
 // The fake's route table, one module per area (H3–H9 extend these or add one module and one line here).
+import { distillControlRoutes } from "../distill.mjs";
 import { controlRoutes as baseControlRoutes } from "./control.mjs";
 import { deviceRoutes } from "./devices.mjs";
 import { eventRoutes } from "./events.mjs";
@@ -23,5 +24,5 @@ export const apiRoutes = [
 ];
 
 /** /__fake/* test controls (not logged, never part of the contract). */
-export const controlRoutes = [...baseControlRoutes, ...joltFakeRoutes];
+export const controlRoutes = [...baseControlRoutes, ...joltFakeRoutes, ...distillControlRoutes];
 export const routes = [...apiRoutes, ...controlRoutes];

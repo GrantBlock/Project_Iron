@@ -22,6 +22,8 @@ export type HoardState = {
   portView: null | { id: string; status: "loading" | "open" | "refused" };
   /** H5: the Jolt tab's folder, segment and upload queue (ids, states, progress; never names, clip text or EXIF). */
   jolt: { path: string; segment: "files" | "clipboard"; uploads: { id: string; state: "queued" | "uploading" | "done" | "failed"; progress: number }[] };
+  /** H13: the Distill screen, null when not on it. */
+  distill: null | { status: "loading" | "open" | "not-installed" | "offline" };
   /** H4: the computers Home shows (cached ones offline), empty until loaded. */
   nodes: { id: string; online: boolean; path: "direct" | "relayed" }[];
   /** H6: the last-used Frag session (null before sessions load), the composer mode, an answer streaming now. */
@@ -54,6 +56,7 @@ export function useHoardHook(state: HoardState, checkConnection: () => Promise<v
           frag: { ...s.frag },
           ports: s.ports.map((p) => ({ ...p })),
           portView: s.portView ? { ...s.portView } : null,
+          distill: s.distill ? { ...s.distill } : null,
         };
       },
       checkConnection: () => check.current(),

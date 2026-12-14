@@ -45,14 +45,14 @@ test.describe("shell", () => {
     await expect(tid(page, "tab-home")).toHaveAttribute("aria-current", "page");
   });
 
-  test("Home: heading, three ActionCards with the ticket's labels, composer in view", async ({ page }) => {
+  test("Home: heading, four ActionCards (H13 supersedes: was three) with the ticket's labels, composer in view", async ({ page }) => {
     const heading = tid(page, "home-heading");
     await expect(heading).toBeVisible();
     expect(((await heading.textContent()) ?? "").replace(/\s+/g, " ").trim().toUpperCase()).toBe("WHAT ARE WE TESTING TODAY?");
     const cards = tid(page, "action-card");
-    await expect(cards).toHaveCount(3);
-    const labels = ["Ask Frag about a session", "Photo to Jolt", "Open a port"];
-    for (let i = 0; i < 3; i++) {
+    await expect(cards).toHaveCount(4); // H13 supersedes: was 3
+    const labels = ["Ask Frag about a session", "Photo to Jolt", "Open a port", "Notes in Distill"];
+    for (let i = 0; i < 4; i++) {
       await expect(cards.nth(i)).toBeVisible();
       expect(((await cards.nth(i).textContent()) ?? "").replace(/\s+/g, " ").toLowerCase()).toContain(labels[i].toLowerCase());
       const b = (await cards.nth(i).boundingBox())!;

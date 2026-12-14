@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { handleApi } from "./api.mjs";
+import { handleDistill } from "./distill.mjs";
 import { sendError } from "./http.mjs";
 import { handlePort, handlePortUpgrade, portIdOfHost } from "./portproxy.mjs";
 import { createRouter } from "./router.mjs";
@@ -36,6 +37,8 @@ export function createFake({ distDir = fileURLToPath(new URL("../dist", import.m
     const url = new URL(req.url ?? "/", "http://fake.invalid");
     if (url.pathname.startsWith("/api/")) return handleApi(ctx, api, req, res, url);
     if (await control(req, res, url)) return;
+    // H13: the (fake) Distill build, before Hoard's static files and SPA fallback.
+    if (handleDistill(ctx, req, res, url)) return;
     if (serveStatic(req, res, url)) return;
     if (url.pathname === "/") {
       res.writeHead(302, { location: BASE }).end();

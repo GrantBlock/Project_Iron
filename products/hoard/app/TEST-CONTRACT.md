@@ -24,7 +24,7 @@ The H1 tests (`test/`, `e2e/`) are the definition of done. Do not edit them; ask
 - `mobile-header` containing `hoard-mark`, the text HOARD, `status-dot`, `avatar-button`.
 - `tab-bar` containing `tab-home`, `tab-jolt`, `tab-frag`, `tab-ports`: text exactly Home / Jolt / Frag / Ports (any case); equal widths (within 2px), each >= 44px high; the active one has `aria-current="page"`, the others not.
 - `screen-home|jolt|frag|ports`: the visible screen of the active tab. `empty-state` visible on Jolt, Frag, Ports.
-- Home: `home-heading` (text "WHAT ARE WE TESTING TODAY?", any case, whitespace-normalised); `action-card` x3 in order: "Ask Frag about a session", "Photo to Jolt", "Open a port" (each >= 44px high). `home-heading` is absent from other tabs.
+- Home: `home-heading` (text "WHAT ARE WE TESTING TODAY?", any case, whitespace-normalised); `action-card` x3 in order (**H13 supersedes: x4, the 4th is "Notes in Distill"**): "Ask Frag about a session", "Photo to Jolt", "Open a port" (each >= 44px high). `home-heading` is absent from other tabs.
 - `composer` (light island): visible, in the viewport, above `tab-bar`, below the last card. `tab-bar` always in the viewport.
 - DOM order top to bottom on Home: header, heading, cards, composer, tab bar.
 
@@ -186,7 +186,7 @@ Every e2e test runs at 390x844 and 360x800 (the two Playwright projects).
 The H4 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Choices the ticket left open are marked **(decided)**; Grant or the Planner can overrule them in `ISSUES.md`. Tests: `e2e/h4-home.spec.ts`; helpers `e2e/helpers/home.ts`. Spec wins over the board (ISSUES 9); the board's "Scatter" and "History" strips are "Computers" and "Recent in Shared". Every e2e test runs at 390x844 and 360x800.
 
 ## Home (S1) `data-testid`
-- Order top to bottom (H1 order kept): header, `home-heading`, `action-card` x3, `computers-strip`, `netting-health`, `recent-list`, `composer`, `tab-bar`. `composer` and `tab-bar` stay in the viewport (the content between scrolls). Nothing makes the page scroll sideways (also at `html { font-size: 200% }`); the strip may scroll inside itself.
+- Order top to bottom (H1 order kept): header, `home-heading`, `action-card` x3 (**H13 supersedes: x4**), `computers-strip`, `netting-health`, `recent-list`, `composer`, `tab-bar`. `composer` and `tab-bar` stay in the viewport (the content between scrolls). Nothing makes the page scroll sideways (also at `html { font-size: 200% }`); the strip may scroll inside itself.
 - `computers-strip` holds one `computer-chip-<id>` per node from `GET /nodes` (min height 44px, a button or link). Each chip contains the node name, a status line, and `computer-dot`. `data-state`: `online` (online and path direct, gold), `relayed` (online and path relayed, amber), `offline` (not online, whatever its path, grey). The three dots have different computed colours. Status line text contains online, relayed or offline. The strip is live: SSE `node.status` updates a chip, or adds one for a new id, and the chip is right within **5 s** of the fake change (the tests measure it).
 - `netting-health` (from `GET /health`, on mount and after `checkConnection()`): `health-version` (contains `version`), `health-disk` (disk free as a size, 53687091200 bytes shows `50 GB` or `50 GiB`, one decimal allowed), `health-relay` (contains `direct` or `relayed` from `path`).
 - `recent-list` holds at most 5 `recent-item`, newest first by `modifiedAt`, files only (no folders), each showing the file name; loaded with `GET /api/v1/jolt/shared?recent=5` (A) and refreshed whenever Home is opened.
@@ -360,3 +360,29 @@ The H9 tests are the definition of done. Do not edit them; ask for a change in `
 
 ## Not tested here
 Real keyboard and long-press paste on a phone; masked or pinned state of a sent clip (the server decides).
+
+---
+# H13 test contract (Lydia -> Hrongar)
+
+Draft (not yet approved by Grant, ISSUES 6). The H13 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Tests: `e2e/h13-distill.spec.ts` (helper `e2e/helpers/distill.ts`). The spec sets its own viewports (390x844 phone, 820x1180 iPad), so run one project: `HOARD_FAKE_PORT=4338 pnpm exec playwright test h13 --project=phone-390`. Choices left open are **(decided)** or (A).
+
+## Home change (H13 supersedes H1 and H4)
+- `action-card` count is **4**: the 4th, in order, is "Notes in Distill" (A), >= 44px high. `e2e/shell.spec.ts` was updated to 4 cards (marked "H13 supersedes"); the H4 card tests (cards 1-3 open tabs) are unchanged. Card 4 opens the Distill screen, not a tab.
+
+## Distill screen (`screen-distill`), route `/hoard/distill` (A; reload and deep link stay on it)
+- `tab` in `state()` stays `home` (A). `__hoard.state().distill`: `null` when not on the screen, else `{ status: "loading" | "open" | "not-installed" | "offline" }`.
+- **Full viewport, no tab bar** (A): `tab-bar` is absent (count 0) on this screen. Thin bar on top: `distill-back` (button, 44-64px high, to Home at `/hoard/`, `distill` null, tab bar back) and `distill-title` ("Notes", A). The page does not scroll; nothing scrolls sideways.
+- `distill-frame`: an `<iframe>` whose `src` attribute is exactly `/hoard/distill/` (same origin, no query, no hash, no token). It starts at the bottom of the bar (top <= 70px), is as wide as the viewport and reaches the bottom of the viewport (height >= viewport - 70). Same at 390x844 and 820x1180 (iPad: full viewport, OPEN-14 second look). `contentDocument` is reachable (same origin).
+- **Not installed:** the app probes `/hoard/distill/` (A); a 404 shows `distill-not-installed` with the text "Distill isn't installed on Netting yet", **no** `distill-frame` and no child frame, `status` `not-installed`, Back works. Opening again after the build is back shows the frame.
+- **Offline (decided):** when `connection` is not `online | relayed`, `distill-offline-notice` (text matches `/offline|connect/i`) shows instead of the frame, `status` `offline`. Back online and reopened, the frame loads.
+- **Token:** the device token / `Authorization` header never goes to the frame or the probe: no token in any `/hoard/distill/*` URL, no `Authorization` header, no token in cookies or `document.cookie`.
+- **Allowlist:** opening Distill requests only the fake origin.
+- The service worker must not answer `/hoard/distill/*` with Hoard's `index.html` (the marker must show; a 404 must stay a 404).
+
+## Fake controls (JSON POST/GET, not logged, cleared by `/__fake/reset`; the Coder builds them in `app/fake/`)
+- `POST /__fake/distill { installed: boolean }` -> `{ ok: true }`. Default after reset: `installed: true`.
+- Installed: `GET /hoard/distill/` (and `/hoard/distill/index.html`) answers 200 HTML; `/hoard/distill` without the slash is Hoard's own route and gets the SPA (Planner, ISSUES 41) containing `<h1 id="distill-marker">Distill fake build</h1>`; it is a plain page of its own (no Hoard shell, no SPA fallback). Not installed: every GET under `/hoard/distill/` answers **404** (never the Hoard `index.html` fallback). Both are served before the `/hoard/` static and SPA fallback.
+- `GET /__fake/distill-log` -> `{ requests: [{ n, method, url, status, headers }] }` of every request under `/hoard/distill/` (headers lower-case, as received; cleared by reset).
+
+## Tests (counts at hand-over)
+`e2e/h13-distill.spec.ts`: 5 tests at each of 2 viewports plus 5 more (10 + 5 = 15 per project); `shell.spec.ts` Home test now expects 4 cards.
