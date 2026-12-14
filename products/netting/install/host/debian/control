@@ -1,0 +1,14 @@
+Package: netting-host
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Block Concepts LLC <maintainer@example.com>
+Section: net
+Priority: optional
+Depends: systemd, fail2ban, radicale, adduser, nodejs (>= 22)
+Recommends: headscale
+Homepage: https://example.com/netting
+Description: Netting host: core, speech and CalDAV services
+ Installs the Netting core and speech systemd units, the Radicale override,
+ the Headscale ACL policy, config template and service override, and the
+ Netting fail2ban jails. Secrets are not shipped; they live in
+ /etc/netting/secrets and reach services by systemd LoadCredential.

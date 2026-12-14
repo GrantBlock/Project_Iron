@@ -4,6 +4,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod/v4";
 import { FragSessionBody, ShatterSessionBody, ShotFileName, SourceApp } from "@netting/api";
 import { HttpError, type Clock, type Scope } from "../identity";
@@ -16,6 +17,12 @@ const ITEM_FIELDS = ["messages", "notes", "shots"] as const;
 type ItemField = (typeof ITEM_FIELDS)[number];
 const ITEM_FIELD: Record<string, ItemField> = { message: "messages", note: "notes", shot: "shots" };
 const DEFAULT_LIMIT = 50, MAX_LIMIT = 200;
+/** NT08 r2 (A): caps, 413 `body_too_large`. */
+export const MAX_ITEM_TEXT_BYTES = 64 * 1024;
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const ROUTE_BODY_LIMIT = 6 * 1024 * 1024;
+/** NT08 r2 (A): a merge `changedAt` more than this ahead of the server clock is clamped to now. */
+export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
 export interface SessionsAi {
   hasConfig(userId: string): boolean;
@@ -89,7 +96,17 @@ export function createSessions(deps: SessionsDeps) {
     ...(r.shared_id != null ? { sharedId: r.shared_id } : {}),
     version: r.version, createdAt: iso(r.created_ms), modifiedAt: iso(r.modified_ms), body: JSON.parse(r.body) as Body,
   });
+  const tooLarge = (m: string) => new FilesError(413, "body_too_large", m);
   const validate = (kind: Kind, body: unknown): Body => {
+    if (body && typeof body === "object") {
+      if (Buffer.byteLength(JSON.stringify(body), "utf8") > MAX_BODY_BYTES) throw tooLarge("A session body is at most 5 MB");
+      if (kind === "frag") for (const f of ["messages", "notes"] as const) {
+        const list = (body as Body)[f];
+        if (Array.isArray(list) && list.some((x) => typeof x?.text === "string" && Buffer.byteLength(x.text, "utf8") > MAX_ITEM_TEXT_BYTES)) {
+          throw tooLarge("An item text is at most 64 KB");
+        }
+      }
+    }
     const schema = kind === "frag" ? FragSessionBody : ShatterSessionBody;
     if (!schema.safeParse(body).success) throw bad(`Invalid ${kind} session body`, "invalid_body");
     return body as Body;
@@ -114,6 +131,8 @@ export function createSessions(deps: SessionsDeps) {
   /** Append one item to a frag session (synchronous: concurrent appends serialise). */
   function append(r: Row, field: ItemField, fields: Record<string, unknown>, clientId?: string): { row: Row; item: Item } {
     if (r.kind !== "frag") throw bad("This session kind takes no items", "items_not_supported");
+    // (A) an append needs room for a full-size item, so a session at the cap stays closed to small appends too.
+    if (Buffer.byteLength(r.body, "utf8") + MAX_ITEM_TEXT_BYTES > MAX_BODY_BYTES) throw tooLarge("This session is full (5 MB)");
     const body = JSON.parse(r.body) as Body;
     const ids = new Set(ITEM_FIELDS.flatMap((f) => ((body[f] as Item[] | undefined) ?? []).map((x) => x.id)));
     if (clientId !== undefined && ids.has(clientId)) throw new FilesError(409, "duplicate_id", "An item with this id already exists");
@@ -132,7 +151,9 @@ export function createSessions(deps: SessionsDeps) {
     const body = JSON.parse(r.body) as Body;
     const times = JSON.parse(r.times) as Times;
     const base = r.created_ms;
+    const own = (o: Record<string, number>, k: string) => (Object.hasOwn(o, k) ? o[k] : base);
     for (const [k, v] of Object.entries(incoming)) {
+      if (k === "__proto__" || k === "ownerDevice") continue; // never pollutes; ownerDevice is the record's (A)
       if (r.kind === "frag" && (ITEM_FIELDS as readonly string[]).includes(k)) {
         if (!Array.isArray(v)) throw bad(`${k} must be a list`, "invalid_body");
         const list = [...((body[k] as Item[] | undefined) ?? [])];
@@ -142,11 +163,11 @@ export function createSessions(deps: SessionsDeps) {
           const key = `${k}:${it.id}`;
           const i = pos.get(it.id);
           if (i === undefined) { pos.set(it.id, list.length); list.push(it); times.i[key] = t; }
-          else if (t >= (times.i[key] ?? base)) { list[i] = it; times.i[key] = t; }
+          else if (t >= own(times.i, key)) { list[i] = it; times.i[key] = t; }
         }
         // Ordered by `at`; existing items first on a tie (stable sort).
         body[k] = list.map((x, i) => ({ x, i })).sort((a, b) => (Date.parse(a.x.at) - Date.parse(b.x.at)) || (a.i - b.i)).map((e) => e.x);
-      } else if (t >= (times.f[k] ?? base)) {
+      } else if (t >= own(times.f, k)) {
         body[k] = v;
         times.f[k] = t;
       }
@@ -155,7 +176,7 @@ export function createSessions(deps: SessionsDeps) {
   }
 
   function register(app: FastifyInstance) {
-    app.post("/api/v1/sessions", async (req, reply) => {
+    app.post("/api/v1/sessions", { bodyLimit: ROUTE_BODY_LIMIT }, async (req, reply) => {
       const c = need(req, "sessions");
       const p = createBody.safeParse(req.body);
       if (!p.success) throw bad("Invalid session");
@@ -213,7 +234,7 @@ export function createSessions(deps: SessionsDeps) {
       return reply.header("etag", `"${r.version}"`).send(toRecord(r));
     });
 
-    app.put<{ Params: { id: string }; Querystring: { merge?: string } }>("/api/v1/sessions/:id", async (req, reply) => {
+    app.put<{ Params: { id: string }; Querystring: { merge?: string } }>("/api/v1/sessions/:id", { bodyLimit: ROUTE_BODY_LIMIT }, async (req, reply) => {
       const c = need(req, "sessions");
       const r = load(c.userId, req.params.id);
       const env = (req.body ?? {}) as { body?: unknown; scope?: unknown; changedAt?: unknown };
@@ -227,6 +248,7 @@ export function createSessions(deps: SessionsDeps) {
         if (env.changedAt !== undefined) {
           if (!IsoAt.safeParse(env.changedAt).success) throw bad("changedAt must be an ISO time");
           t = Date.parse(env.changedAt as string);
+          if (t > now() + MAX_CLOCK_SKEW_MS) t = now(); // a device clock far ahead never pins a field (A)
         }
         ({ body, times } = mergeInto(r, env.body as Body, t));
         validate(r.kind, body);
@@ -242,9 +264,11 @@ export function createSessions(deps: SessionsDeps) {
         times = JSON.parse(r.times) as Times;
         const t = now();
         if (r.kind === "frag") {
+          // r2 B1 (A): items are never changed, removed, reordered or added by PUT; only POST /items appends.
           for (const f of ITEM_FIELDS) {
-            const keep = new Set(((body[f] as Item[]) ?? []).map((x) => x.id));
-            if (((old[f] as Item[] | undefined) ?? []).some((x) => !keep.has(x.id))) throw bad(`${f} are append-only: an existing id is missing`, "append_only");
+            if (!isDeepStrictEqual(old[f] ?? [], body[f] ?? [])) {
+              return reply.code(409).send({ code: "append_only", message: `${f} are append-only: send them unchanged; add items with POST /sessions/{id}/items` });
+            }
           }
         }
         for (const k of new Set([...Object.keys(old), ...Object.keys(body)])) {
@@ -265,7 +289,7 @@ export function createSessions(deps: SessionsDeps) {
       return reply.code(204).send();
     });
 
-    app.post<{ Params: { id: string } }>("/api/v1/sessions/:id/items", async (req, reply) => {
+    app.post<{ Params: { id: string } }>("/api/v1/sessions/:id/items", { bodyLimit: ROUTE_BODY_LIMIT }, async (req, reply) => {
       const c = need(req, "sessions");
       const r = load(c.userId, req.params.id);
       if (r.kind !== "frag") throw bad("This session kind takes no items", "items_not_supported");
@@ -310,7 +334,7 @@ export function createSessions(deps: SessionsDeps) {
     try {
       for await (const text of deps.ai.run(c, "frag.ask", input, "hoard")) {
         chunks.push(text);
-        emit(row, "frag.delta", { sessionId: row.id, messageId, text });
+        deps.publish({ topic: "sessions", type: "frag.delta", userId: row.user_id, subject: { kind: "session", id: row.id }, payload: { sessionId: row.id, messageId, text }, live: true });
       }
     } catch {
       done({ error: "The AI service failed" });

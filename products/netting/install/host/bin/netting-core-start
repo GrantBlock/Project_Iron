@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# netting-core ExecStart wrapper. Adds --first-run only while the setup marker is absent
+# (D5 latch, NT14 r2); core writes /var/lib/netting/setup-done when the wizard completes.
+set -e
+if [ ! -e /var/lib/netting/setup-done ]; then
+  set -- "$@" --first-run
+fi
+exec /usr/bin/node /usr/lib/netting/core/main.js "$@"

@@ -5,7 +5,8 @@
 // so another user's item is 404, admin included (A).
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync, copyFileSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync,
+  closeSync, copyFileSync, createReadStream, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync,
+  unlinkSync, writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -27,6 +28,10 @@ export const TRASH_DAYS = 30;
 const DAY_MS = 86_400_000;
 export const DEFAULT_QUOTA_BYTES = 50 * 1024 ** 3; // (A) 50 GiB per user
 const MAINTENANCE_MS = 60 * 60_000; // (A) hourly Trash purge
+export const UPLOAD_TTL_MS = 24 * 60 * 60_000; // (A) open uploads expire after 24 h
+export const MAX_OPEN_UPLOADS = 20; // (A) per user
+/** (A) Types a browser may show inline; everything else is a download. */
+export const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain"]);
 const EMPTY_SHA = createHash("sha256").update("").digest("hex");
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -109,18 +114,30 @@ export function createFiles(deps: FilesDeps) {
   const objDir = (u: string, itemId: string) => join(userRoot(u), ".netting", "objects", itemId);
   const blobPath = (u: string, itemId: string, v: number) => join(objDir(u, itemId), `v${v}`);
   const upDir = (u: string, id: string) => join(userRoot(u), ".netting", "uploads", id);
+  /** fsync the file (and best effort its folder) so a power loss never leaves a short blob under the final name. */
+  function syncFile(file: string) {
+    const fd = openSync(file, "r+");
+    try { fsyncSync(fd); } finally { closeSync(fd); }
+  }
+  function syncDir(dir: string) {
+    try { const fd = openSync(dir, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } } catch { /* not supported everywhere */ }
+  }
   function atomicWrite(file: string, data: Buffer) {
     mkdirSync(dirname(file), { recursive: true });
     const tmp = `${file}.tmp-${randomUUID()}`;
-    writeFileSync(tmp, data);
+    const fd = openSync(tmp, "w");
+    try { let off = 0; while (off < data.length) off += writeSync(fd, data, off); fsyncSync(fd); } finally { closeSync(fd); }
     renameSync(tmp, file);
+    syncDir(dirname(file));
   }
   function atomicPlace(file: string, src: { copy?: string; move?: string }) {
     mkdirSync(dirname(file), { recursive: true });
-    if (src.move) { renameSync(src.move, file); return; }
+    if (src.move) { syncFile(src.move); renameSync(src.move, file); syncDir(dirname(file)); return; }
     const tmp = `${file}.tmp-${randomUUID()}`;
     copyFileSync(src.copy!, tmp);
+    syncFile(tmp);
     renameSync(tmp, file);
+    syncDir(dirname(file));
   }
 
   // --- metadata ---------------------------------------------------------------------------------
@@ -132,8 +149,12 @@ export function createFiles(deps: FilesDeps) {
   function getLive(u: string, id: string) { const r = live(u, id); if (!r) throw notFound(); return r; }
   const used = (u: string) =>
     Number((db().prepare("SELECT COALESCE(SUM(size), 0) AS n FROM items WHERE user_id = ? AND kind = 'file'").get(u) as { n: number }).n);
-  function checkQuota(u: string, delta: number) {
-    if (delta > 0 && used(u) + delta > limit) throw new FilesError(413, "quota_exceeded", "This write would pass your Shared quota");
+  /** Declared size of the user's open uploads, reserved against quota (r2 B2). */
+  const reserved = (u: string, exceptUpload?: string) =>
+    Number((db().prepare("SELECT COALESCE(SUM(size), 0) AS n FROM uploads WHERE user_id = ? AND state = 'open' AND id != ?")
+      .get(u, exceptUpload ?? "") as { n: number }).n);
+  function checkQuota(u: string, delta: number, exceptUpload?: string) {
+    if (delta > 0 && used(u) + reserved(u, exceptUpload) + delta > limit) throw new FilesError(413, "quota_exceeded", "This write would pass your Shared quota");
   }
   /** 409 when the target is taken or one of its parents is a file. Writes nothing. */
   function checkFree(u: string, path: string) {
@@ -258,13 +279,21 @@ export function createFiles(deps: FilesDeps) {
     return Number(v);
   }
 
+  function dropUpload(u: UploadRow) {
+    rmSync(upDir(u.user_id, u.id), { recursive: true, force: true });
+    db().prepare("DELETE FROM uploads WHERE id = ?").run(u.id);
+  }
   async function maintenance() {
     const now = deps.clock.now();
     const rows = db().prepare("SELECT * FROM trash WHERE expires_ms <= ?").all(now) as unknown as TrashRow[];
     for (const t of rows) purge(t);
+    // r2 B2: open uploads older than the TTL go, parts and reservation with them.
+    const ups = db().prepare("SELECT * FROM uploads WHERE state = 'open'").all() as unknown as Array<UploadRow & { created_at: string }>;
+    for (const u of ups) if (Date.parse(u.created_at) + UPLOAD_TTL_MS <= now) dropUpload(u);
   }
 
   function routes(app: FastifyInstance) {
+    app.addHook("onSend", async (_req, reply, payload) => { reply.header("x-content-type-options", "nosniff"); return payload; });
     app.addContentTypeParser("*", { parseAs: "buffer", bodyLimit: PART_SIZE * 4 }, (_req, body, done) => done(null, body));
     app.setErrorHandler(async (err: unknown, _req, reply: FastifyReply) => {
       if (err instanceof FilesError) {
@@ -333,21 +362,28 @@ export function createFiles(deps: FilesDeps) {
       const c = need(req, "files:read");
       const r = getLive(c.userId, req.params.id);
       if (r.kind === "folder") throw badRequest("A folder has no bytes; list it with GET /files?path=");
-      const buf = readFileSync(blobPath(c.userId, r.id, r.version));
-      reply.header("etag", `"${r.version}"`).header("accept-ranges", "bytes").type(r.mime);
+      const file = blobPath(c.userId, r.id, r.version);
+      let size: number;
+      try { size = statSync(file).size; } catch { throw notFound("File bytes"); }
+      // r2 B1: never let the browser run stored content on the core origin.
+      const inline = INLINE_TYPES.has(r.mime);
+      reply.header("etag", `"${r.version}"`).header("accept-ranges", "bytes")
+        .header("content-security-policy", "sandbox; default-src 'none'")
+        .type(inline ? r.mime : "application/octet-stream");
+      if (!inline) reply.header("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(r.name)}`);
       const range = req.headers.range;
       const m = typeof range === "string" ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
       if (m && (m[1] !== "" || m[2] !== "")) {
-        const size = buf.length;
         let start: number, end: number;
         if (m[1] === "") { const n = Number(m[2]); start = Math.max(0, size - n); end = size - 1; if (n === 0) start = size; }
         else { start = Number(m[1]); end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1); if (m[2] !== "" && Number(m[2]) < start) start = size; }
         if (start >= size || end < start) {
           throw new FilesError(416, "range_not_satisfiable", "Range not satisfiable", {}, { "content-range": `bytes */${size}` });
         }
-        return reply.code(206).header("content-range", `bytes ${start}-${end}/${size}`).send(buf.subarray(start, end + 1));
+        return reply.code(206).header("content-range", `bytes ${start}-${end}/${size}`).header("content-length", end - start + 1)
+          .send(createReadStream(file, { start, end }));
       }
-      return reply.send(buf);
+      return reply.header("content-length", size).send(size === 0 ? Buffer.alloc(0) : createReadStream(file));
     });
 
     app.put<{ Params: { id: string } }>("/api/v1/files/:id", async (req, reply) => {
@@ -453,6 +489,7 @@ export function createFiles(deps: FilesDeps) {
     app.post<{ Params: { id: string } }>("/api/v1/trash/:id/restore", async (req) => {
       const c = need(req, "files:write");
       const t = trashOf(c.userId, req.params.id);
+      if (t.expires_ms <= deps.clock.now()) { purge(t); throw notFound("Trash entry"); } // r1 N2
       const rows = db().prepare("SELECT * FROM items WHERE trash_id = ?").all(t.id) as unknown as ItemRow[];
       for (const r of rows) if (liveAt(c.userId, r.path)) throw conflict("The path is taken; move that item first");
       for (const a of ancestors(t.path)) if (liveAt(c.userId, a)?.kind === "file") throw conflict("A parent of that path is a file");
@@ -488,6 +525,8 @@ export function createFiles(deps: FilesDeps) {
         const p = db().prepare("SELECT * FROM uploads WHERE id = ? AND user_id = ?").get(prior, c.userId) as UploadRow | undefined;
         if (p) return reply.code(200).send(toUpload(p));
       }
+      const open = Number((db().prepare("SELECT COUNT(*) AS n FROM uploads WHERE user_id = ? AND state = 'open'").get(c.userId) as { n: number }).n);
+      if (open >= MAX_OPEN_UPLOADS) throw new FilesError(429, "too_many_uploads", `At most ${MAX_OPEN_UPLOADS} open uploads; complete or wait for old ones to expire`);
       checkQuota(c.userId, b.size);
       const id = randomUUID();
       db().prepare("INSERT INTO uploads (id, user_id, target_path, size, sha256, state, parts, item_id, created_at) VALUES (?, ?, ?, ?, ?, 'open', '[]', NULL, ?)")
@@ -528,7 +567,7 @@ export function createFiles(deps: FilesDeps) {
       for (let i = 1; i <= count; i++) if (!have.has(i)) missing.push(i);
       if (missing.length) throw new FilesError(409, "missing_parts", "Some parts have not been received", { missing });
       checkFree(c.userId, u.target_path);
-      checkQuota(c.userId, u.size);
+      checkQuota(c.userId, u.size, u.id);
       const dir = upDir(c.userId, u.id);
       const tmp = join(dir, `assembled-${randomUUID()}`);
       const h = createHash("sha256");

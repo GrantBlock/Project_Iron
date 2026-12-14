@@ -28,6 +28,8 @@ export interface AiDeps {
   ai: AiAdapter;
   secrets: SecretsAdapter;
   log: (e: AiLogEntry) => void;
+  /** NA12 egress guard for a configured endpoint (throws EgressBlockedError). Absent: not checked (A). */
+  checkEndpoint?: (kind: string, url: string) => void;
 }
 
 const configBody = AiServiceConfig.omit({ credentialRef: true }).extend({
@@ -85,6 +87,11 @@ export function createAiRouter(deps: AiDeps) {
     try { deps.log(e); } catch { /* a broken log sink never fails a request */ }
   }
 
+  const guardEndpoint = (kind: string, endpoint: string | null | undefined) => {
+    if (endpoint == null || !deps.checkEndpoint) return;
+    try { deps.checkEndpoint(kind, endpoint); } catch { throw new HttpError(400, "egress_denied", "The endpoint host is not on the egress allowlist"); }
+  };
+
   function register(app: FastifyInstance, o: { testHook: boolean }) {
     app.get("/api/v1/ai/actions", async (req) => {
       need(req);
@@ -103,6 +110,7 @@ export function createAiRouter(deps: AiDeps) {
       const p = configBody.safeParse(req.body);
       if (!p.success) throw bad("Invalid AI service config");
       const b = p.data;
+      guardEndpoint(b.kind, b.endpoint);
       const prev = getConfig(a.user.id);
       const ref = prev?.credential_ref ?? `ai-key-${randomUUID()}`;
       if (b.apiKey !== undefined) await deps.secrets.put(ref, b.apiKey);
@@ -117,6 +125,7 @@ export function createAiRouter(deps: AiDeps) {
       const a = need(req);
       const c = getConfig(a.user.id);
       if (!c) throw notConfigured();
+      guardEndpoint(c.kind, c.endpoint);
       const apiKey = (await deps.secrets.get(c.credential_ref)) ?? "";
       try {
         const r = await deps.ai.test({ kind: c.kind, model: c.model, ...(c.endpoint != null ? { endpoint: c.endpoint } : {}), apiKey });
@@ -134,6 +143,7 @@ export function createAiRouter(deps: AiDeps) {
       const action = body.action;
       const c = getConfig(a.user.id);
       if (!c) throw notConfigured();
+      guardEndpoint(c.kind, c.endpoint);
       const apiKey = (await deps.secrets.get(c.credential_ref)) ?? "";
       const id = randomUUID();
       const appName = (body.app as string | undefined) ?? action.split(".")[0];

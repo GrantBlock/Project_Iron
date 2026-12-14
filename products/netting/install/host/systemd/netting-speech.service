@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Netting speech (placeholder until Run 1b). Loopback only; core proxies to it.
+[Unit]
+Description=Netting speech
+Wants=network-online.target
+After=network-online.target netting-core.service
+
+[Service]
+Type=simple
+User=netting
+Group=netting
+ExecStart=/usr/bin/node /usr/lib/netting/speech/main.js --models /srv/netting/speech --bind 127.0.0.1:3810
+WorkingDirectory=/srv/netting
+ReadWritePaths=/srv/netting
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
