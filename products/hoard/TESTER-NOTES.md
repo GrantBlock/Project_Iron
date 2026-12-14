@@ -65,3 +65,10 @@ Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 ski
 - [ ] Send a clip from the phone (Jolt, Clipboard, Send a clip), then paste it on a PC: the text arrives once and Recent on the phone shows it tagged "this phone"
 - [ ] Airplane mode: send a clip (it shows queued), reconnect; it arrives once on the PC, no duplicate
 - [ ] Decide: 64 KB limit counts characters, not bytes (CJK/emoji can reach about 192 KB); measure bytes instead?
+
+### H13 (retest, Lydia)
+Cloud: lint, build, 293 Vitest, 15 H13 e2e plus 78 shell/home/allowlist e2e pass (full e2e 367 passed, 1 skipped) against the fake server with a fake Distill build. Phone and iPad checks for Grant, once Distill's web build is on Netting:
+- [ ] Phone: Home, "Notes in Distill" opens Distill full screen (no tab bar); Back returns to Home
+- [ ] iPad: the same, using the full screen; Back returns to Home
+- [ ] Before the build is on Netting: the card shows "Distill isn't installed on Netting yet"
+- [ ] Decide (ISSUES 40): accept same-origin Distill, or give it its own origin. Note: `allow=""` will block the microphone for Distill audio until revisited
