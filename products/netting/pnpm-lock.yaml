@@ -64,6 +64,9 @@ importers:
       fastify:
         specifier: ^5.4.0
         version: 5.12.9
+      ws:
+        specifier: ^8.18.0
+        version: 8.23.2
       zod:
         specifier: ^3.25.0
         version: 3.25.76
@@ -71,6 +74,9 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.8
+      '@types/ws':
+        specifier: ^8.5.12
+        version: 8.18.2
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -80,6 +86,9 @@ importers:
 
   app:
     dependencies:
+      '@netting/client':
+        specifier: workspace:*
+        version: link:../../../packages/netting-client
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -123,6 +132,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.8
         version: 11.3.8
+      '@netting/api':
+        specifier: workspace:*
+        version: link:../../../packages/netting-api
       fastify:
         specifier: ^5.4.0
         version: 5.12.9

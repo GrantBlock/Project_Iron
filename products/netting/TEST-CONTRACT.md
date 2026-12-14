@@ -52,6 +52,37 @@ Tests: `core/test/identity/{users,pairing,tokens,revoke}.test.ts`; `helpers.ts` 
 - **Not tested here (later tickets):** closing the agent link on revoke (NA5's second half, NT05/agent link), the Headscale pre-auth key and QR for phones, the OS credential store, the Hoard H3 suite (NA4 "6 steps"; this ticket only covers the pairing calls).
 - **(A) items:** all marked above; plus 401 (not 400) for a wrong code, and `GET /__netting/bootstrap` as the admin source.
 
+## NT09 (Lydia, tests first; Hrongar implements, never edits these tests)
+
+Tests: `core/test/ai/{actions-config,run}.test.ts`; `helpers.ts` there holds `FakeAiService` and `FakeSecrets`. Builds on NT03 (reuses `core/test/identity/helpers.ts`). Fixtures are synthetic; keys are `test-key-not-real-*`; tests never call a real AI service.
+
+- **`createCore` options the Coder adds:** `adapters.ai?: AiAdapter` and `adapters.secrets?: SecretsAdapter`, `aiLog?: (entry) => void` (receives each log entry; default no-op/stdout).
+  - `interface AiAdapter { run(req: { kind: "claude"|"openai"|"local"; model: string; endpoint?: string; apiKey: string; action: string; input: unknown; signal?: AbortSignal }): AsyncIterable<string> & { usage?: { tokensIn: number; tokensOut: number } }; test(cfg: { kind; model; endpoint?; apiKey }): Promise<{ ok: boolean; message?: string }> }`. Core reads `usage` after the iterable ends (A: real adapters set it; if absent, counts are omitted).
+  - `interface SecretsAdapter { get(ref: string): Promise<string | undefined>; put(ref: string, value: string): Promise<void> }`. Core makes the `credentialRef` (opaque string) and keeps only that in SQLite; the key is never in any `dataDir` file.
+- **Calls** (all under `/api/v1`, scope `ai`; 401 without a token, 403 without the scope):
+  - `GET /ai/actions` -> `Page` or array of exactly the 8 SPEC 2.6 actions (strings or `{ action }`).
+  - `PUT /ai/config { kind: "claude"|"openai"|"local", model, endpoint?, apiKey? }` -> 200 (A). Per user. Bad `kind`, missing `model`, non-string key, or an empty `apiKey` string -> 400. Omitting `apiKey` on update keeps the stored key.
+  - `GET /ai/config` -> 200 `{ kind, model, endpoint?, credentialRef }`; never the key. With no config: 200 with no `kind`, or 404 (A).
+  - `POST /ai/config/test {}` -> 200 `{ ok, message? }` straight from `adapter.test({ kind, model, endpoint?, apiKey })`; no config -> 409/412 `{ code: "ai_not_configured" }`.
+  - `POST /ai/run { action, input, stream: true, app? }`: unknown/missing action 400; no config 409 or 412 `{ code: "ai_not_configured" }` (A); else 200 **chunked plain text** (`content-type: text/plain`, not SSE): the body is the adapter's chunks concatenated in order. Response header `x-request-id` (or `x-netting-request-id`). The call goes only to the caller's own user's config. `app` defaults to the action's prefix (A).
+- **Queue:** at most 2 in flight per user; later requests wait (no error) and start when one ends; other users are not delayed.
+- **Logging:** each request records `{ id, userId, deviceId, app, action, service, startedAt, endedAt, tokensIn?, tokensOut?, status: "ok"|"error" }` to `aiLog` and to `GET /__netting/ai-requests` (test hook only, 404 otherwise, returns array or `{ items }`). Prompt text, response text and keys never appear in the log, that route, error bodies or any `dataDir` file bytes.
+- **Not tested here:** real Claude/OpenAI/local HTTP clients, cancel via `signal` (A), the hub AI tab, Agent route and offline CLI fallback (NA8 second half, later tickets).
+## NT13 (Lydia, tests first; Hrongar implements, never edits these tests)
+
+Tests: `app/test/desktop-app.test.tsx` (Vitest + @testing-library/react, jsdom); `app/test/fake-client.ts` is the injected fake. App-only: `products/netting/app/**`. Add `@testing-library/react` usage as already in `package.json`; no new dependency. Roles and test ids only, no styling; fixtures synthetic (`[pc-1]`, `node-42`, `member-1`).
+
+- **Injection (A):** `<App client={client} />`, default export of `app/src/App.tsx`. The app uses only `client.request({ method?, path })` (paths without `/api/v1`), `client.revoked` (`{ value, subscribe }`) and may use `client.events`. No global `fetch`. Errors are keyed on `error.status` (0 = network, 401 = revoked), not class.
+- **Lists (A):** `GET /nodes`, `/admin/services`, `/users` return `{ items: [...] }` (`Page`). `GET /quota` returns `{ used, limit }` bytes. `GET /me` returns a `User` with `aiService`. Service items: `{ id, name, state: "ok" | "degraded" | "down", detail }`. Sizes shown in decimal units (`1.5 GB`, `10 GB`).
+- **Taskbar:** `netting-taskbar` has `role="toolbar"`; one `button` per app, ids `taskbar-app-netting|shatter|collide|frag|jolt|distill|burst`, text exactly the app name, in that order, no Hoard. Active has `aria-current="true"` (only one); Netting is active at start. ArrowRight/ArrowLeft move focus (wrapping), Home/End first/last, Enter activates.
+- **Tab bar:** `tab-bar` holds `role="tab"` elements with `aria-selected`. Netting: Devices, Services, Storage, AI, Remote, Users, This PC (A: the D3 tabs plus D8; D4 is an "Add device" button in Devices, D1/D2/D5-D7 are not tabs), Devices selected first. Every other app: one tab "Not built here yet" (A).
+- **Devices:** `device-<id>` row (name inside), `device-status-<id>` text "Online" or "Offline" (text, not colour only).
+- **Services:** `service-<id>`, `data-severity` `green|amber|red` and the state word as text (`ok`, `degraded`, `down`); degraded mirror is `red`.
+- **Users:** `user-<id>` with name, role, quota (`5 GB`). **AI:** `ai-service-kind`, `ai-model`, `ai-data-destination` (claude/openai: text includes "leaves your network"; local: "stays on your network" (A)), `ai-test-button`; any other AI action carries `ai-action`. **Storage:** `storage-quota` shows used and limit.
+- **Unreachable:** a network failure (`status` 0) on load shows `unreachable-banner` with the text "Netting core is unreachable" and a button "Retry"; Retry refetches and the banner clears on success; `ai-test-button` and `ai-action` are not rendered while unreachable; no pairing screen.
+- **Revoked:** 401 (or `client.revoked` firing) replaces the shell with `pairing-screen` (textbox named "Pairing code"); no taskbar, no banner.
+- **Hook (A):** `window.__netting` is an object when `import.meta.env.MODE !== "production"`, evaluated when `App` mounts; absent in production.
+
 ## NT05 (Lydia, tests first; Hrongar implements, never edits these tests)
 
 Tests: `core/test/events/feed.test.ts`; `helpers.ts` there opens a real streaming `fetch` against `core.listen()` (port 0) because `inject` cannot stream SSE, and reuses the NT03 fakes, `addUser` and `pairDevice`. Fixtures are synthetic. Depends on NT03 auth and revoke.
@@ -95,3 +126,10 @@ Tests: `agent/test/{enrol,apps-forward,heartbeat,link-revoked,clips}.test.ts`; `
 - **Revoked and retries:** a 401 on the link upgrade or on a forwarded call sets status `core: "revoked"`; the agent then makes no more link or forwarded requests (forwarded calls answer 401 locally). Other network errors reconnect with jittered backoff (`reconnect`), status `unreachable` meanwhile.
 - **Clips** (`@netting/clip-filter` interface in `agent/src/clipFilter.ts` with `filterClip(input, settings)`: the Jolt package is not a workspace package here, so the Agent carries a Apache-2.0 copy of its rules (A); same results as `products/jolt/clip-filter`). Captured through the clipboard adapter, filtered before storing anywhere. `GET /agent/clips?since&limit&type` -> `{ items: Clip[] }` newest first, no `content`; `GET /agent/clips/{id}` -> clip with `content` only when `filter.status === "clean"`, stubs have `filter` and no `content` or `blobRef`; `GET /agent/clips/{id}/blob` for a stub is >= 403; `DELETE /agent/clips/{id}` 204 (then 404); `DELETE /agent/clips` 204. `GET`/`PUT /agent/settings/filter` `{ denylist, extraPatterns, maxBytes }`. Windows flags -> `blocked/os-private`; denylisted process -> `blocked/app-denylist` (also on X11, Wayland); fake AWS key, PEM private-key header, JWT -> `masked/secret-pattern` (not `clean`, content dropped); over `maxBytes` -> `blocked/size-limit`. Blocked and masked content, and any unpinned content, never appears in a request or frame to core, in `dataDir`, or in logs. Limits: 10 unpinned (option clamps 5-15), 250 MiB total; the oldest are evicted first; stubs count (A).
 - **Not tested here:** the real Windows/libsecret/clipboard/nvidia-smi bindings, real Tailscale, the Agent installer, VNC, `/agent/local/*`, `/agent/jolt/*`, `/agent/events` SSE, authorized-root granting UI, pinning (core side NT06/NT07).
+### NT05 r2 (review r1: B1, N1; Lydia)
+
+Tests: `core/test/events/events-r2.test.ts`.
+
+- **Name the Coder provides:** `core.events.openStreams(): number` on the object `createCore` returns, the count of currently open SSE streams (subscriptions). Always available. The test also relies on `sseHeartbeatMs` being honoured at small values (>= 10).
+- **B1:** `Last-Event-ID` is a decimal integer in `0..9223372036854775807` (2^63-1). A larger value (e.g. `9999999999999999999`) is 400 `{ code, message }`, JSON, not `text/event-stream`, decided before `hijack()`/`writeHead(200)` and before any timer is created. After such requests `openStreams()` is 0 and stays 0 over several heartbeat periods (no leaked timer or stream). `9223372036854775807` itself is 200; on client disconnect `openStreams()` returns to 0 within 1 s.
+- **N1 (A):** a `Last-Event-ID` greater than the newest stored id is treated as "from now": 200, nothing back-filled, and events published afterwards are delivered in order (the server clamps the cursor to the current max id).
