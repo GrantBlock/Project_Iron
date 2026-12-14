@@ -26,7 +26,7 @@ describe("registerIpc", () => {
     const { ipcMain, handlers } = fakeIpc();
     registerIpc({ ipcMain, version: "0.1.0", isAppUrl: (u) => !!u && u.startsWith("burst://app/"), netting: { url: "http://127.0.0.1:4317", token: "test-token" } });
     const config = handlers.get(CHANNELS.config)!;
-    expect(config({ senderFrame: { url: "burst://app/" } })).toEqual({ ok: true, value: { nettingUrl: "http://127.0.0.1:4317", token: "test-token" } });
+    expect(config({ senderFrame: { url: "burst://app/" } })).toEqual({ ok: true, value: { nettingUrl: "http://127.0.0.1:4317", token: "test-token", thisDeviceId: null } });
     expect(config({ senderFrame: { url: "https://example.invalid/" } })).toEqual({ ok: false, error: "forbidden" });
   });
 

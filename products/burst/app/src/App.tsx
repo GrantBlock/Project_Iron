@@ -2,16 +2,18 @@
 // The Burst window frame (B01), after products/netting/desktop/apps/burst/Main.dc.html: the header / tab bar (mark,
 // name, Today, previous / next, Day | Week | Month, Lanes Off | Agent | Device), the left sidebar (Local | Shared), the
 // planner canvas and the right sidebar (Run detail). B04: Today ‹ › move the week, the canvas shows the Week view.
+// B06: the left sidebar is src/sidebar/ (mini month, Local | Shared, filters).
 // B05: Day and Month views; Today ‹ › move by the view's unit; the Lanes switch drives Day and Week.
 import { useSyncExternalStore } from "react";
 import { BurstMark } from "./ds";
-import { viewPatch, type ColumnState, type Lanes, type Scope, type ShellState, type Store, type View } from "./shell/store";
+import { viewPatch, type ColumnState, type Lanes, type ShellState, type Store, type View } from "./shell/store";
 import { addDays, addMonths, dayLabel, localOf, mondayOf, monthLabel, weekLabel } from "./data/time";
 import { WeekView } from "./views/WeekView";
 import { DayView } from "./views/DayView";
 import { MonthView } from "./views/MonthView";
 import { RunDetail } from "./views/RunDetail";
 import type { Client } from "./data/client";
+import { Sidebar } from "./sidebar/Sidebar";
 
 /** B05: Today / ‹ › for the view: Day moves a day, Week a week, Month a month. */
 function move(s: ShellState, step: -1 | 0 | 1): Partial<ShellState> {
@@ -33,11 +35,6 @@ const LANES: { id: Lanes; label: string }[] = [
   { id: "agent", label: "Agent" },
   { id: "device", label: "Device" },
 ];
-const SCOPES: { id: Scope; label: string }[] = [
-  { id: "local", label: "Local" },
-  { id: "shared", label: "Shared" },
-];
-
 const toggle = (c: ColumnState): ColumnState => (c === "expanded" ? "collapsed" : "expanded");
 
 function Switch<T extends string>(props: { label: string; items: { id: T; label: string }[]; value: T; onChange: (v: T) => void; testPrefix?: string }) {
@@ -93,8 +90,7 @@ export function App({ store, client = NO_CLIENT }: { store: Store; client?: Clie
             </button>
           </div>
           <div className="col-body">
-            <div className="label">Where</div>
-            <Switch label="Where" items={SCOPES} value={s.scope} onChange={(scope) => store.set({ scope })} testPrefix="scope" />
+            <Sidebar s={s} store={store} />
           </div>
         </aside>
         <main className="col view" data-col="view" aria-label="Planner">

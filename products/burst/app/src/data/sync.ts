@@ -11,6 +11,7 @@ import { rangeOf, type Store } from "../shell/store";
 import type { Client } from "./client";
 import { windowOf } from "./time";
 import { connectLive, type LiveClient } from "./live";
+import { pruneFilters } from "../sidebar/filters";
 
 export interface Sync {
   /** Load (or reload) the shown week now. */
@@ -48,6 +49,10 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
     (base ??= (async () => {
       const [devices, agents, schedules] = await Promise.all([client!.devices(), client!.agents(), client!.schedules()]);
       patchData({ devices, agents, schedules });
+      // B06 r1: saved filters may name agents or devices that no longer exist; drop those ids.
+      const cur = store.get().filters;
+      const pruned = pruneFilters(cur, agents.map((a) => a.id), devices.map((x) => x.id));
+      if (pruned !== cur) store.set({ filters: pruned });
     })().catch((e) => {
       base = null;
       throw e;

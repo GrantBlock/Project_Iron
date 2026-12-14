@@ -20,6 +20,8 @@ Installed by `src/main.tsx` (`src/shell/store.ts`) in every build, browser and E
 | `blocks` | `{ [status]: count }` of the merged blocks of the shown view, by `data-status`: the week (Week, B04), the day (Day), the whole month grid (Month) (B05); continuations past midnight are not counted; `{}` until loaded | `{}` |
 | `selectedRunId` | the clicked block's `data-run-id`, or `null` (B04) | `null` |
 | `live` | `"connected"` \| `"reconnecting"`: the live channel `WS /api/live` (B08); `null` before it starts (no Netting, or before the first load) | `null` |
+| `thisDeviceId` | the device id that counts as "this device" for Local (B06) | `?thisDevice=`, else `BURST_THIS_DEVICE` (Electron dev) / `VITE_BURST_THIS_DEVICE` (browser), else the first device Netting lists (`""` before load) |
+| `filters` | `{ hiddenAgents: string[], solo: string \| null, hiddenKinds: string[], hiddenDevices: string[], hiddenStatuses: string[] }` (B06) | all empty, `solo: null` |
 
 Query params (B04): `week=YYYY-MM-DD` (any date; its Mon–Sun week is shown), `now=<ISO-8601>` (pins the app clock: now-line, planned vs missed). B05: `view=day|week|month`, `date=YYYY-MM-DD` (the Day shown, or the month holding it; wins over `week`), `lanes=off|agent|device`. All honoured in every build.
 
@@ -32,3 +34,9 @@ Data source (B04): browser dev/e2e: `VITE_BURST_FAKE_URL` (set by `playwright.co
 Live (B08): after the first successful week load the app opens `WS /api/live?token=` (`src/data/live.ts`, started by `src/data/sync.ts`) with `since` = the server clock of that load (`x-netting-now` header on `/api` answers; the fake sends its clock). Each changed run (live message, or `GET /api/runs?since=` back-fill on every reconnect) replaces the run in the loaded data (`upsertRun`), so blocks change `data-status` with no reload; a `running` block without `endedAt` reaches at least the now-line and grows as the clock ticks (30 s, unless `?now=` pins it). Backoff 0.5 s doubling to 10 s.
 
 Env vars: `BURST_E2E=1` (test mode; no main-process hook in B01), `BURST_DEV_URL` (loopback http dev server only; ignored when packaged).
+
+Sidebar (B06, `src/sidebar/`): `mini-month` with `mini-day[data-date]` (click → the week holding it); `filter-agent[data-agent-id]` checkboxes grouped by kind (Iron, Claude Code, Netting, Frag) with `filter-agent-solo[data-agent-id]`; `filter-kind[data-kind]`, `filter-device[data-device-id]`, `filter-status[data-status]`; `lanes-toggle` (Off ↔ Agent); `scope-local` / `scope-shared`; `filter-conflicts` / `conflicts-count` (placeholder for B09). Filters apply to the merged items before layout (`src/sidebar/filters.ts`, used by `weekBlocks`), so `blocks` counts only shown blocks. Local = runs whose `deviceId` is `thisDeviceId` (predicted occurrences hidden, ISSUES 17).
+
+Settings (B06): `view`, `lanes`, `scope`, `filters` restored at start and saved on change (`src/shell/persist.ts`). Browser: `localStorage["burst.settings"]` (try/catch). Electron: `<userData>/settings.json` via `window.burst.settings()` / `saveSettings()`, validated with zod and written by the main process (`src/native/settings.ts`, IPC `burst:settings`, `burst:save-settings`, app page only). Query param `thisDevice=<device id>`.
+
+Electron e2e (B06): `BURST_E2E=1` (not packaged, no `BURST_NETTING_URL`/`BURST_NETTING_TOKEN`) starts the fake Netting server as a child on a free loopback port and uses its URL and token.
