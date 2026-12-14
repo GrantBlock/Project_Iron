@@ -6,3 +6,4 @@ release
 test-results
 test-results-electron
 .vitest/
+test-results-shots

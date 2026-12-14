@@ -7,6 +7,7 @@ import { INTEGRATION_SCHEMAS, RunEventSchema, RunStatusSchema, detectConflicts, 
 import type { IntegrationPath, Run, RunEvent } from "../src/model/index.ts";
 import { fixture, FIXTURE_NOW } from "./fixture.ts";
 import { handleDav } from "./dav.ts";
+import { seedRuns } from "./seed.ts";
 import { createLiveHub, type LiveHub } from "./live.ts";
 
 export const FAKE_TOKEN = "test-token";
@@ -199,6 +200,15 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse, live:
   if (path === "/__test/drop-live" && method === "POST") {
     live.drop();
     return send(res, 200, { ok: true });
+  }
+  if (path === "/__test/seed-runs" && method === "POST") {
+    // B12 (A11): synthetic runs for the perf check; removed by /__test/reset.
+    const b = parseJson(await readBody(req));
+    const next = s.runs.filter((r) => r.id.startsWith("seed-")).length + 1;
+    const seeded = seedRuns(b.ok ? b.value : undefined, next);
+    if (!seeded.ok) return send(res, 400, { error: seeded.error });
+    s.runs.push(...seeded.runs);
+    return send(res, 200, { seeded: seeded.runs.length });
   }
   if (path === "/__test/calls" && method === "GET") return send(res, 200, s.calls.map(({ path: p, body }) => ({ path: p, body })));
 
