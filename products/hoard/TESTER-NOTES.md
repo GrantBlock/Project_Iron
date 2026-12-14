@@ -79,14 +79,20 @@ Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 ski
 - [ ] Airplane mode: send a clip (it shows queued), reconnect; it arrives once on the PC, no duplicate
 - [ ] Decide: 64 KB limit counts characters, not bytes (CJK/emoji can reach about 192 KB); measure bytes instead?
 
+### H11 (retest, Lydia)
+Cloud: lint, build, 333 Vitest, full e2e (521 passed, 1 skipped) pass against the fake server with a fake MediaRecorder. Stretch and Draft (not yet approved by Grant). Phone checks for Grant:
+- [ ] iPhone and Android: Frag, Note mode, record an audio note (allow the microphone); it sends, and the transcript appears under the audio once Netting core's Parakeet runs
+- [ ] Airplane mode: record an audio note; it shows pending with "Transcription needs Netting"; reconnect and it uploads once and is transcribed
+- [ ] Decide a maximum clip length or size (none exists yet), and note that the Recording indicator keeps counting if you revoke microphone permission mid-recording
+
+### H12 (retest, Lydia)
+Cloud: lint, build, 325 Vitest, 134 e2e (H12, H6, H8, shell, allowlist) pass against the fake server with a stubbed transport. Phone checks for Grant, once Netting core's voice agent runs:
+- [ ] Talk through a Frag session in Push to talk (hold, speak, release; the answer appears as text and is spoken), switch to Call mid-session (same session, transcript kept), then End
+- [ ] The phone's mic indicator turns off after End, and also after Back (leaving the screen without End)
+
 ### H13 (retest, Lydia)
 Cloud: lint, build, 293 Vitest, 15 H13 e2e plus 78 shell/home/allowlist e2e pass (full e2e 367 passed, 1 skipped) against the fake server with a fake Distill build. Phone and iPad checks for Grant, once Distill's web build is on Netting:
 - [ ] Phone: Home, "Notes in Distill" opens Distill full screen (no tab bar); Back returns to Home
 - [ ] iPad: the same, using the full screen; Back returns to Home
 - [ ] Before the build is on Netting: the card shows "Distill isn't installed on Netting yet"
 - [ ] Decide (ISSUES 40): accept same-origin Distill, or give it its own origin. Note: `allow=""` will block the microphone for Distill audio until revisited
-
-### H12 (retest, Lydia)
-Cloud: lint, build, 325 Vitest, 134 e2e (H12, H6, H8, shell, allowlist) pass against the fake server with a stubbed transport. Phone checks for Grant, once Netting core's voice agent runs:
-- [ ] Talk through a Frag session in Push to talk (hold, speak, release; the answer appears as text and is spoken), switch to Call mid-session (same session, transcript kept), then End
-- [ ] The phone's mic indicator turns off after End, and also after Back (leaving the screen without End)

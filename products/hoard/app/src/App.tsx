@@ -14,7 +14,7 @@ import { DistillScreen, type DistillStatus } from "./screens/DistillScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { FragScreen } from "./screens/FragScreen";
-import { fragStore, hostBack, send as fragSend, sessionTitle, setMode, startFrag, targetSession } from "./frag/store";
+import { fragStore, hostBack, send as fragSend, sessionTitle, setMode, setRecording, startFrag, targetSession } from "./frag/store";
 import { portsStore, startPorts } from "./ports/store";
 import { PortScreen, type PortViewStatus } from "./screens/PortScreen";
 import { PortsScreen, type PortsNotice } from "./screens/PortsScreen";
@@ -261,8 +261,13 @@ export default function App() {
   const reachable = browserOnline && (s.connection === "online" || s.connection === "relayed");
   useEffect(() => {
     if (!s.paired) return;
-    if (offline) markStale();
-    else if (reachable) {
+    // H11: while no host is reachable the outbox waits (no requests into a host known to be down); it starts
+    // again, and sends what waited once, when Netting answers.
+    if (offline) {
+      markStale();
+      getClient().outbox.stop();
+    } else if (reachable) {
+      getClient().outbox.start();
       // Netting answers (again): confirm what is shown.
       void refreshNodes();
       void refreshRecent();
@@ -304,7 +309,7 @@ export default function App() {
       deviceName: s.deviceName,
       jolt: joltHookState(),
       nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
-      frag: { sessionId: fragTarget, mode: fragMode, streaming: Object.keys(frag.streams).length > 0 },
+      frag: { sessionId: fragTarget, mode: fragMode, streaming: Object.keys(frag.streams).length > 0, recording: frag.recording },
       ports: ports.ports.map((p) => ({ id: p.id, status: p.status })),
       portView: portView.view ? { id: portView.view.id, status: portView.view.status } : null,
       talk: talkHookState(talk),
@@ -428,10 +433,11 @@ export default function App() {
           askAvailable={askAvailable}
           onMode={setMode}
           disabled={route.tab === "home" && !fragTarget}
-          onSend={(text, files, mode) => {
+          onRecording={setRecording}
+          onSend={(text, files, mode, audio) => {
             const target = route.tab === "frag" && route.session ? route.session : fragTarget;
             if (!target) return;
-            void fragSend(target, mode, text, files);
+            void fragSend(target, mode, text, files, audio);
             if (route.tab === "home") navigate({ tab: "frag", settings: false, session: target });
           }}
         />

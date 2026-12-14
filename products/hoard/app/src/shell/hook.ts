@@ -27,7 +27,7 @@ export type HoardState = {
   /** H4: the computers Home shows (cached ones offline), empty until loaded. */
   nodes: { id: string; online: boolean; path: "direct" | "relayed" }[];
   /** H6: the last-used Frag session (null before sessions load), the composer mode, an answer streaming now. */
-  frag: { sessionId: string | null; mode: "ask" | "note"; streaming: boolean };
+  frag: { sessionId: string | null; mode: "ask" | "note"; streaming: boolean; recording: boolean };
   /** H12: the open Talk through screen (null when none): the voice session id (null until it exists), mode, state. */
   talk: null | { sessionId: string | null; mode: "push_to_talk" | "call"; state: string };
 };

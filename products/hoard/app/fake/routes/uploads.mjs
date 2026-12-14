@@ -17,7 +17,7 @@ const expectedSize = (up, n) => (n < up.partCount ? up.partSize : up.size - up.p
 export const uploadView = (state, id) => {
   const up = state.uploads[id];
   if (!up) return null;
-  return { id: up.id, name: up.name, size: up.size, parts: [...partsOf(state, id).keys()].sort((a, b) => a - b), complete: up.complete, sha256: up.sha256 };
+  return { id: up.id, name: up.name, mime: up.mime, path: `/Frag/uploads/${up.id}/${up.name}`, size: up.size, parts: [...partsOf(state, id).keys()].sort((a, b) => a - b), complete: up.complete, sha256: up.sha256 };
 };
 
 /** @type {import("../router.mjs").Route[]} */

@@ -148,6 +148,27 @@ export const FragDelta = z.object({ sessionId: Id, itemId: Id, delta: z.string()
 export const PortStatusChange = z.object({ id: Id, status: PortStatus, lastChecked: Timestamp });
 export const PortRemoved = z.object({ id: Id });
 
+// ---- Transcription (H11; Draft (not yet approved by Grant); products/netting/VOICE.md, Transcription row) ----
+
+/** POST /transcribe. `path` is the path Netting core gave the uploaded file (`/Frag/uploads/<uploadId>/<name>`, A). */
+export const TranscribeRequest = z.object({ path: z.string().min(1), language: z.string().optional() });
+export type TranscribeRequest = z.infer<typeof TranscribeRequest>;
+/** 202 (or 200 on an idempotent replay): the job's id. */
+export const TranscribeAccepted = z.object({ jobId: Id });
+export const TranscribeJobState = z.enum(["queued", "running", "done", "failed"]);
+/** GET /jobs/{jobId}. */
+export const TranscribeJob = z.object({
+  id: Id,
+  path: z.string(),
+  state: TranscribeJobState,
+  transcriptPath: z.string().optional(),
+  error: z.string().optional(),
+});
+export type TranscribeJob = z.infer<typeof TranscribeJob>;
+/** Change-feed event `transcript.done`: the transcript of `path` is the Jolt file at `transcriptPath`. */
+export const TranscriptDone = z.object({ path: z.string().min(1), transcriptPath: z.string().min(1) });
+export type TranscriptDone = z.infer<typeof TranscriptDone>;
+
 /** GET /jolt/shared query (H4 adds `recent`, A): `path` lists one folder, `q` searches below it, `recent=N` returns
  *  the N newest files of the whole tree (folders excluded), newest first by `modifiedAt`, as one page. */
 export const SHARED_RECENT_MAX = 50;
@@ -176,6 +197,7 @@ export const SseEvent = z.discriminatedUnion("type", [
   ev("port.added", MobilePort),
   ev("port.status", PortStatusChange),
   ev("port.removed", PortRemoved),
+  ev("transcript.done", TranscriptDone),
 ]);
 export type SseEvent = z.infer<typeof SseEvent>;
 export type SseEventType = SseEvent["type"];

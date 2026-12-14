@@ -9,6 +9,7 @@ import { joltRoutes } from "./jolt.mjs";
 import { joltFakeRoutes } from "./joltFake.mjs";
 import { nodeRoutes } from "./nodes.mjs";
 import { portRoutes } from "./ports.mjs";
+import { transcribeControlRoutes, transcribeRoutes } from "./transcribe.mjs";
 import { uploadRoutes } from "./uploads.mjs";
 import { voiceControlRoutes, voiceRoutes } from "./voice.mjs";
 
@@ -23,8 +24,9 @@ export const apiRoutes = [
   ...uploadRoutes,
   ...portRoutes,
   ...voiceRoutes,
+  ...transcribeRoutes,
 ];
 
 /** /__fake/* test controls (not logged, never part of the contract). */
-export const controlRoutes = [...baseControlRoutes, ...joltFakeRoutes, ...voiceControlRoutes, ...distillControlRoutes];
+export const controlRoutes = [...baseControlRoutes, ...joltFakeRoutes, ...voiceControlRoutes, ...distillControlRoutes, ...transcribeControlRoutes];
 export const routes = [...apiRoutes, ...controlRoutes];
