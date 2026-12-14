@@ -64,7 +64,10 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
       const w = windowOf(week, addDays(week, 6));
       const [, got, occurrences] = await Promise.all([loadBase(), client.runsAt(w), client.occurrences(w)]);
       if (mine !== seq) return;
-      patchData({ status: "ready", loadedWeek: week, runs: got.runs, occurrences });
+      // Same week: merge through `newerRun`, so a list taken before a live event cannot put a run back (review r2).
+      const cur = store.get().data;
+      const runs = cur.loadedWeek === week ? mergeRuns(cur.runs, got.runs) : got.runs;
+      patchData({ status: "ready", loadedWeek: week, runs, occurrences });
       startLive(got.serverNow);
     } catch (e) {
       if (mine !== seq) return;
@@ -92,10 +95,37 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
   };
 }
 
-/** Replace (or add) one run in the loaded data, e.g. from a live message (B08). */
+// Review r2: a run never goes back to an older state. Rank 0 not started, 1 started, 2 ended; a terminal run is never
+// replaced by a non-terminal one. Same rank: the later of endedAt/startedAt wins; a tie or a missing time takes the incoming.
+const RANK: Record<Run["status"], number> = {
+  planned: 0, queued: 0, missed: 0,
+  running: 1, parked: 1,
+  succeeded: 2, failed: 2, cancelled: 2, skipped: 2,
+};
+const timeOf = (r: Run) => Date.parse(r.endedAt ?? r.startedAt ?? "");
+
+/** Which of two versions of the same run to keep. */
+export function newerRun(cur: Run, inc: Run): Run {
+  const a = RANK[cur.status];
+  const b = RANK[inc.status];
+  if (a !== b) return b > a ? inc : cur;
+  const tc = timeOf(cur);
+  const ti = timeOf(inc);
+  return !Number.isNaN(tc) && !Number.isNaN(ti) && tc > ti ? cur : inc;
+}
+
+/** The fetched list, each run merged with the current one; current runs the list lacks (e.g. created live) are kept. */
+export function mergeRuns(current: Run[], fetched: Run[]): Run[] {
+  const byId = new Map(current.map((r) => [r.id, r]));
+  const ids = new Set(fetched.map((r) => r.id));
+  return [...fetched.map((r) => (byId.has(r.id) ? newerRun(byId.get(r.id)!, r) : r)), ...current.filter((r) => !ids.has(r.id))];
+}
+
+/** Add one run, or merge it into the loaded data through `newerRun`, e.g. from a live message (B08). */
 export function upsertRun(store: Store, run: Run): void {
   const d = store.get().data;
   const i = d.runs.findIndex((r) => r.id === run.id);
+  if (i >= 0 && newerRun(d.runs[i]!, run) !== run) return;
   const runs = i < 0 ? [...d.runs, run] : d.runs.map((r, k) => (k === i ? run : r));
   store.set({ data: { ...d, runs } });
 }
