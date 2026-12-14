@@ -2,7 +2,7 @@
 
 | Task | State | Notes |
 |---|---|---|
-| NT01 Scaffold core, agent, app; SQLite; SPDX; test hook | Not started | Must |
+| NT01 Scaffold core, agent, app; SQLite; SPDX; test hook | Done 2026-12-14 | Done (11:31Z): Vitest 12/12 (core 6, agent 1, app 2, SPDX 3), `pnpm build` green (tsc + vite); pnpm workspace, Fastify core on loopback with `node:sqlite` `meta` table, health, test hook off by default; Agent on 127.0.0.1:3800 with status; React shell + pure Electron window options (Electron not installed, A); review 1 round PASS; nits to ISSUES 6. |
 | NT02 `netting-api` (OpenAPI 3.1 + zod) + `netting-client`; per-app contract suites | Not started | Must |
 | NT03 Identity: users, pairing, device tokens, scopes, revoke | Not started | Must |
 | NT04 Device registry: Headscale adapter, agent link, figures, roots, relayed browsing | Not started | Must |
