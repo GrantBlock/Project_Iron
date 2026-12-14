@@ -10,6 +10,7 @@ import { TabBar } from "./components/TabBar";
 import { checkConnection, dismissForbidden, endPairedPause, loadSession, PAIRED_PAUSE_MS, session } from "./pairing/session";
 import { homeStore, markStale, refreshNodes, refreshRecent, startHome } from "./home/store";
 import { ComputerScreen } from "./screens/ComputerScreen";
+import { DistillScreen, type DistillStatus } from "./screens/DistillScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { portsStore, startPorts } from "./ports/store";
@@ -213,6 +214,9 @@ export default function App() {
   const portView = usePortView(s.connection, s.paired);
   const { setNotice } = portView;
   useEffect(() => setNotice(null), [route.tab, setNotice]);
+  const [distillStatus, setDistillStatus] = useState<DistillStatus>("loading");
+  /** H13: the joint history length right after the Distill entry was pushed (the frame's own navigations add to it). */
+  const distillLen = useRef<number | null>(null);
   useSyncExternalStore(jolt.subscribe, jolt.get); // re-render so __hoard.state().jolt stays current
 
   useEffect(() => {
@@ -264,6 +268,7 @@ export default function App() {
       nodes: (home.nodes ?? []).map((n) => ({ id: n.id, online: nodeCached ? false : n.online, path: n.path })),
       ports: ports.ports.map((p) => ({ id: p.id, status: p.status })),
       portView: portView.view ? { id: portView.view.id, status: portView.view.status } : null,
+      distill: route.distill ? { status: distillStatus } : null,
     },
     checkAndPaint,
   );
@@ -272,6 +277,19 @@ export default function App() {
   const openComputer = (id: string) => navigate({ tab: "home", settings: false, computer: id }, true);
   // Back to Home; a deep link or a reload on /hoard/computers/<id> has nothing of ours to go back to, so replace it.
   const closeComputer = () => (canGoBack() ? window.history.back() : goTab("home"));
+  const openDistill = () => {
+    setDistillStatus("loading");
+    navigate({ tab: "home", settings: false, distill: true }, true);
+    distillLen.current = window.history.length;
+  };
+  // Back to Home. Only when the Distill entry is ours and the frame added none of its own does Back go back in
+  // history; otherwise (deep link, reload, Distill navigated inside the frame) Home replaces the entry (A).
+  const closeDistill = () => {
+    const ours = canGoBack() && distillLen.current === window.history.length;
+    distillLen.current = null;
+    if (ours) window.history.back();
+    else goTab("home");
+  };
   const openSettings = () => navigate({ tab: route.tab, settings: true }, true);
   // Back to where Settings was opened from; a deep link to /hoard/settings has nothing to go back to, so go Home.
   const closeSettings = () => (canGoBack() ? window.history.back() : goTab(route.tab));
@@ -282,6 +300,15 @@ export default function App() {
     return (
       <div className="shell" data-theme={theme}>
         <PairScreen connection={s.connection} revokedNotice={s.revokedNotice} server={hostOf(window.location.origin)} />
+      </div>
+    );
+  }
+
+  // H13: Distill is full screen over Home: no header, banner or tab bar; the tab stays Home.
+  if (route.distill) {
+    return (
+      <div className="shell shell--full" data-theme={theme}>
+        <DistillScreen online={s.connection === "unknown" ? null : reachable} onBack={closeDistill} onStatus={setDistillStatus} />
       </div>
     );
   }
@@ -333,7 +360,7 @@ export default function App() {
             onOpenPort={portView.open}
           />
         ) : route.tab === "home" ? (
-          <HomeScreen go={goTab} openComputer={openComputer} offline={offline} health={s.health} />
+          <HomeScreen go={goTab} openComputer={openComputer} openDistill={openDistill} offline={offline} health={s.health} />
         ) : route.tab === "jolt" ? (
           <JoltScreen />
         ) : route.tab === "frag" ? (

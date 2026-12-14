@@ -8,6 +8,8 @@ const PRECACHE = /* __HOARD_PRECACHE__ */ [];
 const SCOPE = new URL(self.registration.scope);
 
 const isApi = (url) => url.pathname.startsWith("/api/") || url.pathname.startsWith("/__fake/");
+/** H13: Distill's web build is its own app on this origin; never answer it from Hoard's cache or shell. */
+const isDistill = (url) => url.pathname.startsWith("/hoard/distill/");
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -31,7 +33,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== SCOPE.origin || isApi(url) || !url.pathname.startsWith(SCOPE.pathname)) return;
+  if (url.origin !== SCOPE.origin || isApi(url) || isDistill(url) || !url.pathname.startsWith(SCOPE.pathname)) return;
 
   if (req.mode === "navigate") {
     // Network first for the page, so a new build shows at once; the cached shell when offline.

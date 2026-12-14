@@ -1382,3 +1382,27 @@ a {
   font-size: 0.75rem;
   color: var(--text-muted);
 }
+
+/* ---- H13 Distill screen: full viewport (iPad too), thin back bar, the frame fills the rest ---- */
+.shell--full {
+  max-width: none;
+}
+.distill-view__back {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--touch);
+  padding: 0 10px 0 6px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.distill-view .port-view__frame {
+  background: var(--surface-app);
+}

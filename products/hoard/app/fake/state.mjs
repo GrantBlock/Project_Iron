@@ -35,6 +35,9 @@ export function freshRuntime() {
     portLog: [],
     /** H7: open WebSocket echo sockets (closed by /__fake/reset). */
     portSockets: new Set(),
+    /** H13: the fake Distill build is served (POST /__fake/distill); every request under /hoard/distill/. */
+    distillInstalled: true,
+    distillLog: [],
   };
 }
 

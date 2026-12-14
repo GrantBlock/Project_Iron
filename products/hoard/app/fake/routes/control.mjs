@@ -13,6 +13,7 @@
 //   POST /__fake/events { type, data } -> { id }           POST /__fake/events/drop    POST /__fake/events/config { overlap? }
 //   POST /__fake/ports { id, label, project, nodeId?, status?, app?, showOnPhones? } -> MobilePort   (H7, as Shatter)
 //   POST /__fake/ports/status { id, status }   POST /__fake/ports/remove { id }   GET /__fake/port-log
+//   POST /__fake/distill { installed }   GET /__fake/distill-log   (H13, ../distill.mjs)
 // `match` is "METHOD /api/v1/path", `*` = one segment; omitted = any /api/v1 request.
 import { armFault } from "../faults.mjs";
 import { portProxyUrl } from "../fixtures.mjs";
