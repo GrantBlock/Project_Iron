@@ -83,7 +83,8 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   let last = "";
 
   // ---- the cache on disk -----------------------------------------------------------------------------------------
-  const safeId = (id: string) => encodeURIComponent(id);
+  // A library id as one folder name: "." and ".." can never name a parent folder.
+  const safeId = (id: string) => (/^\.+$/.test(id) ? id.replace(/\./g, "%2E") : encodeURIComponent(id));
   const indexFile = (lib: string) => join(cacheDir, `${safeId(lib)}.json`);
   const fileOf = (lib: string, rel: string) => join(cacheDir, safeId(lib), ...normPath(rel).split("/"));
   const atomicWrite = (file: string, data: Uint8Array | string) => {
