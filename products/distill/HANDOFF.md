@@ -49,6 +49,7 @@
 - 22:54Z: T4 done: round 2 fixes a6e0e5d (Hrongar), scope fix c39d4cf (ISSUES 46, Planner-approved), review r2 PASS e5ca9d6 (Farengar), retest 0e6ffa0 (Lydia, 694 pass); squash-merged into `distill/run`.
 - 00:59Z (2026-12-14): T6 in progress on `distill/T6-links`: tests 316b916 + Planner-approved T4 rename assertions fb7cd8b (ISSUES 48), build (Hrongar, 3 commits), review r1 CHANGES REQUESTED 2ffbd59 (link click before the index is ready makes a stray note; Properties form on broken YAML adds a second block; Undo not all-or-nothing), round 2 tests + Planner-approved test changes ac1e022 (ISSUES 51–52: embed cap removed, Tags collapsible, Escape behaviour removed, ISSUES 48 tightened); Hrongar fixing.
 - 2026-12-14 01:25Z: T6 done: round 2 tests + Planner-approved test changes ac1e022 (Lydia), fixes 9e84f9f (Hrongar), review r2 PASS 2861e13 (Farengar), retest 321e8b9 (Lydia, 916 pass); squash-merged into `distill/run`.
+- 2026-12-14 03:11Z: T8 in progress on `distill/T8-sync`: tests 2c87633 (Lydia), build 681ad47..0fbd22d (Hrongar; hidden-key workaround replaced by the Planner-approved T1 test change c9f1b5e, ISSUES 56), review r1 CHANGES REQUESTED b84df9a (page write during a drain lost; BOM dropped; non-409 refusal invisible), round 2 tests 3ef2d30 (Lydia); Hrongar fixing. Planner (A) until Grant answers: a write the host refuses (404) becomes a conflict with the host side missing (Save as a copy only); a 5xx stays queued and retries; adjacent changes count as an overlap.
 
 ## Stop note (2026-12-13 ~14:30Z, 8:30 AM Central, Planner)
 
