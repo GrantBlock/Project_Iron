@@ -4,9 +4,11 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appEnv, startFake } from "./helpers/fake";
 
 // Coder test (Hrongar, B12, A12): the Electron session reaches only burst://, dist/ files and the Netting origin;
-// background Chromium networking (component updater, pings) is switched off. Reads the main process's BURST_E2E log.
+// background Chromium networking (component updater, pings) is switched off. Reads the main process's BURST_NET_LOG request log;
+// B13: the fake Netting server is started by the test fixture (helpers/fake.ts).
 
 const appDir = fileURLToPath(new URL("..", import.meta.url));
 type Hooked = { __burst?: { state?: () => any } };
@@ -14,11 +16,8 @@ type NetLog = { seen: string[]; blocked: string[] };
 
 test("only the app and Netting are requested; anything else is cancelled", async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "burst-e2e-")));
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
-  delete env.BURST_DEV_URL;
-  env.BURST_E2E = "1";
-  env.XDG_CONFIG_HOME = home;
+  const fake = await startFake();
+  const env = appEnv(fake, { BURST_NET_LOG: "1", XDG_CONFIG_HOME: home });
   const app = await electron.launch({ args: [".", "--no-sandbox"], cwd: appDir, env });
   try {
     const page = await app.firstWindow();
@@ -42,7 +41,8 @@ test("only the app and Netting are requested; anything else is cancelled", async
     expect(foreignSeen, "requests to other hosts").toEqual([]);
     expect(log.blocked).toEqual(["http://192.0.2.1/"]);
   } finally {
-    await app.close();
+    await app.close().catch(() => undefined);
+    await fake.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });

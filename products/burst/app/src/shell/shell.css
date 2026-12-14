@@ -117,6 +117,13 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .lane { position: relative; flex: 1 1 0; min-width: 0; }
 .lane + .lane { border-left: var(--border-w) dashed var(--line); }
 .lane-head { text-overflow: ellipsis; }
+/* B13: lane name at the lane's top (00:00), above the blocks' row but not catching clicks. */
+.lane-header {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 2; pointer-events: none;
+  padding: 0 2px; font-size: 10px; line-height: 14px; color: var(--t2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--bg, transparent) 80%, transparent);
+}
 .lane .block { padding: 0; border-width: 1px; border-left-width: 2px; }
 .block.cont { border-top-style: dashed; border-top-left-radius: 0; border-top-right-radius: 0; }
 

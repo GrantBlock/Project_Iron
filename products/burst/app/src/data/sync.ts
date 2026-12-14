@@ -27,6 +27,9 @@ export interface SyncOptions {
   connect?: typeof connectLive;
 }
 
+/** B13: wait after the last live run update before reloading the conflicts. */
+export const CONFLICTS_DEBOUNCE_MS = 500;
+
 export function startSync(store: Store, client: Client | null, opts: SyncOptions = {}): Sync {
   let seq = 0;
   let live: LiveClient | null = null;
@@ -37,11 +40,37 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
       baseUrl: client.config.baseUrl,
       token: client.config.token,
       ...(since ? { since } : {}),
-      onRun: (run) => upsertRun(store, run),
+      onRun: (run) => {
+        upsertRun(store, run);
+        conflictsSoon();
+      },
       onStatus: (status) => store.set({ live: status }),
     });
     store.set({ live: live.status() });
   };
+  // B13 (ISSUES 22): a live run update can create or end a conflict; reload the visible dates' conflicts, debounced
+  // so a burst of events costs one request. A full reload (`seq` moved) or a range change during the request wins.
+  let conflictTimer: ReturnType<typeof setTimeout> | null = null;
+  const conflictsSoon = () => {
+    if (conflictTimer) clearTimeout(conflictTimer);
+    conflictTimer = setTimeout(() => {
+      conflictTimer = null;
+      void refreshConflicts();
+    }, CONFLICTS_DEBOUNCE_MS);
+  };
+  async function refreshConflicts(): Promise<void> {
+    if (stopped || !client) return;
+    const mine = seq;
+    const key = keyOf();
+    const vis = visibleOf(store.get());
+    try {
+      const conflicts = await client.conflicts(windowOf(vis.first, vis.last));
+      if (stopped || mine !== seq || key !== keyOf()) return;
+      patchData({ conflicts });
+    } catch {
+      // Keep the last list; the next live update or reload tries again.
+    }
+  }
   let base: Promise<void> | null = null;
   const patchData = (p: Partial<ReturnType<Store["get"]>["data"]>) => store.set({ data: { ...store.get().data, ...p } });
 
@@ -102,6 +131,7 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
     reload,
     stop() {
       stopped = true;
+      if (conflictTimer) clearTimeout(conflictTimer);
       unsub();
       live?.close();
       live = null;

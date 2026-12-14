@@ -142,6 +142,10 @@ export function DayColumn(props: {
         <div className="lanes">
           {L.ids.map((id) => (
             <div key={id} className="lane" data-testid="lane" data-lane-id={id} title={props.laneName?.(id) ?? id}>
+              {/* B13: the lane's name at its top (full text; CSS truncates visually). */}
+              <div className="lane-header" data-testid="lane-header" data-lane-id={id} aria-hidden="true">
+                {props.laneName?.(id) ?? id}
+              </div>
               {draw(L.blocks.filter((b) => b.date === date && laneOf(b, L.dim) === id), true)}
             </div>
           ))}
