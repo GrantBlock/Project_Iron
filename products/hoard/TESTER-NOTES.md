@@ -17,3 +17,9 @@ Lydia (Tester). Phones: `[grant-iphone]`, `[grant-android]` until Grant fills th
 
 ## Per-task notes
 (added by each task's report)
+
+### H1 (retest, Lydia)
+Cloud: lint, build, 22 Vitest, 29 e2e pass (390x844, 360x800, fake server). Phone checks for Grant:
+- [ ] Install to home screen (iOS Share, Android Install): the icon on the home screen is the gold Hoard icon, and it opens full screen at `/hoard/`
+- [ ] Theme follows the system: switch the phone between Dark and Light; Hoard follows (dark is the default)
+- [ ] Text size 200% (iOS Larger Text / Android font size at maximum): no sideways scrolling, nothing cut off, tab bar still tappable
