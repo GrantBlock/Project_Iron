@@ -41,14 +41,40 @@ function applyEvent(s: State, e: RunEvent): void {
     l.push(e.payload.line);
     s.logs.set(e.runId, l);
   }
-  if (e.type === "status" && typeof e.payload.status === "string") {
+  if (STATUS_TYPES.has(e.type) && typeof e.payload.status === "string") {
     const last = s.statusSeq.get(e.runId) ?? -1;
     const r = s.runs.find((x) => x.id === e.runId);
     if (r && e.seq > last) {
       r.status = e.payload.status as Run["status"];
       s.statusSeq.set(e.runId, e.seq);
+      // B11: started/ended also stamp the run's times.
+      if (e.type === "started") r.startedAt ??= e.ts;
+      if (e.type === "ended") r.endedAt = e.ts;
     }
   }
+}
+
+// B11: `started`/`ended` carry `payload.status` like `status` events (Claude Code hook, products/burst/hooks).
+const STATUS_TYPES = new Set<RunEvent["type"]>(["status", "started", "ended"]);
+// B11 (A): a started/ended event for an unknown runId creates a manual Claude Code run (the hook's session id).
+const HOOK_AGENT = "claude-pc-1";
+const HOOK_DEVICE = "pc-1";
+function runFromHookEvent(e: RunEvent): Run | undefined {
+  if (e.type !== "started" && e.type !== "ended") return undefined;
+  const agent = fixture.agents.find((a) => a.id === HOOK_AGENT && a.kind === "claude-code");
+  if (!agent) return undefined;
+  return {
+    id: e.runId,
+    agentId: agent.id,
+    deviceId: agent.defaultDeviceId ?? HOOK_DEVICE,
+    status: e.type === "started" ? "running" : "succeeded",
+    trigger: "manual",
+    startedAt: e.ts,
+    logRef: `logs/${e.runId}.log`,
+    outputs: [],
+    sessionRef: e.runId,
+    scope: "shared",
+  };
 }
 
 function freshState(): State {
@@ -178,7 +204,11 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse): Prom
       const p = RunEventSchema.safeParse(b.value);
       if (!p.success) return send(res, 400, { error: p.error.message });
       const e = p.data;
-      if (!s.runs.some((r) => r.id === e.runId)) return send(res, 404, { error: "no such run" });
+      if (!s.runs.some((r) => r.id === e.runId)) {
+        const created = runFromHookEvent(e);
+        if (!created) return send(res, 404, { error: "no such run" });
+        s.runs.push(created);
+      }
       if (s.seen.has(key(e.runId, e.seq))) return send(res, 200, { applied: false });
       applyEvent(s, e);
       return send(res, 200, { applied: true });
