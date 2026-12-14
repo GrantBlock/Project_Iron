@@ -4,6 +4,7 @@
 // (context menu, confirm, Trash). State lives in `Sidebar` (sidebar.ts); ids: test/T4-CONTRACT.md.
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { LibraryView } from "../platform/types";
+import { visibleRows } from "../index/tags";
 import { noteStem, sidebarKey, splitSidebarKey } from "./model";
 import { GROUP_LOCAL, GROUP_SHARED, type Sidebar, type TreeItem } from "./sidebar";
 import "./sidebar.css";
@@ -358,6 +359,56 @@ function TrashDialog({ sb }: { sb: Sidebar }) {
   );
 }
 
+/** T6: every tag of the reachable libraries as a tree with note counts; a click lists the notes (A until T7's Search). */
+function TagsList({ sb }: { sb: Sidebar }) {
+  const tree = sb.index.tagTree();
+  const rows = visibleRows(tree, (t) => sb.isTagOpen(t));
+  const results = sb.tagFilter ? sb.index.notesWithTag(sb.tagFilter) : null;
+  return (
+    <div className={`side-tags${sb.tagsOpen ? " open" : ""}`}>
+      <h2 className="label" data-testid="tags-heading">
+        <button type="button" className="group-toggle" data-testid="tags-toggle" aria-expanded={sb.tagsOpen} onClick={() => sb.toggleTags()}>
+          Tags
+        </button>
+      </h2>
+      {!sb.tagsOpen ? null : tree.length === 0 ? (
+        <p className="empty-line" data-testid="empty-tags">
+          No tags yet
+        </p>
+      ) : (
+        <div className="tag-tree" data-testid="tag-tree" role="tree" aria-label="Tags">
+          {rows.map(({ node, depth }) => (
+            <div key={node.tag} className="tag-row" data-testid="tag-row" data-tag={node.tag} data-depth={depth} role="treeitem" aria-selected={sb.tagFilter === node.tag} style={{ paddingLeft: `calc(var(--space-3) * ${depth})` }}>
+              {node.children.length > 0 ? (
+                <button type="button" className="tag-toggle" data-testid="tag-toggle" aria-expanded={sb.isTagOpen(node.tag)} aria-label={`${sb.isTagOpen(node.tag) ? "Collapse" : "Expand"} ${node.tag}`} onClick={() => sb.toggleTagOpen(node.tag)} />
+              ) : (
+                <span className="tag-toggle-space" aria-hidden="true" />
+              )}
+              <button type="button" className={`tag-label${sb.tagFilter === node.tag ? " active" : ""}`} data-testid="tag-label" title={`#${node.tag}`} onClick={() => sb.clickTag(node.tag)}>
+                {node.name}
+              </button>
+              <span className="tag-count" data-testid="tag-count">
+                {node.count}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {sb.tagsOpen && results && (
+        <ul className="tag-results" data-testid="tag-results" aria-label={`Notes tagged #${sb.tagFilter}`}>
+          {results.map((r) => (
+            <li key={`${r.library}:${r.path}`}>
+              <button type="button" className="tag-result" data-testid="tag-result" data-library={r.library} data-path={r.path} title={r.path} onClick={() => sb.openNote(r.library, r.path)}>
+                {r.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** The part of the left column under the top row; the footer buttons come from the shell (`footer`). */
 export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) {
   useSyncExternalStore(sb.subscribe, sb.getVersion);
@@ -394,7 +445,12 @@ export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) 
       </div>
       {sb.notice && (
         <p className="sidebar-notice" data-testid="sidebar-notice" role="status" title={sb.notice}>
-          {sb.notice}
+          <span className="sidebar-notice-text">{sb.notice}</span>
+          {sb.noticeUndo && (
+            <button type="button" className="notice-undo" data-testid="links-undo" onClick={() => void sb.undoLinks()}>
+              Undo
+            </button>
+          )}
         </p>
       )}
       <div className="side-scroll">
@@ -423,12 +479,7 @@ export function SidebarView({ sb, footer }: { sb: Sidebar; footer: ReactNode }) 
           <Group sb={sb} scope="shared" libs={libs.filter((l) => l.scope === "shared")} />
         </div>
       </div>
-      <div className="side-tags">
-        <h2 className="label" data-testid="tags-heading">
-          Tags
-        </h2>
-        <p className="empty-line">No tags yet</p>
-      </div>
+      <TagsList sb={sb} />
       <div className="col-foot">
         {footer}
         <button type="button" className="side-link" aria-haspopup="dialog" onClick={() => void sb.openTrash()}>

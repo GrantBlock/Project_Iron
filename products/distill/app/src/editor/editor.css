@@ -4,6 +4,8 @@
 :root {
   /* The design's sizes: tabs 30/32 px in a 40 px strip, a 40 px ribbon, a 680 px page (A: tokens for the sizes). */
   --tab-h: 30px; --tab-max-w: 220px; --toolbar-h: 40px; --page-w: 680px; --dirty-dot: 6px; --tab-min-w: 64px; --rule-w: 3px;
+  /* T6: a pending link (review r1 must-fix 1). */
+  --link-pending-opacity: .6;
 }
 
 /* ---------- Tab strip ---------- */
@@ -73,3 +75,12 @@
 .cm-lp-embed-file { padding: 0 var(--space-2); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-xs); font-size: var(--fs-sm); color: var(--t2); }
 .cm-lp-hide { display: none; }
 .cm-jolt-local { text-decoration: underline wavy var(--t4); text-underline-offset: 3px; }
+/* T6: a link to a note that is nowhere (any reachable library): muted, dashed underline (Obsidian draws them faded). */
+/* T6: a link while the index cannot answer yet (still reading the libraries): muted, neither good nor unresolved. */
+.cm-lp-wikilink.cm-lp-pending { opacity: var(--link-pending-opacity); text-decoration-style: dotted; }
+.cm-lp-wikilink.cm-lp-unresolved { color: var(--t4); text-decoration: underline dashed; text-decoration-color: var(--t4); }
+/* T6: the [[ list (CodeMirror autocomplete) in the app's tokens. */
+.cm-tooltip.cm-tooltip-autocomplete { background: var(--raised); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-sm); box-shadow: var(--shadow); color: var(--t1); font: var(--fw-regular) var(--fs-sm)/1.4 var(--font-ui); }
+.cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: var(--space-1) var(--space-2); }
+.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--t1); }
+.cm-completionDetail { margin-left: var(--space-2); color: var(--t4); font-style: normal; font-size: var(--fs-xs); }

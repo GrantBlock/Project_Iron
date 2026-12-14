@@ -12,6 +12,8 @@ export interface T4Seed {
   libraries: { id: string; name: string; scope: "local" | "shared"; files: Record<string, string | { base64: string }> }[];
   /** Applies to every Shared library. */
   host: HostMode;
+  /** Round 2 (T6): `<library id>:<path>` of notes whose `read` waits until `releaseReads()` (a slow disk or host). */
+  holdReads?: string[];
 }
 
 export interface Op {
@@ -44,6 +46,13 @@ export function installFakeBridge4(seed: T4Seed): void {
   let host: T4Seed["host"] = seed.host;
   let hold = false;
   let release: () => void = () => undefined;
+  // Round 2 (T6): slow reads, a failing libraries() list, and failing writes (counted from arming).
+  const held = new Set(seed.holdReads ?? []);
+  let releaseReads: () => void = () => undefined;
+  const readsGate = new Promise<void>((r) => (releaseReads = r));
+  let librariesDown = false;
+  let librariesCalls = 0;
+  let writeFail: { from: number; count: number; seen: number } | null = null;
   const ops: Op[] = [];
   const listCalls: { library: string; folder: string }[] = [];
   const watchers = new Map<string, Set<(e: Evt) => void>>();
@@ -128,6 +137,7 @@ export function installFakeBridge4(seed: T4Seed): void {
       return [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
     },
     async read(lib: string, path: string) {
+      if (held.has(`${lib}:${path}`)) await readsGate;
       const f = gate(lib).files.get(path);
       if (!f) return fail("not-found", path);
       return { bytes: f.bytes.slice(), rev: f.rev };
@@ -145,6 +155,10 @@ export function installFakeBridge4(seed: T4Seed): void {
     async write(lib: string, path: string, bytes: Uint8Array, opts: { baseRev: string }) {
       const l = gate(lib);
       log({ op: "write", library: lib, path });
+      if (writeFail) {
+        const n = ++writeFail.seen;
+        if (n >= writeFail.from && n < writeFail.from + writeFail.count) fail("io", path);
+      }
       const f = l.files.get(path);
       if (!f) return fail("not-found", path);
       if (opts.baseRev !== f.rev) return { ok: false as const, conflict: true as const, serverRev: f.rev };
@@ -246,6 +260,8 @@ export function installFakeBridge4(seed: T4Seed): void {
       return { kind: "desktop", version: "0.1.0" };
     },
     async libraries() {
+      librariesCalls++;
+      if (librariesDown) fail("io", "libraries");
       return [...libs.values()].map((l) => {
         const shared = l.meta.scope === "shared";
         const reachable = !shared || host === "online";
@@ -285,6 +301,11 @@ export function installFakeBridge4(seed: T4Seed): void {
       return btoa(s);
     },
     setHost: (m: T4Seed["host"]) => void (host = m),
+    releaseReads: () => releaseReads(),
+    setLibrariesDown: (b: boolean) => void (librariesDown = b),
+    librariesCalls: () => librariesCalls,
+    failWrites: (from: number, count: number) => void (writeFail = { from, count, seen: 0 }),
+    clearFailWrites: () => void (writeFail = null),
     holdTransfers: () => void (hold = true),
     releaseTransfer: () => {
       hold = false;
@@ -315,6 +336,11 @@ interface Api {
   text(lib: string, p: string): string | null;
   base64(lib: string, p: string): string | null;
   setHost(m: HostMode): void;
+  releaseReads(): void;
+  setLibrariesDown(b: boolean): void;
+  librariesCalls(): number;
+  failWrites(from: number, count: number): void;
+  clearFailWrites(): void;
   holdTransfers(): void;
   releaseTransfer(): void;
   external(lib: string, p: string, text: string): void;
@@ -336,6 +362,14 @@ export function fake4(page: Page) {
     /** Round 2: the next `transfer` waits (a slow host) until `releaseTransfer`; it then stops with `invalid` if the source changed meanwhile. */
     holdTransfers: () => page.evaluate(() => (window as unknown as Fake4).__fake4.holdTransfers()),
     releaseTransfer: () => page.evaluate(() => (window as unknown as Fake4).__fake4.releaseTransfer()),
+    /** Round 2 (T6): let the reads held by the seed's `holdReads` go on. */
+    releaseReads: () => page.evaluate(() => (window as unknown as Fake4).__fake4.releaseReads()),
+    /** Round 2 (T6): `libraries()` throws until set back (the app's list failed). */
+    setLibrariesDown: (b: boolean) => page.evaluate((x) => (window as unknown as Fake4).__fake4.setLibrariesDown(x), b),
+    librariesCalls: () => page.evaluate(() => (window as unknown as Fake4).__fake4.librariesCalls()),
+    /** Round 2 (T6): from now on, the `from`-th write call (1 = the next one) and the `count - 1` after it throw `io`; nothing is stored. */
+    failWrites: (from: number, count = 1) => page.evaluate((a) => (window as unknown as Fake4).__fake4.failWrites(a.from, a.count), { from, count }),
+    clearFailWrites: () => page.evaluate(() => (window as unknown as Fake4).__fake4.clearFailWrites()),
     setHost: (m: HostMode) => page.evaluate((x) => (window as unknown as Fake4).__fake4.setHost(x), m),
     external: (lib: string, p: string, text: string) => page.evaluate((a) => (window as unknown as Fake4).__fake4.external(a.lib, a.p, a.text), { lib, p, text }),
     externalDelete: (lib: string, p: string) => page.evaluate((a) => (window as unknown as Fake4).__fake4.externalDelete(a.lib, a.p), { lib, p }),

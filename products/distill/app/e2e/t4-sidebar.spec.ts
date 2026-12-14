@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fake4, installFakeBridge4 } from "../test/t4-fake-bridge";
-import { LOCAL, SHARED, SHOP, t4Seed, type SeedOptions } from "../test/t4-fixtures";
+import { CONVEYOR, INDEX, LOCAL, SHARED, SHOP, t4Seed, type SeedOptions } from "../test/t4-fixtures";
 import { PNG_RED } from "../test/t5-fixtures";
 
 // T4 acceptance (Lydia, before the code): the left sidebar in the browser build (`pnpm e2e`), on the in-memory multi-library
@@ -345,7 +345,16 @@ test.describe("rename, delete, trash", () => {
     expect(await f.assets(LOCAL.id, "Projects/Pump skid notes B.md")).toEqual(["Projects/Pump skid notes B.assets/pic.png"]);
     expect(await f.base64(LOCAL.id, "Projects/Pump skid notes B.assets/pic.png")).toBe(PNG_RED.toString("base64"));
     expect((await state(page)).tabs.map((t) => t.path)).toEqual(["Projects/Pump skid notes B.md"]);
-    await stays(page, async () => (await page.getByTestId("changed-on-disk").count()) === 0 && (await f.ops()).filter((o) => o.op === "write").length === 0, 1000);
+    // T6: the linking notes are rewritten (link text only); no write may reach the renamed note's old or new path.
+    const own = new Set(["Projects/Pump skid notes.md", "Projects/Pump skid notes B.md"]);
+    await stays(page, async () => (await page.getByTestId("changed-on-disk").count()) === 0 && (await f.ops()).filter((o) => o.op === "write" && own.has(o.path)).length === 0, 1000);
+    for (const p of ["Index.md", "Projects/Conveyor retrofit.md"]) {
+      const was = (await f.text(LOCAL.id, p))!;
+      expect(was, p).toContain("[[Pump skid notes B]]");
+      expect(was.replace("[[Pump skid notes B]]", "[[Pump skid notes]]"), p).toBe(p === "Index.md" ? INDEX : CONVEYOR);
+    }
+    // ISSUES 48 tightening: every write of the rename went to one of the two linking notes, nothing else.
+    for (const o of (await f.ops()).filter((x) => x.op === "write")) expect([LOCAL.id + ":Index.md", LOCAL.id + ":Projects/Conveyor retrofit.md"]).toContain(`${o.library}:${o.path}`);
     expect((await sb(page)).selected).toBe("lib-local:Projects/Pump skid notes B.md");
   });
 
@@ -618,7 +627,9 @@ test.describe("move, Share and Make local", () => {
     expect(await f.assets(LOCAL.id, "Pump skid.md")).toHaveLength(1);
     for (const lib of [LOCAL.id, SHOP.id, SHARED.id]) for (const p of await f.paths(lib)) expect(p, `${lib}: leftovers`).not.toMatch(/Pump skid notes/);
     // Index links to [[Pump skid notes]] by name: T6 rewrites on rename; here only that nothing was lost.
-    expect(await f.text(LOCAL.id, "Index.md")).toContain("[[Pump skid notes]]");
+    // T6 rewrites the link on rename (ISSUES 48).
+    expect(await f.text(LOCAL.id, "Index.md")).toContain("[[Pump skid]]");
+    expect(await f.text(LOCAL.id, "Index.md")).not.toContain("[[Pump skid notes]]");
   });
 });
 

@@ -22,7 +22,11 @@ export interface DistillState {
   syncState: SyncState;
   /** T4: the left sidebar; keys are `<libraryId>:<path>`, a library root `<libraryId>:`, groups `group:local|shared`. */
   sidebar: SidebarState;
+  /** T6: counts over the reachable libraries (src/index/appIndex.ts), counts only. */
+  index: IndexState;
 }
+
+export interface IndexState { notes: number; links: number; unresolved: number; tags: Record<string, number> }
 
 export interface SidebarState { selected: string | null; expanded: string[]; recent: string[]; pinned: string[] }
 
@@ -49,7 +53,16 @@ const copy = (s: DistillState): DistillState => ({
   tabs: s.tabs.map((t) => ({ ...t })),
   libraries: s.libraries.map((l) => ({ ...l })),
   sidebar: { selected: s.sidebar.selected, expanded: [...s.sidebar.expanded], recent: [...s.sidebar.recent], pinned: [...s.sidebar.pinned] },
+  index: { notes: s.index.notes, links: s.index.links, unresolved: s.index.unresolved, tags: { ...s.index.tags } },
 });
+let indexSource: (() => IndexState) | null = null;
+/** T6: the index's counts are read live (a fresh object each call). */
+export function setIndexSource(fn: () => IndexState): () => void {
+  indexSource = fn;
+  return () => {
+    if (indexSource === fn) indexSource = null;
+  };
+}
 let sidebarSource: (() => SidebarState) | null = null;
 /** T4: the sidebar's state is read live too, so a click's `selected` shows before React re-renders. */
 export function setSidebarSource(fn: () => SidebarState): () => void {
@@ -76,7 +89,8 @@ export function snapshot(): DistillState | null {
   if (!current) return null;
   const live = tabsSource ? tabsSource() : null;
   const withTabs = live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current;
-  return copy(sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs);
+  const withSidebar = sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs;
+  return copy(indexSource ? { ...withSidebar, index: indexSource() } : withSidebar);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

@@ -7,3 +7,4 @@ reference-out
 release
 test-results
 test-results-electron
+.vitest/
