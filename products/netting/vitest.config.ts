@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    projects: [
+      "core",
+      "agent",
+      "app",
+      { test: { name: "root", include: ["test/**/*.test.ts"], environment: "node" } },
+    ],
+  },
+});
