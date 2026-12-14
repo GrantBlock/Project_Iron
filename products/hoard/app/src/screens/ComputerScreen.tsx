@@ -54,7 +54,11 @@ export function ComputerScreen({ id, offline, onBack }: { id: string; offline: b
           </ul>
         </>
       ) : (
-        <p className="home-empty">{d.nodes === null ? "Loading…" : "This computer is not known to Netting."}</p>
+        <p className="home-empty">{offline
+            ? "Nothing saved on this phone for this computer."
+            : d.nodes === null
+              ? "Loading…"
+              : "This computer is not known to Netting."}</p>
       )}
       <h2 className="home-section__title home-section__title--rule">Mobile ports</h2>
       <div className="computer__ports" data-testid="computer-ports">

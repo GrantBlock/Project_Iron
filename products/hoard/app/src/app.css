@@ -1126,3 +1126,9 @@ a {
 .computer-app[data-running="true"] .computer-app__state {
   color: var(--accent-bright);
 }
+.home-asof {
+  margin: 8px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}

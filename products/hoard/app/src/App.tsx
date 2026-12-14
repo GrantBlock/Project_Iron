@@ -41,6 +41,12 @@ function useOutboxCounts() {
   return counts;
 }
 
+/** Marks history entries this page load pushed: `history.state` survives a reload, so an entry from before it (or
+ *  from another site) must not be taken for one of ours (review r1). */
+const PAGE_LOAD = Math.random().toString(36).slice(2);
+/** Back goes to the previous entry only when this page load pushed the current one. */
+const canGoBack = () => window.history.state?.hoardLoad === PAGE_LOAD;
+
 function useRoute() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   useEffect(() => {
@@ -51,7 +57,7 @@ function useRoute() {
   /** Tab switches replace the entry (tabs are not history); opening Settings pushes one, so Back closes it. */
   const navigate = useCallback((next: Route, push = false) => {
     const path = routePath(next);
-    if (push) window.history.pushState({ hoard: path }, "", path);
+    if (push) window.history.pushState({ hoard: path, hoardLoad: PAGE_LOAD }, "", path);
     else if (path !== window.location.pathname) window.history.replaceState(null, "", path);
     setRoute(next);
   }, []);
@@ -163,11 +169,11 @@ export default function App() {
 
   const goTab = useCallback((tab: Tab) => navigate({ tab, settings: false }), [navigate]);
   const openComputer = (id: string) => navigate({ tab: "home", settings: false, computer: id }, true);
-  // Back to Home; a deep link to /hoard/computers/<id> has nothing to go back to, so replace it.
-  const closeComputer = () => (window.history.state?.hoard ? window.history.back() : goTab("home"));
+  // Back to Home; a deep link or a reload on /hoard/computers/<id> has nothing of ours to go back to, so replace it.
+  const closeComputer = () => (canGoBack() ? window.history.back() : goTab("home"));
   const openSettings = () => navigate({ tab: route.tab, settings: true }, true);
   // Back to where Settings was opened from; a deep link to /hoard/settings has nothing to go back to, so go Home.
-  const closeSettings = () => (window.history.state?.hoard ? window.history.back() : goTab(route.tab));
+  const closeSettings = () => (canGoBack() ? window.history.back() : goTab(route.tab));
 
   if (!s.loaded) return <div className="shell" data-theme={theme} />;
 

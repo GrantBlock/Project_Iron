@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { Health, NodeStatus } from "@hoard/netting-api";
 import { ActionCard } from "../components/ActionCard";
-import { asOfTime, chipState, diskSize, extOf, STATE_LABEL } from "../home/format";
+import { asOfTime, chipState, diskSize, extOf, STATE_LABEL, whenText } from "../home/format";
 import { homeStore, refreshRecent } from "../home/store";
 import type { Tab } from "../shell/tabs";
 
@@ -57,12 +57,17 @@ export function HomeScreen({ go, openComputer, offline, health }: HomeProps) {
         <h2 id="recent-heading" className="home-section__title home-section__title--rule">
           Recent in Shared
         </h2>
+        {d.recent !== null && (offline || !d.recentLive) ? (
+          <p className="home-asof" data-testid="recent-asof">
+            Saved on this phone · as of {asOfTime(d.recentAsOf)}
+          </p>
+        ) : null}
         <ul className="recent-list" data-testid="recent-list">
           {(d.recent ?? []).map((f) => (
             <li key={f.id} className="recent-item" data-testid="recent-item">
               <span className="recent-item__ext">{extOf(f.name)}</span>
               <span className="recent-item__name">{f.name}</span>
-              <span className="recent-item__when">{asOfTime(Date.parse(f.modifiedAt))}</span>
+              <span className="recent-item__when">{whenText(f.modifiedAt)}</span>
             </li>
           ))}
           {d.recent !== null && d.recent.length === 0 ? <li className="home-empty">No files in Shared yet.</li> : null}

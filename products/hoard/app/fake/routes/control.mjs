@@ -21,6 +21,8 @@ import { uploadView } from "./uploads.mjs";
 const CONNECTION = new Set(["online", "relayed", "no-tailnet", "server-down", "ca-untrusted"]);
 const DEFAULT_TTL_S = 600;
 const WHEN = new Set(["before", "mid-body", "after-apply"]);
+/** ISO-8601 date-time with Z or an offset (what NodeStatus.lastSeen accepts). */
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const PATHS = new Set(["direct", "relayed"]);
 const MIME = { md: "text/markdown", txt: "text/plain", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", heic: "image/heic", pdf: "application/pdf", json: "application/json" };
 const mimeOf = (name) => MIME[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "application/octet-stream";
@@ -128,6 +130,14 @@ export const controlRoutes = [
       const b = (await body()) ?? {};
       if (typeof b.id !== "string" || !b.id) throw httpError(400, "bad_request", "id is required");
       if (b.path !== undefined && !PATHS.has(b.path)) throw httpError(400, "bad_request", "path must be direct or relayed");
+      for (const k of ["name", "os"]) if (b[k] !== undefined && (typeof b[k] !== "string" || !b[k])) throw httpError(400, "bad_request", `${k} must be a non-empty string`);
+      if (b.online !== undefined && typeof b.online !== "boolean") throw httpError(400, "bad_request", "online must be true or false");
+      if (b.lastSeen !== undefined && b.lastSeen !== null && !(typeof b.lastSeen === "string" && ISO.test(b.lastSeen) && !Number.isNaN(Date.parse(b.lastSeen)))) {
+        throw httpError(400, "bad_request", "lastSeen must be an ISO date-time or null");
+      }
+      if (b.apps !== undefined && !(Array.isArray(b.apps) && b.apps.every((a) => typeof a?.app === "string" && typeof a.running === "boolean" && typeof a.version === "string"))) {
+        throw httpError(400, "bad_request", "apps must be [{ app, running, version }]");
+      }
       let node = state.nodes.find((n) => n.id === b.id);
       if (!node) {
         node = { id: b.id, name: b.id, os: "windows", online: false, lastSeen: null, path: "direct", apps: [] };

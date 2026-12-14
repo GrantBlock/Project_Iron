@@ -17,6 +17,14 @@ export function asOfTime(ms: number | null): string {
   return new Date(ms ?? Date.now()).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
+/** When a file changed: the clock time today, else a short date ("Dec 3"; with the year when not this year). */
+export function whenText(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
 /** A short date and time for "last seen". */
 export function lastSeenText(iso: string | null): string {
   if (!iso) return "never";
