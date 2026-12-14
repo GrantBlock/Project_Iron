@@ -2,7 +2,7 @@
 
 | Task | State | Notes |
 |---|---|---|
-| H1 Scaffold (PWA), shell, icons, fake Netting server, network-allowlist test | Done 2026-12-14 | Done (~04:35Z): Vitest 22, e2e 29 + 1 skipped by design (ref on 360), lint/build clean; PWA shell (header, 4-tab bar, composer, ActionCards), Hoard tokens, bundled Overpass, byte-copied icons, inlined mark, hand-written SW (no /api/ caching, offline shell), fake Netting server, network-allowlist + SW tests; review 2 rounds (r1: no SW test, hero label contrast; r2 PASS); Planner-approved test-config change ISSUES 8; ISSUES 9, 10 (A). **For Grant:** Home board vs spec (9); white on `#9A7420` is 4.29:1 (10) |
+| H1 Scaffold (PWA), shell, icons, fake Netting server, network-allowlist test | Done 2026-12-14 | Done (04:16Z): Vitest 22, e2e 29 + 1 skipped by design (ref on 360), lint/build clean; PWA shell (header, 4-tab bar, composer, ActionCards), Hoard tokens, bundled Overpass, byte-copied icons, inlined mark, hand-written SW (no /api/ caching, offline shell), fake Netting server, network-allowlist + SW tests; review 2 rounds (r1: no SW test, hero label contrast; r2 PASS); Planner-approved test-config change ISSUES 8; ISSUES 9, 10 (A). **For Grant:** Home board vs spec (9); white on `#9A7420` is 4.29:1 (10) |
 | H2 `netting-api` + `netting-client` (contract, SSE, backoff, cache, outbox, uploads) | Not started | Must |
 | H3 Pairing and connection states | Not started | Must |
 | H4 Home and computer detail | Not started | Must |
