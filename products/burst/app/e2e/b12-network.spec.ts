@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 // B12 acceptance (Lydia, A12): no request leaves the app origin or the fake's origin. Contract: CONTRACT-B12.md.
 
