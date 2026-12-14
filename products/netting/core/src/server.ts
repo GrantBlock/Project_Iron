@@ -13,6 +13,7 @@ import { createFiles } from "./files/store";
 import { createDevices, migrateDevices } from "./devices/registry";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
+import { createSessions, ensureSessionTables } from "./sessions/store";
 
 export interface CoreOptions {
   dataDir: string;
@@ -71,8 +72,8 @@ export function createCore(opts: CoreOptions): Core {
     onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
   });
   identity.register(app);
-  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
-    .register(app, { testHook: opts.testHook === true });
+  const aiRouter = createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) });
+  aiRouter.register(app, { testHook: opts.testHook === true });
   events.register(app);
   devices.register(app);
   const files = createFiles({
@@ -80,6 +81,7 @@ export function createCore(opts: CoreOptions): Core {
     quotaBytes: opts.defaultQuotaBytes, publish: (e) => events.publish(e),
   });
   files.register(app);
+  createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -113,6 +115,7 @@ export function createCore(opts: CoreOptions): Core {
       files.start();
       migrateDevices(db);
       ensureAiTables(db);
+      ensureSessionTables(db);
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();

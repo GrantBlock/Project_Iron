@@ -191,5 +191,33 @@ export function createAiRouter(deps: AiDeps) {
     }
   }
 
-  return { register };
+  /**
+   * NT08: in-process run for core features (Hoard's Frag messages). Uses the caller's own config, the same
+   * per-user queue and the same request log. Returns undefined when the user has no AI service configured.
+   */
+  function hasConfig(userId: string) { return getConfig(userId) !== undefined; }
+  async function* run(who: { userId: string; deviceId: string }, action: (typeof AI_ACTIONS)[number], input: unknown, appName: string): AsyncGenerator<string> {
+    const c = getConfig(who.userId);
+    if (!c) throw notConfigured();
+    const apiKey = (await deps.secrets.get(c.credential_ref)) ?? "";
+    const release = await limiter.acquire(who.userId);
+    const id = randomUUID(), startedAt = wall(), ctrl = new AbortController();
+    let ok = false, usage: AiUsage | undefined;
+    try {
+      const stream = deps.ai.run({ kind: c.kind, model: c.model, ...(c.endpoint != null ? { endpoint: c.endpoint } : {}), apiKey, action, input, signal: ctrl.signal });
+      for await (const chunk of stream) if (typeof chunk === "string" && chunk.length) yield chunk;
+      ok = true; usage = stream.usage;
+    } finally {
+      if (!ok) ctrl.abort();
+      release();
+      record({
+        id, userId: who.userId, deviceId: who.deviceId, app: appName, action, service: c.kind, startedAt, endedAt: wall(),
+        ...(usage && Number.isInteger(usage.tokensIn) ? { tokensIn: usage.tokensIn } : {}),
+        ...(usage && Number.isInteger(usage.tokensOut) ? { tokensOut: usage.tokensOut } : {}),
+        status: ok ? "ok" : "error",
+      });
+    }
+  }
+
+  return { register, run, hasConfig };
 }
