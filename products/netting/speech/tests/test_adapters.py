@@ -21,12 +21,24 @@ def test_fakes_report_their_id_or_none():
 
 @pytest.mark.parametrize("cls,key", [(ParakeetStt, "stt"), (KokoroTts, "tts"), (SileroVad, "vad")])
 def test_real_adapters_are_null_when_the_model_dir_is_empty_or_missing(tmp_path, cls, key):
-    """(A) Presence check only: <models_dir>/<id>/ holding at least one file. Loading the model is V2/V3/V4. Importing the adapter must not import torch or any model library."""
+    """(A) Presence check only: <models_dir>/<id>/ holding at least one file (STT/VAD); TTS is fail-closed per V3 r2 (all of weights, config, voice, G2P). Loading the model is V2/V3/V4. Importing the adapter must not import torch or any model library."""
     assert cls(models_dir=tmp_path / "does-not-exist").model_id() is None
     assert cls(models_dir=tmp_path).model_id() is None
     (tmp_path / IDS[key]).mkdir()
     assert cls(models_dir=tmp_path).model_id() is None  # dir exists but empty
-    (tmp_path / IDS[key] / "model.bin").write_bytes(b"synthetic")
+    if key == "tts":
+        # V3 r2 fail-closed: one stray file is not enough; weights, config, voice and G2P data must all be installed.
+        (tmp_path / IDS[key] / "model.bin").write_bytes(b"synthetic")
+        assert cls(models_dir=tmp_path).model_id() is None
+        d = tmp_path / IDS[key]
+        (d / "kokoro-v1_0.pth").write_bytes(b"w")
+        (d / "config.json").write_text("{}")
+        (d / "voices").mkdir()
+        (d / "voices" / "af_heart.pt").write_bytes(b"v")
+        (d / "g2p").mkdir()
+        (d / "g2p" / "en_core_web_sm.bin").write_bytes(b"g")
+    else:
+        (tmp_path / IDS[key] / "model.bin").write_bytes(b"synthetic")
     assert cls(models_dir=tmp_path).model_id() == IDS[key]
 
 
