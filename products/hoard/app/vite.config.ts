@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { aliases } from "./aliases";
 
 // Served by Netting at https://[netting-host]/hoard/; in e2e by the fake (fake/server.mjs) at localhost:4318/hoard/.
 const BASE = "/hoard/";
@@ -47,8 +48,10 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   base: BASE,
   plugins: [react(), serviceWorker()],
+  // @hoard/netting-api, @hoard/netting-client (../packages, ISSUES 2) and zod from app/node_modules (TEST-CONTRACT H2).
+  resolve: { alias: aliases },
   build: { target: "es2022", sourcemap: false },
   // `pnpm dev`: run `pnpm fake` alongside; API and test-control calls go to it, so the page still talks only to one origin.
-  server: { port: 5174, strictPort: true, proxy: { "/api": FAKE, "/__fake": FAKE } },
+  server: { port: 5174, strictPort: true, proxy: { "/api": FAKE, "/__fake": FAKE }, fs: { allow: [".", "../packages"] } },
   preview: { port: 4174, strictPort: true },
 });

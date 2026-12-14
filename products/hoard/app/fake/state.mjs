@@ -1,11 +1,34 @@
-// In-memory state of the fake Netting server. Invented fixtures only: no real hosts, devices, addresses or keys
-// (placeholders like [netting-host], [pc-1], [phone-1]; ISSUES 3). Later tasks add their own slices here and in
-// `freshState()`, and tests reset or patch them through /__fake/.
+// In-memory state of the fake Netting server. Invented fixtures only (fixtures.mjs; ISSUES 3). Everything lives in
+// the object `freshState()` returns, so POST /__fake/reset clears it all (data, log, faults, effects, uploads,
+// events and open streams). `state.rt` holds the test-control runtime; it is non-enumerable so GET /__fake/state
+// (JSON) shows only data. Later tasks add their own slices here.
+import { FAKE_TOKEN, seedClips, seedDevices, seedFiles, seedItems, seedNodes, seedPorts, seedSessions } from "./fixtures.mjs";
 
 export const FAKE_VERSION = "0.0.0-fake";
 
-export function freshState() {
+export function freshRuntime() {
   return {
+    /** Request log of /api/v1 calls: { n, method, url, headers, status }. */
+    log: [],
+    /** Pending faults (fail / drop / respond), first match wins, each with `times` left. */
+    faults: [],
+    /** Applied changes in order: { kind, id, idempotencyKey, body? }. */
+    effects: [],
+    /** Idempotency store: "METHOD path key" -> { status, body, headers }. */
+    idem: new Map(),
+    authFailures: 0,
+    revoked: false,
+    /** Event log ({ id, type, data }) and open SSE responses. */
+    events: [],
+    streams: new Set(),
+    eventOverlap: 0,
+    seq: 0,
+  };
+}
+
+export function freshState() {
+  const files = seedFiles().map((f) => (f.kind === "file" ? { ...f, size: Buffer.byteLength(f.content ?? "") } : f));
+  const state = {
     startedAt: Date.now(),
     health: {
       version: FAKE_VERSION,
@@ -13,12 +36,30 @@ export function freshState() {
       relay: { enabled: true, region: "[relay-1]" },
       path: "direct",
     },
+    devices: seedDevices(),
+    /** token -> device id. Pairing hands out FAKE_TOKEN for the first phone. */
+    tokens: { [FAKE_TOKEN]: "dev-phone-1" },
+    pairingUsed: false,
+    nodes: seedNodes(),
+    clips: seedClips(),
+    sessions: seedSessions(),
+    items: seedItems(),
+    files,
+    ports: seedPorts(),
+    /** Uploads: id -> { id, name, mime, size, partSize, partCount, complete, sha256 } (parts live in rt). */
+    uploads: {},
   };
+  Object.defineProperty(state, "rt", { value: freshRuntime(), enumerable: false, writable: true });
+  return state;
 }
+
+/** A new id with a prefix, unique within this state. */
+export const nextId = (state, prefix) => `${prefix}-${++state.rt.seq}`;
 
 /** Shallow-per-slice merge: `{ health: { path: "relayed" } }` changes only that field of that slice. */
 export function patchState(state, patch) {
   for (const [key, value] of Object.entries(patch ?? {})) {
+    if (key === "rt") continue;
     const cur = state[key];
     state[key] =
       cur && typeof cur === "object" && !Array.isArray(cur) && value && typeof value === "object" && !Array.isArray(value)

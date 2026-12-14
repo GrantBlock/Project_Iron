@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { getClient } from "./client";
 import { version } from "../package.json";
 import { MobileComposer } from "./components/MobileComposer";
 import { MobileHeader } from "./components/MobileHeader";
@@ -11,6 +12,23 @@ import type { Tab } from "./shell/tabs";
 import { useTheme } from "./shell/useTheme";
 import "./design/tokens.css";
 import "./app.css";
+
+/** The outbox's pending count, kept current (H2). */
+function useOutboxPending() {
+  const [pending, setPending] = useState(0);
+  useEffect(() => {
+    const outbox = getClient().outbox;
+    let live = true;
+    const update = () => live && setPending(outbox.pendingCount);
+    const off = outbox.onChange(update);
+    outbox.ready.then(update, () => undefined);
+    return () => {
+      live = false;
+      off();
+    };
+  }, []);
+  return pending;
+}
 
 function useRoute() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
@@ -33,8 +51,9 @@ export default function App() {
   const [route, navigate] = useRoute();
   const theme = useTheme();
   const connection: Connection = "unknown";
+  const pending = useOutboxPending();
 
-  useHoardHook({ version, route: routePath(route), tab: route.tab, theme, connection });
+  useHoardHook({ version, route: routePath(route), tab: route.tab, theme, connection, outbox: { pending } });
 
   const goTab = useCallback((tab: Tab) => navigate({ tab, settings: false }), [navigate]);
   const openSettings = () => navigate({ tab: route.tab, settings: true }, true);

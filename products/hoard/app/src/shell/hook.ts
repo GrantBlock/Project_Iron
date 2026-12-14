@@ -4,8 +4,16 @@ import { useEffect, useRef } from "react";
 import type { Tab } from "./tabs";
 import type { Theme } from "./useTheme";
 
-export type Connection = "unknown";
-export type HoardState = { version: string; route: string; tab: Tab; theme: Theme; connection: Connection };
+/** SPEC Connection model 4 (states shown). H2 reports "unknown" until pairing (H3) gives the client a token. */
+export type Connection = "unknown" | "online" | "relayed" | "no-tailnet" | "server-down" | "ca-untrusted" | "revoked";
+export type HoardState = {
+  version: string;
+  route: string;
+  tab: Tab;
+  theme: Theme;
+  connection: Connection;
+  outbox: { pending: number };
+};
 export type HoardHook = { state: () => HoardState };
 
 declare global {

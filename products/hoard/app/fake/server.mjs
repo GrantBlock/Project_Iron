@@ -1,26 +1,32 @@
 // The fake Netting server (`pnpm fake`, and Playwright's webServer). Stands in for https://[netting-host] on
-// localhost (ISSUES 3): GET /api/v1/* from the in-memory state, /__fake/* for tests, and the production build under
-// /hoard/. Listens on HOARD_FAKE_PORT (default 4318) on the loopback addresses only (127.0.0.1 and ::1), so
-// `localhost` and later `<port-id>.ports.localhost` reach it.
+// localhost (ISSUES 3): the /api/v1 contract (packages/netting-api) from in-memory state through api.mjs (log, faults,
+// auth, idempotency), /__fake/* for tests (routes/control.mjs), and the production build under /hoard/.
+// Listens on HOARD_FAKE_PORT (default 4318) on the loopback addresses only (127.0.0.1 and ::1), so `localhost`
+// and later `<port-id>.ports.localhost` reach it.
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { handleApi } from "./api.mjs";
 import { sendError } from "./http.mjs";
 import { createRouter } from "./router.mjs";
-import { routes } from "./routes/index.mjs";
+import { apiRoutes, controlRoutes } from "./routes/index.mjs";
 import { freshState } from "./state.mjs";
 import { createStatic } from "./static.mjs";
+
+export { FAKE_TOKEN, FAKE_PAIRING_CODE } from "./fixtures.mjs";
 
 const BASE = "/hoard/";
 
 /** Build the request handler; exported so tests or later tasks can mount it in-process. */
 export function createFake({ distDir = fileURLToPath(new URL("../dist", import.meta.url)) } = {}) {
   const ctx = { state: freshState() };
-  const route = createRouter(routes, ctx);
+  const api = createRouter(apiRoutes, ctx);
+  const control = createRouter(controlRoutes, ctx);
   const serveStatic = createStatic(distDir, BASE);
   /** @type {import("node:http").RequestListener} */
   const handler = async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.invalid");
-    if (await route(req, res, url)) return;
+    if (url.pathname.startsWith("/api/")) return handleApi(ctx, api, req, res, url);
+    if (await control(req, res, url)) return;
     if (serveStatic(req, res, url)) return;
     if (url.pathname === "/") {
       res.writeHead(302, { location: BASE }).end();

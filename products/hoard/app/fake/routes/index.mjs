@@ -1,5 +1,25 @@
-// The fake's route table. Each later task adds one module under routes/ and one line here.
+// The fake's route table, one module per area (H3–H9 extend these or add one module and one line here).
 import { controlRoutes } from "./control.mjs";
+import { deviceRoutes } from "./devices.mjs";
+import { eventRoutes } from "./events.mjs";
+import { fragRoutes } from "./frag.mjs";
 import { healthRoutes } from "./health.mjs";
+import { joltRoutes } from "./jolt.mjs";
+import { nodeRoutes } from "./nodes.mjs";
+import { portRoutes } from "./ports.mjs";
+import { uploadRoutes } from "./uploads.mjs";
 
-export const routes = [...healthRoutes, ...controlRoutes];
+/** /api/v1 routes: they go through the API pipeline (log, faults, auth, idempotency; see ../api.mjs). */
+export const apiRoutes = [
+  ...healthRoutes,
+  ...deviceRoutes,
+  ...nodeRoutes,
+  ...eventRoutes,
+  ...joltRoutes,
+  ...fragRoutes,
+  ...uploadRoutes,
+  ...portRoutes,
+];
+
+export { controlRoutes };
+export const routes = [...apiRoutes, ...controlRoutes];

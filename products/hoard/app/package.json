@@ -11,12 +11,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "lint": "eslint .",
+    "lint": "eslint . && cd .. && eslint -c app/eslint.config.js packages",
     "fake": "node fake/server.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
