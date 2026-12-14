@@ -70,10 +70,15 @@ describe("DST (America/Chicago spring forward 2027-03-14 at 2:00 AM)", () => {
     const l = await occ(env, "from=2027-11-06T00:00:00Z&to=2027-11-09T00:00:00Z");
     expect(starts(l, "s-dst")).toEqual(["2027-11-06T09:00:00Z", "2027-11-07T10:00:00Z", "2027-11-08T10:00:00Z"]);
   });
-  it("the RRULE midnight-thirty backup also moves across the change (06:30Z, then 05:30Z)", async () => {
+  it("the RRULE midnight-thirty backup moves at the change: 00:30 on 03-14 is still CST (06:30Z), CDT (05:30Z) from 03-15", async () => {
     const env = await startSchedEnv();
     const l = await occ(env, "from=2027-03-13T00:00:00Z&to=2027-03-16T00:00:00Z");
-    expect(starts(l, "s-backup")).toEqual(["2027-03-13T06:30:00Z", "2027-03-14T05:30:00Z", "2027-03-15T05:30:00Z"]);
+    expect(starts(l, "s-backup")).toEqual(["2027-03-13T06:30:00Z", "2027-03-14T06:30:00Z", "2027-03-15T05:30:00Z"]);
+  });
+  it("an RRULE 03:30 local schedule is after the change on 03-14: 08:30Z (CDT), vs 09:30Z on 03-13 (CST)", () => {
+    const s = { ...schedules.find((x) => x.id === "s-backup")!, id: "s-after", rrule: "FREQ=DAILY;BYHOUR=3;BYMINUTE=30;BYSECOND=0" };
+    const l = expandOccurrences([s] as any, { from: "2027-03-13T00:00:00Z", to: "2027-03-16T00:00:00Z" });
+    expect(l.map((o) => o.plannedStart.replace(".000Z", "Z"))).toEqual(["2027-03-13T09:30:00Z", "2027-03-14T08:30:00Z", "2027-03-15T08:30:00Z"]);
   });
 });
 
