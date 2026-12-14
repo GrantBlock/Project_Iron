@@ -47,8 +47,11 @@ contextBridge.exposeInMainWorld("distill", {
   store: {
     list: (library, folder) => call("distill:store:list", library, folder),
     read: (library, path) => call("distill:store:read", library, path),
-    create: (library, path, bytes) => call("distill:store:create", library, path, bytes),
-    write: (library, path, bytes, opts) => call("distill:store:write", library, path, bytes, { baseRev: opts && opts.baseRev }),
+    // T10: an AI-origin write carries { origin: "ai" } (the store's write gate); a user's write is exactly as before.
+    create: (library, path, bytes, opts) =>
+      opts && opts.origin !== undefined ? call("distill:store:create", library, path, bytes, { origin: opts.origin }) : call("distill:store:create", library, path, bytes),
+    write: (library, path, bytes, opts) =>
+      call("distill:store:write", library, path, bytes, opts && opts.origin !== undefined ? { baseRev: opts.baseRev, origin: opts.origin } : { baseRev: opts && opts.baseRev }),
     rename: (library, path, newName) => call("distill:store:rename", library, path, newName),
     // T4: the sidebar's members.
     mkdir: (library, path) => call("distill:store:mkdir", library, path),
@@ -117,6 +120,12 @@ contextBridge.exposeInMainWorld("distill", {
       sessions: () => call("distill:integrations:frag-sessions"),
       session: (id) => call("distill:integrations:frag-session", id),
     },
+  },
+  // T10: AI through Netting core or the device's own Claude connection (main process). The page sends the request and gets
+  // { service, text } back; no key, token or URL ever comes this way.
+  ai: {
+    status: () => call("distill:ai:status"),
+    run: (req) => call("distill:ai:run", req),
   },
   onFlush: (fn) => {
     if (typeof fn !== "function") throw new Error("invalid: onFlush needs a function");

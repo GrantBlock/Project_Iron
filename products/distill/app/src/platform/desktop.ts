@@ -8,7 +8,8 @@ import { conflictRequest, conflictResolution, resolveResult, syncSnapshot, type 
 import { askInAppWindow } from "./jolt";
 import { HANDOFF_APP, type HandoffApp } from "../model/apps";
 import { fragSessionInfo, hostClip, hostFragSession, integrationStatus, isFlagged, joltPick, pickRequest } from "../integrations/schema";
-import type { Clip, FragSession, IntegrationStatus } from "./types";
+import type { AiRunRequest, Clip, FragSession, IntegrationStatus } from "./types";
+import { aiRunRequest } from "../ai/schema";
 
 export interface DistillBridge {
   info(): Promise<PlatformInfo>;
@@ -16,8 +17,8 @@ export interface DistillBridge {
   store: {
     list(library: string, folder: string): Promise<unknown>;
     read(library: string, path: string): Promise<unknown>;
-    create(library: string, path: string, bytes: Uint8Array): Promise<unknown>;
-    write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string }): Promise<unknown>;
+    create(library: string, path: string, bytes: Uint8Array, opts?: { origin: "ai" }): Promise<unknown>;
+    write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string; origin?: "ai" }): Promise<unknown>;
     rename(library: string, path: string, newName: string): Promise<unknown>;
     mkdir(library: string, path: string): Promise<unknown>;
     move(library: string, path: string, to: string): Promise<unknown>;
@@ -59,6 +60,8 @@ export interface DistillBridge {
     clips(limit: number): Promise<unknown>;
     frag: { sessions(): Promise<unknown>; session(id: string): Promise<unknown> };
   };
+  /** T10: Electron's preload and the T10 browser fake; absent on the older fake bridges and the web build. */
+  ai?: { status(): Promise<unknown>; run(req: AiRunRequest): Promise<unknown> };
 }
 
 declare global {
@@ -166,6 +169,17 @@ const openArg = z.object({ app: z.literal(HANDOFF_APP), library: z.string().min(
 const clipLimit = z.number().int().min(1).max(500);
 const fragId = z.string().min(1).max(200);
 
+// T10: AI requests and answers, checked both ways; only the contract's keys cross the bridge.
+const aiStatusReply = z.object({ host: z.boolean(), claude: z.boolean() });
+const aiRunReply = z.object({ service: z.enum(["core", "claude"]), text: z.string() });
+const storeOrigin = z.object({ origin: z.literal("ai").optional() }).strict();
+const writeOpts = z.object({ baseRev: z.string(), origin: z.literal("ai").optional() }).strict();
+const aiOf = () => {
+  const a = typeof window !== "undefined" ? window.distill?.ai : undefined;
+  if (!a) throw new Error("AI is not available in this window");
+  return a;
+};
+
 const watchEvent = z.object({ type: z.enum(["create", "change", "delete"]), path: z.string() });
 
 export const desktop: Platform = {
@@ -177,8 +191,15 @@ export const desktop: Platform = {
   store: {
     list: async (library, folder): Promise<StoreEntry[]> => z.array(entry).parse(await bridge().store.list(library, folder)),
     read: async (library, path) => read.parse(await bridge().store.read(library, path)),
-    create: async (library, path, b) => created.parse(await bridge().store.create(library, path, b)),
-    write: async (library, path, b, opts): Promise<StoreWriteResult> => written.parse(await bridge().store.write(library, path, b, { baseRev: opts.baseRev })),
+    create: async (library, path, b, opts) => {
+      // T10: the fourth argument only when an origin is given; otherwise exactly as before.
+      const o = opts === undefined ? undefined : storeOrigin.parse(opts);
+      return created.parse(await (o?.origin ? bridge().store.create(library, path, b, { origin: o.origin }) : bridge().store.create(library, path, b)));
+    },
+    write: async (library, path, b, opts): Promise<StoreWriteResult> => {
+      const o = writeOpts.parse(opts);
+      return written.parse(await bridge().store.write(library, path, b, o.origin ? { baseRev: o.baseRev, origin: o.origin } : { baseRev: o.baseRev }));
+    },
     rename: async (library, path, newName) => moved.parse(await bridge().store.rename(library, path, newName)),
     mkdir: async (library, path) => void (await bridge().store.mkdir(library, path)),
     move: async (library, path, to) => moved.parse(await bridge().store.move(library, path, to)),
@@ -312,6 +333,26 @@ export const desktop: Platform = {
     frag: {
       sessions: async () => z.array(fragSessionInfo).parse(await integrationsOf().frag.sessions()).map((s) => ({ ...s })),
       session: async (id) => toSession(await integrationsOf().frag.session(fragId.parse(id))),
+    },
+  },
+  ai: {
+    status: async () => {
+      const a = typeof window !== "undefined" ? window.distill?.ai : undefined;
+      if (!a) return null;
+      try {
+        const r = aiStatusReply.safeParse(await a.status());
+        return r.success ? { host: r.data.host, claude: r.data.claude } : { host: false, claude: false };
+      } catch {
+        return { host: false, claude: false };
+      }
+    },
+    run: async (req) => {
+      const r = aiRunRequest.parse(req);
+      const out: AiRunRequest = { action: r.action, noteId: r.noteId, input: r.input };
+      if (r.selection !== undefined) out.selection = r.selection;
+      const reply = aiRunReply.safeParse(await aiOf().run(out));
+      if (!reply.success) throw new Error("invalid: the AI answer was not the expected shape");
+      return { service: reply.data.service, text: reply.data.text };
     },
   },
   onFlushRequest: (flush) => {

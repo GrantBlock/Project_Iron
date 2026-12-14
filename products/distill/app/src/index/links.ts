@@ -3,6 +3,7 @@
 // Pure and rebuildable from the files at any time; the app keeps one per library from store events (src/index/appIndex.ts).
 // Resolution follows Obsidian (test/T6-CONTRACT.md "Resolution"): path, file name, alias; duplicates by nearest folder.
 import { collectTags, parseAliases, parseHeadings, parseLinkSpans, parseNote, splitText, titleOf, type Heading, type LinkSpan, type Note } from "../model";
+import { lineAnchor } from "../ai/collect";
 
 export interface LinkRef { target: string; heading?: string | null; block?: string | null; type?: "wiki" | "markdown" }
 export interface IndexedLink { line: number; lineText: string; type: "wiki" | "markdown"; embed: boolean; raw: string; target: string; heading: string | null; block: string | null; label: string | null }
@@ -231,8 +232,10 @@ class Index implements LinkIndex {
     } else if (link.heading !== null && link.heading !== undefined && link.heading.trim() !== "") {
       const want = normHeading(link.heading.replace(/(^|[ \t]+)#+[ \t]*$/, ""));
       const h = e.note.headings.find((x) => normHeading(x.text) === want);
-      anchor = h ? "found" : "missing";
-      line = h ? h.line : null;
+      // T10 (A, ISSUES 74): a fragment that names no heading and is `L<n>` is line n of the file (Collect actions' links back).
+      const n = h ? null : lineAnchor(link.heading);
+      anchor = h || n !== null ? "found" : "missing";
+      line = h ? h.line : n;
     }
     return { status: "resolved", path: hit.path, via: hit.via, anchor, line };
   }

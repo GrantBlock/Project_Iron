@@ -93,6 +93,24 @@ function agentFromEnv() {
 }
 
 /**
+ * Tests only (T10, A): the direct Claude endpoint from DISTILL_CLAUDE_URL (loopback http(s) only), read only when not packaged and
+ * DISTILL_E2E=1, like DISTILL_NETTING_URL. Run 1 has no real Claude URL (ISSUES 9), so a packaged app has no Claude route. The key is
+ * never in the environment: the main process reads it from the credential store at each request.
+ */
+function claudeFromEnv() {
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1") return null;
+  const raw = process.env.DISTILL_CLAUDE_URL;
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (!["http:", "https:"].includes(u.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return { url: u.href.replace(/\/$/, "") };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * T14: the OS credential store for the Claude key. Tests only (unpackaged, DISTILL_E2E=1, and DISTILL_FAKE_CREDENTIALS_FILE an
  * absolute path): the fake file store of test/T14-CONTRACT.md. Otherwise Electron safeStorage (Planner (A)); where the OS gives no real
  * encryption (no keychain, or Linux's "basic_text" fallback) a key is refused.
@@ -280,7 +298,7 @@ app.whenReady().then(() => {
   }
   protocol.handle(SCHEME, serveDist);
   const userData = app.getPath("userData");
-  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), agent: agentFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
+  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), agent: agentFromEnv(), claude: claudeFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
   createMainWindow();
 });
 

@@ -57,4 +57,8 @@ export const web: Platform = {
     listClips: async () => notOnWeb("Jolt clips"),
     frag: { sessions: async () => notOnWeb("Frag"), session: async () => notOnWeb("Frag") },
   },
+  ai: {
+    status: async () => null,
+    run: async () => notOnWeb("AI"),
+  },
 };

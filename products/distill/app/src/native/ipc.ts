@@ -14,6 +14,8 @@ import { StoreError, type Store, type Watcher } from "../store/types";
 import { createSyncEngine, type DrainStep, type SyncEngine } from "../sync/engine";
 import { conflictResolution, type SyncSnapshot } from "../sync/types";
 import { IntegrationError, registerIntegrations } from "./integrations";
+import { AiError, registerAi } from "./ai";
+import { parseNote } from "../model";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
@@ -51,6 +53,13 @@ export interface IpcDeps {
   credentials?: CredentialStore | null;
   /** T14: the OS folder dialog for Settings › Libraries (Electron `dialog.showOpenDialog`); absent = null. */
   pickFolder?(sender: WebContents): Promise<string | null>;
+  /**
+   * T10 (A): the device's direct Claude endpoint, or null. Run 1 takes it from DISTILL_CLAUDE_URL only when unpackaged with
+   * DISTILL_E2E=1 (loopback only, electron/main.cjs); the key is read from `credentials` at each request, never from here.
+   */
+  claude?: { url: string } | null;
+  /** T10: the AI limit (A: 120 000 ms). */
+  aiTimeoutMs?: number;
 }
 
 // T14 re-exports for electron/main.cjs (it loads this bundle only).
@@ -74,6 +83,21 @@ const saveArg = z
   .object({ settings: z.unknown().refine((v) => v !== undefined), claudeKey: z.union([z.string().max(65536), z.null()]).optional() })
   .strict();
 const libraryAddArg = z.object({ name: z.string().max(200), root: z.string().min(1).max(4096), scope: z.enum(["local", "shared"]) }).strict();
+
+/** T10: a path inside a `*.assets/` folder (a note's attachments, where `ai-notes.md` lives); "." and ".." never count. */
+const inAssets = (p: string): boolean => {
+  const segs = p.split("/");
+  if (p.includes("\\") || segs.some((s) => s === "." || s === ".." || s === "")) return false;
+  return segs.slice(0, -1).some((s) => /\.assets$/i.test(s));
+};
+/** T10: the note's current front matter parses and says `ai: enabled` (a note that cannot be read counts as manual). */
+async function aiEnabled(store: Store, path: string): Promise<boolean> {
+  try {
+    return parseNote((await store.read(path)).bytes).ai === "enabled";
+  } catch {
+    return false;
+  }
+}
 
 export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   const { fs, ipcMain } = deps;
@@ -196,7 +220,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   };
 
   const errorText = (e: unknown, detail: string): string => {
-    if (e instanceof IntegrationError) return `${e.code}: ${e.message}`;
+    if (e instanceof IntegrationError || e instanceof AiError) return `${e.code}: ${e.message}`;
     if (e instanceof LibraryError) return `${e.code}: ${e.message === e.code ? LIBRARY_WORDS[e.code] : e.message}`;
     if (e instanceof StoreError) return `${e.code}: ${e.message === e.code ? detail : e.message}`;
     if (e instanceof z.ZodError) return "invalid: bad arguments";
@@ -226,10 +250,20 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   handle("distill:libraries", z.tuple([]), async () => Promise.all((await libraries.list()).map(view)));
   handle("distill:store:list", z.tuple([lib, relPath]), async ([l, folder]) => (await storeFor(l)).list(folder));
   handle("distill:store:read", z.tuple([lib, relPath]), async ([l, p]) => (await storeFor(l)).read(p));
-  handle("distill:store:create", z.tuple([lib, relPath, bytes]), async ([l, p, b]) => (await storeFor(l)).create(p, b));
-  handle("distill:store:write", z.tuple([lib, relPath, bytes, z.object({ baseRev: z.string().min(1).max(200) }).strict()]), async ([l, p, b, o]) =>
-    (await storeFor(l)).write(p, b, { baseRev: o.baseRev }),
-  );
+  // T10 (T10-6, A): the one write gate. A write or create with `origin: "ai"` may go inside a `*.assets/` folder (AI notes), and to
+  // a note body only when that note's current front matter parses and says `ai: enabled`; anything else is "ai-manual" and nothing
+  // is written (Local and Shared alike). A write with no origin is the user's and is never refused.
+  const originArg = z.object({ origin: z.literal("ai").optional() }).strict();
+  handle("distill:store:create", z.union([z.tuple([lib, relPath, bytes]), z.tuple([lib, relPath, bytes, originArg])]), async ([l, p, b, o]) => {
+    const store = await storeFor(l);
+    if (o?.origin === "ai" && !inAssets(p)) throw new StoreError("ai-manual", p);
+    return store.create(p, b);
+  });
+  handle("distill:store:write", z.tuple([lib, relPath, bytes, z.object({ baseRev: z.string().min(1).max(200), origin: z.literal("ai").optional() }).strict()]), async ([l, p, b, o]) => {
+    const store = await storeFor(l);
+    if (o.origin === "ai" && !inAssets(p) && !(await aiEnabled(store, p))) throw new StoreError("ai-manual", p);
+    return store.write(p, b, { baseRev: o.baseRev });
+  });
   // A note's rename keeps it a note: the new name ends in .md (review r1 item 6); the store refuses folders, "..", etc.
   handle("distill:store:rename", z.tuple([lib, relPath, z.string().min(1).max(255)]), async ([l, p, n]) => {
     if (!/\.md$/i.test(n)) throw new StoreError("bad-path", n);
@@ -341,6 +375,8 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
 
   // T9: Jolt, Collide and Frag (test/T9-CONTRACT.md "The main process"), sender-checked like every other channel.
   registerIntegrations({ handle, libraries: () => libraries.list(), netting: deps.netting ?? null, agent: deps.agent ?? null, pcName });
+  // T10: AI through Netting core or the device's own Claude connection (test/T10-CONTRACT.md "The main process"), sender-checked as above.
+  registerAi({ handle, fs, settingsDir: deps.settingsDir, netting: deps.netting ?? null, claude: deps.claude ?? null, credentials: deps.credentials ?? null, pcName, aiTimeoutMs: deps.aiTimeoutMs });
 
   // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
   // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a
