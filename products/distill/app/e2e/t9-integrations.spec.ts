@@ -40,6 +40,8 @@ interface BootOptions extends Partial<Omit<T9Options, "status">> {
   /** `null` = a bridge with no integrations member at all (the T4 / T5 fakes). Default: agent and host both there. */
   status?: Status | null;
   errors?: string[];
+  /** A seed other than `t4Seed()`. */
+  seed?: ReturnType<typeof t4Seed>;
 }
 async function boot(page: Page, o: BootOptions = {}) {
   const status = o.status === undefined ? { agent: true, host: true } : o.status;
@@ -48,7 +50,7 @@ async function boot(page: Page, o: BootOptions = {}) {
     page.on("console", (m) => m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text()) && o.errors!.push(m.text()));
     page.on("pageerror", (e) => o.errors!.push(String(e)));
   }
-  await page.addInitScript(installFakeBridge4, t4Seed());
+  await page.addInitScript(installFakeBridge4, o.seed ?? t4Seed());
   if (status) await page.addInitScript(installT9, { status, clips: o.clips ?? hostClips(Date.now()), hostFilters: o.hostFilters, frag: o.frag ?? fragSessions(), picks: o.picks });
   await page.goto("/");
   await page.waitForFunction(() => typeof (window as unknown as Hooked).__distill?.state === "function");
@@ -585,6 +587,23 @@ test.describe("Insert from Frag", () => {
     await expect(dialog.getByTestId("frag-error")).toHaveAttribute("role", "alert");
     await expect(dialog.getByTestId("frag-insert")).toBeDisabled();
     await stays(page, async () => (await writes(f)).length === 0, 800);
+  });
+
+  test("[T9-1] a note whose front matter is not valid YAML: Insert from Frag is refused with the Properties notice before any shot is copied; the file is byte-identical, no .assets/ file, nothing written (review r1 must-fix 1)", async ({ page }) => {
+    const BROKEN = "---\ntitle: [unclosed\ntags: a\n---\nJam notes: (end)\n";
+    const seed = t4Seed();
+    seed.libraries.find((l) => l.id === LOCAL.id)!.files["Broken.md"] = BROKEN;
+    const { f } = await boot(page, { seed });
+    await openNote(page, LOCAL.id, "Broken.md");
+    await editor(page).click();
+    const dialog = await pickSession(page, "L3-jam");
+    await check(dialog, true, ["shot-1", "shot-2"]);
+    await dialog.getByTestId("frag-insert").click();
+    await expect(page.getByTestId("editor-notice")).toContainText(/not valid YAML/i);
+    await expect(page.getByTestId("editor-notice")).toContainText(/Fix it in Raw YAML first/);
+    // Nothing is copied and nothing is written, then or later.
+    await stays(page, async () => (await writes(f)).length === 0 && (await f.assets(LOCAL.id, "Broken.md")).length === 0 && (await f.text(LOCAL.id, "Broken.md")) === BROKEN, 1500);
+    expect((await state(page)).tabs.find((t) => t.path === "Broken.md")!.dirty).toBe(false);
   });
 
   test("[T9-5] New note from a Frag session: a note with the summary, source: set, named after the session, opened in a tab; again gets ' 2'", async ({ page }) => {
