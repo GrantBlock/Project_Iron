@@ -15,4 +15,9 @@ export default tseslint.config(
     },
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
+  {
+    // Acceptance tests (Lydia's, never edited by the Coder) type loose fixture objects as `any`.
+    files: ["**/*.test.{ts,tsx}", "e2e/**/*.ts", "e2e-electron/**/*.ts"],
+    rules: { "@typescript-eslint/no-explicit-any": "off" },
+  },
 );
