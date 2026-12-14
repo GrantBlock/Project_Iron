@@ -12,7 +12,7 @@ import "./shell/shell.css";
 import { App, type ClientRef } from "./App";
 import { createStore, defaultState, installHook } from "./shell/store";
 import { applyTheme, systemLook } from "./shell/theme";
-import { parseStart } from "./shell/url";
+import { applyStart, parseStart } from "./shell/url";
 import { createClient } from "./data/client";
 import { pageSources, resolveConfig } from "./data/config";
 import { startSync } from "./data/sync";
@@ -21,7 +21,7 @@ const look = systemLook();
 applyTheme(look);
 const start = parseStart(window.location.search);
 const initial = defaultState(look, start.now ?? new Date().toISOString(), start.now !== null);
-const store = createStore(start.week ? { ...initial, week: start.week } : initial);
+const store = createStore(applyStart(initial, start));
 installHook(store);
 // The clock ticks every 30 s unless ?now= pinned it (now-line, planned vs missed).
 if (!store.get().nowPinned) setInterval(() => store.set({ now: new Date().toISOString() }), 30_000);

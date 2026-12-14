@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { Client } from "../data/client";
 import { detailOf, FULL_LOG_TAIL, LOG_TAIL } from "../data/detail";
 import type { ShellState } from "../shell/store";
-import { weekBlocks } from "../shell/store";
+import { viewBlocks } from "../shell/store";
 
 const STATUS_WORD: Record<string, string> = {
   planned: "Planned", queued: "Queued", running: "Running", succeeded: "Succeeded", failed: "Failed",
@@ -27,7 +27,7 @@ function Row({ label, testId, children }: { label: string; testId: string; child
 }
 
 export function RunDetail({ s, client }: { s: ShellState; client: { current: Client | null } }) {
-  const block = s.selectedRunId ? weekBlocks(s).find((b) => b.id === s.selectedRunId) : undefined;
+  const block = s.selectedRunId ? viewBlocks(s).find((b) => b.id === s.selectedRunId) : undefined;
   const runId = block?.run?.id ?? null;
   const [log, setLog] = useState<LogState | null>(null);
   const [note, setNote] = useState<string | null>(null);

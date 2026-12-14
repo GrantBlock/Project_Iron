@@ -18,7 +18,7 @@ Burst is an Electron app (React 18, TypeScript strict, Vite, pnpm), scaffolded i
 
 ## Layout
 - `electron/main.cjs` main process (burst:// origin, CSP, window "Burst", user data `Burst`); `electron/preload.cjs` exposes `window.burst`; `electron/icons/` byte copies of `design/app-icons/Burst/white-on-mauve/`.
-- `src/data/` data client, config, time helpers, blocks (merge + side-by-side layout), week sync (B04); `src/views/` planner views (Week, B04).
+- `src/data/` data client, config, time helpers, blocks (merge + side-by-side layout), week sync (B04); `src/views/` planner views (Week, B04; Day, Month and the shared `columns.tsx` with lanes, B05).
 - `src/main.tsx` entry; `src/App.tsx` window frame; `src/ds/` design-system pieces (`BurstMark`, inline, `currentColor`); `src/shell/` tokens (`shell.css`), store and hook (`store.ts`), look (`theme.ts`); `src/native/` main-process logic, Electron modules passed in, never imported.
 - Design tokens: `@design-system` alias to `../../collide/design-system/` (read only).
 - `reference/HOOK.md` the test hook `window.__burst.state()`.

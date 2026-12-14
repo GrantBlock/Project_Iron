@@ -137,7 +137,7 @@ const click = (el: Element) => (el as HTMLElement).click();
 describe("RunDetail panel", () => {
   const state = (selectedRunId: string | null, runs: Run[]): ShellState => {
     const s = defaultState("light", NOW, true);
-    return { ...s, week: "2026-12-14", selectedRunId, data: { ...s.data, status: "ready", loadedWeek: "2026-12-14", agents, devices, schedules, runs, occurrences: [] } };
+    return { ...s, week: "2026-12-14", selectedRunId, data: { ...s.data, status: "ready", loaded: { first: "2026-12-13", last: "2026-12-20" }, agents, devices, schedules, runs, occurrences: [] } };
   };
   const fakeClient = (): Client & { [k: string]: ReturnType<typeof vi.fn> } =>
     ({ log: vi.fn(async () => ["one", "two"]), openInJolt: vi.fn(async () => {}), openInShatter: vi.fn(async () => {}), sendToDistill: vi.fn(async () => {}) }) as never;
@@ -191,6 +191,17 @@ describe("RunDetail panel", () => {
     expect(c.sendToDistill).toHaveBeenCalledTimes(2);
   });
 
+  it("B05 merge: the panel finds the selected run in the Day and Month views too", async () => {
+    const r = runOf("r-1214-lydia");
+    const day = r.plannedStart ? new Date(Date.parse(r.plannedStart) - 6 * 3600e3).toISOString().slice(0, 10) : "2026-12-14";
+    for (const view of ["day", "month"] as const) {
+      const s = { ...state(r.id, [r]), view, date: day };
+      s.data = { ...s.data, loaded: { first: "2026-11-30", last: "2027-01-10" } };
+      render(<RunDetail s={s} client={{ current: fakeClient() }} />);
+      await act(async () => {});
+      expect(screen.getByTestId("detail-status")).toBeTruthy();
+    }
+  });
   it("a predicted occurrence (no run) shows schedule info and No run yet", () => {
     const occ = { scheduleId: "s-lydia-test", agentId: "lydia", deviceId: "cloud", plannedStart: "2026-12-17T10:44:00Z", plannedEnd: "2026-12-17T11:04:00Z" };
     const s = state("occ:s-lydia-test@2026-12-17T10:44:00Z", []);
