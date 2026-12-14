@@ -2,6 +2,14 @@
 // Pure helpers of the left sidebar (T4, test/T4-CONTRACT.md "Behaviour" 9): keys, item order, the Recent list and the
 // per-device memory. No DOM, no React.
 
+import type { LibraryView } from "../platform/types";
+
+/** "<what>: <library> is not reachable (<why>)." The sidebar's notices, and T7's search for an unreachable library's note. */
+export function unreachableText(l: Pick<LibraryView, "name" | "status">, what: string): string {
+  const why = l.status === "offline" ? "the Netting host is offline" : l.status === "unauthorized" ? "sign in again to the Netting host" : l.status === "no-host" ? "there is no Netting host" : "it cannot be reached";
+  return `${what}: ${l.name} is not reachable (${why}).`;
+}
+
 /** At most this many notes in Recent (A, ticket T4 step 6). */
 export const RECENT_MAX = 20;
 

@@ -87,6 +87,11 @@ contextBridge.exposeInMainWorld("distill", {
     conflict: (library, path) => call("distill:sync:conflict", library, path),
     resolve: (library, path, resolution) => call("distill:sync:resolve", library, path, resolution),
   },
+  // T7: the search index cache text (<userData>/search-index/index.json).
+  searchCache: {
+    load: () => call("distill:search-cache:load"),
+    save: (text) => call("distill:search-cache:save", text),
+  },
   onFlush: (fn) => {
     if (typeof fn !== "function") throw new Error("invalid: onFlush needs a function");
     flushHandler = fn;

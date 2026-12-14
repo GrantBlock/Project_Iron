@@ -5,7 +5,8 @@
 import type { Workspace } from "../editor/workspace";
 import { renameWithLinks, undoBatch, type BatchResult, type LinkBatch } from "../index/batch";
 import type { LibraryView, Platform, StoreEntry, StoreWatchEvent } from "../platform/types";
-import { baseNameOf, compareItems, dirOf, joinPath, loadMemory, noteStem, pushRecent, rekey, saveMemory, sidebarKey, splitSidebarKey, type SidebarMemory } from "./model";
+import type { CreateTarget, SearchService } from "../search/service";
+import { baseNameOf, compareItems, dirOf, joinPath, loadMemory, noteStem, pushRecent, rekey, saveMemory, sidebarKey, splitSidebarKey, unreachableText, type SidebarMemory } from "./model";
 
 export interface TreeItem {
   name: string;
@@ -86,8 +87,8 @@ export class Sidebar {
   notice: string | null = null;
   /** T6: the Undo of the last rename's link updates, shown in the notice. */
   noticeUndo: LinkBatch | null = null;
-  /** T6: the tag the left sidebar's Tags list is filtered by (until T7's Search). */
-  tagFilter: string | null = null;
+  /** T7: Quick open and the Search panel (set by the shell). */
+  search: SearchService | null = null;
   /** T6: expanded parent tags (parents start collapsed, A; in memory). */
   private tagOpen = new Set<string>();
   /** T6 (ISSUES 49 #4, Planner (A)): the left Tags section is open (default) or collapsed, per device. */
@@ -274,15 +275,13 @@ export class Sidebar {
     else this.tagOpen.add(tag);
     this.emit();
   }
-  /** A click on a tag: the notes with it (or a tag below it) are listed; the same tag again clears the list (A until T7). */
+  /** A click on a tag (T7): the Search panel opens with that tag as its filter. */
   clickTag(tag: string) {
-    this.tagFilter = this.tagFilter === tag ? null : tag;
-    this.emit();
+    this.search?.openTag(tag);
   }
-  /** The note's own tag chip (right sidebar): filters by that tag. */
+  /** The note's own tag chip (right sidebar): the same. */
   filterTag(tag: string) {
-    this.tagFilter = tag;
-    this.emit();
+    this.search?.openTag(tag);
   }
 
   // ---- libraries and the lazy tree -----------------------------------------------------------------------------
@@ -427,11 +426,34 @@ export class Sidebar {
     this.persist();
     this.ensure();
   }
+  /** Ctrl+K and the Quick open button (T7). */
   quickOpen() {
-    this.showNotice("Quick open arrives with T7. Until then, open notes from the sidebar.");
+    this.search?.openPalette();
   }
-  search() {
-    this.showNotice("Search arrives with T7.");
+  /** Ctrl+Shift+F opens the Search panel (T7); the Search button toggles it. */
+  openSearch() {
+    this.search?.openPanel();
+  }
+  toggleSearch() {
+    this.search?.togglePanel();
+  }
+  /** T7, Quick open's Create note: where New note would put it (the selected folder, else the default library). */
+  createTarget(): CreateTarget | null {
+    const sel = this.mem.selected ? splitSidebarKey(this.mem.selected) : null;
+    const selLib = sel ? this.library(sel.library) : undefined;
+    if (sel && selLib?.reachable) return { library: selLib.id, folder: isNotePath(sel.path) ? dirOf(sel.path) : sel.path };
+    const libs = this.ws.libraries;
+    const shared = libs.find((l) => l.scope === "shared" && l.reachable);
+    if (shared) return { library: shared.id, folder: "" };
+    const local = libs.find((l) => l.scope === "local" && l.reachable);
+    if (!local) return null;
+    const s = libs.filter((l) => l.scope === "shared");
+    const why = s.length === 0 ? "No Netting host or Shared library" : s.some((l) => l.status === "unauthorized") ? "Sign in again to the Netting host" : s.some((l) => l.status === "offline") ? "Netting host offline" : "No Netting host";
+    return { library: local.id, folder: "", notice: `${why}: the new note goes to ${local.name} (Local).` };
+  }
+  /** T7: a one-line notice in the sidebar (the search's own messages). */
+  say(text: string) {
+    this.showNotice(text);
   }
 
   // ---- New note ------------------------------------------------------------------------------------------------
@@ -475,8 +497,7 @@ export class Sidebar {
     this.ws.newNote({ library: local?.id ?? null, folder: "" });
   }
   private unreachableText(l: LibraryView, what: string): string {
-    const why = l.status === "offline" ? "the Netting host is offline" : l.status === "unauthorized" ? "sign in again to the Netting host" : l.status === "no-host" ? "there is no Netting host" : "it cannot be reached";
-    return `${what}: ${l.name} is not reachable (${why}).`;
+    return unreachableText(l, what);
   }
 
   // ---- context menu --------------------------------------------------------------------------------------------

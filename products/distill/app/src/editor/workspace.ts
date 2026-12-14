@@ -249,7 +249,10 @@ export class Workspace {
     if (!this.enabled) return;
     const startedAt = Date.now();
     try {
-      this.libraries = await this.platform.libraries();
+      const next = await this.platform.libraries();
+      // Round 2 (review r1 should-fix 1): the same list as before (the 4 s poll, most of the time) keeps its identity, so the views
+      // that follow it (the library tree) are not drawn again for nothing.
+      if (JSON.stringify(next) !== JSON.stringify(this.libraries)) this.libraries = next;
     } catch {
       // The list failed (review r1 must-fix 1): the last one stays, but the index does not trust it until a list arrives,
       // so no link is read as "to nothing" and no click makes a note meanwhile.
@@ -443,6 +446,17 @@ export class Workspace {
     }
   }
 
+  /**
+   * T7: a note the app has just created (Quick open's Create note): its tab opens at once from the bytes written and the
+   * revision the create returned, with no second read (the file and the tab appear together). Caret at `line`.
+   */
+  openCreated(library: string, path: string, bytes: Uint8Array, rev: string, line?: number) {
+    this.listener?.opened(library, path);
+    const tab = this.makeTab({ library, path, bytes, rev });
+    this.add(tab);
+    if (line !== undefined) this.goToLine(tab.id, line);
+  }
+
   /** T6: caret on `fileLine` (1-based in the whole file, front matter counted), the line in view, focus in the editor. */
   goToLine(id: string, fileLine: number) {
     const tab = this.tabs.find((t) => t.id === id);
@@ -462,8 +476,11 @@ export class Workspace {
   /** Once more after layout: the first scroll of a fresh view can come before its lines are measured. */
   private scrollLater(pos: number) {
     const v = this.view;
+    const id = this.activeId;
     requestAnimationFrame(() => {
-      if (v && this.view === v && pos <= v.state.doc.length) v.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      // T7: the view may have been mounted again meanwhile (React's dev double mount): scroll the one that is there now.
+      const now = this.view;
+      if (now && (now === v || this.activeId === id) && pos <= now.state.doc.length) now.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
     });
   }
   private flushScroll(tab: Tab) {
@@ -657,6 +674,14 @@ export class Workspace {
       view.destroy();
       if (this.view === view) this.view = null;
     };
+  }
+  /** T7: focus back in the editor with its own selection (a plain DOM focus would put the caret at the top). */
+  focusEditor(): boolean {
+    const v = this.view;
+    if (!v) return false;
+    v.focus();
+    v.dispatch({ selection: v.state.selection });
+    return true;
   }
   get editorView(): EditorView | null {
     return this.view;

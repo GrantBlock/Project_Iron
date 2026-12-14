@@ -27,6 +27,17 @@ export interface DistillState {
   index: IndexState;
   /** T8: the main process's sync snapshot; without a `sync` bridge member `{ state: syncState, queued: 0, conflicts: [] }`. */
   sync: SyncSnapshot;
+  /** T7: the Search panel and the index (src/search/service.ts), counts and the typed text only. */
+  search: SearchState;
+}
+
+export interface SearchState {
+  query: string;
+  filters: { scope: "all" | "local" | "shared"; library: string | null; folder: string | null; tag: string | null; updatedFrom: string | null; updatedTo: string | null };
+  results: number;
+  indexedNotes: number;
+  lastBuildMs: number | null;
+  source: "cache" | "files" | null;
 }
 
 export interface IndexState { notes: number; links: number; unresolved: number; tags: Record<string, number> }
@@ -59,7 +70,16 @@ const copy = (s: DistillState): DistillState => ({
   sidebar: { selected: s.sidebar.selected, expanded: [...s.sidebar.expanded], recent: [...s.sidebar.recent], pinned: [...s.sidebar.pinned] },
   index: { notes: s.index.notes, links: s.index.links, unresolved: s.index.unresolved, tags: { ...s.index.tags } },
   sync: { state: s.sync.state, queued: s.sync.queued, conflicts: s.sync.conflicts.map((c) => ({ ...c })) },
+  search: { ...s.search, filters: { ...s.search.filters } },
 });
+let searchSource: (() => SearchState) | null = null;
+/** T7: the search state is read live (a keystroke's query and count show before React re-renders). */
+export function setSearchSource(fn: () => SearchState): () => void {
+  searchSource = fn;
+  return () => {
+    if (searchSource === fn) searchSource = null;
+  };
+}
 let indexSource: (() => IndexState) | null = null;
 /** T6: the index's counts are read live (a fresh object each call). */
 export function setIndexSource(fn: () => IndexState): () => void {
@@ -95,7 +115,8 @@ export function snapshot(): DistillState | null {
   const live = tabsSource ? tabsSource() : null;
   const withTabs = live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current;
   const withSidebar = sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs;
-  return copy(indexSource ? { ...withSidebar, index: indexSource() } : withSidebar);
+  const withIndex = indexSource ? { ...withSidebar, index: indexSource() } : withSidebar;
+  return copy(searchSource ? { ...withIndex, search: searchSource() } : withIndex);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

@@ -311,14 +311,19 @@ test.describe("New note", () => {
     expect(paths.indexOf("Specs/Drawings")).toBeLessThan(paths.indexOf("Specs/Drive spec.md"));
   });
 
-  test("Quick open (button and Ctrl+K) is a stub until T7: a notice says so and nothing else changes", async ({ page }) => {
+  test("Quick open (button and Ctrl+K) opens the palette", async ({ page }) => {
     const f = await boot(page);
+    const palette = page.getByTestId("quick-palette");
     await page.getByTestId("quick-open").click();
-    await expect(notice(page)).toContainText(/quick open/i);
+    await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
     await page.locator('[data-col="view"]').click();
     await page.keyboard.press("Control+k");
-    await expect(notice(page)).toContainText(/quick open/i);
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+    await expect(notice(page)).toBeHidden(); // no stub notice
     expect((await f.ops())).toEqual([]);
   });
 });
@@ -655,6 +660,29 @@ test.describe("Recent and Pinned", () => {
     expect((await sb(page)).recent).toEqual(keep);
     await page.getByTestId("recent-item").first().click();
     await expect.poll(async () => (await state(page)).tabs.map((t) => t.path)).toContain("Daily/2026-12-10.md");
+  });
+
+  // T7 round 2 (Lydia, review r1 should-fix 5): T4 rule 6 says "selected" persists per device, and nothing enforced it (T7 moved the line that restores it).
+  test("the selected note is remembered per device: after a reload sidebar.selected is the same note and its row is selected", async ({ page }) => {
+    await boot(page);
+    await noteRow(page, LOCAL.id, "Index.md").click();
+    expect((await sb(page)).selected).toBe("lib-local:Index.md");
+    await page.reload();
+    await page.waitForFunction(() => typeof (window as unknown as Hooked).__distill?.state === "function");
+    await expect(noteRow(page, LOCAL.id, "Index.md")).toBeVisible();
+    expect((await sb(page)).selected).toBe("lib-local:Index.md");
+    await expect(item(page, LOCAL.id, "Index.md")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("the selected folder is remembered per device: after a reload sidebar.selected is the same folder", async ({ page }) => {
+    await boot(page);
+    await folderRow(page, SHARED.id, "Specs").click();
+    expect((await sb(page)).selected).toBe("lib-shared:Specs");
+    await page.reload();
+    await page.waitForFunction(() => typeof (window as unknown as Hooked).__distill?.state === "function");
+    await expect(item(page, SHARED.id, "Specs")).toBeVisible();
+    expect((await sb(page)).selected).toBe("lib-shared:Specs");
+    await expect(item(page, SHARED.id, "Specs")).toHaveAttribute("aria-selected", "true");
   });
 
   test("a note opened by a link or created from the sidebar is in Recent", async ({ page }) => {
