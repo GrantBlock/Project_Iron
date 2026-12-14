@@ -709,3 +709,74 @@
   font-weight: 600;
   color: var(--status-relayed);
 }
+
+/* ---- H9: Send a clip ---- */
+
+.clip-send-open {
+  align-self: stretch;
+}
+
+.clip-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.clip-compose__label {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.clip-compose__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88px;
+  max-height: 40vh;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-page);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.4;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+
+.clip-compose__input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.clip-compose__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clip-compose__actions > .jolt-action {
+  flex: 1 1 auto;
+}
+
+.clip-compose__error,
+.clip-compose__status {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.clip-compose__error {
+  color: var(--status-down);
+}
+
+.clip-compose__status {
+  color: var(--text-muted);
+}

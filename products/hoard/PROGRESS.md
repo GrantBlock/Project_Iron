@@ -10,7 +10,7 @@
 | H7 Mobile ports | Done 2026-12-14 | Done (07:40Z): Vitest 286, e2e 315 + 1 skipped by design (after merging H4, H5), lint/build clean; Ports list grouped by project, live `port.added/status/removed`, health dots with text, port view full screen after `POST /ports/{id}/open` with back bar (label, reload, Open in browser), frame-refusal detected by a token-free HEAD probe (A), sandboxed cross-origin frame, strict proxyUrl check (`<id>.ports.<server host>`, never Hoard's origin), computer detail lists its ports; fake port proxy with WebSocket echo; review 2 rounds (r1: proxyUrl not validated, partial lists cached; r2 PASS); ISSUES 20 (A). **For Grant / Netting core:** the proxy must send CORS exposing framing headers and scope the open cookie per port host (reports/H7-build.md) |
 | H6 Frag sessions: thread, Note, Ask, photos | Not started | Must |
 | H8 Markdown view and edit | Not started | Must |
-| H9 Send a text clip | Not started | Stretch |
+| H9 Send a text clip | Done 2026-12-14 | Done (08:25Z, Stretch, built in parallel with H6/H8): Vitest 290, e2e 337 + 1 skipped by design, lint/build clean; Clipboard "Send a clip" (text, optional Paste, 64 KB limit (A), empty blocked) through the outbox with one idempotency key, offline queues and replays once, shows in Recent from this phone; review 1 round PASS. **For Grant:** limit counts UTF-16 characters, not UTF-8 bytes; a queued clip rejected later shows no message |
 | H11 Audio notes + transcription (fake) | Not started | Stretch (folded in, README 2026-12-12) |
 | H12 Talk through screen (fake V8) | Not started | Stretch (folded in) |
 | H13 Distill inside Hoard (mount, fake build) | Not started | Stretch (folded in) |

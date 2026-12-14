@@ -59,3 +59,9 @@ Cloud: lint, build, 236 Vitest, 153 e2e (1 skipped by design) pass against the f
 - [ ] Live reload works on the phone (edit a file on the PC; the page in Hoard reloads, including over its WebSocket)
 - [ ] A frame-refusing app (X-Frame-Options DENY) shows the refused card and Open in browser opens it in the phone browser
 - [ ] Stop the dev server: the port's dot turns red in Hoard
+
+### H9 (retest, Lydia)
+Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 skipped) against the fake server. Phone checks for Grant:
+- [ ] Send a clip from the phone (Jolt, Clipboard, Send a clip), then paste it on a PC: the text arrives once and Recent on the phone shows it tagged "this phone"
+- [ ] Airplane mode: send a clip (it shows queued), reconnect; it arrives once on the PC, no duplicate
+- [ ] Decide: 64 KB limit counts characters, not bytes (CJK/emoji can reach about 192 KB); measure bytes instead?

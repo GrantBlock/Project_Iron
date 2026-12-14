@@ -274,3 +274,25 @@ The H7 tests are the definition of done. Do not edit them; ask for a change in `
 
 ## Allowlist
 Hoard's requests (page, frame, service worker) go only to the fake origin and `http://<id>.ports.localhost:<HOARD_FAKE_PORT>`; checked in `h7-ports.spec.ts` "network allowlist" (rule: `isAllowedOrigin` in `e2e/helpers/ports.ts`). The H1 `allowlist.spec.ts` is unchanged.
+
+# H9 test contract (Lydia -> Hrongar)
+
+The H9 tests are the definition of done. Do not edit them; ask for a change in `ISSUES.md`. Test: `e2e/h9-send-clip.spec.ts`; helpers added to `e2e/helpers/jolt.ts` (`fakeClipList`, `fakeClipPosts`, `openCompose`, `CLIP_LIMIT`). Both phone projects (390x844, 360x800); run with `HOARD_FAKE_PORT=4338` if the default port is busy. Choices left open are **(decided)**.
+
+## UI (Clipboard segment of S2 only)
+- `clip-send-open`: button "Send a clip" (text matches /send a clip/i), >= 44px high, shown on the Clipboard segment, absent on Files. It opens an inline panel or sheet with:
+- `clip-input`: `<textarea>`, >= 44px high. `clip-send`: button, >= 44px high, **disabled** while the text is empty or whitespace-only. `clip-paste` (optional **(decided)**): button >= 44px, present only when `navigator.clipboard.readText` exists; a tap puts the phone's clipboard text into `clip-input`. No horizontal scroll.
+- `clip-status` (after Send): `data-state` = `sent` when the server answered, `queued` when it went to the outbox (text matches /queued|offline|send when/i). The text area is cleared in both cases. `clip-error` (text matches /64 ?KB|too long|too big|too large|limit/i) shows for an over-limit clip; the text is kept, nothing is queued or sent.
+- **Limit (A):** 64 KB = 65536 characters of text (the tests use ASCII). 65536 is accepted, 65537 refused. Check it before enqueueing; `clip-send` may stay enabled or be disabled.
+- Whitespace-only text counts as empty.
+
+## Wire
+- Send = `outbox.enqueue("clip", { type: "text", body })` (client already maps it to `POST /jolt/clips { type: "text", body }` with the item's `Idempotency-Key`; the ticket's `text` field is the client's `body`). Online it goes out at once; offline it stays in the outbox (`state().outbox.pending` is 1) and replays on reconnect **exactly once** (every attempt reuses one key; the fake dedupes on it). The app does not retry with a new key and does not enqueue twice on a double tap.
+- On the fake the clip is `type: "text"`, `origin` and `sourcePC` = the phone's device name (`/^\[phone-\d+\]$/`), `masked: false`, `preview` = the text (the fake cuts `preview` at 200 characters, so fixtures for equality stay short).
+
+## Recent
+- The new clip shows once in `clip-group-recent` (not Pinned), first row (newest), however it arrives (the response, SSE `clip.added`, a refetch): no duplicate. `clip-source` contains the origin (`[phone-N]`) and the row has `data-from-phone="true"` (only for clips whose `origin` is this phone's device name **(decided)**). Text is shown as text only (`textContent`): `<img onerror>`, `<script>`, `<b>` stay literal; `window.__pwned` stays undefined.
+- `__hoard.state().jolt` and `state().outbox` carry no clip text.
+
+## Not tested here
+Real keyboard and long-press paste on a phone; masked or pinned state of a sent clip (the server decides).
