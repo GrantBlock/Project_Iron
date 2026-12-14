@@ -3,6 +3,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 // B05 acceptance (Lydia, written before the app): Day, Month, Lanes. Contract: CONTRACT-B05.md.
 // Runs are picked by property from the fake's API; no fixture ids are hard-coded.
+// "Blocks" = the merged set the app draws (Planner decision, ISSUES 13): /api/runs + /api/occurrences, merged like B03's
+// mergeRuns (an occurrence with a run of the same scheduleId+plannedStart is that run; otherwise planned, or missed when
+// plannedStart + 15 min < the pinned now), plus runs no occurrence predicts. Counts, cells, day blocks and lane ids all use it.
 
 const FAKE = process.env.BURST_FAKE_URL ?? "";
 const TZ = "America/Chicago";
@@ -11,7 +14,9 @@ const NOW = "2026-12-16T15:00:00Z"; // Wed 2026-12-16 09:00 Central
 const NOW_DATE = "2026-12-16";
 const TOL = 2;
 
-type Run = { id: string; scheduleId?: string; agentId: string; deviceId: string; status: string; plannedStart?: string; startedAt?: string; endedAt?: string };
+type Run = { id: string; scheduleId?: string; agentId: string; deviceId: string; status: string; plannedStart?: string; plannedEnd?: string; startedAt?: string; endedAt?: string; predicted?: boolean };
+type Occ = { scheduleId: string; agentId: string; deviceId: string; plannedStart: string; plannedEnd: string };
+const GRACE_MS = 15 * 60000;
 type Schedule = { id: string; expectedDurationMin?: number };
 type Agent = { id: string; name: string };
 type Hooked = { __burst?: { state?: () => any } };
@@ -35,7 +40,7 @@ const dow = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay(); // 0 Sun
 const startOf = (r: Run) => (r.startedAt ?? r.plannedStart)!;
 const dateOf = (r: Run) => central(startOf(r)).date;
 const endMs = (r: Run, sch: Map<string, Schedule>) =>
-  r.endedAt ? Date.parse(r.endedAt) : Date.parse(startOf(r)) + (sch.get(r.scheduleId ?? "")?.expectedDurationMin ?? 15) * 60000;
+  r.endedAt ? Date.parse(r.endedAt) : r.predicted ? Date.parse(r.plannedEnd!) : Date.parse(startOf(r)) + (sch.get(r.scheduleId ?? "")?.expectedDurationMin ?? 15) * 60000;
 
 const state = (page: Page) => page.evaluate(() => (window as unknown as Hooked).__burst!.state!());
 async function open(page: Page, query: string, ready = '[data-testid="block"]') {
@@ -46,14 +51,37 @@ async function open(page: Page, query: string, ready = '[data-testid="block"]') 
 const blocksIn = async (page: Page) =>
   page.locator('[data-testid="block"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.runId ?? ""));
 
-let runs: Run[];
+function mergeBlocks(rawRuns: Run[], occs: Occ[]): Run[] {
+  const nowMs = Date.parse(NOW);
+  const byKey = new Map<string, Run>();
+  for (const r of rawRuns) if (r.scheduleId && r.plannedStart) byKey.set(`${r.scheduleId}@${Date.parse(r.plannedStart)}`, r);
+  const used = new Set<string>();
+  const out: Run[] = [];
+  for (const o of occs) {
+    const run = byKey.get(`${o.scheduleId}@${Date.parse(o.plannedStart)}`);
+    if (run) { used.add(run.id); out.push(run); continue; }
+    out.push({
+      id: `occ:${o.scheduleId}@${o.plannedStart}`, scheduleId: o.scheduleId, agentId: o.agentId, deviceId: o.deviceId,
+      status: Date.parse(o.plannedStart) + GRACE_MS < nowMs ? "missed" : "planned",
+      plannedStart: o.plannedStart, plannedEnd: o.plannedEnd, predicted: true,
+    });
+  }
+  for (const r of rawRuns) if (!used.has(r.id) && (r.startedAt ?? r.plannedStart)) out.push(r);
+  return out;
+}
+
+let rawRuns: Run[];
+let runs: Run[]; // merged blocks (runs + predicted occurrences)
 let agents: Agent[];
 let schedules: Map<string, Schedule>;
 
 test.beforeEach(async ({ request }) => {
   expect(FAKE, "BURST_FAKE_URL must be set").not.toBe("");
   await request.post(`${FAKE}/__test/reset`);
-  runs = await api<Run[]>(request, "/api/runs");
+  rawRuns = await api<Run[]>(request, "/api/runs");
+  const occs = await api<Occ[]>(request, `/api/occurrences?from=${encodeURIComponent("2026-11-01T00:00:00Z")}&to=${encodeURIComponent("2027-02-01T00:00:00Z")}`);
+  runs = mergeBlocks(rawRuns, occs);
+  expect(runs.some((r) => r.predicted), "fixture predicts occurrences with no run").toBe(true);
   agents = await api<Agent[]>(request, "/api/agents");
   schedules = new Map((await api<Schedule[]>(request, "/api/schedules")).map((s) => [s.id, s]));
 });
@@ -70,8 +98,8 @@ test.describe("Day view", () => {
     const ids = new Set(await blocksIn(page));
     const mine = runs.filter((r) => dateOf(r) === NOW_DATE);
     expect(mine.length).toBeGreaterThan(1);
-    for (const r of mine) expect(ids.has(r.id), `run ${r.id} on ${NOW_DATE} is shown`).toBe(true);
-    for (const r of runs.filter((x) => dateOf(x) !== NOW_DATE)) expect(ids.has(r.id), `run ${r.id} on ${dateOf(r)} is hidden`).toBe(false);
+    for (const r of mine) expect(ids.has(r.id), `block ${r.id} on ${NOW_DATE} is shown`).toBe(true);
+    for (const r of runs.filter((x) => dateOf(x) !== NOW_DATE)) expect(ids.has(r.id), `block ${r.id} on ${dateOf(r)} is hidden`).toBe(false);
     const col = (await page.locator('[data-testid="day-col"]').boundingBox())!;
     for (const id of ids) {
       const b = (await page.locator(`[data-testid="block"][data-run-id="${id}"]`).first().boundingBox())!;
@@ -136,6 +164,15 @@ test.describe("Day view", () => {
   });
 });
 
+test("Week: state().blocks counts the merged set per status", async ({ page }) => {
+  await open(page, `week=${WEEK}`);
+  const week = new Set(Array.from({ length: 7 }, (_, i) => addDays(WEEK, i)));
+  const want: Record<string, number> = {};
+  for (const r of runs.filter((x) => week.has(dateOf(x)))) want[r.status] = (want[r.status] ?? 0) + 1;
+  await expect.poll(async () => (await state(page)).blocks).toEqual(want);
+  expect((await blocksIn(page)).length).toBe(Object.values(want).reduce((a, b) => a + b, 0));
+});
+
 // ---------------------------------------------------------------- Month
 test.describe("Month view", () => {
   const MONTH_Q = `view=month&date=${NOW_DATE}`;
@@ -153,7 +190,7 @@ test.describe("Month view", () => {
     expect(dates).toContain("2026-12-31");
   });
 
-  test("month-count per status equals the fixture's runs of that status that day", async ({ page }) => {
+  test("month-count per status equals the merged blocks (runs + predicted occurrences) of that status that day", async ({ page }) => {
     await open(page, MONTH_Q, '[data-testid="month-cell"]');
     const statuses = [...new Set(runs.map((r) => r.status))];
     const cells = page.locator('[data-testid="month-cell"]');
@@ -257,7 +294,7 @@ test.describe("Lanes", () => {
   test("Day, lanes by device: two overlapping runs on one device sit side by side", async ({ page }) => {
     // pick a Central day with two runs on one device that overlap more than 1 min
     let pair: [Run, Run] | undefined;
-    for (const a of runs) for (const b of runs) {
+    for (const a of rawRuns) for (const b of rawRuns) {
       if (a.id >= b.id || a.deviceId !== b.deviceId || dateOf(a) !== dateOf(b) || !a.startedAt || !b.startedAt) continue;
       const ov = Math.min(endMs(a, schedules), endMs(b, schedules)) - Math.max(Date.parse(startOf(a)), Date.parse(startOf(b)));
       if (ov > 60000 && !pair) pair = [a, b];
