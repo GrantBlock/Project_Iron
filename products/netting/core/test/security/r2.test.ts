@@ -77,7 +77,7 @@ describe("NT15 r2 egress default-deny through the production config path (A)", (
     } finally { await core.close(); }
   });
   it("an explicit NETTING_EGRESS_ALLOWLIST is not required to deny: an empty or unset env never means allow-all", async () => {
-    for (const extra of [{}, { NETTING_EGRESS_ALLOWLIST: "" }]) {
+    for (const extra of [{}, { NETTING_EGRESS_ALLOWLIST: "" }] as Record<string, string>[]) {
       const { core, put } = await boot(env(extra));
       try { expect((await put({ kind: "claude", model: "m", apiKey: key, endpoint: "https://evil.example" })).status).toBe(400); }
       finally { await core.close(); }
