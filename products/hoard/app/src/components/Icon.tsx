@@ -12,6 +12,12 @@ const ICONS = {
       <circle cx="12" cy="13" r="3.5" />
     </>
   ),
+  mic: (
+    <>
+      <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>
+  ),
   arrowUpRight: <path d="M7 17L17 7M9 7h8v8" />,
   send: <path d="M12 19V5M6 11l6-6 6 6" />,
   person: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6" />,

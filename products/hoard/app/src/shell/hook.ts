@@ -27,7 +27,7 @@ export type HoardState = {
   /** H4: the computers Home shows (cached ones offline), empty until loaded. */
   nodes: { id: string; online: boolean; path: "direct" | "relayed" }[];
   /** H6: the last-used Frag session (null before sessions load), the composer mode, an answer streaming now. */
-  frag: { sessionId: string | null; mode: "ask" | "note"; streaming: boolean };
+  frag: { sessionId: string | null; mode: "ask" | "note"; streaming: boolean; recording: boolean };
 };
 /** `checkConnection` is a test hook (TEST-CONTRACT H3): run the connection check now. */
 export type HoardHook = { state: () => HoardState; checkConnection: () => Promise<void> };

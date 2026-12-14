@@ -22,6 +22,7 @@ tags:
   - name: Frag
   - name: Uploads
   - name: Ports
+  - name: Transcription
 paths:
   /devices/pair:
     post:
@@ -648,6 +649,85 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /uploads/{id}:
+    get:
+      tags: [Uploads]
+      summary: The bytes of a completed upload (e.g. a Frag note's audio). Bearer header only, never a token in a URL.
+      description: >-
+        Draft (not yet approved by Grant): added for H11 so an audio attachment plays on the phone (fetched into a
+        `blob:` URL). 404 `not_found` for an unknown or incomplete upload.
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: The file bytes, with the upload's mime as content-type.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /transcribe:
+    post:
+      tags: [Transcription]
+      summary: Start a transcription job for a recording Netting core holds (VOICE.md, Transcription row).
+      description: >-
+        Draft (not yet approved by Grant): added for H11 from products/netting/VOICE.md. `path` is the path Netting
+        core gave the uploaded file (`/Frag/uploads/<uploadId>/<name>`, A). Honours Idempotency-Key: a replay returns
+        the same `jobId` and starts no new job. The job finishes even if the sender goes offline; when it is done the
+        change feed carries `transcript.done { path, transcriptPath }`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranscribeRequest"
+      responses:
+        "202":
+          description: Accepted; the job is queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscribeAccepted"
+        "200":
+          description: An idempotent replay (the same jobId).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscribeAccepted"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /jobs/{jobId}:
+    get:
+      tags: [Transcription]
+      summary: A transcription job's state (a fallback when the `transcript.done` event was missed).
+      description: Draft (not yet approved by Grant), added for H11 from products/netting/VOICE.md.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscribeJob"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     deviceToken:
@@ -854,6 +934,7 @@ components:
             - port.added
             - port.status
             - port.removed
+            - transcript.done
         data:
           oneOf:
             - { $ref: "#/components/schemas/NodeStatus" }
@@ -865,6 +946,7 @@ components:
             - { $ref: "#/components/schemas/MobilePort" }
             - { $ref: "#/components/schemas/PortStatusChange" }
             - { $ref: "#/components/schemas/PortRemoved" }
+            - { $ref: "#/components/schemas/TranscriptDone" }
     FileChanged:
       type: object
       required: [id, path, etag]
@@ -879,6 +961,36 @@ components:
         sessionId: { type: string }
         itemId: { type: string }
         delta: { type: string }
+    TranscribeRequest:
+      type: object
+      required: [path]
+      description: Draft (not yet approved by Grant), H11.
+      properties:
+        path: { type: string }
+        language: { type: string, default: auto }
+    TranscribeAccepted:
+      type: object
+      required: [jobId]
+      description: Draft (not yet approved by Grant), H11.
+      properties:
+        jobId: { type: string }
+    TranscribeJob:
+      type: object
+      required: [id, path, state]
+      description: Draft (not yet approved by Grant), H11.
+      properties:
+        id: { type: string }
+        path: { type: string }
+        state: { type: string, enum: [queued, running, done, failed] }
+        transcriptPath: { type: string }
+        error: { type: string }
+    TranscriptDone:
+      type: object
+      required: [path, transcriptPath]
+      description: Draft (not yet approved by Grant), H11. Data of the `transcript.done` event.
+      properties:
+        path: { type: string }
+        transcriptPath: { type: string }
     PortStatusChange:
       type: object
       required: [id, status, lastChecked]
