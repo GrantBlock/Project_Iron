@@ -98,9 +98,16 @@ export async function fakeAgent(env: RemEnv, pcToken: string, target: { host?: s
   const a: FakeAgent = { link, started: [], stopped: [], modes: [], host: target.host ?? "127.0.0.1", port: target.port };
   link.send({ type: "heartbeat", report: report(), path: "direct", agentVersion: "0.1.0", capabilities: ["vnc"] });
   (async () => {
+    // Own cursor over link.frames: link.next() shares one cursor with the tests, so using it here would consume the frames they assert on.
+    let seen = 0; const end = Date.now() + 600_000;
     for (;;) {
       let f: any;
-      try { f = await link.next((x) => x.type === "command" && /^vnc\./.test(x.name), 600_000); } catch { return; }
+      for (;;) {
+        while (seen < link.frames.length) { const x = link.frames[seen++]; if (x.type === "command" && /^vnc\./.test(x.name)) { f = x; break; } }
+        if (f) break;
+        if (Date.now() > end) return;
+        await sleep(10);
+      }
       const ok = (data: unknown = {}) => link.send({ type: "result", id: f.id, ok: true, data });
       if (f.name === "vnc.start") {
         a.started.push(f.args);
