@@ -6,7 +6,7 @@
 import { useEffect, useRef } from "react";
 import { laneIds } from "../data/blocks";
 import { dateWords, localOf, weekDates } from "../data/time";
-import { HOUR_PX, covers, weekBlocks, type ShellState, type Store } from "../shell/store";
+import { HOUR_PX, conflictsByRun, covers, weekBlocks, type ShellState, type Store } from "../shell/store";
 import { DayColumn, HourRows, lanesFor } from "./columns";
 import { useWeekEvents } from "../events/EventsLayer";
 
@@ -49,7 +49,7 @@ export function WeekView({ s, store }: { s: ShellState; store: Store }) {
           <HourRows />
           <div className="week-cols">
             {dates.map((d) => (
-              <DayColumn key={d} date={d} blocks={blocks} lanes={lanes} agents={agents} selectedId={s.selectedRunId} onSelect={select}
+              <DayColumn key={d} date={d} blocks={blocks} lanes={lanes} agents={agents} selectedId={s.selectedRunId} onSelect={select} conflicts={conflictsByRun(s)}
                 nowMinute={d === now.date ? now.minute : null} laneName={laneName} events={events.get(d)} />
             ))}
           </div>

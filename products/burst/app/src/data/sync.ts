@@ -7,7 +7,7 @@
 // (`x-netting-now`), so changes between the load and the socket opening are back-filled. Each changed run goes through
 // `upsertRun`; the channel's state is `store.live`. Live updates land in `data.runs`, so Day, Week and Month all show them.
 import type { Run } from "../model";
-import { rangeOf, type Store } from "../shell/store";
+import { rangeOf, visibleOf, type Store } from "../shell/store";
 import type { Client } from "./client";
 import { windowOf } from "./time";
 import { connectLive, type LiveClient } from "./live";
@@ -68,13 +68,15 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
     patchData({ status: "loading", error: null });
     try {
       const w = windowOf(range.first, range.last);
-      const [, got, occurrences] = await Promise.all([loadBase(), client.runsAt(w), client.occurrences(w)]);
+      const vis = visibleOf(store.get());
+      // B09: conflicts for the visible dates only, so the list matches GET /api/conflicts of the shown range.
+      const [, got, occurrences, conflicts] = await Promise.all([loadBase(), client.runsAt(w), client.occurrences(w), client.conflicts(windowOf(vis.first, vis.last))]);
       if (mine !== seq) return;
       // Same range: merge through `newerRun`, so a list taken before a live event cannot put a run back (review r2).
       const cur = store.get().data;
       const same = cur.loaded !== null && cur.loaded.first === range.first && cur.loaded.last === range.last;
       const runs = same ? mergeRuns(cur.runs, got.runs) : got.runs;
-      patchData({ status: "ready", loaded: range, runs, occurrences });
+      patchData({ status: "ready", loaded: range, runs, occurrences, conflicts });
       startLive(got.serverNow);
     } catch (e) {
       if (mine !== seq) return;
@@ -84,7 +86,8 @@ export function startSync(store: Store, client: Client | null, opts: SyncOptions
 
   const keyOf = () => {
     const r = rangeOf(store.get());
-    return `${r.first}|${r.last}`;
+    const v = visibleOf(store.get());
+    return `${r.first}|${r.last}|${v.first}|${v.last}`;
   };
   let lastKey = keyOf();
   const unsub = store.subscribe(() => {

@@ -20,7 +20,7 @@ function stubClient(serverNow: string | null): Client {
     runs: async () => [run({ id: "r1" })],
     runsAt: async () => ({ runs: [run({ id: "r1" })], serverNow }),
     run: async () => run({ id: "r1" }),
-    occurrences: async () => [],
+    occurrences: async () => [], conflicts: async () => [],
     getText: async () => "",
     log: async () => [],
     openInJolt: async () => {}, openInShatter: async () => {}, sendToDistill: async () => {},

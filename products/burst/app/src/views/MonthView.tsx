@@ -5,8 +5,8 @@
 import type { KeyboardEvent } from "react";
 import { blocksByDate } from "../data/blocks";
 import { clockLabel, dateWords, localOf, monthGrid } from "../data/time";
-import { blocksOf, viewPatch, type ShellState, type Store } from "../shell/store";
-import { STATUS_WORD } from "./columns";
+import { blocksOf, conflictsByRun, viewPatch, type ShellState, type Store } from "../shell/store";
+import { ConflictBadge, STATUS_WORD } from "./columns";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** Order and mark of the per-status counts. */
@@ -20,6 +20,7 @@ export function MonthView({ s, store }: { s: ShellState; store: Store }) {
   const byDate = blocksByDate(blocksOf(s, dates, { layout: false }));
   const agents = new Map(s.data.agents.map((a) => [a.id, a]));
   const month = s.date.slice(0, 7);
+  const byRun = conflictsByRun(s);
   const today = localOf(Date.parse(s.now)).date;
   const open = (date: string) => store.set({ ...viewPatch({ ...s, date }, "day"), date });
   // Clicking a block opens the Day of its date with the block selected, so the run detail panel (B07) shows it.
@@ -64,6 +65,7 @@ export function MonthView({ s, store }: { s: ShellState; store: Store }) {
                     style={{ ["--agent" as string]: agents.get(b.agentId)?.colour ?? "var(--t3)" }} title={`${name}, ${STATUS_WORD[b.status] ?? b.status}, ${clockLabel(b.minute)}`}
                     onClick={(e) => { e.stopPropagation(); select(d, b.id); }}>
                     {clockLabel(b.minute)} {name}
+                    {byRun.get(b.id) ? <ConflictBadge list={byRun.get(b.id)!} /> : null}
                   </span>
                 );
               })}

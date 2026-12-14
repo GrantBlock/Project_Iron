@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { Client } from "../data/client";
 import { detailOf, FULL_LOG_TAIL, LOG_TAIL } from "../data/detail";
 import type { ShellState } from "../shell/store";
-import { viewBlocks } from "../shell/store";
+import { conflictsByRun, viewBlocks } from "../shell/store";
+import { RULE_WORD } from "./columns";
 
 const STATUS_WORD: Record<string, string> = {
   planned: "Planned", queued: "Queued", running: "Running", succeeded: "Succeeded", failed: "Failed",
@@ -111,6 +112,23 @@ export function RunDetail({ s, client }: { s: ShellState; client: { current: Cli
         <Row label="Trigger" testId="detail-trigger">{d.trigger ?? "—"}</Row>
         <Row label="Account" testId="detail-account">{d.account ?? "—"}</Row>
       </dl>
+
+      {/* B09 (SPEC): the conflicts this run is part of. */}
+      {(() => {
+        const mine = conflictsByRun(s).get(block.id) ?? [];
+        return mine.length ? (
+          <>
+            <div className="label">Conflicts</div>
+            <ul className="detail-conflicts" data-testid="detail-conflicts">
+              {mine.map((c) => (
+                <li key={c.id} data-testid="detail-conflict" data-rule={c.rule} data-severity={c.severity}>
+                  {RULE_WORD[c.rule] ?? c.rule} ({c.severity}), with {c.runIds.filter((id) => id !== block.id).join(", ") || "no other run"}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null;
+      })()}
 
       <div className="label">Schedule</div>
       <p className="detail-text" data-testid="detail-schedule">{d.scheduleWords ?? "No schedule"}</p>

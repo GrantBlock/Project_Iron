@@ -4,10 +4,10 @@
 // saved by src/shell/persist.ts.
 // B04 adds the shown week, the clock (pinned by ?now=), the selected run and the loaded data (src/data/).
 // B05 adds `date` (the Day shown, or the Month's anchor) and loads the window of the view (week, or the month grid).
-import type { Agent, Device, Occurrence, Run, Schedule } from "../model";
+import type { Agent, Conflict, Device, Occurrence, Run, Schedule } from "../model";
 import { buildBlocks, countByStatus, mergeAll, type Block } from "../data/blocks";
 import { addDays, localOf, monthGrid, mondayOf, weekDates } from "../data/time";
-import { applyFilters, defaultFilters, filterKey, type Filters } from "../sidebar/filters";
+import { applyFilters, defaultFilters, filterKey, isUnfiltered, type Filters } from "../sidebar/filters";
 
 export type View = "day" | "week" | "month";
 export type Lanes = "off" | "agent" | "device";
@@ -51,9 +51,11 @@ export interface DataState {
   loaded: { first: string; last: string } | null;
   runs: Run[];
   occurrences: Occurrence[];
+  /** B09: the conflicts of the visible dates (`visibleOf`), from `GET /api/conflicts`. */
+  conflicts: Conflict[];
 }
 
-export const emptyData = (): DataState => ({ status: "idle", error: null, devices: [], agents: [], schedules: [], loaded: null, runs: [], occurrences: [] });
+export const emptyData = (): DataState => ({ status: "idle", error: null, devices: [], agents: [], schedules: [], loaded: null, runs: [], occurrences: [], conflicts: [] });
 
 /** The mauve-gray accent (SPEC, B01); the same value as --accent in shell.css, in every theme. */
 export const ACCENT = "#8F8793";
@@ -97,6 +99,47 @@ export function rangeOf(s: Pick<ShellState, "view" | "week" | "date">): { first:
   }
   if (s.view === "day") return { first: addDays(s.date, -1), last: s.date };
   return { first: addDays(s.week, -1), last: addDays(s.week, 6) };
+}
+
+/** B09: the local dates the view shows (no day before): Day = the date, Week = Mon–Sun, Month = the grid. */
+export function visibleOf(s: Pick<ShellState, "view" | "week" | "date">): { first: string; last: string } {
+  if (s.view === "month") {
+    const g = monthGrid(s.date);
+    return { first: g[0], last: g[g.length - 1] };
+  }
+  if (s.view === "day") return { first: s.date, last: s.date };
+  return { first: s.week, last: addDays(s.week, 6) };
+}
+
+const conflictCache = new WeakMap<Conflict[], Map<string, Conflict[]>>();
+/** B09: run id → the loaded conflicts it is part of (memoised on the list). */
+export function conflictsByRun(s: ShellState): Map<string, Conflict[]> {
+  const list = s.data.conflicts;
+  let m = conflictCache.get(list);
+  if (!m) {
+    m = new Map();
+    for (const c of list) for (const id of c.runIds) m.set(id, [...(m.get(id) ?? []), c]);
+    conflictCache.set(list, m);
+  }
+  return m;
+}
+
+const shownCache = new WeakMap<DataState, Map<string, Conflict[]>>();
+/** B09 (review r2 nit 1): the conflicts the sidebar lists and counts: those with at least one run the filters and
+ *  scope let through (a conflict whose runs are all hidden is hidden too). */
+export function shownConflicts(s: ShellState): Conflict[] {
+  const ctx = filterContext(s);
+  if (isUnfiltered(ctx)) return s.data.conflicts;
+  const key = filterKey(ctx);
+  let cache = shownCache.get(s.data);
+  if (!cache) shownCache.set(s.data, (cache = new Map()));
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const ids = new Set(applyFilters(s.data.runs, ctx).map((r) => (r as Run).id));
+  const list = s.data.conflicts.filter((c) => c.runIds.some((id) => ids.has(id)));
+  if (cache.size > 16) cache.clear();
+  cache.set(key, list);
+  return list;
 }
 
 /** True when the loaded data covers every one of dates. */

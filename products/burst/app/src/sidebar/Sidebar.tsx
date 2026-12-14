@@ -5,10 +5,11 @@
 // Every change goes to the store, so the planner redraws with no reload.
 import type { ReactNode } from "react";
 import { RunStatusSchema } from "../model";
-import { localOf, mondayOf } from "../data/time";
-import { thisDevice, type Lanes, type Scope, type ShellState, type Store } from "../shell/store";
+import { clockLabel, localOf, mondayOf } from "../data/time";
+import { shownConflicts, thisDevice, type Lanes, type Scope, type ShellState, type Store } from "../shell/store";
 import { KINDS, setHidden, type Filters } from "./filters";
 import { MiniMonth } from "./MiniMonth";
+import { RULE_WORD } from "../views/columns";
 import { CalendarToggles } from "../events/CalendarToggles";
 
 const STATUSES = RunStatusSchema.options;
@@ -40,6 +41,7 @@ function Check(props: { testId: string; attrs: Record<string, string>; label: st
 }
 
 export function Sidebar({ s, store }: { s: ShellState; store: Store }) {
+  const conflicts = shownConflicts(s); // review r2 nit 1: follows the filters and scope
   const f = s.filters;
   const setFilters = (p: Partial<Filters>) => store.set({ filters: { ...store.get().filters, ...p } });
   const mine = thisDevice(s);
@@ -132,9 +134,29 @@ export function Sidebar({ s, store }: { s: ShellState; store: Store }) {
 
       <div className="sb-conflicts" data-testid="filter-conflicts">
         <span className="label">Conflicts</span>
-        {/* B09 fills the count and the list. */}
-        <span className="sb-count" data-testid="conflicts-count">–</span>
+        <span className="sb-count" data-testid="conflicts-count">{s.data.status === "ready" ? conflicts.length : "–"}</span>
       </div>
+      {/* B09: the conflicts of the visible dates; a click selects the conflict's first run (detail panel lists them). */}
+      <ul className="sb-conflict-list" data-testid="conflicts-list" aria-label="Conflicts">
+        {conflicts.map((c) => {
+          const at = localOf(Date.parse(c.window.start));
+          const names = c.runIds.map((id) => {
+            const r = s.data.runs.find((x) => x.id === id);
+            return s.data.agents.find((a) => a.id === r?.agentId)?.name ?? r?.agentId ?? id;
+          });
+          return (
+            <li key={c.id}>
+              <button type="button" className="sb-conflict" data-testid="conflict-item" data-rule={c.rule} data-severity={c.severity} data-conflict-id={c.id}
+                aria-pressed={!!s.selectedRunId && c.runIds.includes(s.selectedRunId)}
+                onClick={() => store.set({ selectedRunId: c.runIds[0] ?? null })}>
+                <span className="sb-conflict-rule">{RULE_WORD[c.rule] ?? c.rule}</span>
+                <span className="sb-conflict-when">{at.date.slice(5)} {clockLabel(at.minute)} · {names.join(", ")}</span>
+              </button>
+            </li>
+          );
+        })}
+        {s.data.status === "ready" && !conflicts.length ? <li className="sb-note">No conflicts in this range.</li> : null}
+      </ul>
     </div>
   );
 }

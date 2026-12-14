@@ -3,7 +3,7 @@
 // Test controls under /__test (no token). See CONTRACT-B02.md.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { INTEGRATION_SCHEMAS, RunEventSchema, RunStatusSchema, expandOccurrences } from "../src/model/index.ts";
+import { INTEGRATION_SCHEMAS, RunEventSchema, RunStatusSchema, detectConflicts, expandOccurrences } from "../src/model/index.ts";
 import type { IntegrationPath, Run, RunEvent } from "../src/model/index.ts";
 import { fixture, FIXTURE_NOW } from "./fixture.ts";
 import { handleDav } from "./dav.ts";
@@ -222,7 +222,19 @@ async function handle(s: State, req: IncomingMessage, res: ServerResponse, live:
       );
       return send(res, 200, occ);
     }
-    if (path === "/api/conflicts") return send(res, 200, []); // B09 fills it
+    if (path === "/api/conflicts") {
+      // Same code as the app (B09): the rules engine over all runs (current state), then the
+      // conflicts whose window overlaps [from, to) (a zero-length window counts when inside it).
+      const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
+      const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;
+      if (Number.isNaN(from) || Number.isNaN(to)) return send(res, 400, { error: "from/to must be dates" });
+      const { devices, agents, schedules, events } = fixture;
+      const all = detectConflicts(s.runs, { devices, agents, schedules, personalEvents: events, now: s.now });
+      return send(res, 200, all.filter((c) => {
+        const ws = Date.parse(c.window.start), we = Date.parse(c.window.end);
+        return ws < to && (we > from || (ws === we && ws >= from));
+      }));
+    }
     if (path === "/api/runs") {
       const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
       const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;

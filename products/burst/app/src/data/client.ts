@@ -3,7 +3,7 @@
 // token (`Authorization: Bearer`). Plain JSON arrays/objects (ISSUES 3); every response is checked with the model's
 // zod schemas, so the views only ever see valid data.
 import { z } from "zod";
-import { AgentSchema, DeviceSchema, INTEGRATION_SCHEMAS, OccurrenceSchema, RunSchema, ScheduleSchema, type Agent, type Device, type IntegrationPath, type Occurrence, type Run, type Schedule } from "../model";
+import { AgentSchema, ConflictSchema, DeviceSchema, INTEGRATION_SCHEMAS, OccurrenceSchema, RunSchema, ScheduleSchema, type Agent, type Conflict, type Device, type IntegrationPath, type Occurrence, type Run, type Schedule } from "../model";
 
 export interface DataConfig {
   /** Base URL of the Netting origin, e.g. http://127.0.0.1:4317 (no trailing slash). */
@@ -31,6 +31,8 @@ export interface Client {
   runsAt(q?: RunQuery): Promise<{ runs: Run[]; serverNow: string | null }>;
   run(id: string): Promise<Run>;
   occurrences(q: { from: string; to: string; agent?: string; device?: string }): Promise<Occurrence[]>;
+  /** B09: the conflicts whose window overlaps [from, to) (Netting core runs the rules engine). */
+  conflicts(q: { from: string; to: string }): Promise<Conflict[]>;
   /** Raw GET for later tasks (logs: text). */
   getText(path: string, params?: Record<string, string | number | undefined>): Promise<string>;
   /** B07: the last `tail` lines of a run's log (plain text, one line per row). */
@@ -96,6 +98,7 @@ export function createClient(config: DataConfig, fetchFn: typeof fetch = (...a) 
     },
     run: (id) => json(RunSchema, `/api/runs/${encodeURIComponent(id)}`),
     occurrences: (q) => json(OccurrenceSchema.array(), "/api/occurrences", { ...q }),
+    conflicts: (q) => json(ConflictSchema.array(), "/api/conflicts", { ...q }),
     getText: async (path, params) => (await get(path, params)).text(),
     log: async (runId, tail) =>
       logLines(await (await get(`/api/runs/${encodeURIComponent(runId)}/log`, { tail })).text()),

@@ -32,3 +32,10 @@
 .sb-solo[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .sb-conflicts { display: flex; align-items: center; justify-content: space-between; border-top: var(--border-w) solid var(--line); padding-top: 6px; }
 .sb-count { color: var(--t3); font-variant-numeric: tabular-nums; }
+/* B09: the Conflicts list (count above). */
+.sb-conflict-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sb-conflict { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: none; border: 0;
+  border-left: 3px solid var(--status-signal); padding: 3px 6px; color: var(--t1); cursor: pointer; font: inherit; }
+.sb-conflict[data-severity="info"] { border-left-color: var(--t3); }
+.sb-conflict:hover, .sb-conflict[aria-pressed="true"] { background: var(--panel); }
+.sb-conflict-when { color: var(--t3); font-size: 0.9em; }

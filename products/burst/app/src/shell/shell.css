@@ -171,3 +171,13 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .detail .ctl { align-self: flex-start; font-size: 12px; }
 .detail-github { display: flex; flex-direction: column; gap: 2px; }
 .detail-github a { color: var(--t1); text-decoration: underline; text-decoration-color: var(--accent); }
+
+/* B09: conflict badge (Week, Day, Month) and the red-orange edge marking the overlap window (Week, Day). */
+.conflict-badge { position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--status-signal);
+  box-shadow: 0 0 0 1px var(--panel); pointer-events: none; z-index: 1; }
+.conflict-badge[data-severity="info"] { background: var(--t3); }
+.conflict-edge { position: absolute; right: 0; width: 3px; background: var(--status-signal); pointer-events: none; }
+.month-block { position: relative; }
+.month-block .conflict-badge { top: 50%; transform: translateY(-50%); }
+.detail-conflicts { margin: 0 0 8px; padding-left: 16px; }
+.detail-conflicts li[data-severity="error"], .detail-conflicts li[data-severity="warning"] { color: var(--status-signal); }

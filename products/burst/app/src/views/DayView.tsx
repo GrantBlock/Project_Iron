@@ -5,7 +5,7 @@
 import { useEffect, useRef } from "react";
 import { laneIds } from "../data/blocks";
 import { dayLabel, localOf, mondayOf } from "../data/time";
-import { HOUR_PX, covers, dayBlocks, type ShellState, type Store } from "../shell/store";
+import { HOUR_PX, conflictsByRun, covers, dayBlocks, type ShellState, type Store } from "../shell/store";
 import { DayColumn, HourRows, lanesFor } from "./columns";
 import { useWeekEvents } from "../events/EventsLayer";
 
@@ -49,7 +49,7 @@ export function DayView({ s, store }: { s: ShellState; store: Store }) {
         <div className="week-grid" style={{ height: 24 * HOUR_PX }}>
           <HourRows />
           <div className="week-cols">
-            <DayColumn date={s.date} blocks={blocks} lanes={lanes} agents={agents} selectedId={s.selectedRunId} onSelect={select}
+            <DayColumn date={s.date} blocks={blocks} lanes={lanes} agents={agents} selectedId={s.selectedRunId} onSelect={select} conflicts={conflictsByRun(s)}
               nowMinute={s.date === now.date ? now.minute : null} laneName={laneName} events={events.get(s.date)} />
           </div>
         </div>
