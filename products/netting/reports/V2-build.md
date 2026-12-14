@@ -15,3 +15,11 @@
 
 ## Not done here
 Real Parakeet and real ffmpeg on real m4a/webm (`TESTER-NOTES.md` host check); core jobs are in memory (A, lost on a core restart; the transcript file stays); `main.ts` wiring of `httpSpeech` still waits on ISSUES 43.
+
+## r2 (review r1 B1, B2, N1, N2)
+- **B1:** fixed argv now `-protocol_whitelist file,pipe` and a forced input demuxer from the declared format (`DEMUXERS`: m4a/mp4 `mov`, webm `matroska`, wav, mp3, ogg/opus `ogg`, flac) before `-i`; any other format is `ConvertError`, nothing is sniffed.
+- **B2:** service `MAX_AUDIO` 500 MB (A) checked before conversion (raw body streamed with a cap, `path` form by `stat`); `convert.MAX_OUT_BYTES` 480 MB (A) with `-fs` and `-t 14400` in the argv; the default runner writes stdout to a private temp file (no `capture_output`), discards stderr, rejects an empty or oversize output and removes both temp files; runner output over the cap is `ConvertError`.
+- **N1:** `Content-Length` over the cap -> 413 before the body is read. Core option `speechMaxBytes` (default `DEFAULT_MAX_BYTES` 500 MB in `core/src/voice/transcribe.ts`) -> 413 `too_large` before `submit`.
+- **N2:** `jobs_dir` 0700, job files 0600.
+- Run: `pnpm test:speech` 147 passed. `pnpm test` 1307 passed, 4 failed, 16 todo: 2 from the test helper not passing `speechMaxBytes` on (ISSUES 45, test not edited; with the one-line helper fix all 4 r2 core tests pass), the rest load-timing timeouts in the full run (`events/feed.test.ts` retention, 17/17 when run alone). `pnpm build` green.
+- Changes stay inside `convert.py` (argv, runner), `app.py` (`create_job` caps), `jobs.py` (`_write` modes) and `transcribe.ts`, to merge cleanly with V3's `gpu_queue`.

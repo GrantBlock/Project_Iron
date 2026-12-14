@@ -83,9 +83,13 @@ class JobQueue:
             self.seq = max(self.seq, int(j.get("seq", 0) or 0))
 
     def _write(self, job: dict):
-        self.dir.mkdir(parents=True, exist_ok=True)
+        self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(self.dir, 0o700)  # transcripts are private (review r1 N2)
         tmp = self.dir / f".{job['id']}.tmp"
-        tmp.write_text(json.dumps(job), "utf-8")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(job))
+        os.chmod(tmp, 0o600)
         os.replace(tmp, self.dir / f"{job['id']}.json")
 
     def _update(self, jid: str, **fields):
