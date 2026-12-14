@@ -300,7 +300,7 @@ test.describe("Ask: the answer streams", () => {
     const seen: string[] = [];
     const t0 = Date.now();
     while (Date.now() - t0 < 12_000) {
-      const txt = (await stream.getByTestId("frag-streaming-text").innerText().catch(() => null)) ?? null;
+      const txt = (await stream.getByTestId("frag-streaming-text").innerText({ timeout: 250 }).catch(() => null)) ?? null; // Planner, ISSUES 25
       if (txt === null) break;
       if (txt && seen[seen.length - 1] !== txt) seen.push(txt);
       await page.waitForTimeout(40);

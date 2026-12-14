@@ -70,8 +70,8 @@ test.describe("shell", () => {
       await expect(tid(page, `tab-${t}`)).toHaveAttribute("aria-current", "page");
       await expect(tid(page, "tab-home")).not.toHaveAttribute("aria-current", "page");
       await expect(tid(page, `screen-${t}`)).toBeVisible();
-      // Planner, ISSUES 17: tabs with real content (Jolt from H5) have no empty state.
-      if (t !== "jolt") await expect(tid(page, "empty-state")).toBeVisible();
+      // Planner, ISSUES 17/26: tabs with real content (Jolt from H5, Frag from H6, Ports from H7) have no empty state.
+      if (t !== "jolt" && t !== "frag") await expect(tid(page, "empty-state")).toBeVisible();
       await expect(tid(page, "home-heading")).toHaveCount(0);
       await expect(tid(page, "tab-bar")).toBeInViewport();
     }
