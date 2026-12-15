@@ -44,6 +44,10 @@ export async function createWebPlatform(deps: WebPlatformDeps): Promise<WebPlatf
     settings: web.settings,
     libraryAdmin: web.libraryAdmin,
     integrations: web.integrations,
+    // T16: the page records (getUserMedia, MediaRecorder); transcription goes through the host module in the page, as the desktop's main process
+    // does. Not bridge members: the pinned list of T13 (WEB_BRIDGE_MEMBERS) stays as it is (ISSUES).
+    audio: { status: async () => ({ available: true }) },
+    transcribe: b.transcribe,
     // Review r1 must-fix 1: the app's flush (every tab's text to the host), called by `flush()` below; the web entry and mountDistill call it
     // when the page is hidden, on pagehide, before the way back to Hoard and before an unmount (there is no window close to hold on the web).
     onFlushRequest: (fn) => {

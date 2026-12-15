@@ -3,7 +3,7 @@
 // request body, the AI notes file (`<note>.assets/ai-notes.md`, plain Markdown, newest first), the `> [!ai]` callout of Insert into
 // note, and Suggest title and tags' cut to five tags. No I/O, no clock except the Date passed in.
 
-export type AiAction = "summarize" | "extract-actions" | "condense-frag" | "suggest" | "distill-selection";
+export type AiAction = "summarize" | "extract-actions" | "condense-frag" | "suggest" | "distill-selection" | "transcript";
 export type AiService = "core" | "claude";
 export type AiMode = AiService | "none";
 
@@ -15,8 +15,10 @@ export const AI_ACTIONS: readonly { id: AiAction; label: string }[] = Object.fre
   { id: "suggest", label: "Suggest title and tags" },
   { id: "distill-selection", label: "Distill selection" },
 ]);
-const LABELS = new Map<string, AiAction>(AI_ACTIONS.map((a) => [a.label, a.id]));
-export const actionLabel = (id: AiAction): string => AI_ACTIONS.find((a) => a.id === id)?.label ?? id;
+/** T16 (A): a transcript is an AI notes entry with its own action, never in the menu. */
+const ENTRY_ONLY: readonly { id: AiAction; label: string }[] = [{ id: "transcript", label: "Transcript" }];
+const LABELS = new Map<string, AiAction>([...AI_ACTIONS, ...ENTRY_ONLY].map((a) => [a.label, a.id]));
+export const actionLabel = (id: AiAction): string => [...AI_ACTIONS, ...ENTRY_ONLY].find((a) => a.id === id)?.label ?? id;
 
 export const SERVICE_LABEL: Record<AiService, string> = { core: "Netting core", claude: "Claude" };
 const SERVICES = new Map<string, AiService>([

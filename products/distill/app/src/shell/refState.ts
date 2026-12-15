@@ -49,7 +49,11 @@ export interface DistillState {
   layout: "phone" | "tablet" | "desktop";
   /** T13: how the web build got its session, and the touch layout's pane and AI sheet (desktop build: page, no token, A). */
   web: WebState;
+  /** T16: the recorder and the active note's transcription (src/audio/controller.ts). */
+  audio: AudioStateHook;
 }
+
+export interface AudioStateHook { available: boolean; recording: boolean; seconds: number; job: string | null; transcribe: boolean }
 
 export interface WebState { mode: "mount" | "frame" | "page"; token: boolean; host: string | null; bridge?: string[]; pane: "libraries" | "notes" | "editor" | null; sheet: boolean }
 
@@ -108,8 +112,17 @@ const copy = (s: DistillState): DistillState => ({
   integrations: { agent: s.integrations.agent, host: s.integrations.host, clips: s.integrations.clips },
   ai: { mode: s.ai.mode, busy: s.ai.busy, entries: s.ai.entries },
   ink: { ...s.ink },
+  audio: { ...s.audio },
   web: { ...s.web, ...(s.web.bridge ? { bridge: [...s.web.bridge] } : {}) },
 });
+let audioSource: (() => AudioStateHook) | null = null;
+/** T16: read live (a recording's state shows before React re-renders). */
+export function setAudioSource(fn: () => AudioStateHook): () => void {
+  audioSource = fn;
+  return () => {
+    if (audioSource === fn) audioSource = null;
+  };
+}
 let inkSource: (() => InkState) | null = null;
 /** T12: read live (a stroke's count shows before React re-renders). */
 export function setInkSource(fn: () => InkState): () => void {
@@ -191,7 +204,8 @@ export function snapshot(): DistillState | null {
   const withShell = shellSource ? { ...withSearch, ...shellSource() } : withSearch;
   const withIntegrations = integrationsSource ? { ...withShell, integrations: integrationsSource() } : withShell;
   const withAi = aiSource ? { ...withIntegrations, ai: aiSource() } : withIntegrations;
-  return copy(inkSource ? { ...withAi, ink: inkSource() } : withAi);
+  const withInk = inkSource ? { ...withAi, ink: inkSource() } : withAi;
+  return copy(audioSource ? { ...withInk, audio: audioSource() } : withInk);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

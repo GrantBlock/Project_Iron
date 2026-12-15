@@ -58,6 +58,12 @@ export const web: Platform = {
     frag: { sessions: async () => notOnWeb("Frag"), session: async () => notOnWeb("Frag") },
   },
   ink: { status: async () => ({ available: false }) },
+  audio: { status: async () => ({ available: false }) },
+  transcribe: {
+    status: async () => ({ host: false, model: null }),
+    start: async () => notOnWeb("Transcription"),
+    job: async () => notOnWeb("Transcription"),
+  },
   ai: {
     status: async () => null,
     run: async () => notOnWeb("AI"),

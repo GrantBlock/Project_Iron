@@ -147,3 +147,13 @@ Cloud run PASS apart from one app timing race (ISSUES 93), against the fake host
 - [ ] T13: the pen on a real iPad with an Apple Pencil: pressure and palm rejection in the web build (as for T12), and a finger drawing a stroke. Open a drawing from Obsidian in the web build.
 - [ ] T13: AI notes sheet: Summarize on a phone; the sheet slides up from the bottom, closes with its button and with Escape or a tap outside; the note text is unchanged.
 - [ ] T13: sign-out: after signing out of Hoard, Distill's notes stay cached in the browser (IndexedDB `distill`) until Hoard calls `clearDistillCache()`; check that nothing else of Hoard's storage was touched.
+
+## T16 (retest, Lydia)
+Cloud run PASS against the fake host, Chromium's fake audio device and a Hoard stub; no real microphone, no real phone, no real Parakeet, no real Hoard. Checks only Grant can do:
+- [ ] T16: a real microphone on the PC (Electron): record 20 s of speech, Stop; the file `audio-YYYY-MM-DD-HHMM.<ext>` is in the note's `.assets/`, the player plays your voice, the embed is where the cursor was. Try a USB headset: unplug it while recording; the recording is kept.
+- [ ] T16: the permission prompt and a denied microphone (browser build and Electron): the message is clear and nothing is written.
+- [ ] T16: a real phone in Hoard's web build: record, Stop, play. Lock the screen while recording (phone layout): the recording ends and is saved. On a desktop browser, switching windows must NOT end it.
+- [ ] T16: the Hoard frame today has `allow=""` (ISSUES 96, 97): does the microphone work inside the real frame, and does Hoard want `allow="microphone"`?
+- [ ] T16: real Parakeet on the real Netting host: the chip goes queued, running, done; the transcript arrives in the AI sidebar; a Local note and a host with no model show no Transcribe button. A long recording (the `[cap]` values, ISSUES 99) and a slow upload over mobile data.
+- [ ] T16: a failed save (turn the host off at Stop): Retry, Download and Discard; start a second recording and check the first is still kept; turn the host back and Retry.
+- [ ] T16: close the window while a Shared recording is uploading, and while the window is minimised (ISSUES 104).

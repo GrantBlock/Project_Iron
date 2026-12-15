@@ -18,8 +18,10 @@ export const trashEntry = z.object({ trashPath: z.string(), originalPath: z.stri
 export const trashResponse = z.object({ entries: z.array(trashEntry) });
 export const changeEvent = z.object({
   cursor: z.number().int(),
-  type: z.enum(["create", "change", "delete"]),
+  /** T16: `transcript.done` (the host finished a transcription job; `transcriptPath` is the transcript file, whose own `create` event also comes). */
+  type: z.enum(["create", "change", "delete", "transcript.done"]),
   path: z.string(),
+  transcriptPath: z.string().optional(),
   rev: z.string().optional(),
   client: z.string().optional(),
   /** T8: the device name of the writer, when the host knows it. */

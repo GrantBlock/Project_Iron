@@ -12,7 +12,7 @@ import type { LibraryView, Platform } from "./platform/types";
 import { Sidebar } from "./sidebar/sidebar";
 import { SidebarView } from "./sidebar/SidebarView";
 import { applyTheme, loadPrefs, prefersDark, savePref, THEME_BUTTONS, type Prefs, type Theme } from "./shell/prefs";
-import { ACCENT, report, setAiSource, setInkSource, setIndexSource, setIntegrationsSource, setSearchSource, setShellSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
+import { ACCENT, report, setAiSource, setAudioSource, setInkSource, setIndexSource, setIntegrationsSource, setSearchSource, setShellSource, setSidebarSource, setTabsSource, type ColumnState, type SyncState } from "./shell/refState";
 import { statusBarItems, statusBarText, syncPillText, type StatusBarInput } from "./shell/statusBar";
 import { applyEditorLook } from "./settings/apply";
 import { SettingsController, type InitialSettings } from "./settings/controller";
@@ -30,6 +30,7 @@ import { Integrations } from "./integrations/controller";
 import { FragDialog } from "./integrations/FragDialog";
 import { AiController } from "./ai/controller";
 import { InkController } from "./ink/controller";
+import { AudioController } from "./audio/controller";
 import { InkDialog } from "./ink/InkDialog";
 import { layoutFor, type LayoutClass } from "./web/layout";
 import { PhoneView, type Pane } from "./web/PhoneView";
@@ -116,6 +117,8 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   useSyncExternalStore(ai.subscribe, ai.getVersion);
   const ink = useMemo(() => new InkController(platform, ws), [platform, ws]);
   useSyncExternalStore(ink.subscribe, ink.getVersion);
+  const audio = useMemo(() => new AudioController(platform, ws, ai), [platform, ws, ai]);
+  useSyncExternalStore(audio.subscribe, audio.getVersion);
   useSyncExternalStore(ws.subscribe, ws.getVersion);
   useSyncExternalStore(sb.subscribe, sb.getVersion);
   useSyncExternalStore(sc.subscribe, sc.getVersion);
@@ -191,6 +194,18 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   }, [ig, sb, kind]);
 
   useEffect(() => {
+    // T16: the recorder (enabled only where the bridge declares audio), the players of audio embeds, the transcription.
+    ws.audioHost = { player: (tab, target) => audio.player(tab, target) };
+    const off = setAudioSource(() => audio.state());
+    void audio.start();
+    return () => {
+      off();
+      audio.stop();
+      ws.audioHost = null;
+    };
+  }, [audio, ws]);
+
+  useEffect(() => {
     // T12: the pen (enabled only where the bridge declares ink) and the previews of ink embeds.
     ws.inkHost = { preview: (tab, target) => ink.preview(tab, target), open: (tab, target) => void ink.openEmbed(tab, target) };
     const off = setInkSource(() => ink.state());
@@ -216,11 +231,12 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
     // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
     if (!full) return;
     try {
-      return platform.onFlushRequest(() => ws.flushAll());
+      // T16 review r1: a recording still running is ended and saved first (the web build's unmount, a window that closes).
+      return platform.onFlushRequest(() => audio.flushRecording().then(() => ws.flushAll()));
     } catch {
       return undefined;
     }
-  }, [platform, full, ws]);
+  }, [platform, full, ws, audio]);
 
   useEffect(() => {
     // The editor's keys work wherever the focus is (T5): Ctrl+N, Ctrl+E, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+Shift+T.
@@ -308,7 +324,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   setShellSource(() => ({ settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) }));
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()), integrations: ig.state(), ai: ai.state(), ink: ink.state(), layout, web: { mode: web?.mode ?? "page", token: !!web?.token, host: web?.host ?? null, ...(web?.bridge ? { bridge: [...web.bridge] } : {}), pane: touch && layout === "phone" ? pane : null, sheet: touch && sheet } });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()), integrations: ig.state(), ai: ai.state(), ink: ink.state(), audio: audio.state(), layout, web: { mode: web?.mode ?? "page", token: !!web?.token, host: web?.host ?? null, ...(web?.bridge ? { bridge: [...web.bridge] } : {}), pane: touch && layout === "phone" ? pane : null, sheet: touch && sheet } });
 
   const setTheme = (theme: Theme) => {
     // Review r1 must-fix 1: while the settings are read-only the theme changes for this session only (no Save, no mirror).
@@ -362,7 +378,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
           onSearch={() => sb.quickOpen()}
           onSheet={active ? () => setSheet(true) : undefined}
           exit={web?.navigate}
-          editor={active ? <EditorArea ws={ws} tab={active} ig={ig} ai={ai} ink={ink} /> : null}
+          editor={active ? <EditorArea ws={ws} tab={active} ig={ig} ai={ai} ink={ink} audio={audio} /> : null}
         />
       ) : (
       <div className="cols">
@@ -453,7 +469,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
           )}
           <div className="view-body" hidden={settingsOpen && st.available}>
             {active ? (
-              <EditorArea ws={ws} tab={active} ig={ig} ai={ai} ink={ink} />
+              <EditorArea ws={ws} tab={active} ig={ig} ai={ai} ink={ink} audio={audio} />
             ) : (
               <p className="empty-view" data-testid="empty-view">
                 No note open · Ctrl+N

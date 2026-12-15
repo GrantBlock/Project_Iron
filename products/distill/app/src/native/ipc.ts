@@ -15,6 +15,7 @@ import { createSyncEngine, type DrainStep, type SyncEngine } from "../sync/engin
 import { conflictResolution, type SyncSnapshot } from "../sync/types";
 import { IntegrationError, registerIntegrations } from "./integrations";
 import { AiError, registerAi } from "./ai";
+import { TranscribeError, registerTranscribe } from "./transcribe";
 import { parseNote } from "../model";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -227,7 +228,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   };
 
   const errorText = (e: unknown, detail: string): string => {
-    if (e instanceof IntegrationError || e instanceof AiError) return `${e.code}: ${e.message}`;
+    if (e instanceof IntegrationError || e instanceof AiError || e instanceof TranscribeError) return `${e.code}: ${e.message}`;
     if (e instanceof LibraryError) return `${e.code}: ${e.message === e.code ? LIBRARY_WORDS[e.code] : e.message}`;
     if (e instanceof StoreError) return `${e.code}: ${e.message === e.code ? detail : e.message}`;
     if (e instanceof z.ZodError) return "invalid: bad arguments";
@@ -385,6 +386,9 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   registerIntegrations({ handle, libraries: () => libraries.list(), netting: deps.netting ?? null, agent: deps.agent ?? null, pcName });
   // T10: AI through Netting core or the device's own Claude connection (test/T10-CONTRACT.md "The main process"), sender-checked as above.
   registerAi({ handle, fs, settingsDir: deps.settingsDir, netting: deps.netting ?? null, claude: deps.claude ?? null, credentials: deps.credentials ?? null, pcName, aiTimeoutMs: deps.aiTimeoutMs, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+
+  // T16: transcription through the Netting core only (test/T16-CONTRACT.md "The main process"), sender-checked as above.
+  registerTranscribe({ handle, libraries: () => libraries.list(), netting: deps.netting ?? null, pcName, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
 
   // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
   // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a

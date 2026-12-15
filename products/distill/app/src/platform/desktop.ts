@@ -64,6 +64,9 @@ export interface DistillBridge {
   ai?: { status(): Promise<unknown>; run(req: AiRunRequest): Promise<unknown> };
   /** T12: Electron's preload and the T12 browser fake declare `{ version: 1 }`; nothing else is on it. */
   ink?: unknown;
+  /** T16: `{ version: 1 }` where the page may record; `transcribe` where the host's transcription is reachable through the main process. */
+  audio?: unknown;
+  transcribe?: { status(): Promise<unknown>; start(req: { library: string; path: string }): Promise<unknown>; job(id: string): Promise<unknown> };
 }
 
 declare global {
@@ -190,7 +193,53 @@ export function createBridgePlatform(get: () => DistillBridge | undefined): Plat
 
   const watchEvent = z.object({ type: z.enum(["create", "change", "delete"]), path: z.string() });
 
+  // T16: transcription replies and requests, checked both ways.
+  const transcribeStatus = z.object({ host: z.boolean(), model: z.string().nullable() });
+  const cleanRel = z
+    .string()
+    .min(1)
+    .max(4096)
+    .refine((p) => !p.startsWith("/") && !p.includes("\\") && !p.split("/").some((s) => s === ".." || s === "." || s === ""), "a clean library-relative path");
+  const startReq = z.object({ library: z.string().min(1).max(200), path: cleanRel });
+  const jobReply = z.object({ id: z.string().min(1), state: z.enum(["queued", "running", "done", "failed"]), path: z.string(), transcriptPath: z.string().optional() });
+  const transcribeOf = () => {
+    const t = get()?.transcribe;
+    if (!t) throw new Error("Transcription is not available in this window");
+    return t;
+  };
   const desktop: Platform = {
+    audio: {
+      status: async () => {
+        try {
+          const a = (get() as { audio?: unknown } | undefined)?.audio;
+          return { available: typeof a === "object" && a !== null && (a as { version?: unknown }).version === 1 };
+        } catch {
+          return { available: false };
+        }
+      },
+    },
+    transcribe: {
+      status: async () => {
+        try {
+          const t = get()?.transcribe;
+          if (!t) return { host: false, model: null };
+          const r = transcribeStatus.safeParse(await t.status());
+          return r.success ? { host: r.data.host, model: r.data.model } : { host: false, model: null };
+        } catch {
+          return { host: false, model: null };
+        }
+      },
+      start: async (req) => {
+        const r = startReq.parse(req);
+        const out = z.object({ jobId: z.string().min(1) }).parse(await transcribeOf().start({ library: r.library, path: r.path }));
+        return { jobId: out.jobId };
+      },
+      job: async (id) => {
+        const jid = z.string().min(1).max(200).parse(id);
+        const j = jobReply.parse(await transcribeOf().job(jid));
+        return { id: j.id, state: j.state, path: j.path, ...(j.transcriptPath !== undefined ? { transcriptPath: j.transcriptPath } : {}) };
+      },
+    },
     ink: {
       status: async () => {
         try {

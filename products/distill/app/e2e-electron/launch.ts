@@ -31,6 +31,8 @@ export interface LaunchOptions {
   e2e?: boolean;
   /** Extra environment for the app. The inherited ones listed in SCRUBBED are removed first. */
   env?: Record<string, string>;
+  /** T16: extra Chromium switches (the fake microphone: `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream`). */
+  chromiumArgs?: string[];
   /** Start again in the temporary home of an earlier launch (`first.home`, closed with `close({ keep: true })`). */
   home?: string;
 }
@@ -69,6 +71,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Launched> {
     args.push(`--user-data-dir=${join(home, "user-data")}`);
   }
   if (rootOnLinux) args.push("--no-sandbox");
+  if (options.chromiumArgs) args.push(...options.chromiumArgs);
   const app = await electron.launch({ args, env });
   await app.firstWindow();
   return {

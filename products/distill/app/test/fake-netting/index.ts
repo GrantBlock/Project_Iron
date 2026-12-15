@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { fakeAiText, streamFakeAi, type FakeAiBody, type FakeAiRequest } from "../fake-ai";
+import { FAKE_MODEL, fakeTranscript, transcriptPathOf } from "../fake-transcribe";
 import { BASE_PATH, CLIENT_HEADER, STALE_STATUS, mkdirRequest, moveRequest, restoreRequest, type ChangeEvent } from "../../src/netting/contract";
 
 export interface FakeNetting {
@@ -49,6 +50,17 @@ export interface FakeNetting {
   setAiDelay(ms: number): void;
   /** T10 review r1 (additive): `POST /ai/run` answers this redirect (default 302) to `location`; null = normal. */
   setAiRedirect(location: string | null, status?: 301 | 302 | 303 | 307 | 308): void;
+  /** T16 (additive): the model `GET /transcribe/status` reports (default "parakeet-tdt-0.6b-v3"); null = no model installed (`POST /transcribe` then answers 409). */
+  setTranscribeModel(model: string | null): void;
+  /** T16 (additive): how long a job stays queued and then running before it is done, in ms each (default 150). */
+  setJobStepMs(ms: number): void;
+  /** T16 (additive): the next job ends `failed` instead of `done`. */
+  failNextJob(): void;
+  /** T16 (additive): every request to `/transcribe*` and `/jobs/*`, oldest first. Not cleared by `stop`. */
+  transcribeRequests(): { method: string; route: string; body: unknown }[];
+  clearTranscribeRequests(): void;
+  /** T16 (additive): the jobs as the host holds them. */
+  jobs(): { id: string; path: string; state: "queued" | "running" | "done" | "failed"; transcriptPath?: string }[];
 }
 
 /** T9 (Lydia): a clip as the fake core's `GET /jolt/clips` lists it (test/T9-CONTRACT.md "Fake core routes"). `secret: true` = Jolt flagged it. */
@@ -123,6 +135,11 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   let aiStatus = 0;
   let aiDelay = 0;
   let aiRedirect: { location: string; status: number } | null = null;
+  let tModel: string | null = FAKE_MODEL;
+  let stepMs = 150;
+  let failNext = false;
+  const tLog: { method: string; route: string; body: unknown }[] = [];
+  const jobsMap = new Map<string, { id: string; path: string; state: "queued" | "running" | "done" | "failed"; transcriptPath?: string; fail: boolean }>();
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
 
@@ -205,6 +222,37 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       });
     };
 
+    if ((route === "/transcribe/status" || route === "/transcribe" || route.startsWith("/jobs/")) && (method === "GET" || method === "POST")) {
+      const parsed: unknown = method === "POST" ? await jsonBody(req).catch(() => null) : null;
+      tLog.push({ method, route, body: parsed });
+      if (route === "/transcribe/status" && method === "GET") return json(res, 200, { model: tModel });
+      if (route === "/transcribe" && method === "POST") {
+        const path = clean(String((parsed as { path?: unknown } | null)?.path ?? ""));
+        if (!tModel) return json(res, 409, { error: "no-model" });
+        if (!path || !files.has(path)) return json(res, 404, { error: "not-found" });
+        const job = { id: `job-${jobsMap.size + 1}-${randomBytes(2).toString("hex")}`, path, state: "queued" as "queued" | "running" | "done" | "failed", transcriptPath: undefined as string | undefined, fail: failNext };
+        failNext = false;
+        jobsMap.set(job.id, job);
+        const t1 = setTimeout(() => void (job.state = "running"), stepMs);
+        const t2 = setTimeout(() => {
+          if (job.fail) return void (job.state = "failed");
+          const tp = transcriptPathOf(path);
+          put(tp, toBytes(fakeTranscript(path)));
+          job.state = "done";
+          job.transcriptPath = tp;
+          const ev = { cursor: events.length + 1, type: "transcript.done", path, transcriptPath: tp } as unknown as ChangeEvent;
+          events.push(ev);
+          for (const s of streams) if (match(path, s.paths)) send(s.res, ev);
+        }, 2 * stepMs);
+        t1.unref();
+        t2.unref();
+        return json(res, 200, { jobId: job.id });
+      }
+      if (route.startsWith("/jobs/") && method === "GET") {
+        const j = jobsMap.get(decodeURIComponent(route.slice("/jobs/".length)));
+        return j ? json(res, 200, { id: j.id, state: j.state, path: j.path, ...(j.transcriptPath ? { transcriptPath: j.transcriptPath } : {}) }) : json(res, 404, { error: "not-found" });
+      }
+    }
     if (route === "/ai/run" && method === "POST") {
       const parsed: unknown = await jsonBody(req).catch(() => null);
       aiLog.push({ seq: aiLog.length + 1, body: parsed, credential: token, at: Date.now() });
@@ -435,6 +483,18 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
     setAiDelay(ms) {
       aiDelay = ms;
     },
+    setTranscribeModel(m) {
+      tModel = m;
+    },
+    setJobStepMs(ms) {
+      stepMs = ms;
+    },
+    failNextJob() {
+      failNext = true;
+    },
+    transcribeRequests: () => tLog.map((r) => ({ ...r })),
+    clearTranscribeRequests: () => void tLog.splice(0),
+    jobs: () => [...jobsMap.values()].map((j) => ({ id: j.id, path: j.path, state: j.state, ...(j.transcriptPath ? { transcriptPath: j.transcriptPath } : {}) })),
     setAiRedirect(location, status = 302) {
       aiRedirect = location === null ? null : { location, status };
     },
