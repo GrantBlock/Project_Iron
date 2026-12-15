@@ -22,6 +22,24 @@ const DONE_SHOWN_MS = 3000;
 const dec = new TextDecoder();
 const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/") + 1) : "");
 
+/**
+ * T16 (A, ISSUES 96): in a same-origin frame, record only when the frame grants the microphone by name (`allow="microphone"`). Browsers let a
+ * same-origin frame with `allow=""` use the microphone anyway (the feature's default allowlist is 'self'), but Hoard's empty `allow` says it does not
+ * offer it, so Distill keeps to that. A cross-origin frame (no frameElement) is left to the browser.
+ */
+function frameGrantsMicrophone(): boolean {
+  try {
+    if (window.parent === window) return true;
+    const f = window.frameElement;
+    if (!f) return true;
+    const allow = f.getAttribute("allow");
+    if (allow === null) return true;
+    return allow.split(";").some((d) => d.trim().split(/\s+/)[0] === "microphone");
+  } catch {
+    return true;
+  }
+}
+
 export class AudioController {
   available = false;
   status: { host: boolean; model: string | null } = { host: false, model: null };
@@ -129,6 +147,11 @@ export class AudioController {
     const fmt = typeof MediaRecorder === "undefined" ? null : pickRecorderFormat((m) => MediaRecorder.isTypeSupported(m));
     if (!fmt || !navigator.mediaDevices?.getUserMedia) {
       this.error = recorderError(null);
+      this.emit();
+      return;
+    }
+    if (!frameGrantsMicrophone()) {
+      this.error = recorderError({ name: "NotAllowedError" });
       this.emit();
       return;
     }

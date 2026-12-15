@@ -316,6 +316,8 @@ export class InkController {
   /** Writes the drawing and its SVG preview when the scene changed since the last save. */
   async save(): Promise<void> {
     clearTimeout(this.timer);
+    // ISSUES 93: nothing the user did (no pointer or key on the canvas) is nothing to save, whatever Excalidraw's own reading of the file did meanwhile.
+    if (!this.touched) return;
     if (this.saving) {
       await this.saving;
       if (!this.drawing) return;
