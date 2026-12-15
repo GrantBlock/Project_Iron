@@ -630,3 +630,59 @@ test.describe("nothing is sent without a user action (T10-5)", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r1 should-fix 5: the AI notes list follows the file when it changes under the page (a sync, another program).
+// ---------------------------------------------------------------------------------------------------------------------
+test.describe("the AI notes list follows ai-notes.md on disk (review r1 should-fix 5)", () => {
+  const entry = (label: string, service: string, time: string, body: string) => `<!-- ai-note -->\n## ${label} · ${service} · ${time}\n\n${body}\n`;
+  const OLD = entry("Summarize", "Netting core", "2026-12-10 09:00", "Older summary.");
+  const NEW = entry("Extract actions", "Claude", "2026-12-11 10:00", "- [ ] From another PC");
+
+  test("a change through the watcher adds the entry to the open list, with no tab switch, no request and no write by the page", async ({ page }) => {
+    const seed = t10Seed();
+    seed.libraries.find((l) => l.id === LOCAL.id)!.files[aiNotesOf(MANUAL)] = OLD;
+    const { f, a } = await boot(page, { host: true, claude: false }, { seed });
+    await openNote(page, LOCAL.id, MANUAL);
+    await header(page, "ai-notes").click();
+    await expect(entries(page)).toHaveCount(1);
+    await f.clearOps();
+    await f.external(LOCAL.id, aiNotesOf(MANUAL), NEW + "\n" + OLD);
+    await expect(entries(page)).toHaveCount(2, { timeout: 5000 });
+    expect(await entries(page).evaluateAll((els) => els.map((e) => e.getAttribute("data-action")))).toEqual(["extract-actions", "summarize"]);
+    await expect(entries(page).first().getByTestId("ai-entry-text")).toHaveText("- [ ] From another PC");
+    await expect(entries(page).first().getByTestId("ai-entry-meta")).toHaveText(`${LABEL_CLAUDE} · 2026-12-11 10:00`);
+    expect((await state(page)).ai.entries).toBe(2);
+    expect(await a.runs()).toEqual([]);
+    expect((await f.ops()).filter((o) => ["create", "write", "delete"].includes(o.op))).toEqual([]);
+  });
+
+  test("the file created by another program shows up in an empty list; deleting it empties the list again", async ({ page }) => {
+    const { f } = await boot(page, { host: true, claude: false });
+    await openNote(page, LOCAL.id, MANUAL);
+    await header(page, "ai-notes").click();
+    await expect(aiBody(page).getByTestId("ai-notes-empty")).toBeVisible();
+    await f.external(LOCAL.id, aiNotesOf(MANUAL), NEW);
+    await expect(entries(page)).toHaveCount(1, { timeout: 5000 });
+    await expect(aiBody(page).getByTestId("ai-notes-empty")).toHaveCount(0);
+    await f.externalDelete(LOCAL.id, aiNotesOf(MANUAL));
+    await expect(entries(page)).toHaveCount(0, { timeout: 5000 });
+    await expect(aiBody(page).getByTestId("ai-notes-empty")).toBeVisible();
+  });
+
+  test("the AI notes file of another note changing does not touch this note's list", async ({ page }) => {
+    const seed = t10Seed();
+    seed.libraries.find((l) => l.id === LOCAL.id)!.files[aiNotesOf(MANUAL)] = OLD;
+    const { f } = await boot(page, { host: true, claude: false }, { seed });
+    await openNote(page, LOCAL.id, MANUAL);
+    await header(page, "ai-notes").click();
+    await expect(entries(page)).toHaveCount(1);
+    await f.external(LOCAL.id, aiNotesOf(ENABLED), NEW);
+    await page.waitForTimeout(800);
+    await expect(entries(page)).toHaveCount(1);
+    await expect(entries(page).first()).toHaveAttribute("data-action", "summarize");
+    await openNote(page, LOCAL.id, ENABLED);
+    await expect(entries(page)).toHaveCount(1);
+    await expect(entries(page).first()).toHaveAttribute("data-action", "extract-actions");
+  });
+});

@@ -69,6 +69,8 @@ export interface FakeClaude {
   setStatus(status: number): void;
   /** Answer each request `ms` late. */
   setDelay(ms: number): void;
+  /** T10 review r1: answer every request with this redirect (default 302) to `location`, before looking at the key; null = normal. */
+  setRedirect(location: string | null, status?: 301 | 302 | 303 | 307 | 308): void;
 }
 
 export async function startFakeClaude(opts: { key?: string } = {}): Promise<FakeClaude> {
@@ -78,6 +80,7 @@ export async function startFakeClaude(opts: { key?: string } = {}): Promise<Fake
   let down = false;
   let status = 0;
   let delay = 0;
+  let redirect: { location: string; status: number } | null = null;
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
@@ -94,6 +97,7 @@ export async function startFakeClaude(opts: { key?: string } = {}): Promise<Fake
         log.push({ seq: log.length + 1, body, credential, at: Date.now() });
         if (down) return void req.socket.destroy();
         if (delay) await new Promise((r) => setTimeout(r, delay));
+        if (redirect) return void res.writeHead(redirect.status, { Location: redirect.location }).end();
         if (req.method !== "POST" || req.url !== "/ai/run") return void res.writeHead(404).end();
         if (credential !== key) return void res.writeHead(401).end();
         if (status) return void res.writeHead(status).end();
@@ -117,6 +121,7 @@ export async function startFakeClaude(opts: { key?: string } = {}): Promise<Fake
     setDown: (d) => void (down = d),
     setStatus: (s) => void (status = s),
     setDelay: (ms) => void (delay = ms),
+    setRedirect: (location, status = 302) => void (redirect = location === null ? null : { location, status }),
     stop: () =>
       new Promise<void>((r) => {
         for (const s of sockets) s.destroy();

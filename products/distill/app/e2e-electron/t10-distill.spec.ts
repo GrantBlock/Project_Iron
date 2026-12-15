@@ -324,3 +324,23 @@ test("[T10-6] the write gate in the real store: an AI-origin write to a manual n
     expect(c.disk(MANUAL)).toBe(noteBefore + "mine\n");
   });
 });
+
+test("[review r1 should-fix 5] a change to ai-notes.md made on the real disk by another program shows in the open AI notes list, with no request and no write by the app", async () => {
+  await withApp({ host: true }, async (c) => {
+    const { page } = c;
+    await openNote(page, LOCAL.id, MANUAL);
+    await right(page).locator('[data-testid="section-header"][data-section="ai-notes"]').click();
+    await expect(page.getByTestId("ai-notes-empty")).toBeVisible();
+    const file = join(c.root, aiNotesOf(MANUAL));
+    mkdirSync(dirname(file), { recursive: true });
+    const entry = (label: string, text: string, time: string) => `<!-- ai-note -->\n## ${label} · Netting core · ${time}\n\n${text}\n`;
+    writeFileSync(file, entry("Summarize", "First, from outside.", "2026-12-10 09:00"));
+    await expect(entries(page)).toHaveCount(1, { timeout: 10000 });
+    await expect(entries(page).first().getByTestId("ai-entry-text")).toHaveText("First, from outside.");
+    writeFileSync(file, entry("Extract actions", "- [ ] Second, from outside", "2026-12-11 10:00") + "\n" + entry("Summarize", "First, from outside.", "2026-12-10 09:00"));
+    await expect(entries(page)).toHaveCount(2, { timeout: 10000 });
+    await expect(entries(page).first()).toHaveAttribute("data-action", "extract-actions");
+    expect(c.disk(aiNotesOf(MANUAL))).toContain("Second, from outside"); // the app did not write the file back differently
+    expect(c.host!.aiRequests()).toEqual([]);
+  });
+});

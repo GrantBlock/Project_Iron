@@ -78,6 +78,21 @@ describe("the fake Claude endpoint", () => {
   });
 });
 
+describe("redirects (review r1 should-fix 4)", () => {
+  it("the fake core and the fake Claude answer a redirect with a Location and log the request", async () => {
+    host.setAiRedirect("http://127.0.0.1:9/ai/run", 307);
+    const r = await coreRun(REQ).catch(() => null);
+    expect(r).toBeNull(); // fetch follows the redirect to a closed port and fails: the redirect was sent
+    expect(host.aiRequests()).toHaveLength(1);
+    host.setAiRedirect(null);
+    claude.setRedirect("http://127.0.0.1:9/ai/run");
+    await claudeRun(REQ).catch(() => null);
+    expect(claude.requests()).toHaveLength(1);
+    claude.setRedirect(null);
+    expect((await claudeRun(REQ)).status).toBe(200);
+  });
+});
+
 describe("fixtures", () => {
   it("the suggested tags the fake offers are seven, so the app has to cut", () => {
     expect(FAKE_SUGGESTED_TAGS).toHaveLength(7);

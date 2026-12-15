@@ -47,6 +47,8 @@ export interface FakeNetting {
   setAiStatus(status: number): void;
   /** T10 (additive): `POST /ai/run` answers `ms` late. */
   setAiDelay(ms: number): void;
+  /** T10 review r1 (additive): `POST /ai/run` answers this redirect (default 302) to `location`; null = normal. */
+  setAiRedirect(location: string | null, status?: 301 | 302 | 303 | 307 | 308): void;
 }
 
 /** T9 (Lydia): a clip as the fake core's `GET /jolt/clips` lists it (test/T9-CONTRACT.md "Fake core routes"). `secret: true` = Jolt flagged it. */
@@ -120,6 +122,7 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   const aiLog: FakeAiRequest[] = [];
   let aiStatus = 0;
   let aiDelay = 0;
+  let aiRedirect: { location: string; status: number } | null = null;
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
 
@@ -198,6 +201,10 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       const parsed: unknown = await jsonBody(req).catch(() => null);
       aiLog.push({ seq: aiLog.length + 1, body: parsed, credential: token, at: Date.now() });
       if (aiDelay) await new Promise((r) => setTimeout(r, aiDelay));
+      if (aiRedirect) {
+        res.writeHead(aiRedirect.status, { Location: aiRedirect.location }).end();
+        return;
+      }
       if (aiStatus) return json(res, aiStatus, { error: "ai failed" });
       await streamFakeAi(res, fakeAiText(parsed as FakeAiBody));
       return;
@@ -419,6 +426,9 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
     },
     setAiDelay(ms) {
       aiDelay = ms;
+    },
+    setAiRedirect(location, status = 302) {
+      aiRedirect = location === null ? null : { location, status };
     },
     lastPC: (path) => files.get(clean(path))?.pc ?? null,
     externalDelete(path) {

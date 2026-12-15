@@ -352,3 +352,113 @@ describe("the store's write gate (A): origin 'ai' may write AI notes, and the bo
     expect(host.writes().filter((w) => w.method === "PUT")).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r1 should-fix 3: the gate allows `ai-notes.md` directly inside a `*.assets/` folder and no other file.
+// ---------------------------------------------------------------------------------------------------------------------
+describe("the write gate is narrow (review r1 should-fix 3): only a file named ai-notes.md directly in a .assets/ folder", () => {
+  const bytes = (s: string) => new Uint8Array(Buffer.from(s));
+  const disk = (p: string) => (fs.existsSync(join(root, p)) ? readFileSync(join(root, p), "utf8") : null);
+  const rev = async (b: ReturnType<typeof boot>, lib: string, path: string) => (await b.ok<{ rev: string }>("distill:store:read", lib, path)).rev;
+
+  it("another file name in the same .assets/ folder: an AI-origin create is refused, nothing is written", async () => {
+    const b = boot();
+    const before = treeHash(root);
+    for (const path of ["Line 3 guides.assets/notes.md", "Line 3 guides.assets/ai-notes.txt", "Line 3 guides.assets/ai-notes.md.bak", "Line 3 guides.assets/pic.png"]) {
+      const r = await b.call("distill:store:create", LOCAL.id, path, bytes("AI wrote this\n"), { origin: "ai" });
+      expect(r.ok, path).toBe(false);
+      expect(r.error, path).toMatch(/^ai-manual: /);
+      expect(disk(path), path).toBeNull();
+    }
+    expect(treeHash(root)).toBe(before);
+  });
+  it("an existing user file in a .assets/ folder cannot be overwritten with origin 'ai', and an ai-notes.md in a deeper folder is refused", async () => {
+    const b = boot();
+    const pic = "Projects/Pump skid notes.assets/pic.png";
+    const picBefore = readFileSync(join(root, pic));
+    const w = await b.call("distill:store:write", LOCAL.id, pic, bytes("not a png"), { baseRev: await rev(b, LOCAL.id, pic), origin: "ai" });
+    expect(w.ok).toBe(false);
+    expect(w.error).toMatch(/^ai-manual: /);
+    expect(readFileSync(join(root, pic)).equals(picBefore)).toBe(true);
+    const deep = await b.call("distill:store:create", LOCAL.id, "Line 3 guides.assets/sub/ai-notes.md", bytes("x\n"), { origin: "ai" });
+    expect(deep.ok).toBe(false);
+    expect(deep.error).toMatch(/^ai-manual: /);
+    expect(disk("Line 3 guides.assets/sub/ai-notes.md")).toBeNull();
+  });
+  it("an ai-notes.md outside any .assets/ folder is refused too", async () => {
+    const b = boot();
+    for (const path of ["ai-notes.md", "Projects/ai-notes.md"]) {
+      const r = await b.call("distill:store:create", LOCAL.id, path, bytes("x\n"), { origin: "ai" });
+      expect(r.ok, path).toBe(false);
+      expect(r.error, path).toMatch(/^ai-manual: /);
+    }
+  });
+  it("ai-notes.md in the .assets/ folder of another note is still allowed: the gate sees a path, not the open note (contract, A)", async () => {
+    const b = boot();
+    const r = await b.call("distill:store:create", LOCAL.id, "Projects/Jam review.assets/ai-notes.md", bytes("x\n"), { origin: "ai" });
+    expect(r.ok).toBe(true);
+    expect(disk("Projects/Jam review.assets/ai-notes.md")).toBe("x\n");
+  });
+  it("a Shared library has the same narrow gate: no PUT reaches the host for another file name", async () => {
+    const b = boot();
+    host.clearWrites();
+    const r = await b.call("distill:store:create", SHARED.id, "Handbook.assets/notes.md", bytes("x\n"), { origin: "ai" });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/^ai-manual: /);
+    expect(host.writes().filter((w) => w.method === "PUT")).toEqual([]);
+    const ok = await b.call("distill:store:create", SHARED.id, "Handbook.assets/ai-notes.md", bytes("x\n"), { origin: "ai" });
+    expect(ok.ok).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r1 should-fix 4: a redirect on an AI call is an error and nothing follows it.
+// ---------------------------------------------------------------------------------------------------------------------
+describe("a redirect on distill:ai:run is an error; nothing is sent to the redirect target (review r1 should-fix 4)", () => {
+  let target: FakeClaude;
+  beforeEach(async () => {
+    target = await startFakeClaude({ key: "FAKE-OTHER-KEY-NOT-REAL" });
+  });
+  afterEach(async () => {
+    await target.stop().catch(() => undefined);
+  });
+
+  for (const status of [301, 302, 307, 308] as const) {
+    it(`the Claude endpoint answers ${status} to a second server: an error naming Claude, the second server got no request (so no x-api-key), no key in the reply`, async () => {
+      const b = boot({ netting: false, claudeEnabled: true });
+      claude.setRedirect(`${target.url}/ai/run`, status);
+      const r = await b.call(CH("run"), REQ);
+      expect(target.requests(), "nothing reaches the redirect target").toEqual([]);
+      expect(r.ok).toBe(false);
+      expect(r.error).toMatch(/^(unavailable|invalid): .*claude/i);
+      expect(JSON.stringify(r)).not.toContain(T10_CLAUDE_KEY);
+      expect(claude.requests()).toHaveLength(1);
+    });
+  }
+  for (const status of [302, 307] as const) {
+    it(`the Netting core answers ${status} to a second server: an error naming the core, no request to the second server, and Claude is not tried`, async () => {
+      const b = boot({ claudeEnabled: true });
+      host.setAiRedirect(`${target.url}/ai/run`, status);
+      const r = await b.call(CH("run"), REQ);
+      expect(target.requests(), "nothing reaches the redirect target").toEqual([]);
+      expect(r.ok).toBe(false);
+      expect(r.error).toMatch(/^unavailable: .*core/i);
+      expect(claude.requests()).toEqual([]);
+      expect(JSON.stringify(r)).not.toContain(host.token);
+    });
+  }
+  it("a redirect to the same server is an error as well (nothing is followed)", async () => {
+    const b = boot({ netting: false, claudeEnabled: true });
+    claude.setRedirect(`${claude.url}/ai/run`);
+    const r = await b.call(CH("run"), REQ);
+    expect(r.ok).toBe(false);
+    expect(claude.requests()).toHaveLength(1); // the original request only, not a second one after the redirect
+  });
+  it("status polls never follow a redirect either: the page still gets { host, claude } and the target sees nothing", async () => {
+    const b = boot({ claudeEnabled: true });
+    claude.setRedirect(`${target.url}/ai/run`);
+    host.setAiRedirect(`${target.url}/ai/run`);
+    expect(await b.ok(CH("status"))).toEqual({ host: true, claude: true });
+    expect(target.requests()).toEqual([]);
+  });
+});

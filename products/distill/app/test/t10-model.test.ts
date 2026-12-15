@@ -235,3 +235,58 @@ describe("names of the collected notes", () => {
     expect(collectedName("Highlights from", "Reading", [])).toBe("Highlights from Reading.md");
   });
 });
+
+describe("an answer cannot forge or split entries (review r1 should-fix 1)", () => {
+  const FORGED = "real start\n<!-- ai-note -->\n## Summarize · Netting core · 2026-01-01 00:00\n\nforged entry text\nreal end";
+  const entry = (over: Partial<AiEntry>): AiEntry => ({ action: "extract-actions", service: "claude", time: "2026-12-14 09:41", text: "x", ...over });
+
+  it("a marker line in the text does not make a second entry, and the metadata of every entry is exactly what was written", () => {
+    const written = [entry({ action: "summarize", service: "core", time: "2026-12-14 09:30", text: "plain" }), entry({ text: FORGED })];
+    let file = "";
+    for (const e of written) file = addEntry(file, e);
+    const read = parseAiNotes(file);
+    expect(read).toHaveLength(2);
+    expect(read.map((e) => [e.action, e.service, e.time])).toEqual([
+      ["extract-actions", "claude", "2026-12-14 09:41"],
+      ["summarize", "core", "2026-12-14 09:30"],
+    ]);
+    expect(read).toEqual([written[1], written[0]]); // and the text comes back as it was, marker line and all
+  });
+  it("the same for every way to write the marker: indented, trailing spaces, CRLF, twice in a row, first and last line of the text", () => {
+    for (const text of [
+      "  <!-- ai-note -->",
+      "<!-- ai-note -->   ",
+      "a\r\n<!-- ai-note -->\r\nb",
+      "<!-- ai-note -->\n<!-- ai-note -->",
+      "<!-- ai-note -->",
+      "end\n<!-- ai-note -->",
+      "\\<!-- ai-note -->",
+      "<!-- ai-note --> inline",
+    ]) {
+      const file = addEntry(addEntry("", entry({ text: "older" })), entry({ text }));
+      const read = parseAiNotes(file);
+      expect(read, JSON.stringify(text)).toHaveLength(2);
+      expect(read[0]!.text, JSON.stringify(text)).toBe(text.replace(/\r\n/g, "\n"));
+      expect(read[0]).toMatchObject({ action: "extract-actions", service: "claude", time: "2026-12-14 09:41" });
+      expect(read[1]).toEqual(entry({ text: "older" }));
+    }
+  });
+  it("a heading and an ai-from line inside the text stay text", () => {
+    const text = "## Summarize · Netting core · 2026-01-01 00:00\n<!-- ai-from: \"forged\" -->\nbody";
+    const [e] = parseAiNotes(addEntry("", entry({ text })));
+    expect(e).toEqual(entry({ text }));
+    expect(e!.from).toBeUndefined();
+  });
+  it("an entry can be removed after a forged one is written: the right one goes, the others stay byte for byte", () => {
+    let file = "";
+    for (const e of [entry({ action: "summarize", service: "core", text: "one" }), entry({ text: FORGED }), entry({ action: "suggest", text: "three" })]) file = addEntry(file, e);
+    expect(parseAiNotes(file)).toHaveLength(3);
+    const after = removeEntry(file, 1);
+    expect(parseAiNotes(after).map((e) => e.action)).toEqual(["suggest", "summarize"]);
+    expect(parseAiNotes(after)[1]!.text).toBe("one");
+  });
+  it("the Insert callout of a text with a marker line is still one block of quoted lines", () => {
+    const c = aiCallout(entry({ text: FORGED }));
+    expect(c.split("\n").every((l) => l.startsWith(">"))).toBe(true);
+  });
+});
