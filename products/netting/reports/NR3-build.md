@@ -23,3 +23,10 @@ Branch `netting/NR3-model-checksums`, on Lydia's tests (`speech/tests/test_nr3_c
 - `DownloadError(OSError)` wraps open/read/write OSErrors (model named, cause chained); hash failures stay `ChecksumError`; redirect refusals stay `ValueError`.
 - Tests: new `speech/tests/test_nr3_r2.py` (fake urllib HTTPS transport, no network); Lydia's tests untouched.
 - speech pytest: 331 passed, 1 failed (the known V1 `test_install.py` hash case).
+
+## Retest (Lydia, 2026-12-15)
+- Test change (Planner-approved, Irileth 2026-12-15, ISSUES 56): `test_install.py::test_default_model_list_names_the_three_models_and_holds_no_weights` now accepts a sha256 that is 64 lowercase hex or exactly `PLACEHOLDER_SHA256`, never all zeros; other checks kept.
+- speech pytest x3: 332 passed each, 0 failed, no flake. Silero hash is `[placeholder]` (2a80a846).
+- Read and confirmed Farengar's r2 points in `install.py`: non-https redirects refused (`_build_https_opener`, used by opener and fetcher), final files chmod 0644 before `os.replace`, per-model size cap (`max_bytes`, default 4 GiB).
+- Not done in the cloud: the host check (five files to pin; steps in `TESTER-NOTES.md`, "Run 2 NR3 host check").
+- Verdict: PASS for the cloud retest.

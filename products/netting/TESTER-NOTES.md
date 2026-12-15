@@ -135,3 +135,9 @@ Lydia (V9). The cloud used fakes for models, GPU, ffmpeg media, Pipecat/WebRTC, 
 **Tests to fix (Lydia/ISSUES 41, 42, 45, 47, 48, 49, 50)** are tracked in `ISSUES.md`; check they are closed before the host run.
 
 **Cloud suite runs (V9)**: Lydia ran `pnpm test` x3 on V6 + V7 r1 (1800 passed, 16 todo) and `pnpm test:speech` x3 (278 passed), no flake. After V7 r2 the merged `netting/run` has 1806 Vitest + 16 todo and 283 pytest, all green (Planner, V9 review r1 correction).
+
+## Run 2 NR3 host check (on the Boxx, with network; cloud sessions cannot reach HF or GitHub raw)
+Five files still ship as `[placeholder]` (ISSUES 43); the installer refuses them before any request until pinned.
+- [ ] `sha256sum` each file from the publisher: Parakeet TDT 0.6B v3 (`parakeet-tdt-0.6b-v3.nemo`), Kokoro-82M model, config and voices (the `MODELS` urls), and silero at commit 446da2ad: `curl -L https://github.com/snakers4/silero-vad/raw/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/silero_vad.onnx | sha256sum`. Cross-check the HF ones against the LFS `oid sha256` on the file's page.
+- [ ] Pin the five hashes in `speech/netting_speech/install.py` (lowercase 64 hex), then re-run the installer: all five download, verify and land as 0644 files under the models dir; a second run opens nothing (idempotent).
+- [ ] Flip one byte of one downloaded file (or pin one wrong hash) and re-run: `ChecksumError` naming that model, the old file untouched, no `.partial-*` left.
