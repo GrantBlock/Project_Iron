@@ -157,7 +157,20 @@ export function EditorArea({ ws, tab, ig, ai, ink, audio }: Props) {
       )}
       {audio?.error && !audio.recording && (
         <div className="banner rec-error" data-testid="rec-error" role="alert">
-          {audio.error}
+          <span>{audio.error}</span>
+          {audio.kept && (
+            <>
+              <span className="grow" />
+              {audio.keptDownload && (
+                <a className="ctl tap" data-testid="rec-download" href={audio.keptDownload.url} download={audio.keptDownload.name}>
+                  Download
+                </a>
+              )}
+              <button type="button" className="ctl primary tap" data-testid="rec-retry" onMouseDown={(e) => e.preventDefault()} onClick={() => void audio.retry()}>
+                Retry
+              </button>
+            </>
+          )}
         </div>
       )}
       {audio?.job(tab) && (

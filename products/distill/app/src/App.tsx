@@ -231,11 +231,12 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
     // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
     if (!full) return;
     try {
-      return platform.onFlushRequest(() => ws.flushAll());
+      // T16 review r1: a recording still running is ended and saved first (the web build's unmount, a window that closes).
+      return platform.onFlushRequest(() => audio.finishAll().then(() => ws.flushAll()));
     } catch {
       return undefined;
     }
-  }, [platform, full, ws]);
+  }, [platform, full, ws, audio]);
 
   useEffect(() => {
     // The editor's keys work wherever the focus is (T5): Ctrl+N, Ctrl+E, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+Shift+T.

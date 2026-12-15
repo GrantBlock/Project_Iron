@@ -142,6 +142,10 @@ function renderNote(body: string, into: HTMLElement) {
 
 /** T16: the audio embeds on screen, refreshed in place when the transcription state changes. */
 const audioEmbeds = new Set<HTMLElement>();
+/** T16 review r1 should-fix 5: the recorder stopped; the set lets go of every widget. */
+export function clearAudioEmbeds(): void {
+  audioEmbeds.clear();
+}
 export function refreshAudioEmbeds(): void {
   for (const w of [...audioEmbeds]) {
     if (!w.isConnected) {
