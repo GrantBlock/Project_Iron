@@ -19,3 +19,8 @@ Branch `netting/NR6-core-speech-followups`. Tests unchanged.
 
 ## Open: item 8 (V6 retry), test conflict
 Retrying a non-412 failure once (2 attempts) makes NR6-8 pass but breaks 5 existing tests that pin "one failure = down": `voice/agent/writes.test.ts` (PendingWrite holds ... `failNext = 1`; flush() retries ... `failNext = 2`, both modes) and `voice/agent/modes.test.ts` (switching while a write is pending, `failNext = 1`). The two contracts cannot both hold. Code left as is (old suites green). Lydia: update those tests (e.g. `failNext = 2` / `4`) to the 2-attempt contract, then the change in `attemptWrite` is ~5 lines (track the last error, `continue` on any failure, return "down" or "conflict" after the loop).
+
+## item 8
+Planner decision: contract wins (ISSUES row 64; Lydia updated `writes.test.ts` and `modes.test.ts`). `attemptWrite` (core/src/voice/agent.ts) now retries any store failure once (2 attempts) in the same turn; the last failure decides the result: 412 -> "conflict", anything else -> "down". No test edits.
+- `pnpm vitest run`: 1987 passed, 0 failed, 16 todo. NR6-8 4/4.
+- `pnpm -r run build`: green.
