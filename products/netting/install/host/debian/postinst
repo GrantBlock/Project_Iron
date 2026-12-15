@@ -169,7 +169,7 @@ case "$1" in
       au=""
       [ -f "$AU" ] && au="$(cat "$AU")"
       if [ ! -f "$AU" ]; then
-        echo "netting: /etc/netting/headscale-admin-user is missing; the Headscale ACL keeps the [admin-user] placeholder. Write the Headscale user name there (GUIDE step 5), then run 'dpkg-reconfigure netting-host'." >&2
+        echo "netting: /etc/netting/headscale-admin-user is missing; the Headscale ACL keeps the [admin-user] placeholder. Write the Headscale user name there (GUIDE Step 8.7), then run 'dpkg-reconfigure netting-host'." >&2
       elif ! (LC_ALL=C; n="${au%@}"; case "$n" in ""|*[!a-z0-9._-]*) exit 1 ;; esac); then
         echo "netting: /etc/netting/headscale-admin-user must hold one name of a-z 0-9 . _ - only (an optional trailing @ is allowed); the Headscale ACL is left unchanged." >&2
       else

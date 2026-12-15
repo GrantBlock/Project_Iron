@@ -187,9 +187,9 @@ Headscale's service override (from the Netting package) reads its keys from `/et
    sudo dpkg-reconfigure netting-host
    sudo systemctl restart headscale
    ```
-   `<admin>` is lower case, `a-z 0-9 . _ -` only, with an optional trailing `@`. `dpkg-reconfigure` writes it into `/etc/netting/headscale-acl.json` as the owner (`<admin>@`, the form Headscale 0.23+ expects, A) of `tag:host`, `tag:pc` and `tag:phone`.
+   `<admin>` is lower case, `a-z 0-9 . _ -` only, with an optional trailing `@`. `dpkg-reconfigure` writes it into `/etc/netting/headscale-acl.json` as the owner (`<admin>@`, the form Headscale 0.23+ expects, A) of `tag:host`, `tag:pc` and `tag:phone`. The host has not joined the tailnet yet, so `dpkg-reconfigure` also says `core.env` was not written: that is expected here (Step 9 writes it). Until this step the shipped ACL still holds its admin-user placeholder; if `headscale` does not start before it, check `journalctl -u headscale` for a policy error and tell the Planner (host check, A).
 
-- **Check**: `node --version` shows `v22.` or later. `dpkg -l netting-host` shows `ii` and the `<version>` of the `netting-host_<version>_amd64.deb` you copied. `systemctl is-active headscale` shows `active`. `sudo headscale users list` shows `<admin>`. On a phone with Wi-Fi off, `https://[headscale-url]/health` opens with a valid certificate and shows `pass`.
+- **Check**: `node --version` shows `v22.` or later. `dpkg -l netting-host` shows `ii` and the `<version>` of the `netting-host_<version>_amd64.deb` you copied. `systemctl is-active headscale` shows `active`. `sudo headscale users list` shows `<admin>`. `sudo grep -c '<admin>@' /etc/netting/headscale-acl.json` prints `3`. On a phone with Wi-Fi off, `https://[headscale-url]/health` opens with a valid certificate and shows `pass`.
 
 ## Step 9. Join the host to the tailnet
 1. Install the Tailscale client from Tailscale's Linux install page (its apt repository).
@@ -218,7 +218,7 @@ At Step 8 the host had no tailnet address yet, so run it again now:
 
 On first start, `netting-headscale-key.service` creates core's Headscale API key in `/etc/netting/secrets/headscale-api.key` (0600).
 
-- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core radicale fail2ban netting-speech.path` shows `active` four times. `systemctl is-active netting-speech` shows `inactive`, and `systemctl status netting-speech` says the start condition is unmet: that is correct until Step 12. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`, both reading the journal. `sudo headscale policy check --file /etc/netting/headscale-acl.json` accepts the ACL (A: on versions without `policy check`, `journalctl -u headscale` shows no policy error). `sudo ss -ltnp | grep -E ':(443|3800) '` shows core on `127.0.0.1:443`, the tailnet address `:443` and `127.0.0.1:3800`, and Headscale on `[lan-ip]:443`. The only `:3800` line is `127.0.0.1:3800` (not a wildcard `*:3800` and not the tailnet address).
+- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core radicale fail2ban netting-speech.path` shows `active` four times. `systemctl is-active netting-speech` shows `inactive`, and `systemctl status netting-speech` says the start condition is unmet: that is correct until Step 12. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`; `sudo fail2ban-client status netting-headscale` shows `Journal matches: _SYSTEMD_UNIT=headscale.service`. `sudo headscale policy check --file /etc/netting/headscale-acl.json` accepts the ACL (A: on versions without `policy check`, `journalctl -u headscale` shows no policy error). `sudo ss -ltnp | grep -E ':(443|3800) '` shows core on `127.0.0.1:443`, the tailnet address `:443` and `127.0.0.1:3800`, and Headscale on `[lan-ip]:443`. The only `:3800` line is `127.0.0.1:3800` (not a wildcard `*:3800` and not the tailnet address).
 
 ## Step 11. Speech model hashes
 Skip this step when `speech/netting_speech/install.py` has no placeholder hash left. If any speech file still ships with a placeholder hash (ISSUES 43; five at the time of writing), the model download refuses it until a real hash is pinned. This needs the host's network.
@@ -238,6 +238,7 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
    Known gap (TESTER-NOTES, NR2 follow-up b): nothing in production creates the first admin user yet. If the page offers no way to create the admin user, stop here and tell the Planner. Do not create the user another way (no database edits, no scripts).
 4. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). To also never ban your LAN, write its subnet (one IPv4 CIDR) and reconfigure; do not edit the jail file:
    `echo [lan-subnet] | sudo tee /etc/netting/lan-subnet && sudo dpkg-reconfigure netting-host`
+   An invalid CIDR is ignored with a warning (reconfigure still exits 0); check `sudo fail2ban-client get netting-headscale ignoreip` lists it.
 5. End setup. Until the wizard has a finish button, send this on the host itself (loopback only; core serves plain HTTP on 443 today, ISSUES 61):
    ```
    curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:443/setup/complete
