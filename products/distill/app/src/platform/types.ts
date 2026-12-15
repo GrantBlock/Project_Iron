@@ -2,6 +2,7 @@
 // The one `platform` interface (T1): everything that touches disk, the Netting Agent or the OS goes through it.
 // desktop.ts calls the preload bridge window.distill; web.ts is a stub.
 import type { HandoffApp } from "../model/apps";
+import type { AiAction } from "../ai/model";
 import type { SaveInput, SaveResult, SettingsLoad } from "../settings/store";
 import type { ConflictRequest, ConflictResolution, ResolveResult, SyncSnapshot } from "../sync/types";
 
@@ -35,9 +36,9 @@ export interface StoreWatchEvent { type: "create" | "change" | "delete"; path: s
 export interface PlatformStore {
   list(library: string, folder: string): Promise<StoreEntry[]>;
   read(library: string, path: string): Promise<{ bytes: Uint8Array; rev: string }>;
-  /** Makes parent folders; rejects "exists". */
-  create(library: string, path: string, bytes: Uint8Array): Promise<{ rev: string }>;
-  write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string }): Promise<StoreWriteResult>;
+  /** Makes parent folders; rejects "exists". T10: `origin: "ai"` marks a write an AI action makes (the store's gate, "ai-manual"). */
+  create(library: string, path: string, bytes: Uint8Array, opts?: { origin?: "ai" }): Promise<{ rev: string }>;
+  write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string; origin?: "ai" }): Promise<StoreWriteResult>;
   /** `newName` with .md; the note's `.assets/` goes along. */
   rename(library: string, path: string, newName: string): Promise<{ path: string }>;
   /** T4: a folder (and its parents). */
@@ -133,6 +134,18 @@ export interface PlatformIntegrations {
   frag: { sessions(): Promise<FragSessionInfo[]>; session(id: string): Promise<FragSession> };
 }
 
+/** T10 (test/T10-CONTRACT.md "The platform"): which AI service answers now. */
+export interface AiStatus { host: boolean; claude: boolean }
+export interface AiRunRequest { action: AiAction; noteId: string; selection?: string; input: string }
+export interface AiRunResult { service: "core" | "claude"; text: string }
+/** T10: AI through Netting core or the device's own Claude connection (main process). The page never sees a key, a token or a URL. */
+export interface PlatformAi {
+  /** null = the bridge has no `ai` member (the web build, the older fake bridges). Never throws: a rejection or a wrong shape = both false. */
+  status(): Promise<AiStatus | null>;
+  /** Checked both ways; a bad request throws before the bridge. */
+  run(req: AiRunRequest): Promise<AiRunResult>;
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -161,4 +174,6 @@ export interface Platform {
   libraryAdmin: PlatformLibraryAdmin;
   /** T9. Web: status() answers { agent: false, host: false }, every other member rejects "not available on web". */
   integrations: PlatformIntegrations;
+  /** T10. Web: status() answers null, run() rejects "not available on web". */
+  ai: PlatformAi;
 }

@@ -5,12 +5,16 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { insertLink, linePrefix, wrap } from "./commands";
 import type { Tab, Workspace } from "./workspace";
 import { NEEDS_AGENT_TEXT, NEEDS_HOST_TEXT, type Integrations } from "../integrations/controller";
+import type { AiController } from "../ai/controller";
+import { DistillMenu } from "../ai/DistillMenu";
 
 interface Props {
   ws: Workspace;
   tab: Tab;
   /** T9: Insert file, Insert clip, Insert from Frag and Send to Collide (absent: the four stay disabled). */
   ig?: Integrations;
+  /** T10: the Distill menu and the AI toggle. */
+  ai?: AiController;
 }
 
 /** A toolbar button: a mousedown never takes the focus or the selection out of the editor. */
@@ -31,8 +35,9 @@ function Btn({ label, children, onClick, disabled, pressed, reason }: { label: s
   );
 }
 
-export function EditorArea({ ws, tab, ig }: Props) {
+export function EditorArea({ ws, tab, ig, ai }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const distillBtn = useRef<HTMLButtonElement>(null);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => ws.mount(host.current!), [ws]);
 
@@ -99,11 +104,22 @@ export function EditorArea({ ws, tab, ig }: Props) {
         <Btn label="Source view" pressed={tab.view === "source"} onClick={run(() => ws.toggleView(tab.id))}>
           Source
         </Btn>
-        <Btn label="Distill" onClick={run(() => ws.showNotice("info", "Distill actions arrive with T10."))}>
+        <button
+          ref={distillBtn}
+          type="button"
+          className="tool"
+          aria-label="Distill"
+          title="Distill actions"
+          aria-haspopup="menu"
+          aria-expanded={!!ai?.menuOpen}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => ai?.toggleMenu()}
+        >
           Distill ▾
-        </Btn>
-        <Btn label="AI" pressed={false} onClick={run(() => ws.showNotice("info", "AI on/off arrives with T10."))}>
-          AI ○
+        </button>
+        {/* T10: the note's own `ai:` flag (manual / enabled), never hidden, works with no AI service (A). */}
+        <Btn label="AI" pressed={tab.note?.ai === "enabled"} onClick={() => void ai?.toggleAi()}>
+          {tab.note?.ai === "enabled" ? "AI ●" : "AI ○"}
         </Btn>
         <input
           ref={file}
@@ -117,6 +133,7 @@ export function EditorArea({ ws, tab, ig }: Props) {
           }}
         />
       </div>
+      {ai?.menuOpen && <DistillMenu ai={ai} ws={ws} anchor={() => distillBtn.current} />}
       {tab.conflict && (
         <div className="banner" data-testid="changed-on-disk" role="alert">
           <span>Changed on disk</span>

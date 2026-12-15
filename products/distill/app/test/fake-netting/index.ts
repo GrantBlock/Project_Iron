@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
+import { fakeAiText, streamFakeAi, type FakeAiBody, type FakeAiRequest } from "../fake-ai";
 import { BASE_PATH, CLIENT_HEADER, STALE_STATUS, mkdirRequest, moveRequest, restoreRequest, type ChangeEvent } from "../../src/netting/contract";
 
 export interface FakeNetting {
@@ -39,6 +40,15 @@ export interface FakeNetting {
   /** T9 (additive): every request to `/jolt/clips`, `/frag/sessions` and `/frag/sessions/{id}`, oldest first. Not cleared by `stop`. */
   coreRequests(): CoreRequest[];
   clearCoreRequests(): void;
+  /** T10 (additive): every `POST /ai/run` the core got, oldest first (body, the Bearer token as `credential`). Not cleared by `stop`. */
+  aiRequests(): FakeAiRequest[];
+  clearAiRequests(): void;
+  /** T10 (additive): `POST /ai/run` answers this status and no text (the AI service on the host failed); 0 = normal. */
+  setAiStatus(status: number): void;
+  /** T10 (additive): `POST /ai/run` answers `ms` late. */
+  setAiDelay(ms: number): void;
+  /** T10 review r1 (additive): `POST /ai/run` answers this redirect (default 302) to `location`; null = normal. */
+  setAiRedirect(location: string | null, status?: 301 | 302 | 303 | 307 | 308): void;
 }
 
 /** T9 (Lydia): a clip as the fake core's `GET /jolt/clips` lists it (test/T9-CONTRACT.md "Fake core routes"). `secret: true` = Jolt flagged it. */
@@ -109,6 +119,10 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   let hostFilters = false;
   let frag: FakeFragSession[] = [];
   const coreLog: CoreRequest[] = [];
+  const aiLog: FakeAiRequest[] = [];
+  let aiStatus = 0;
+  let aiDelay = 0;
+  let aiRedirect: { location: string; status: number } | null = null;
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
 
@@ -183,6 +197,18 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       });
     };
 
+    if (route === "/ai/run" && method === "POST") {
+      const parsed: unknown = await jsonBody(req).catch(() => null);
+      aiLog.push({ seq: aiLog.length + 1, body: parsed, credential: token, at: Date.now() });
+      if (aiDelay) await new Promise((r) => setTimeout(r, aiDelay));
+      if (aiRedirect) {
+        res.writeHead(aiRedirect.status, { Location: aiRedirect.location }).end();
+        return;
+      }
+      if (aiStatus) return json(res, aiStatus, { error: "ai failed" });
+      await streamFakeAi(res, fakeAiText(parsed as FakeAiBody));
+      return;
+    }
     if ((route === "/jolt/clips" || route === "/frag/sessions" || route.startsWith("/frag/sessions/")) && method === "GET") {
       coreLog.push({ method, route, query: u.search.replace(/^\?/, ""), auth: true });
       if (route === "/jolt/clips") {
@@ -393,6 +419,17 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
     },
     coreRequests: () => coreLog.map((r) => ({ ...r })),
     clearCoreRequests: () => void coreLog.splice(0),
+    aiRequests: () => aiLog.map((r) => ({ ...r })),
+    clearAiRequests: () => void aiLog.splice(0),
+    setAiStatus(s) {
+      aiStatus = s;
+    },
+    setAiDelay(ms) {
+      aiDelay = ms;
+    },
+    setAiRedirect(location, status = 302) {
+      aiRedirect = location === null ? null : { location, status };
+    },
     lastPC: (path) => files.get(clean(path))?.pc ?? null,
     externalDelete(path) {
       const p = clean(path);

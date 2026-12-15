@@ -21,7 +21,7 @@
 | T8 | Sync and conflicts: change feed, revs, cache, offline queue, conflict window | Done (2026-12-14 03:51Z): Vitest 749, e2e 220, Electron 53 (xvfb), ref design 40 + app 40, lint/build/build:web clean (1102 total, 0 skipped); change feed with cursor reconnect, Shared cache, durable offline queue drained in order (crash-safe, killDrain hook), every Shared write with If-Match, conflict window (Save as a copy, Merge with in-house diff3, Overwrite with the replaced version to trash), fake Jolt behind `platform`, tab badge, pill states, `state().sync`; measured propagation 26–53 ms on the local fake host; review 2 rounds (r1: page write during a drain lost, BOM dropped, non-409 refusal invisible; r2 PASS); Planner-approved test change ISSUES 56; ISSUES 54, 55, 57 (A). **For Grant:** copy name without brackets; in-house diff3 vs node-diff3 (54); Planner (A): host-missing conflict offers Save as a copy, adjacent changes ask, 5xx retries; `protected` for held notes; tab after Save as a copy of a missing note |
 | T14 | Settings, status bar, sync pill | Done (2026-12-14 15:47Z): Vitest 1,064, e2e 331, Electron 80 (xvfb), ref design 61 + app 61 (×2), lint/build/build:web clean (1,597 total, 0 skipped); strict settings schema per device, One Save all-or-nothing, read-only after a failed load, bad file moved to `settings.bad.json`, Claude key only in the OS credential store (Electron `safeStorage`), Libraries add/remove/rename, editor/theme settings applied, Settings view (Ctrl+,), status bar and five-state sync pill per the design; start-up with a 6 s-late host 0.6–0.9 s (was 4.9 s); review 2 rounds (r1: failed load then Save overwrote real settings; start-up waited on Shared probes; Aura contrast; r2 PASS); design-ref flakes fixed test-side (ISSUES 65, 68, Planner-approved; 2,440/2,440 under load); ISSUES 21 credentials half closed; ISSUES 63, 64, 66, 67 (A). **For Grant:** read-only after a failed load; `safeStorage`; Libraries outside One Save and per-device rename; 15 px Source; Aura colours incl. black on Moss/Ash; dark Synced pill; retry timings and 300 ms probe wait; host address stored only; library `status` shape |
 | T9 | Integrations: Jolt picker, clips, Open in Jolt, Send to Collide, Insert from Frag | **Done** 2026-12-14, squash-merged into distill/run. Review r1 changes requested (Frag insert on broken front matter + 7 should-fix), r2 approved. Retest: Vitest 1,132, lint clean, builds OK, e2e 378, Electron 87, ref 70+70. Planner-approved test changes: ISSUES 71 (ef7864c8), broken-front-matter test (df1c819a). (A) for Grant: ISSUES 69, 70 (collapsed Clipboard, picker 5 min, reply caps 1 MB/64 MB, "Send ↗", probe route) |
-| T10 | Distill actions (no-AI + AI through Netting core), AI notes | Not started (stretch) |
+| T10 | Distill actions (no-AI + AI through Netting core), AI notes | **Done** 2026-12-15, squash-merged into distill/run. Review r1 approved, should-fix 1,3,4,5 taken (tests first); r2 must-fix U+2028/U+2029 forging ai-notes, fixed 47d39db1 and Planner-verified (no third round). Retest: Vitest 1,237, e2e 411, Electron 95, ref 79+79. Planner-approved test changes ISSUES 75. For Grant: should-fix 2 (blank line after callout), limits 120 s / 1 MB / 4 MB, `<library>:<path>` id sent to AI, ISSUES 72–74, 76, `ai-notes.md` in another note's assets |
 | T12 | Handwriting (Excalidraw) | Not started (stretch) |
 | T13 | Web build for Hoard | Not started (stretch) |
 | T16 | Audio recorder + transcription (fake) | Not started (stretch) |
@@ -30,7 +30,7 @@
 
 ## Next task
 
-**Start T10** (Distill actions, AI through Netting core, AI notes): cut `distill/T10-<slug>` from distill/run; Lydia writes tests first to the T10 contract, Hrongar builds, Farengar reviews (max 2 rounds), Lydia retests, Planner squash-merges and updates draft PR #23. Then T12, T13, T16, and T15 last.
+**Start T12**: cut `distill/T12-<slug>` from distill/run; Lydia writes tests first to the T12 contract, Hrongar builds, Farengar reviews (max 2 rounds), Lydia retests, Planner squash-merges and updates draft PR #23. Then T13, T16, and T15 last.
 
 ## Run log
 
@@ -61,6 +61,7 @@
 - 2026-12-14 16:29Z: Grant (10:28 AM Central, via the planning session): only one session at a time; Distill parked so Netting core can run; resume after 2:00 PM Central. T9 tests committed as work in progress (d5bce4b).
 - 2026-12-14 20:10Z: resumed (Grant: one session at a time; window from 2:00 PM Central). Merged origin/claude/wizardly-mccarthy-8aivw6 (effe1fe4).
 - 2026-12-14 22:28Z: T9 done: built by Hrongar, review r1 changes requested, r2 approved 72f6de14 (Farengar), retest 8c12419c (Lydia, 1,737 pass); squash-merged into `distill/run`.
+- 2026-12-15 01:00Z: T10 done: tests first (Lydia), built (Hrongar), review r1 approve + should-fix taken, r2 must-fix fixed 47d39db1 and Planner-verified, retest 2fbb1683 (Lydia, 1,901 pass); squash-merged into `distill/run`.
 
 ## Stop note (2026-12-14 14:59Z, session 2)
 
