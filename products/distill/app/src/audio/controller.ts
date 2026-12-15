@@ -8,6 +8,7 @@ import type { Tab, Workspace } from "../editor/workspace";
 import type { AiController } from "../ai/controller";
 import { assetsFolderOf } from "../editor/assets";
 import { clearAudioEmbeds, refreshAudioEmbeds } from "../editor/livePreview";
+import { layoutFor } from "../web/layout";
 import { POLL_LIMIT_MS, allowGrantsMicrophone, audioEmbed, audioFileName, canTranscribe, limitMessage, pickRecorderFormat, pollDelayMs, recorderError, recordingLimit, transcriptPathOf, type JobState, type RecordingLimit } from "./model";
 
 export interface AudioState { available: boolean; recording: boolean; seconds: number; job: JobState | null; transcribe: boolean }
@@ -25,7 +26,7 @@ interface Rec {
   stopped: Promise<void>;
   finishing?: Promise<void>;
 }
-interface Pending { bytes: Uint8Array; ext: string; mime: string; tab: Tab; library: string; note: string; name: string | null; failures: number; url: string | null }
+export interface Pending { bytes: Uint8Array; ext: string; mime: string; tab: Tab; library: string; note: string; name: string | null; failures: number; url: string | null; message?: string | null }
 interface Job { id: string; state: JobState; library: string; note: string; audio: string; doneAt: number | null; handled: boolean; startedAt: number; errors: number }
 
 /** (A) how often the host's transcription status is asked, and a running job polled. */
@@ -64,7 +65,8 @@ export class AudioController {
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   private rec: Rec | null = null;
   /** Review r1 must-fix 2a: a recording that could not be saved, kept for Retry and Download. */
-  private pending: Pending | null = null;
+  /** Review r2: every kept recording, oldest first; one goes only when it is saved or discarded. */
+  kept: Pending[] = [];
   /** Jobs by note key (`<library>\n<note path>`). */
   private jobs = new Map<string, Job>();
   private pollers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -102,10 +104,15 @@ export class AudioController {
     });
     this.offPage?.();
     // Review r1 must-fix 1b: a page that goes away or is hidden ends the recording and keeps it.
+    // Review r2: a hidden page ends the recording only on a touch layout (a phone or tablet suspends it); a desktop window that is merely covered
+    // records on. pagehide ends it on every layout.
     const onHidden = () => {
-      if (document.visibilityState === "hidden") void this.finishAll();
+      if (document.visibilityState === "hidden" && layoutFor(window.innerWidth) !== "desktop") void this.finishAll();
     };
-    const onPagehide = () => void this.finishAll();
+    const onPagehide = () => {
+      this.leaving = true;
+      void this.finishAll();
+    };
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", onPagehide);
     this.offPage = () => {
@@ -136,6 +143,7 @@ export class AudioController {
     this.offPage?.();
     this.offPage = null;
     // The app goes (the web build's unmount saved it through the flush already): a recording still running is ended and kept as far as possible.
+    this.leaving = true;
     void this.finishAll();
     for (const u of this.urls.values()) URL.revokeObjectURL(u);
     this.urls.clear();
@@ -180,7 +188,6 @@ export class AudioController {
   async record(tab: Tab): Promise<void> {
     if (this.reason(tab) || this.recording || this.rec) return;
     this.error = null;
-    this.dropPending();
     this.emit();
     const fmt = typeof MediaRecorder === "undefined" ? null : pickRecorderFormat((m) => MediaRecorder.isTypeSupported(m));
     if (!fmt || !navigator.mediaDevices?.getUserMedia) {
@@ -270,6 +277,13 @@ export class AudioController {
     })();
     return rec.finishing;
   }
+  /** The app's flush: on a desktop-width page that is only hidden the recording goes on (review r2); otherwise it is ended and saved. */
+  async flushRecording(): Promise<void> {
+    if (document.visibilityState === "hidden" && layoutFor(window.innerWidth) === "desktop" && !this.leaving) return;
+    await this.finishAll();
+  }
+  /** Set by pagehide and by stop(): the page or the app is going. */
+  private leaving = false;
   /** Every running recording is ended and saved (a page that goes away, the web build's unmount, a window that closes). */
   async finishAll(): Promise<void> {
     const r = this.rec;
@@ -301,13 +315,13 @@ export class AudioController {
       p.failures++;
       if (!p.name) p.name = audioFileName(new Date(), p.ext, []);
       if (p.failures >= 2 && !p.url) p.url = URL.createObjectURL(new Blob([p.bytes.slice().buffer as ArrayBuffer], { type: p.mime }));
-      this.pending = p;
-      this.error = `The recording could not be saved (${e instanceof Error ? e.message : String(e)}); it is kept here: Retry, or download it.`.replace(", or download it.", p.url ? ", or download it." : ".");
+      if (!this.kept.includes(p)) this.kept.push(p);
+      p.message = `The recording could not be saved (${e instanceof Error ? e.message : String(e)}); it is kept here: Retry${p.url ? ", download it" : ""} or discard it.`;
       this.emit();
       return;
     }
-    if (this.pending === p) this.dropPending();
-    this.error = limit ? limitMessage(limit) : null;
+    this.drop(p);
+    this.error = limit ? limitMessage(limit) : this.error;
     this.emit();
     if (!saved) return;
     // The note is drawn rendered again (as after the pen, A), so the player shows although the cursor sits on the embed's line.
@@ -320,25 +334,23 @@ export class AudioController {
     await this.platform.store.create(p.library, `${folder}/${name}`, p.bytes);
     return name;
   }
-  /** Retry of a recording that was not saved. */
-  async retry(): Promise<void> {
-    const p = this.pending;
-    if (!p) return;
-    this.error = null;
+  /** Retry of a kept recording (review r2: each one on its own). */
+  async retry(p: Pending): Promise<void> {
+    if (!this.kept.includes(p)) return;
+    p.message = null;
     this.emit();
     await this.save(p, null);
   }
-  private dropPending() {
-    if (this.pending?.url) URL.revokeObjectURL(this.pending.url);
-    this.pending = null;
+  /** The user throws a kept recording away (review r2, A): nothing is written. */
+  discard(p: Pending) {
+    this.drop(p);
+    this.emit();
   }
-  /** A kept recording that could not be saved: its download link once a retry failed too. */
-  get keptDownload(): { url: string; name: string } | null {
-    const p = this.pending;
-    return p && p.url && p.name ? { url: p.url, name: p.name } : null;
-  }
-  get kept(): boolean {
-    return !!this.pending;
+  private drop(p: Pending) {
+    const i = this.kept.indexOf(p);
+    if (i >= 0) this.kept.splice(i, 1);
+    if (p.url) URL.revokeObjectURL(p.url);
+    p.url = null;
   }
 
   // ---- transcription -------------------------------------------------------------------------------------------------------------------

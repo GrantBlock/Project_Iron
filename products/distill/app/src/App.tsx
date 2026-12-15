@@ -232,7 +232,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
     if (!full) return;
     try {
       // T16 review r1: a recording still running is ended and saved first (the web build's unmount, a window that closes).
-      return platform.onFlushRequest(() => audio.finishAll().then(() => ws.flushAll()));
+      return platform.onFlushRequest(() => audio.flushRecording().then(() => ws.flushAll()));
     } catch {
       return undefined;
     }

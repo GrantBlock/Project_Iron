@@ -158,20 +158,26 @@ export function EditorArea({ ws, tab, ig, ai, ink, audio }: Props) {
       {audio?.error && !audio.recording && (
         <div className="banner rec-error" data-testid="rec-error" role="alert">
           <span>{audio.error}</span>
-          {audio.kept && (
-            <>
-              <span className="grow" />
-              {audio.keptDownload && (
-                <a className="ctl tap" data-testid="rec-download" href={audio.keptDownload.url} download={audio.keptDownload.name}>
-                  Download
-                </a>
-              )}
-              <button type="button" className="ctl primary tap" data-testid="rec-retry" onMouseDown={(e) => e.preventDefault()} onClick={() => void audio.retry()}>
-                Retry
-              </button>
-            </>
-          )}
         </div>
+      )}
+      {audio?.kept.map((p, i) =>
+        p.message ? (
+          <div key={i} className="banner rec-error" data-testid="rec-error" role="alert">
+            <span>{p.message}</span>
+            <span className="grow" />
+            {p.url && p.name && (
+              <a className="ctl tap" data-testid="rec-download" href={p.url} download={p.name}>
+                Download
+              </a>
+            )}
+            <button type="button" className="ctl tap" data-testid="rec-discard" onMouseDown={(e) => e.preventDefault()} onClick={() => audio.discard(p)}>
+              Discard
+            </button>
+            <button type="button" className="ctl primary tap" data-testid="rec-retry" onMouseDown={(e) => e.preventDefault()} onClick={() => void audio.retry(p)}>
+              Retry
+            </button>
+          </div>
+        ) : null,
       )}
       {audio?.job(tab) && (
         <div className="transcribe-chip" data-testid="transcribe-chip" role="status" data-state={audio.job(tab)!.state}>
