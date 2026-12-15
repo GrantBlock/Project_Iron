@@ -61,6 +61,7 @@ The cloud used fakes for Headscale, nvidia-smi, Windows Credential Manager, libs
 **Install and host (NT14, NT15)**
 - Host `.deb` lacks core/speech bundles and `--bind`/`--data-dir` flags (ISSUES 16, 29): NA1 precondition. `NETTING_TAILNET_IP` must exist before `--bind` is valid.
 - systemd hardening missing on core, speech and Radicale: `RestrictAddressFamilies`, `PrivateDevices`, `ProtectKernel*`, `SystemCallFilter`.
+- NR2 r2 (A): first-run ends through `POST /setup/complete` (loopback peers only, only with `--first-run`, needs an admin user, JSON body `{}`, idempotent; 409 without an admin). It calls `completeSetup()`: speech token, then `/var/lib/netting/setup-done`. Stopgap until the setup wizard exists; there is still no production route that creates the first admin user. Host check: `curl -sk -X POST -H 'content-type: application/json' -d '{}' https://127.0.0.1/setup/complete` then `ls -l /var/lib/netting/speech-ai.token` is `-rw------- netting` and `netting-speech` becomes active.
 - `tagOwners` uses an empty `group:admin` (ISSUES 16): confirm tags via preauth keys on the installed Headscale. Headscale key format (`privkey:<64 hex>`) is checked only against the doc, not the installed version (ISSUES 30).
 - GUIDE step 6 (key rotation) is wrong after setup: the unit is skipped by `ConditionPathExists=!/var/lib/netting/setup-done`; run `/usr/lib/netting/netting-headscale-key` as root instead.
 - fail2ban TLS-flood filter is untested and Draft; add the LAN subnet to `ignoreip` per the guide.
@@ -149,3 +150,17 @@ Five files still ship as `[placeholder]` (ISSUES 43); the installer refuses them
 - [ ] `sha256sum` each file from the publisher: Parakeet TDT 0.6B v3 (`parakeet-tdt-0.6b-v3.nemo`), Kokoro-82M model, config and voices (the `MODELS` urls), and silero at commit 446da2ad: `curl -L https://github.com/snakers4/silero-vad/raw/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/silero_vad.onnx | sha256sum`. Cross-check the HF ones against the LFS `oid sha256` on the file's page.
 - [ ] Pin the five hashes in `speech/netting_speech/install.py` (lowercase 64 hex), then re-run the installer: all five download, verify and land as 0644 files under the models dir; a second run opens nothing (idempotent).
 - [ ] Flip one byte of one downloaded file (or pin one wrong hash) and re-run: `ChecksumError` naming that model, the old file untouched, no `.partial-*` left.
+## Run 2 NR2 host check (Lydia, retest on `netting/NR2-speech-token` r2)
+Cloud retest (no systemd host here): `pnpm vitest run` x3 = 1928 passed, 16 todo, 0 failed each; `pnpm -r run build` OK; speech pytest x3 = 298 passed each. No flake. Host checks below are still open (Grant, on the Boxx):
+- [ ] After first run, `ls -l /var/lib/netting/speech-ai.token` is `-rw------- netting`.
+- [ ] Before setup `netting-speech` shows "start condition unmet"; `netting-speech.path` is active (waiting) and starts `netting-speech` once the token file exists (no manual start).
+- [ ] One voice turn works end to end.
+- [ ] `journalctl -u netting-core -u netting-speech` holds no token value (grep for the file's content).
+- [ ] Revoke the `speech` device in the hub Devices tab: the next voice turn returns 401 from core and ends cleanly (session stays, `/end` works).
+- [ ] `ss -ltnp` shows core's `127.0.0.1:3800` on loopback only (not `0.0.0.0` or the tailnet IP).
+
+**Known follow-ups (NR2):**
+- (a) `/setup/complete` sets `done` before the marker write; a retry after a failed write returns 200 with no marker (review r2 nit 1). Fix in NR6.
+- (b) Nothing in production creates the first admin, so `/setup/complete` is 409 on a fresh install. Install-day blocker; Planner is raising it with Grant.
+- (c) An existing token file is not checked against the DB (a stale or foreign file is kept as is).
+- (d) The path unit can hit the systemd start rate limit on repeated speech crashes.

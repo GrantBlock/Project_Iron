@@ -93,11 +93,14 @@ case "$1" in
     for unit in netting-headscale-key netting-core netting-speech radicale fail2ban; do
       systemctl enable "$unit.service" || true
     done
+    # NR2 r1b: the path unit starts netting-speech once setup has written the speech token.
+    systemctl enable netting-speech.path || true
     # Start order: core, then speech, then radicale (units also order themselves by After=).
     if [ -n "$tip" ]; then
       systemctl restart netting-core.service || true
     fi
     systemctl restart netting-speech.service || true
+    systemctl start netting-speech.path || true
     systemctl restart radicale.service || true
     fail2ban-client reload || systemctl restart fail2ban.service || true
     ;;

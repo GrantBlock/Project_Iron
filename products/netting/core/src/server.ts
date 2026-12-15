@@ -23,6 +23,7 @@ import { registerDav } from "./schedules/dav";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
 import { assertAiEndpoint } from "./egress";
 import { createFirstRun } from "./firstRun";
+import { ensureSpeechToken, SPEECH_DEVICE } from "./speechToken";
 import { registerVoiceIssues } from "./voice/issuesRoute";
 import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
 import { createSpeech } from "./voice/speech";
@@ -71,6 +72,8 @@ export interface CoreOptions {
   firstRun?: boolean;
   /** First-run completion marker (default /var/lib/netting/setup-done). */
   setupMarkerPath?: string;
+  /** NR2: where completeSetup writes the speech service's `ai` token (0600). Unset: no token is issued. */
+  speechTokenPath?: string;
 }
 
 export interface Core {
@@ -85,7 +88,7 @@ export interface Core {
   schedules: { seed(input: { runAgents?: readonly object[]; schedules?: readonly object[] }): Promise<void> };
   /** NT15: brute-force map size (bounded). */
   stats(): { bruteForceEntries: number };
-  /** Ends first-run: writes the setup marker; /setup is 404 from then on. */
+  /** Ends first-run: issues the speech token (when speechTokenPath is set; needs an admin user), then writes the setup marker; /setup is 404 from then on. */
   completeSetup(): Promise<void>;
 }
 
@@ -122,7 +125,10 @@ export function createCore(opts: CoreOptions): Core {
     ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) });
   aiRouter.register(app, { testHook: opts.testHook === true });
   events.register(app);
-  const firstRun = createFirstRun({ enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath });
+  const firstRun = createFirstRun({
+    enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath,
+    hasAdmin: () => identity.hasAdmin(), onComplete: () => completeSetup(),
+  });
   firstRun.register(app);
   devices.register(app);
   const files = createFiles({
@@ -150,6 +156,14 @@ export function createCore(opts: CoreOptions): Core {
   createVoiceSessions({ speech, files, ai: aiRouter, clock, records: sessionStore.voice, db: getDb }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
+  /** NR2: speech token (needs an admin), then the setup marker. Also reached by POST /setup/complete (NR2 r2). */
+  async function completeSetup(): Promise<void> {
+    if (opts.speechTokenPath) {
+      if (!identity.hasAdmin()) throw new Error("setup needs an admin user before the speech token can be issued");
+      ensureSpeechToken(opts.speechTokenPath, () => identity.issueServiceDevice(SPEECH_DEVICE, ["ai"]));
+    }
+    await firstRun.complete();
+  }
 
   app.get("/api/v1/health", async () => ({
     ok: true as const,
@@ -176,7 +190,7 @@ export function createCore(opts: CoreOptions): Core {
     maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
     schedules: { seed: (i) => schedules.seed(i) },
     stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
-    completeSetup: () => firstRun.complete(),
+    completeSetup,
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));

@@ -31,8 +31,15 @@ export interface FirstRun {
 /**
  * D5 first-run page. GET /setup is registered only when enabled, answers loopback peers only, and
  * only while the marker is absent. Non-loopback peers, non-GET and a completed setup get 404.
+ * NR2 r2: POST /setup/complete (same gating) ends first-run through `onComplete`.
  */
-export function createFirstRun(opts: { enabled: boolean; markerPath?: string }): FirstRun {
+export function createFirstRun(opts: {
+  enabled: boolean; markerPath?: string;
+  /** NR2 r2: POST /setup/complete. True when an admin user exists (else 409, nothing written). */
+  hasAdmin?: () => boolean;
+  /** NR2 r2: the core's completeSetup (speech token, then marker). Without it POST /setup/complete is not registered. */
+  onComplete?: () => Promise<void>;
+}): FirstRun {
   const marker = opts.markerPath ?? DEFAULT_SETUP_MARKER;
   let done = false;
   const isDone = () => done || (done = existsSync(marker));
@@ -42,6 +49,24 @@ export function createFirstRun(opts: { enabled: boolean; markerPath?: string }):
       app.get("/setup", async (req, reply) => {
         if (isDone() || !isLoopbackPeer(req)) return reply.code(404).send({ code: "not_found", message: "Not found" });
         return reply.type("text/html; charset=utf-8").header("cache-control", "no-store").send(PAGE);
+      });
+      // NR2 r2 (A): the production completion route, until the wizard exists. Loopback peers only, registered only with
+      // --first-run, needs an admin user, idempotent (a repeat while done is 200 and writes nothing). JSON only, so a
+      // cross-site HTML form cannot trigger it. Error bodies never carry paths or the token.
+      const onComplete = opts.onComplete;
+      if (!onComplete) return;
+      app.post("/setup/complete", async (req, reply) => {
+        if (!isLoopbackPeer(req)) return reply.code(404).send({ code: "not_found", message: "Not found" });
+        if (isDone()) return reply.header("cache-control", "no-store").send({ ok: true });
+        if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) {
+          return reply.code(415).send({ code: "unsupported_media_type", message: "Send application/json" });
+        }
+        if (!(opts.hasAdmin?.() ?? false)) return reply.code(409).send({ code: "no_admin", message: "Create the admin user first" });
+        try { await onComplete(); } catch (e) {
+          req.log.error({ code: (e as NodeJS.ErrnoException).code }, "first-run completion failed");
+          return reply.code(500).send({ code: "setup_failed", message: "Setup could not complete" });
+        }
+        return reply.header("cache-control", "no-store").send({ ok: true });
       });
     },
     async complete() {

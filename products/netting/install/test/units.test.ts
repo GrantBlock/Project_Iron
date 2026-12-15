@@ -36,7 +36,12 @@ describe("NT14 systemd units", () => {
       });
       it("secrets only via LoadCredential= from /etc/netting/secrets (N15)", () => {
         const creds = parseIni(read(file)).Service!.LoadCredential ?? [];
-        for (const c of creds) expect(c).toMatch(/^[\w.-]+:\/etc\/netting\/secrets\/[\w.-]+$/);
+        for (const c of creds) {
+          if (name === "netting-speech" && c === "speech-ai.token:/var/lib/netting/speech-ai.token") continue;
+          expect(c).toMatch(/^[\w.-]+:\/etc\/netting\/secrets\/[\w.-]+$/);
+        }
+        const extra = creds.filter((c) => !/:\/etc\/netting\/secrets\//.test(c));
+        expect(extra).toEqual(name === "netting-speech" ? ["speech-ai.token:/var/lib/netting/speech-ai.token"] : []);
       });
     });
   }
@@ -52,9 +57,16 @@ describe("NT14 systemd units", () => {
     it("ExecStart binds the tailnet IP (variable) and 127.0.0.1 only", () => {
       const exec = svc().ExecStart![0]!;
       const binds = [...exec.matchAll(/--bind[ =](\S+)/g)].map((m) => m[1]!);
-      expect(binds.length).toBe(2);
+      expect(binds.length).toBe(3);
       expect(binds).toContain("127.0.0.1:443");
       expect(binds).toContain("${NETTING_TAILNET_IP}:443");
+      const plain = binds.filter((b) => b !== "127.0.0.1:443" && b !== "${NETTING_TAILNET_IP}:443");
+      expect(plain.length).toBe(1);
+      expect(plain[0]).toMatch(/^127\.0\.0\.1:\d+$/);
+      const speechEnv = (parseIni(read(UNITS["netting-speech"])).Service!.Environment ?? []).join("\n");
+      const coreUrl = speechEnv.match(/NETTING_CORE_URL=\S*?:(\d+)\/?["']?(\s|$)/);
+      expect(coreUrl).not.toBeNull();
+      expect(plain[0]).toBe(`127.0.0.1:${coreUrl![1]}`);
       expect(exec).not.toMatch(/0\.0\.0\.0|\[::\]/);
     });
     it("can bind 443 as a non-root user and keeps data under /srv/netting", () => {

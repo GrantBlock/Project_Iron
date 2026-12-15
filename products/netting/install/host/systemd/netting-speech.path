@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Netting speech trigger (NR2 r1b): starts netting-speech once core's setup has written the `ai` token
+# (the LoadCredential= source of netting-speech.service). Until then speech is skipped, not restart-looped.
+[Unit]
+Description=Netting speech (wait for the speech token)
+Documentation=file:///usr/share/doc/netting-host
+
+[Path]
+PathExists=/var/lib/netting/speech-ai.token
+Unit=netting-speech.service
+
+[Install]
+WantedBy=multi-user.target
