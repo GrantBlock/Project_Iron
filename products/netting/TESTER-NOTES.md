@@ -136,3 +136,18 @@ Lydia (V9). The cloud used fakes for models, GPU, ffmpeg media, Pipecat/WebRTC, 
 **Tests to fix (Lydia/ISSUES 41, 42, 45, 47, 48, 49, 50)** are tracked in `ISSUES.md`; check they are closed before the host run.
 
 **Cloud suite runs (V9)**: Lydia ran `pnpm test` x3 on V6 + V7 r1 (1800 passed, 16 todo) and `pnpm test:speech` x3 (278 passed), no flake. After V7 r2 the merged `netting/run` has 1806 Vitest + 16 todo and 283 pytest, all green (Planner, V9 review r1 correction).
+
+## Run 2 NR2 host check (Lydia, retest on `netting/NR2-speech-token` r2)
+Cloud retest (no systemd host here): `pnpm vitest run` x3 = 1928 passed, 16 todo, 0 failed each; `pnpm -r run build` OK; speech pytest x3 = 298 passed each. No flake. Host checks below are still open (Grant, on the Boxx):
+- [ ] After first run, `ls -l /var/lib/netting/speech-ai.token` is `-rw------- netting`.
+- [ ] Before setup `netting-speech` shows "start condition unmet"; `netting-speech.path` is active (waiting) and starts `netting-speech` once the token file exists (no manual start).
+- [ ] One voice turn works end to end.
+- [ ] `journalctl -u netting-core -u netting-speech` holds no token value (grep for the file's content).
+- [ ] Revoke the `speech` device in the hub Devices tab: the next voice turn returns 401 from core and ends cleanly (session stays, `/end` works).
+- [ ] `ss -ltnp` shows core's `127.0.0.1:3800` on loopback only (not `0.0.0.0` or the tailnet IP).
+
+**Known follow-ups (NR2):**
+- (a) `/setup/complete` sets `done` before the marker write; a retry after a failed write returns 200 with no marker (review r2 nit 1). Fix in NR6.
+- (b) Nothing in production creates the first admin, so `/setup/complete` is 409 on a fresh install. Install-day blocker; Planner is raising it with Grant.
+- (c) An existing token file is not checked against the DB (a stale or foreign file is kept as is).
+- (d) The path unit can hit the systemd start rate limit on repeated speech crashes.

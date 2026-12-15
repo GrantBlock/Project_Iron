@@ -44,3 +44,10 @@ Branch `netting/NR2-speech-token` (on NR1). Ticket: `tickets/NR2.md`.
 - **Nit 4, token path.** `..` segments (and NUL) are refused in absolute and relative `NETTING_SPEECH_TOKEN_PATH`. Relative paths are still accepted (under the data dir): the r1 test in `nr2.test.ts` requires it and existing tests are not edited. Refusing relative paths outright needs that test changed (Planner's call).
 - Tests: new `core/test/nr2-r2.test.ts` (25): the route built as `run()` builds core (`loadConfig` -> `createConfiguredCore`, `--first-run`) writes the 0600 token and marker (inject and real loopback socket), idempotent, 409/404/415/500 cases, restart without `--first-run`; service device match (renamed admin device, member device, renamed service device); path refusals. No existing test edited.
 - `pnpm vitest run`: 1928 passed, 16 todo, 0 failed. `pnpm -r run build`: OK. `tsc --noEmit` (core): clean. Speech pytest: 298 passed.
+
+## Retest (Lydia, Tester Team A)
+Branch `netting/NR2-speech-token` at r2, review r2 PASS.
+- `pnpm vitest run` x3: 1928 passed, 16 todo, 0 failed each run; 108 files passed, 1 skipped. No flake.
+- `pnpm -r run build`: OK.
+- Speech pytest x3: 298 passed each run. No flake.
+- Host checks (systemd, journalctl, `ss`) cannot run in the cloud; listed in `TESTER-NOTES.md` "Run 2 NR2 host check" for Grant, with follow-ups (a) `done` before marker write (NR6), (b) no first-admin creation in production (install-day blocker), (c) existing token file not checked against the DB, (d) path unit start rate limit on repeated speech crashes.
