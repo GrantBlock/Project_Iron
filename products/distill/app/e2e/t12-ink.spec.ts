@@ -119,6 +119,7 @@ test.describe("drawing and saving (T12-1, T12-3)", () => {
     await editor(page).click();
     await page.keyboard.press("Control+End");
     const file = await newInk(page, f);
+    await expect.poll(async () => (await text(f, DRAW_NOTE)).includes(file.split("/").pop()!), { timeout: 5000 }).toBe(true);
     const noteAfterInsert = await text(f, DRAW_NOTE);
     await tool(page, "pen");
     await stroke(page, line(0.1));
