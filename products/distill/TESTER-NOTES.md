@@ -157,3 +157,12 @@ Cloud run PASS against the fake host, Chromium's fake audio device and a Hoard s
 - [ ] T16: real Parakeet on the real Netting host: the chip goes queued, running, done; the transcript arrives in the AI sidebar; a Local note and a host with no model show no Transcribe button. A long recording (the `[cap]` values, ISSUES 99) and a slow upload over mobile data.
 - [ ] T16: a failed save (turn the host off at Stop): Retry, Download and Discard; start a second recording and check the first is still kept; turn the host back and Retry.
 - [ ] T16: close the window while a Shared recording is uploading, and while the window is minimised (ISSUES 104).
+
+## T15 (retest, Lydia)
+Cloud run PASS on the Linux unpacked builds only (normal and demo). No Windows build was run here, so the Windows installers are Grant's checks. On the Windows PC, from `products/distill/app`:
+- [ ] T15: `pnpm install`, then `pnpm dist:offline`. It must produce `release/Distill-Setup-0.1.0-offline.exe` with no Wine and no error from resedit (the log shows "resedit set icon and version 0.1.0").
+- [ ] T15: `pnpm dist:offline:demo`. It must produce `release-demo/Distill-Setup-0.1.0-offline-demo.exe`.
+- [ ] T15: in Explorer, right-click the installed `Distill.exe`, Properties, Details: the Distill icon (not the Electron one), product name Distill, file and product version 0.1.0.0 / 0.1.0, copyright Block Concepts LLC. Check the installer's own icon and the uninstaller's too.
+- [ ] T15: install the normal offline installer (no internet needed). Per-user install, choose the folder, desktop and Start menu shortcuts "Distill". Start it: the Distill window with the shell and no "Demo data" badge and no sample notes. Uninstall: the program goes; your notes and user data stay (deleteAppDataOnUninstall is false).
+- [ ] T15: install the demo installer. Start Distill from its shortcut: no badge. Start it with `--distill-demo` (or set `DISTILL_DEMO=1`): the "Demo data" badge shows and the sample libraries with notes appear. The normal installer, with the same switch, must show nothing.
+- [ ] T15: Windows SmartScreen will warn (no signing; out of scope). Check the warning is the only obstacle.
