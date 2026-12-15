@@ -10,6 +10,8 @@ import { createMemFs, type MemFs } from "./memfs";
 import { librariesFromListing, type WebLibrary } from "./libraries";
 
 export const SETTINGS_DIR = "/distill";
+/** Review r1: the bridge's members, pinned (what a script on the page can reach through it); `state().web.bridge` shows the real object's keys. */
+export const WEB_BRIDGE_MEMBERS: readonly string[] = Object.freeze(["ai", "info", "ink", "libraries", "store", "sync", "watch"]);
 const LISTING_FILE = `${SETTINGS_DIR}/web-libraries.json`;
 
 export interface WebBridgeDeps {
@@ -27,37 +29,53 @@ export interface WebBridgeDeps {
 
 export interface WebBridge {
   bridge: DistillBridge;
+  /** The bridge object's own keys, sorted. */
+  members: string[];
   close(): void;
+}
+
+/**
+ * Review r1 should-fix 5: the one fetch of the web platform. Every request carries a signal that `close()` aborts, and after close no request
+ * starts (it rejects as offline would).
+ */
+function abortableFetch(): { fetch: typeof fetch; close(): void } {
+  const ac = new AbortController();
+  const f = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (ac.signal.aborted) return Promise.reject(new DOMException("Distill was closed", "AbortError"));
+    const signal = init?.signal ? AbortSignal.any([init.signal, ac.signal]) : ac.signal;
+    return fetch(input, { ...init, signal });
+  }) as typeof fetch;
+  return { fetch: f, close: () => ac.abort() };
 }
 
 type Reply = { ok: true; value: unknown } | { ok: false; error: string };
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<Reply>;
 
 /** The libraries: the host page's, else the host's `Shared/` folders (the last listing is kept for an offline start, A). */
-async function libraryList(deps: WebBridgeDeps, mem: MemFs): Promise<WebLibrary[]> {
-  if (deps.libraries) return deps.libraries;
+async function libraryList(deps: WebBridgeDeps, mem: MemFs, doFetch: typeof fetch): Promise<{ libs: WebLibrary[]; fresh: boolean }> {
+  if (deps.libraries) return { libs: deps.libraries, fresh: true };
   const fs = mem.fs;
   try {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 10_000);
     try {
-      const res = await fetch(`${deps.host}/files?scope=shared&path=Shared`, { headers: { Authorization: `Bearer ${await deps.getToken()}` }, signal: ac.signal, redirect: "manual" });
+      const res = await doFetch(`${deps.host}/files?scope=shared&path=Shared`, { headers: { Authorization: `Bearer ${await deps.getToken()}` }, signal: ac.signal, redirect: "manual" });
       if (!res.ok) throw new Error(`listing ${res.status}`);
       const body = (await res.json()) as { entries?: { name?: unknown; kind?: unknown }[] };
       const entries = (body.entries ?? []).filter((e): e is { name: string; kind: "file" | "dir" } => typeof e.name === "string" && (e.kind === "file" || e.kind === "dir"));
       const libs = librariesFromListing(entries);
       fs.mkdirSync(SETTINGS_DIR, { recursive: true });
       fs.writeFileSync(LISTING_FILE, JSON.stringify(libs));
-      return libs;
+      return { libs, fresh: true };
     } finally {
       clearTimeout(timer);
     }
   } catch {
     try {
       const kept = JSON.parse(fs.readFileSync(LISTING_FILE, "utf8") as unknown as string) as WebLibrary[];
-      return Array.isArray(kept) ? kept : [];
+      return { libs: Array.isArray(kept) ? kept : [], fresh: false };
     } catch {
-      return [];
+      return { libs: [], fresh: false };
     }
   }
 }
@@ -65,9 +83,26 @@ async function libraryList(deps: WebBridgeDeps, mem: MemFs): Promise<WebLibrary[
 export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
   const mem = await createMemFs();
   const fs = mem.fs;
-  const libs = await libraryList(deps, mem);
-  fs.mkdirSync(SETTINGS_DIR, { recursive: true });
-  fs.writeFileSync(`${SETTINGS_DIR}/libraries.json`, JSON.stringify({ version: 1, libraries: libs.map((l) => ({ id: l.id, name: l.name, root: l.root, scope: "shared", isObsidianVault: false })) }));
+  const net = abortableFetch();
+  const writeLibraries = (libs: WebLibrary[]) => {
+    fs.mkdirSync(SETTINGS_DIR, { recursive: true });
+    fs.writeFileSync(`${SETTINGS_DIR}/libraries.json`, JSON.stringify({ version: 1, libraries: libs.map((l) => ({ id: l.id, name: l.name, root: l.root, scope: "shared", isObsidianVault: false })) }));
+  };
+  let listing = await libraryList(deps, mem, net.fetch);
+  writeLibraries(listing.libs);
+  // A listing that did not come from the host (offline, or a token the host refused) is asked again, at most every 3 s, when the page asks
+  // for the libraries (a new token or the host coming back shows the libraries without a reload).
+  let lastTry = Date.now();
+  const relist = async () => {
+    if (listing.fresh || destroyed || Date.now() - lastTry < 3000) return;
+    lastTry = Date.now();
+    const next = await libraryList(deps, mem, net.fetch);
+    if (destroyed) return;
+    if (next.fresh) {
+      listing = next;
+      writeLibraries(next.libs);
+    }
+  };
 
   const handlers = new Map<string, Handler>();
   const listeners = new Map<string, Set<(...a: unknown[]) => void>>();
@@ -84,10 +119,11 @@ export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
     },
   };
   const event = { sender, senderFrame: { url: "distill-web://app/" } } as unknown as IpcMainInvokeEvent;
+  // The AI module reads `token` synchronously as it builds a request, so the last token asked for is held here, in memory only (never stored),
+  // and cleared on close (review r1 should-fix 6). The Shared stores ask getToken at every request.
   let current = "";
   const netting = {
     url: deps.host,
-    // The AI module reads `token` as it builds a request; the store asks getToken itself. Held only for that call.
     get token() {
       return current;
     },
@@ -105,6 +141,7 @@ export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
     credentials: null,
     pcName: deps.pcName ?? "web",
     syncIntervalMs: deps.syncIntervalMs ?? 2000,
+    fetch: net.fetch,
   });
 
   const call = async (channel: string, ...args: unknown[]): Promise<unknown> => {
@@ -134,7 +171,10 @@ export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
 
   const bridge = {
     info: () => call("distill:info"),
-    libraries: () => call("distill:libraries"),
+    libraries: async () => {
+      await relist();
+      return call("distill:libraries");
+    },
     store: {
       list: (l: string, f: string) => call("distill:store:list", l, f),
       read: (l: string, p: string) => call("distill:store:read", l, p),
@@ -183,14 +223,16 @@ export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
       status: () => call("distill:ai:status"),
       run: (req: unknown) => call("distill:ai:run", req),
     },
-    onFlush: () => () => undefined,
   };
 
   return {
     bridge: bridge as unknown as DistillBridge,
+    members: Object.keys(bridge).sort(),
     close() {
       if (destroyed) return;
       destroyed = true;
+      net.close();
+      current = "";
       for (const fn of destroyFns) fn();
       subs.clear();
       syncSubs.clear();

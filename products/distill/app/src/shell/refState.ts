@@ -51,7 +51,7 @@ export interface DistillState {
   web: WebState;
 }
 
-export interface WebState { mode: "mount" | "frame" | "page"; token: boolean; host: string | null; pane: "libraries" | "notes" | "editor" | null; sheet: boolean }
+export interface WebState { mode: "mount" | "frame" | "page"; token: boolean; host: string | null; bridge?: string[]; pane: "libraries" | "notes" | "editor" | null; sheet: boolean }
 
 export interface InkState { open: boolean; tool: string; color: string; elements: number; selected: number; saved: boolean; path: string | null }
 
@@ -108,7 +108,7 @@ const copy = (s: DistillState): DistillState => ({
   integrations: { agent: s.integrations.agent, host: s.integrations.host, clips: s.integrations.clips },
   ai: { mode: s.ai.mode, busy: s.ai.busy, entries: s.ai.entries },
   ink: { ...s.ink },
-  web: { ...s.web },
+  web: { ...s.web, ...(s.web.bridge ? { bridge: [...s.web.bridge] } : {}) },
 });
 let inkSource: (() => InkState) | null = null;
 /** T12: read live (a stroke's count shows before React re-renders). */

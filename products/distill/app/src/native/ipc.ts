@@ -60,6 +60,8 @@ export interface IpcDeps {
   claude?: { url: string } | null;
   /** T10: the AI limit (A: 120 000 ms). */
   aiTimeoutMs?: number;
+  /** T13: the fetch the Shared stores and the AI module use (the web build's can be aborted at unmount); default the global fetch. */
+  fetch?: typeof fetch;
 }
 
 // T14 re-exports for electron/main.cjs (it loads this bundle only).
@@ -126,7 +128,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     const store =
       l.scope === "local"
         ? createLocalStore({ library: { id: l.id, root: l.root }, fs })
-        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => (netting?.getToken ? await netting.getToken() : (netting?.token ?? null)) }, pcName });
+        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => (netting?.getToken ? await netting.getToken() : (netting?.token ?? null)) }, pcName, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
     const synced = l.scope === "shared" && netting ? sync.wrap({ id: l.id, name: l.name, root: l.root }, store) : store;
     const entry = { root: l.root, scope: l.scope, store, synced };
     stores.set(id, entry);
@@ -382,7 +384,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   // T9: Jolt, Collide and Frag (test/T9-CONTRACT.md "The main process"), sender-checked like every other channel.
   registerIntegrations({ handle, libraries: () => libraries.list(), netting: deps.netting ?? null, agent: deps.agent ?? null, pcName });
   // T10: AI through Netting core or the device's own Claude connection (test/T10-CONTRACT.md "The main process"), sender-checked as above.
-  registerAi({ handle, fs, settingsDir: deps.settingsDir, netting: deps.netting ?? null, claude: deps.claude ?? null, credentials: deps.credentials ?? null, pcName, aiTimeoutMs: deps.aiTimeoutMs });
+  registerAi({ handle, fs, settingsDir: deps.settingsDir, netting: deps.netting ?? null, claude: deps.claude ?? null, credentials: deps.credentials ?? null, pcName, aiTimeoutMs: deps.aiTimeoutMs, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
 
   // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
   // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a

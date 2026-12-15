@@ -59,6 +59,8 @@ export interface WebSession {
   host: string | null;
   /** The way back to Hoard (`exit-to-hoard`), when the host page gave one or a parent frames Distill. */
   navigate?: () => void;
+  /** The in-page bridge's members (`state().web.bridge`, review r1). */
+  bridge?: string[];
 }
 
 export function App({ platform, kind, initialSettings = null, initialLibraries = null, web, initialPrefs }: AppProps) {
@@ -306,7 +308,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   setShellSource(() => ({ settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) }));
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()), integrations: ig.state(), ai: ai.state(), ink: ink.state(), layout, web: { mode: web?.mode ?? "page", token: !!web?.token, host: web?.host ?? null, pane: touch && layout === "phone" ? pane : null, sheet: touch && sheet } });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()), integrations: ig.state(), ai: ai.state(), ink: ink.state(), layout, web: { mode: web?.mode ?? "page", token: !!web?.token, host: web?.host ?? null, ...(web?.bridge ? { bridge: [...web.bridge] } : {}), pane: touch && layout === "phone" ? pane : null, sheet: touch && sheet } });
 
   const setTheme = (theme: Theme) => {
     // Review r1 must-fix 1: while the settings are read-only the theme changes for this session only (no Save, no mirror).

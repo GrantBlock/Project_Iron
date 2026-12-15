@@ -21,13 +21,21 @@ export interface WebPlatformDeps {
 
 export interface WebPlatform {
   platform: Platform;
-  /** Stops every timer, request and subscription and closes IndexedDB; nothing runs after it. */
+  /** The in-page bridge's members (`state().web.bridge`). */
+  members: string[];
+  /**
+   * Review r1 must-fix 1: puts every tab's text on the host now (the app registers its flush through `platform.onFlushRequest`); true when
+   * everything is saved. Called when the page is hidden, on pagehide, before the way back to Hoard and before an unmount.
+   */
+  flush(): Promise<boolean>;
+  /** Stops every timer, aborts every request in flight and closes IndexedDB; nothing runs after it. */
   close(): void;
 }
 
 export async function createWebPlatform(deps: WebPlatformDeps): Promise<WebPlatform> {
   const b = await createWebBridge({ host: deps.host, getToken: deps.getToken, libraries: deps.libraries, pcName: deps.pcName, version: pkg.version });
   const over = createBridgePlatform(() => b.bridge);
+  let flusher: (() => Promise<boolean>) | null = null;
   const platform: Platform = {
     ...over,
     info: async () => ({ kind: "web", version: pkg.version }),
@@ -36,8 +44,21 @@ export async function createWebPlatform(deps: WebPlatformDeps): Promise<WebPlatf
     settings: web.settings,
     libraryAdmin: web.libraryAdmin,
     integrations: web.integrations,
-    // The page flushes its own tabs when it is hidden (start.tsx); there is no close to hold.
-    onFlushRequest: () => () => undefined,
+    // Review r1 must-fix 1: the app's flush (every tab's text to the host), called by `flush()` below; the web entry and mountDistill call it
+    // when the page is hidden, on pagehide, before the way back to Hoard and before an unmount (there is no window close to hold on the web).
+    onFlushRequest: (fn) => {
+      flusher = fn;
+      return () => {
+        if (flusher === fn) flusher = null;
+      };
+    },
   };
-  return { platform, close: () => b.close() };
+  const flush = async () => {
+    try {
+      return flusher ? await flusher() : true;
+    } catch {
+      return false;
+    }
+  };
+  return { platform, members: b.members, flush, close: () => b.close() };
 }

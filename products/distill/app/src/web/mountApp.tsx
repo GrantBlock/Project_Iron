@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T13: the app half of mountDistill (loaded on demand by mount.ts): the configured web platform with the host page's session, drawn into the
-// element; the returned function removes the app, stops every timer and request and closes IndexedDB.
+// element. `flush` saves every tab (also when the page is hidden, and before the way back to Hoard); `stop` removes the app, stops every timer,
+// aborts the requests in flight and closes IndexedDB.
 import { start } from "../start";
 import type { MountOptions } from "./options";
+import { onPageHidden } from "./pageHidden";
 import { createWebPlatform } from "./platform";
 import type { Prefs } from "../shell/prefs";
 
-export async function mountApp(element: HTMLElement, o: MountOptions): Promise<() => void> {
+export async function mountApp(element: HTMLElement, o: MountOptions): Promise<{ flush(): Promise<boolean>; stop(): void }> {
   const getToken = o.host.getToken ? async () => String(await o.host.getToken!()) : async () => o.host.token!;
   const wp = await createWebPlatform({ host: o.host.url, getToken, libraries: o.libraries });
   const prefs: Prefs = { theme: o.theme, aura: (o.aura ?? "sage") as Prefs["aura"] };
-  const stop = start(wp.platform, "web", { element, prefs, web: { mode: "mount", token: true, host: o.host.url, navigate: o.onNavigate ? () => o.onNavigate!({ to: "home" }) : undefined } });
-  return () => {
-    stop();
-    wp.close();
+  const onNavigate = o.onNavigate;
+  // The way back to Hoard: every tab is saved first, then the host page is told (it may unmount at once).
+  const navigate = onNavigate ? () => void wp.flush().finally(() => onNavigate({ to: "home" })) : undefined;
+  const stopApp = start(wp.platform, "web", { element, prefs, web: { mode: "mount", token: true, host: o.host.url, navigate, bridge: wp.members } });
+  const offHidden = onPageHidden(() => void wp.flush());
+  return {
+    flush: wp.flush,
+    stop() {
+      offHidden();
+      stopApp();
+      wp.close();
+    },
   };
 }

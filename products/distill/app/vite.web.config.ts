@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig, type Plugin, type ResolvedConfig } from "vite";
 import base from "./vite.config";
+import { WEB_STATIC_CSP } from "./src/web/csp";
 
 // The web entry (T1): web.html -> src/web/main.tsx, built to dist-web/ by `pnpm build:web` (`--outDir X` builds elsewhere).
 // T13 (test/T13-CONTRACT.md): relative asset URLs (`base: "./"`) so the same files run at `/` and at Hoard's `/hoard/distill/`; an
@@ -17,6 +18,10 @@ function indexHtml(): Plugin {
     name: "distill-web-index-html",
     configResolved(c) {
       cfg = c;
+    },
+    // Review r1 should-fix 2: the static Content-Security-Policy of the page Distill owns (src/web/csp.ts); the entry adds the run-time one.
+    transformIndexHtml(html) {
+      return html.replace(/<head>/i, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${WEB_STATIC_CSP}" />`);
     },
     closeBundle() {
       const out = resolve(cfg.root, cfg.build.outDir);
