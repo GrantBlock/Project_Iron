@@ -25,3 +25,11 @@
 - `ss -ltnp` shows nothing on 0.0.0.0 or `::`.
 - `dpkg -r` leaves no files in `/usr/lib/netting/speech`. The venv in `/opt` is not owned by dpkg; postrm cleanup belongs to a later ticket.
 - NA1 against the real hardware.
+
+## Retest (Lydia, Run 2)
+Branch `nr1-rt` from `netting/NR1-deb-core-speech` (4934969d), clean worktree, `pnpm install --frozen-lockfile` ok.
+- `pnpm vitest run` x3: 104 files passed, 1 skipped; 1857 tests passed, 16 todo each time. No flake. About 55 s per run.
+- `pnpm -r run build`: green.
+- `.deb` built with `buildDeb` (version 0.0.1-rt, 505 KB). `dpkg-deb --info`: Depends has `nodejs (>= 22), python3 (>= 3.11), python3-venv`. `dpkg-deb --contents` lists `usr/lib/netting/core/{main.js,package.json,dist/main.js}` (bundle 2.6 MB) and every `usr/lib/netting/speech/netting_speech/**.py` plus `pyproject.toml`. Zero entries under `opt/` or `srv/`.
+- `0.0.0.0` grep of the extracted package: 4 hits, none a bind: the headscale STUN template (excluded by the contract) and 3 address checks or private-range strings inside the core bundle. None in units, scripts, postinst or core.env.
+- Result: **PASS**. Real `dpkg -i`, dependency order, `ss -ltnp`, reconfigure after an IP change and NA1 are host checks, listed in TESTER-NOTES "Run 2 NR1 host check".
