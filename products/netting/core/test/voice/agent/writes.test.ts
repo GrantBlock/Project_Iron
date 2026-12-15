@@ -88,8 +88,19 @@ describe.each(MODES)("V6 no write without a yes (%s)", (mode) => {
 const failing = () => { const store = new FakeStore(); return store; };
 
 describe.each(MODES)("V6 confirmed answers survive failures (%s)", (mode) => {
-  it("PendingWrite holds a confirmed answer while the store is down; the walk goes on", async () => {
+  it("one non-412 failure is retried once inside the same attempt and the write lands (no pending)", async () => {
     const store = failing(); store.failNext = 1;
+    const r = rig({ mode, store });
+    await walkFrom(r);
+    await r.say("2.4 m");
+    await r.say("yes");
+    expect(store.writes).toHaveLength(1);
+    expect(count(store.text, "**Q1**: 2.4 m")).toBe(1);
+    expect(r.tt.pending().filter((p: any) => !p.written)).toHaveLength(0);
+  });
+
+  it("PendingWrite holds a confirmed answer once both attempts fail (down); the walk goes on", async () => {
+    const store = failing(); store.failNext = 2;            // 2 attempts, both fail -> down
     const r = rig({ mode, store });
     await walkFrom(r);
     await r.say("2.4 m");
@@ -106,7 +117,7 @@ describe.each(MODES)("V6 confirmed answers survive failures (%s)", (mode) => {
   });
 
   it("the next turn retries it; it is written once and pending clears", async () => {
-    const store = failing(); store.failNext = 1;
+    const store = failing(); store.failNext = 2;            // both attempts of the first save fail
     const r = rig({ mode, store });
     await walkFrom(r);
     await r.say("2.4 m"); await r.say("yes");
@@ -120,11 +131,11 @@ describe.each(MODES)("V6 confirmed answers survive failures (%s)", (mode) => {
   });
 
   it("flush() retries on demand and is idempotent", async () => {
-    const store = failing(); store.failNext = 2;
+    const store = failing(); store.failNext = 4;            // two saves x 2 attempts each fail
     const r = rig({ mode, store });
     await walkFrom(r);
     await r.say("2.4 m"); await r.say("yes");
-    await r.tt.flush();                                                // second failure
+    await r.tt.flush();                                                // second failure (2 attempts)
     expect(r.tt.pending().filter((p: any) => !p.written)).toHaveLength(1);
     await r.tt.flush();
     await r.tt.flush(); await r.tt.flush();

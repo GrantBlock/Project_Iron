@@ -60,7 +60,7 @@ describe("V6 modes", () => {
   });
 
   it("switching while a write is pending keeps the PendingWrite and still retries it", async () => {
-    const store = new FakeStore(); store.failNext = 1;
+    const store = new FakeStore(); store.failNext = 2;   // both attempts fail -> pending
     const r = rig({ mode: "call", store });
     await walkFrom(r);
     await r.say("2.4 m"); await r.say("yes");
