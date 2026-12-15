@@ -12,7 +12,7 @@
 <body>
 <script>
 const cfg = __CONFIG__;
-window.__stub = { requests: [], navigations: [], answered: 0 };
+window.__stub = { requests: [], navigations: [], answered: 0, answering: cfg.answer, sendSession(token, host) { const w = document.querySelector("iframe") && document.querySelector("iframe").contentWindow; if (w) w.postMessage({ type: "hoard:session", version: 1, token, host }, "*"); } };
 // Hoard's own storage (Distill must keep to its own keys).
 localStorage.setItem("hoard.theme", "hoard-sentinel-theme");
 const idb = indexedDB.open("hoard", 1);
@@ -25,11 +25,11 @@ window.__hoardStorage = () => new Promise((ok) => {
 window.addEventListener("message", (e) => {
   const d = e.data;
   window.__stub.requests.push({ origin: e.origin, type: d && d.type });
-  if (d && d.type === "distill:token-request" && d.version === 1 && cfg.answer && e.source) {
+  if (d && d.type === "distill:token-request" && d.version === 1 && window.__stub.answering && e.source) {
     window.__stub.answered++;
     e.source.postMessage({ type: "hoard:session", version: 1, token: cfg.token, host: cfg.nettingUrl }, "*");
   }
-  if (d && d.type === "distill:navigate") window.__stub.navigations.push(d);
+  if (d && d.type === "distill:navigate") { window.__stub.navigations.push(d); if (cfg.removeOnNavigate) { const fr = document.querySelector("iframe"); if (fr) fr.remove(); } }
 });
 const f = document.createElement("iframe");
 f.title = "Distill";

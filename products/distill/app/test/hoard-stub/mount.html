@@ -12,12 +12,13 @@
 <div id="root"></div>
 <script type="module">
 const cfg = __CONFIG__;
+window.__cfg = cfg;
 localStorage.setItem("hoard.theme", "hoard-sentinel-theme");
 window.__navs = [];
 window.__mountError = null;
 try {
   const { mountDistill } = await import(cfg.distillBase + "mount.js");
-  const options = cfg.bad ? JSON.parse(cfg.bad) : { host: { url: cfg.nettingUrl, token: cfg.token }, theme: cfg.theme, onNavigate: (to) => window.__navs.push(to) };
+  const options = cfg.bad ? JSON.parse(cfg.bad) : { host: { url: cfg.nettingUrl, token: cfg.token }, theme: cfg.theme, onNavigate: (to) => { window.__navs.push(to); if (cfg.unmountOnNavigate) window.__api.unmount(); } };
   window.__api = mountDistill(document.getElementById("root"), options);
 } catch (e) {
   window.__mountError = String(e && e.message ? e.message : e);

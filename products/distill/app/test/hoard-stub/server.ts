@@ -32,7 +32,7 @@ export async function startHoardStub(o: StubOptions): Promise<HoardStub> {
   const log: StubRequest[] = [];
   const dist = normalize(o.distDir);
   const page = (name: string, q: URLSearchParams) =>
-    readFileSync(join(here, name), "utf8").replace("__CONFIG__", JSON.stringify({ nettingUrl: o.netting.url, token: o.netting.token, answer: q.get("answer") !== "0", theme: q.get("theme") ?? "light", distillBase: q.get("distill") ?? "/hoard/distill/", bad: q.get("bad") ?? null }));
+    readFileSync(join(here, name), "utf8").replace("__CONFIG__", JSON.stringify({ nettingUrl: o.netting.url, token: q.get("token") ?? o.netting.token, answer: q.get("answer") !== "0", unmountOnNavigate: q.get("unmountOnNavigate") === "1", removeOnNavigate: q.get("removeOnNavigate") === "1", theme: q.get("theme") ?? "light", distillBase: q.get("distill") ?? "/hoard/distill/", bad: q.get("bad") ?? null }));
   const server: Server = createServer((req: IncomingMessage, res) => {
     const u = new URL(req.url ?? "/", "http://stub.invalid");
     const entry: StubRequest = { n: log.length + 1, method: req.method ?? "GET", url: u.pathname + u.search, status: 0, auth: !!req.headers.authorization, cookie: !!req.headers.cookie };
