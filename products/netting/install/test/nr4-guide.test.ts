@@ -234,15 +234,10 @@ describe("NR4 hygiene: placeholders only", () => {
   it("any lower-case [bracket] name is an approved placeholder", () => {
     for (const m of guide().matchAll(/\[([a-z][a-z0-9-]*)\](?!\()/g)) expect(ALLOWED_PLACEHOLDERS.has(m[1]!), `[${m[1]}]`).toBe(true);
   });
-  it("IPv4 addresses are only 127.0.0.1, 100.64.0.0/10 or RFC 5737 documentation ranges", () => {
+  it("IPv4 addresses are only 127.0.0.1 or 100.64.0.0/10 (no RFC 5737 literals; use [lan-ip], [public-ip], [lan-subnet])", () => {
     for (const m of guide().matchAll(/(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.]*\d)/g)) {
-      const [a, b, c] = m[1]!.split(".").map(Number) as [number, number, number];
-      const ok =
-        m[1] === "127.0.0.1" ||
-        (a === 100 && b >= 64 && b <= 127) ||
-        (a === 192 && b === 0 && c === 2) ||
-        (a === 198 && b === 51 && c === 100) ||
-        (a === 203 && b === 0 && c === 113);
+      const [a, b] = m[1]!.split(".").map(Number) as [number, number];
+      const ok = m[1] === "127.0.0.1" || (a === 100 && b >= 64 && b <= 127);
       expect(ok, `real-looking address ${m[1]}`).toBe(true);
     }
     expect(guide()).not.toMatch(/\b(?:[0-9a-f]{1,4}:){3,}[0-9a-f]{1,4}\b/i);
