@@ -224,7 +224,7 @@ describe("NR4 key rotation (fixes GUIDE step 6)", () => {
 describe("NR4 hygiene: placeholders only", () => {
   const ALLOWED_PLACEHOLDERS = new Set(["headscale-url", "tailnet-domain", "lan-ip", "public-ip", "lan-subnet", "netting-host", "pc-1"]);
   const REQUIRED_PLACEHOLDERS = ["[headscale-url]", "[tailnet-domain]", "[lan-ip]", "[public-ip]"];
-  const VENDOR_HOSTS = ["letsencrypt.org", "cloudflare.com", "ubuntu.com", "canonical.com", "nvidia.com", "tailscale.com", "headscale.net", "github.com", "example.com", "example.org", "example.net", "dell.com", "hp.com", "lenovo.com", "boxx.com", "opnsense.org", "google.com", "samba.org", "debian.org", "ddclient.net"];
+  const VENDOR_HOSTS = ["letsencrypt.org", "deb.nodesource.com", "cloudflare.com", "ubuntu.com", "canonical.com", "nvidia.com", "tailscale.com", "headscale.net", "github.com", "example.com", "example.org", "example.net", "dell.com", "hp.com", "lenovo.com", "boxx.com", "opnsense.org", "google.com", "samba.org", "debian.org", "ddclient.net"];
   const noPlaceholders = (t: string) => t.replace(/\[[a-z][a-z0-9-]*\]/g, "");
 
   it("uses every required placeholder", () => {

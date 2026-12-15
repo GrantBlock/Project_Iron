@@ -35,7 +35,8 @@ describe("NT14 no real hosts or addresses in the public repo", () => {
       for (const m of readFileSync(f, "utf8").matchAll(re)) {
         if (/^(?:[a-z0-9-]+\.)*example\.(com|org|net)$/i.test(m[0])) continue;
         // NR4 (Planner-approved, ISSUES 57): the CAA record in the install guide names letsencrypt.org.
-        if (m[0].toLowerCase() === "letsencrypt.org" && /install\/GUIDE\.md$/.test(f)) continue;
+        // NR4 r2 (Planner-approved, ISSUES 61): GUIDE.md only, also the NodeSource setup host and the public repo clone host.
+        if (["letsencrypt.org", "deb.nodesource.com", "github.com"].includes(m[0].toLowerCase()) && /install\/GUIDE\.md$/.test(f)) continue;
         expect.fail(`${rel(f)} has ${m[0]}`);
       }
     }
