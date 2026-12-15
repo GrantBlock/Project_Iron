@@ -113,9 +113,16 @@ describe("NR1 units: core and speech ExecStart", () => {
     const exec = unit("netting-core").Service!.ExecStart!.join(" ");
     expect(exec).toMatch(/--data-dir[ =]\/srv\/netting(\s|$)/);
     const binds = [...exec.matchAll(/--bind[ =](\S+)/g)].map((m) => m[1]!);
-    expect(binds.length).toBe(2);
-    expect(binds.some((b) => /^127\.0\.0\.1:\d+$/.test(b))).toBe(true);
-    expect(binds.some((b) => /^\$\{NETTING_TAILNET_IP\}:\d+$/.test(b))).toBe(true);
+    expect(binds.length).toBe(3);
+    expect(binds).toContain("127.0.0.1:443");
+    expect(binds).toContain("${NETTING_TAILNET_IP}:443");
+    const plain = binds.filter((b) => b !== "127.0.0.1:443" && b !== "${NETTING_TAILNET_IP}:443");
+    expect(plain.length).toBe(1);
+    expect(plain[0]).toMatch(/^127\.0\.0\.1:\d+$/);
+    const speechEnv = (unit("netting-speech").Service!.Environment ?? []).join("\n");
+    const coreUrl = speechEnv.match(/NETTING_CORE_URL=\S*?:(\d+)\/?["']?(\s|$)/);
+    expect(coreUrl).not.toBeNull();
+    expect(plain[0]).toBe(`127.0.0.1:${coreUrl![1]}`);
     expect(exec).not.toMatch(/0\.0\.0\.0|\[::\]|--bind[ =]::|--bind[ =]\*/);
   });
   it("core reads NETTING_TAILNET_IP from /etc/netting/core.env", () => {
