@@ -15,5 +15,5 @@ Hrongar (Coder, Team A), 2026-12-15. Branch `netting/NR4-install-guide`.
 - Installer, Home app, Cloudflare and ddclient menu/field names are (A), to check on the day.
 
 ## Results
-- `pnpm vitest run`: 105 files passed, 1 skipped; 1891 passed, 16 todo (nr4-guide 32/32 incl. the 27 new, hygiene green).
+- `pnpm vitest run`: 105 files passed, 1 skipped; 1891 passed, 16 todo (nr4-guide 34/34, hygiene 8/8).
 - `pnpm -r run build`: green.
