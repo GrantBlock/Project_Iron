@@ -4,7 +4,7 @@ Architecture: amd64
 Maintainer: Block Concepts LLC <maintainer@example.com>
 Section: net
 Priority: optional
-Depends: systemd, fail2ban, radicale, adduser, nodejs (>= 22), python3 (>= 3.11), python3-venv
+Depends: systemd, fail2ban, radicale, adduser, nodejs (>= 22.13), python3 (>= 3.11), python3-venv
 Recommends: headscale
 Homepage: https://example.com/netting
 Description: Netting host: core, speech and CalDAV services

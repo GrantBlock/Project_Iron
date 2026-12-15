@@ -15,6 +15,28 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+# NR5 hardening. Radicale is plain CPython (no JIT), so MemoryDenyWriteExecute is on (A, host check).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+PrivateDevices=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Deny-list on top of the allow-list; @resources stays allowed (CUDA and libuv set affinity and limits).
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 Restart=on-failure
 RestartSec=5
 
