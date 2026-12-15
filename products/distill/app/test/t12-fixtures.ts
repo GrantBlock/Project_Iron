@@ -10,6 +10,10 @@ const read = (n: string) => readFileSync(new URL(`./fixtures/ink/${n}`, import.m
 export const PLAIN_FILE = read("plain.excalidraw.md");
 export const COMPRESSED_FILE = read("compressed.excalidraw.md");
 export const OBSIDIAN_FILE = read("obsidian.excalidraw.md");
+/** A pre-generated compressed drawing that expands to 64 MiB + 1 characters (24 KB of base64): over every cap the contract allows, with no compression at test time. */
+export const BOMB_FILE = read("bomb.excalidraw.md");
+/** A legitimate compressed drawing of 3.57 MiB of JSON (330,000 points in one stroke, a rectangle): the plugin's own default compression, must open (review r2). */
+export const BIG_FILE = read("big.excalidraw.md");
 export const FIXTURE_IDS = ["fixtureStroke1", "fixtureRect01", "fixtureText01"];
 
 /** The note that already has an ink embed (Obsidian's own file name, plain block). */

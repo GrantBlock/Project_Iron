@@ -8,7 +8,8 @@ import { INK_MAX_ELEMENTS, INK_MAX_FILES, INK_MAX_FILE_BYTES, INK_MAX_JSON_CHARS
 // T12 acceptance (Lydia, before the code): the pure helpers of `src/ink/format.ts` (test/T12-CONTRACT.md "Names used by Vitest"): the Obsidian Excalidraw plugin's
 // `.excalidraw.md` layout, read (plain and compressed) and written, and the names and paths of an ink file. Red until the module exists. No Excalidraw code runs here.
 const fixture = (n: string) => readFileSync(new URL(`./fixtures/ink/${n}`, import.meta.url), "utf8");
-import { bigScene, drawingFile } from "./t12-fixtures";
+import { decompressBase64Bounded } from "../src/ink/lzBounded";
+import { BIG_FILE, BOMB_FILE, OBSIDIAN_FILE, bigScene, drawingFile } from "./t12-fixtures";
 const FIXTURE_IDS = ["fixtureStroke1", "fixtureRect01", "fixtureText01"];
 
 const scene = (over: Partial<InkScene> = {}): InkScene => ({
@@ -186,6 +187,7 @@ describe("size bounds (review r1 must-fix 1)", () => {
     for (const c of [INK_MAX_FILE_BYTES, INK_MAX_JSON_CHARS, INK_MAX_ELEMENTS, INK_MAX_FILES]) expect(Number.isInteger(c) && c > 0).toBe(true);
     expect(INK_MAX_FILE_BYTES).toBeGreaterThanOrEqual(8 * 1024 * 1024);
     expect(INK_MAX_FILE_BYTES).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(INK_MAX_JSON_CHARS, "room for the plugin's own dense pages (review r2)").toBeGreaterThanOrEqual(4 * 1024 * 1024);
     expect(INK_MAX_JSON_CHARS).toBeLessThanOrEqual(64 * 1024 * 1024);
     expect(INK_MAX_ELEMENTS).toBeLessThanOrEqual(100_000);
     expect(INK_MAX_FILES).toBeLessThanOrEqual(10_000);
@@ -194,13 +196,45 @@ describe("size bounds (review r1 must-fix 1)", () => {
     fail("a".repeat(INK_MAX_FILE_BYTES + 1), /too large|size/i);
     fail(PLAIN_FILE_PADDED(INK_MAX_FILE_BYTES + 1), /too large|size/i);
   });
-  it("a compressed block that decompresses past the output cap is refused as too large, quickly, without producing the output (an lz-string bomb: cap + 1 characters in a few dozen KB)", () => {
-    const bomb = LZ.compressToBase64("a".repeat(INK_MAX_JSON_CHARS + 1));
-    expect(bomb.length, "the bomb itself is small").toBeLessThan(INK_MAX_FILE_BYTES / 4);
-    const head = readFileSync(new URL("./fixtures/ink/compressed.excalidraw.md", import.meta.url), "utf8").replace(/```compressed-json\n[^\n]+\n```/, `\`\`\`compressed-json\n${bomb}\n\`\`\``);
-    const ms = fail(head, /too large|size|limit/i);
+  it("the bounded decompressor itself, with a small cap: over the cap it stops and says too large, at the cap it returns the text (review r2: the cap no longer sets how slow the test is)", () => {
+    const CAP = 100_000;
+    const over = decompressBase64Bounded(LZ.compressToBase64("a".repeat(CAP + 1)), CAP);
+    expect(over).toEqual({ ok: false, tooLarge: true });
+    const at = decompressBase64Bounded(LZ.compressToBase64("a".repeat(CAP)), CAP);
+    expect(at.ok).toBe(true);
+    if (at.ok) expect(at.text).toBe("a".repeat(CAP));
+    const mixed = Array.from({ length: 5000 }, (_, i) => `{"k${i}":[${i},${i * 3}],"s":"x\u2028é€"}`).join(",");
+    const m = decompressBase64Bounded(LZ.compressToBase64(mixed), mixed.length);
+    expect(m.ok && m.text === mixed).toBe(true);
+    expect(decompressBase64Bounded(LZ.compressToBase64(mixed), mixed.length - 1)).toEqual({ ok: false, tooLarge: true });
+  });
+  it("the bounded decompressor on broken data says so, and is not 'too large'", () => {
+    for (const bad of ["!!!!", "", "A", "////////"]) {
+      const r = decompressBase64Bounded(bad, 100_000);
+      expect(r.ok, bad).toBe(false);
+      if (!r.ok) expect(r.tooLarge, bad).toBe(false);
+    }
+  });
+  it("the pre-generated bomb (24 KB that expands past 64 MiB) stops at a small cap quickly, without building the output", () => {
+    const block = /```compressed-json\n([^\n]+)\n```/.exec(BOMB_FILE)![1]!;
+    expect(block.length, "the bomb is small").toBeLessThan(100_000);
+    const t0 = Date.now();
+    expect(decompressBase64Bounded(block, 100_000)).toEqual({ ok: false, tooLarge: true });
+    expect(Date.now() - t0, "ms").toBeLessThan(1000);
+  });
+  it("parseInk refuses the pre-generated bomb as too large, quickly, whatever the cap is (it is over every cap the contract allows)", () => {
+    const ms = fail(BOMB_FILE, /too large|size|limit/i);
     expect(ms, "refused in under 5 s").toBeLessThan(5000);
   });
+  it("a legitimate compressed drawing of 3.57 MiB of JSON opens: the cap leaves room for real pages (review r2)", () => {
+    const r = parseInk(BIG_FILE);
+    expect(r.ok, r.ok ? "" : r.reason).toBe(true);
+    if (!r.ok) return;
+    expect(r.compressed).toBe(true);
+    expect(r.scene.elements.map((e) => e.id)).toEqual(["bigStroke001", "bigRect00001"]);
+    expect((r.scene.elements[0]!.points as unknown[]).length).toBe(330_000);
+    expect(JSON.stringify(r.scene).length).toBeGreaterThan(3 * 1024 * 1024);
+  }, 30_000);
   it("one element over the element cap is refused, naming the elements; one under is not refused for that", () => {
     fail(drawingFile(bigScene(INK_MAX_ELEMENTS + 1)), /too many|elements/i);
     const ok = parseInk(drawingFile(bigScene(INK_MAX_ELEMENTS)));
@@ -286,3 +320,53 @@ function parseOk(text: string): InkScene {
   if (!r.ok) throw new Error(r.reason);
   return r.scene;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r2 must-fix 2: a file whose layout is unusual is never silently cut down to the template. Either outcome passes (the Coder chooses, A): the managed part that is
+// missing is inserted and everything else kept byte for byte, or the file is refused with a clear reason (parseInk says ok: false, or serializeInk throws an Error with a
+// message). What must not happen: a result that has lost the extra front matter, Embedded Files or the trailing text.
+// ---------------------------------------------------------------------------------------------------------------------
+describe("an unusual layout is kept or refused, never silently cut down (review r2 must-fix 2)", () => {
+  const TEXT_SECTION = /## Text Elements\n[\s\S]*?(?=\n## Element Links)\n?/;
+  const drawing = /```json\n[\s\S]*?\n```/;
+  const layouts: [string, string][] = [
+    ["no Text Elements heading at all", OBSIDIAN_FILE.replace(TEXT_SECTION, "")],
+    ["Text Elements after the Drawing block", OBSIDIAN_FILE.replace(TEXT_SECTION, "") + "\n## Text Elements\nadd 2 in lead-in here ^fixtureText01\n"],
+    ["Text Elements twice", OBSIDIAN_FILE.replace("## Element Links", "## Text Elements\nstale copy ^fixtureText01\n\n## Element Links")],
+    ["the Drawing block twice (the last one counts)", OBSIDIAN_FILE.replace("%%\n## Drawing\n", "%%\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"version\":2,\"source\":\"old\",\"elements\":[],\"appState\":{},\"files\":{}}\n```\n%%\n\n%%\n## Drawing\n")],
+  ];
+  const PIECES = [
+    "excalidraw-open-md: true\n",
+    'excalidraw-link-prefix: "link: "\n',
+    "tags: [excalidraw, mine]\n",
+    "My own paragraph before the data, with **bold** and a [[link]].\n",
+    "## Embedded Files\nabc123def456: [[pic.png]]\n",
+    "\nA closing note that Obsidian keeps below the drawing.\n",
+  ];
+  for (const [name, text] of layouts) {
+    it(`${name}: the layout is what the test says it is`, () => {
+      expect(drawing.test(text)).toBe(true);
+      for (const piece of PIECES) expect(text, piece).toContain(piece);
+    });
+    it(`${name}: an edit and a save keeps open-md, the other keys, Embedded Files and the trailing text, or is refused with a reason`, () => {
+      const r = parseInk(text);
+      if (!r.ok) {
+        expect(r.reason.length, "a refusal says why").toBeGreaterThan(8);
+        return;
+      }
+      const edited: InkScene = { ...r.scene, elements: [...r.scene.elements, { id: "newStroke1", type: "freedraw", x: 5, y: 5, width: 9, height: 3, isDeleted: false, points: [[0, 0], [9, 3]] }] };
+      let out: string;
+      try {
+        out = serializeInk(edited, { compress: r.compressed, base: text });
+      } catch (e) {
+        expect(e).toBeInstanceOf(Error);
+        expect((e as Error).message.length, "a refusal says why").toBeGreaterThan(8);
+        return;
+      }
+      for (const piece of PIECES) expect(out, piece).toContain(piece);
+      const back = parseInk(out);
+      expect(back.ok, back.ok ? "" : back.reason).toBe(true);
+      if (back.ok) expect(back.scene.elements.map((e) => e.id)).toEqual([...r.scene.elements.map((e) => e.id), "newStroke1"]);
+    });
+  }
+});

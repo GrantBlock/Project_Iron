@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
-import LZ from "lz-string";
 import { fake4, installFakeBridge4 } from "../test/t4-fake-bridge";
 import { bodyOf } from "../test/t5-fixtures";
 import { installT12, t12 } from "../test/t12-fake-bridge";
-import { BOMB_NAME, BOMB_NOTE, CACHED_NAME, CACHED_NOTE, HOSTILE_NOTE_TEXT, inkCaps, MANY_NAME, MANY_NOTE, OBSIDIAN_FILE, OBSIDIAN_NAME, OBSIDIAN_NOTE, bigScene, drawingFile, BROKEN_FILE, BROKEN_NOTE, COMPRESSED_FILE, COMPRESSED_NAME, COMPRESSED_NOTE, DRAW_NOTE, FIXTURE_IDS, LOCAL, MISSING_NOTE, PLAIN_FILE, SKETCH_NAME, SKETCH_NOTE, assetsOf, sceneOf, t12Seed } from "../test/t12-fixtures";
+import { BOMB_FILE, BOMB_NAME, BOMB_NOTE, CACHED_NAME, CACHED_NOTE, HOSTILE_NOTE_TEXT, inkCaps, MANY_NAME, MANY_NOTE, OBSIDIAN_FILE, OBSIDIAN_NAME, OBSIDIAN_NOTE, bigScene, drawingFile, BROKEN_FILE, BROKEN_NOTE, COMPRESSED_FILE, COMPRESSED_NAME, COMPRESSED_NOTE, DRAW_NOTE, FIXTURE_IDS, LOCAL, MISSING_NOTE, PLAIN_FILE, SKETCH_NAME, SKETCH_NOTE, assetsOf, sceneOf, t12Seed } from "../test/t12-fixtures";
 import { editor, noteRow, openNote, state as baseState } from "../test/t6-ui";
 
 // T12 acceptance (Lydia, before the code): handwriting in the browser build (`pnpm e2e`), on the T4 fake bridge plus `window.distill.ink`. The pen inserts
@@ -439,10 +438,10 @@ test("[T12] no request leaves the app for Excalidraw: no fonts, scripts or libra
 // ---------------------------------------------------------------------------------------------------------------------
 test.describe("hostile drawings (review r1 must-fix 1)", () => {
   test("a compressed bomb and a drawing with too many elements are shown as ink-error with a reason, nothing opens, the file is untouched, and the page stays responsive", async ({ page }) => {
-    const { INK_MAX_ELEMENTS, INK_MAX_JSON_CHARS } = inkCaps(); // the caps of src/ink/format.ts (review r1 must-fix 1)
+    const { INK_MAX_ELEMENTS } = inkCaps(); // the cap of src/ink/format.ts (review r1 must-fix 1); the bomb is a pre-generated fixture (review r2)
     const seed = t12Seed();
     const files = seed.libraries.find((l) => l.id === LOCAL.id)!.files;
-    const bombFile = PLAIN_WITH(LZ.compressToBase64("a".repeat(INK_MAX_JSON_CHARS + 1)));
+    const bombFile = BOMB_FILE;
     const manyFile = drawingFile(bigScene(INK_MAX_ELEMENTS + 1));
     files[BOMB_NOTE] = HOSTILE_NOTE_TEXT(BOMB_NAME);
     files[`${assetsOf(BOMB_NOTE)}/${BOMB_NAME}`] = bombFile;
@@ -471,7 +470,6 @@ test.describe("hostile drawings (review r1 must-fix 1)", () => {
     }
   });
 });
-const PLAIN_WITH = (compressedBase64: string) => COMPRESSED_FILE.replace(/```compressed-json\n[^\n]+\n```/, `\`\`\`compressed-json\n${compressedBase64}\n\`\`\``);
 
 test.describe("the Obsidian file around the drawing (review r1 must-fix 2)", () => {
   test("a drawing made by the plugin keeps its open-md key, tag, link prefix, paragraph, Element Links, Embedded Files and closing note when Distill saves a new stroke", async ({ page }) => {
