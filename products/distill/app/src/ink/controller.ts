@@ -405,7 +405,8 @@ async function renderSvg(scene: InkScene): Promise<string> {
 export function loadExcalidraw() {
   if (typeof window !== "undefined") {
     const w = window as unknown as { EXCALIDRAW_ASSET_PATH?: string };
-    w.EXCALIDRAW_ASSET_PATH = new URL("excalidraw-assets/", document.baseURI).href;
+    // T13: mountDistill says where the build is (its mount.js); else the page is the build's own.
+    w.EXCALIDRAW_ASSET_PATH = new URL("excalidraw-assets/", (window as unknown as { __distillAssetBase?: string }).__distillAssetBase ?? document.baseURI).href;
   }
   return import("@excalidraw/excalidraw");
 }

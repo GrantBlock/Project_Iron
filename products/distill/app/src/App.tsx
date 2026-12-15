@@ -31,6 +31,10 @@ import { FragDialog } from "./integrations/FragDialog";
 import { AiController } from "./ai/controller";
 import { InkController } from "./ink/controller";
 import { InkDialog } from "./ink/InkDialog";
+import { layoutFor, type LayoutClass } from "./web/layout";
+import { PhoneView, type Pane } from "./web/PhoneView";
+import { AiSheet } from "./web/AiSheet";
+import "./web/web.css";
 import { CollectDialog } from "./ai/CollectDialog";
 
 /** How often the libraries (and so a Shared host's status) are asked again (A: an offline host shows within 10 s). */
@@ -43,10 +47,31 @@ export interface AppProps {
   initialSettings?: InitialSettings;
   /** T14: the libraries read at start (null = not known yet); the 4 s poll keeps them current as before. */
   initialLibraries?: LibraryView[] | null;
+  /** T13: the web build's session (absent in the desktop build): how it came, whether there is a token, and the way back to Hoard. */
+  web?: WebSession;
+  /** T13: the look the host page asked for (mountDistill's `theme`). */
+  initialPrefs?: Prefs;
 }
 
-export function App({ platform, kind, initialSettings = null, initialLibraries = null }: AppProps) {
-  const [prefs, setPrefs] = useState<Prefs>(() => (initialSettings && initialSettings !== "failed" ? { theme: initialSettings.settings.theme.mode, aura: initialSettings.settings.theme.aura } : loadPrefs()));
+export interface WebSession {
+  mode: "mount" | "frame" | "page";
+  token: boolean;
+  host: string | null;
+  /** The way back to Hoard (`exit-to-hoard`), when the host page gave one or a parent frames Distill. */
+  navigate?: () => void;
+}
+
+export function App({ platform, kind, initialSettings = null, initialLibraries = null, web, initialPrefs }: AppProps) {
+  const [prefs, setPrefs] = useState<Prefs>(() => initialPrefs ?? (initialSettings && initialSettings !== "failed" ? { theme: initialSettings.settings.theme.mode, aura: initialSettings.settings.theme.aura } : loadPrefs()));
+  // T13: the web build with a session runs everything the desktop runs (its platform is the configured web one).
+  const full = kind === "desktop" || !!web?.token;
+  const [width, setWidth] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
+  const layout: LayoutClass = kind === "web" ? layoutFor(width) : "desktop";
+  const touch = !!web?.token && layout !== "desktop";
+  const [pane, setPane] = useState<Pane>("libraries");
+  const [phoneLib, setPhoneLib] = useState<string | null>(null);
+  const [phoneFolder, setPhoneFolder] = useState("");
+  const [sheet, setSheet] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearanceStatus, setAppearanceStatus] = useState<string | null>(null);
   const [left, setLeft] = useState<ColumnState>("expanded");
@@ -54,11 +79,11 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   const [appearance, setAppearance] = useState(false);
   const [version, setVersion] = useState("");
   const ws = useMemo(() => {
-    const w = new Workspace(platform, kind === "desktop");
-    if (initialLibraries && kind === "desktop") w.libraries = initialLibraries;
+    const w = new Workspace(platform, full);
+    if (initialLibraries && full) w.libraries = initialLibraries;
     return w;
     // initialLibraries is only the first value; later lists come from refreshLibraries.
-  }, [platform, kind]);
+  }, [platform, full]);
   // T14: the settings (per device); the workspace takes the editor settings and the default scope from the saved ones.
   const st = useMemo(() => {
     const c = new SettingsController(platform, initialSettings, loadPrefs());
@@ -99,6 +124,19 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   const active = ws.active;
 
   useEffect(() => {
+    // T13: the layout follows the window's width.
+    if (kind !== "web") return;
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [kind]);
+  const activeId = active?.id ?? null;
+  useEffect(() => {
+    // T13: on a phone a note that opens (from the list, from search) shows the editor pane.
+    if (activeId && touch) setPane("editor");
+  }, [activeId, touch]);
+
+  useEffect(() => {
     platform.info().then(
       (i) => setVersion(i.version),
       () => setVersion(""),
@@ -113,8 +151,8 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
     const offIndex = setIndexSource(() => ws.index.counts());
     const offSearch = setSearchSource(() => search.state());
     // T7: the search index (cache, then the files); the web build has no libraries (T13).
-    if (kind === "desktop") search.start();
-    const poll = kind === "desktop" ? setInterval(() => void ws.refreshLibraries(), LIBRARY_POLL_MS) : undefined;
+    if (full) search.start();
+    const poll = full ? setInterval(() => void ws.refreshLibraries(), LIBRARY_POLL_MS) : undefined;
     return () => {
       offTabs();
       offSidebar();
@@ -122,11 +160,11 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
       offSearch();
       if (poll) clearInterval(poll);
     };
-  }, [ws, sb, kind, search]);
+  }, [ws, sb, full, search]);
 
   useEffect(() => {
     // T8: the sync snapshot and the conflict window (the in-app one stands in for Jolt's, ISSUES 8).
-    if (kind !== "desktop") return;
+    if (!full) return;
     ws.conflictCheck = (l, p) => sc.hasConflict(l, p);
     const offWindow = setInAppConflictWindow(sc.openWindow);
     void sc.start();
@@ -135,7 +173,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
       sc.stop();
       ws.conflictCheck = null;
     };
-  }, [kind, ws, sc]);
+  }, [full, ws, sc]);
 
   useEffect(() => {
     ig.host = { createTarget: () => sb.createTarget(), sidebarNotice: (t) => sb.showNotice(t), showRight: () => setRight("expanded") };
@@ -164,23 +202,23 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   useEffect(() => {
     ai.host = { showRight: () => setRight("expanded") };
     const off = setAiSource(() => ai.state());
-    if (kind === "desktop") ai.start();
+    if (full) ai.start();
     return () => {
       ai.stop();
       off();
       ai.host = null;
     };
-  }, [ai, kind]);
+  }, [ai, full]);
 
   useEffect(() => {
     // Closing the window or quitting waits until every tab's text is on disk (review r1 must-fix 1).
-    if (kind !== "desktop") return;
+    if (!full) return;
     try {
       return platform.onFlushRequest(() => ws.flushAll());
     } catch {
       return undefined;
     }
-  }, [platform, kind, ws]);
+  }, [platform, full, ws]);
 
   useEffect(() => {
     // The editor's keys work wherever the focus is (T5): Ctrl+N, Ctrl+E, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+Shift+T.
@@ -268,7 +306,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
   setShellSource(() => ({ settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()) }));
 
   // Reported during render so the hook is never behind what is on screen.
-  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()), integrations: ig.state(), ai: ai.state(), ink: ink.state() });
+  report({ version: 1, platform: kind, theme: prefs.theme, aura: prefs.aura, accent: ACCENT, columns: { left, right }, ...ws.info(), libraries: libraries.map(({ id, name, scope, isObsidianVault, reachable, status }) => (scope === "shared" && status !== "no-host" && status !== "local" ? { id, name, scope, isObsidianVault, reachable, status } : { id, name, scope, isObsidianVault, reachable })), syncState, sidebar: sb.info(), index: ws.index.counts(), sync, search: search.state(), settings: st.state(), settingsNotice: st.notice, statusBar: statusBarText(statusInput()), integrations: ig.state(), ai: ai.state(), ink: ink.state(), layout, web: { mode: web?.mode ?? "page", token: !!web?.token, host: web?.host ?? null, pane: touch && layout === "phone" ? pane : null, sheet: touch && sheet } });
 
   const setTheme = (theme: Theme) => {
     // Review r1 must-fix 1: while the settings are read-only the theme changes for this session only (no Save, no mirror).
@@ -290,10 +328,41 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
       (e: unknown) => setAppearanceStatus(`The theme was not saved: ${e instanceof Error ? e.message : String(e)}`),
     );
   };
+  const pillNode = (
+    firstConflict ? (
+                  <button type="button" className={`pill ${pillState}`} data-testid="sync-pill" data-state={pillState} title="Open the first conflict" onClick={() => sc.reopen(firstConflict.library, firstConflict.path)}>
+                    <span className="pill-dot" data-testid="sync-pill-dot" aria-hidden="true" />
+                    {pill}
+                  </button>
+                ) : (
+                  <span className={`pill ${pillState}`} data-testid="sync-pill" data-state={pillState}>
+                    <span className="pill-dot" data-testid="sync-pill-dot" aria-hidden="true" />
+                    {pill}
+                  </span>
+                )
+  );
   const toggle = (c: ColumnState): ColumnState => (c === "expanded" ? "collapsed" : "expanded");
 
   return (
-    <div className="app">
+    <div className={`app layout-${layout}${touch ? " touch" : ""}`} data-testid="app-root" data-layout={layout}>
+      {touch && layout === "phone" ? (
+        <PhoneView
+          platform={platform}
+          ws={ws}
+          sb={sb}
+          pane={pane}
+          setPane={setPane}
+          library={phoneLib}
+          setLibrary={setPhoneLib}
+          folder={phoneFolder}
+          setFolder={setPhoneFolder}
+          pill={pillNode}
+          onSearch={() => sb.quickOpen()}
+          onSheet={active ? () => setSheet(true) : undefined}
+          exit={web?.navigate}
+          editor={active ? <EditorArea ws={ws} tab={active} ig={ig} ai={ai} ink={ink} /> : null}
+        />
+      ) : (
       <div className="cols">
         <aside className={`col left ${left}`} data-col="left" data-testid="col-left">
           <div className="side-top" data-testid="app-header">
@@ -302,11 +371,25 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
               <span>Distill</span>
             </span>
             <span className="grow" />
+            {touch && web?.navigate && (
+              <button type="button" className="ctl tap" data-testid="exit-to-hoard" onClick={web.navigate}>
+                ‹ Hoard
+              </button>
+            )}
+            {touch && (
+              <button type="button" className="ctl tap" data-testid="search-open" aria-label="Search" onClick={() => sb.quickOpen()}>
+                ⌕
+              </button>
+            )}
             <button type="button" className="ctl icon" data-testid="collapse-left" aria-expanded={left === "expanded"} aria-label={left === "expanded" ? "Collapse left sidebar" : "Expand left sidebar"} onClick={() => setLeft(toggle)}>
               {left === "expanded" ? "«" : "»"}
             </button>
           </div>
-          {left === "expanded" && (
+          {kind === "web" && !web?.token ? (
+            <p className="web-no-token" data-testid="web-no-token" role="status">
+              Open Distill from Hoard to sign in. This page has no session, so it shows no libraries and sends nothing.
+            </p>
+          ) : left === "expanded" && (
             <SidebarView
               sb={sb}
               search={search}
@@ -334,16 +417,11 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
                 if (t?.library && t.path) sc.reopen(t.library, t.path);
               }}
             />
-            {firstConflict ? (
-              <button type="button" className={`pill ${pillState}`} data-testid="sync-pill" data-state={pillState} title="Open the first conflict" onClick={() => sc.reopen(firstConflict.library, firstConflict.path)}>
-                <span className="pill-dot" data-testid="sync-pill-dot" aria-hidden="true" />
-                {pill}
+            {pillNode}
+            {touch && active && (
+              <button type="button" className="ctl tap" data-testid="ai-sheet-open" aria-label="AI notes" onClick={() => setSheet(true)}>
+                AI
               </button>
-            ) : (
-              <span className={`pill ${pillState}`} data-testid="sync-pill" data-state={pillState}>
-                <span className="pill-dot" data-testid="sync-pill-dot" aria-hidden="true" />
-                {pill}
-              </span>
             )}
           </div>
           {activeConflict && active?.library && active.path && (
@@ -382,6 +460,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
           </div>
           {settingsOpen && st.available && <SettingsView ctl={st} platform={platform} onClose={() => setSettingsOpen(false)} onLibrariesChanged={() => void ws.refreshLibraries()} />}
         </main>
+        {!touch && (
         <aside className={`col right ${right}`} data-col="right" data-testid="col-right">
           <div className="col-top">
             <button type="button" className="ctl icon" data-testid="collapse-right" aria-expanded={right === "expanded"} aria-label={right === "expanded" ? "Collapse right sidebar" : "Expand right sidebar"} onClick={() => setRight(toggle)}>
@@ -390,7 +469,9 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
           </div>
           <RightPanel ws={ws} sb={sb} ig={ig} ai={ai} />
         </aside>
+        )}
       </div>
+      )}
       <footer className="status" data-testid="status-bar">
         {statusItems.map((it) => (
           <span key={it.id} className={it.id === "statusbar-error" ? "status-error" : it.id} data-testid={it.id === "statusbar-error" ? undefined : it.id}>
@@ -403,6 +484,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
       <div className={`quick-layer ${left}`}>
         <QuickOpen search={search} />
       </div>
+      {touch && sheet && active && <AiSheet ai={ai} tab={active} onClose={() => setSheet(false)} />}
       {ink.drawing && <InkDialog ink={ink} />}
       {ai.collect && <CollectDialog key={ai.collect.seq} ai={ai} state={ai.collect} />}
       {ig.frag && <FragDialog key={ig.frag.seq} ig={ig} platform={platform} state={ig.frag} />}

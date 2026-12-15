@@ -34,7 +34,7 @@ export interface IpcDeps {
    * T4 (A): the Netting host for Shared libraries, or null (every Shared library is then "no-host"). Run 1 takes it from
    * the environment only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the token is never written anywhere.
    */
-  netting?: { url: string; token: string } | null;
+  netting?: { url: string; token: string; getToken?: () => Promise<string> } | null;
   /**
    * T9 (A): the Netting Agent on this PC (Jolt's picker and reveal, Collide's open), or null. Run 1 takes it from DISTILL_AGENT_URL /
    * DISTILL_AGENT_TOKEN only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the real Agent at 127.0.0.1:3800 replaces it later.
@@ -126,7 +126,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     const store =
       l.scope === "local"
         ? createLocalStore({ library: { id: l.id, root: l.root }, fs })
-        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => netting?.token ?? null }, pcName });
+        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => (netting?.getToken ? await netting.getToken() : (netting?.token ?? null)) }, pcName });
     const synced = l.scope === "shared" && netting ? sync.wrap({ id: l.id, name: l.name, root: l.root }, store) : store;
     const entry = { root: l.root, scope: l.scope, store, synced };
     stores.set(id, entry);
