@@ -276,8 +276,7 @@ export class InkController {
   }
   /** T13 (A): a finished stroke is saved at once (a phone may close the page right after), not 600 ms later. */
   strokeDone() {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.save(), 0);
+    void this.save();
   }
   /** Excalidraw's onChange. */
   changed(elements: readonly InkElement[], selectedIds: Record<string, unknown>) {
