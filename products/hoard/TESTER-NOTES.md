@@ -79,6 +79,17 @@ Cloud: lint, build, 290 Vitest, 56 targeted e2e pass (full e2e 337 passed, 1 ski
 - [ ] Airplane mode: send a clip (it shows queued), reconnect; it arrives once on the PC, no duplicate
 - [ ] Decide: 64 KB limit counts characters, not bytes (CJK/emoji can reach about 192 KB); measure bytes instead?
 
+### H11 (retest, Lydia)
+Cloud: lint, build, 333 Vitest, full e2e (521 passed, 1 skipped) pass against the fake server with a fake MediaRecorder. Stretch and Draft (not yet approved by Grant). Phone checks for Grant:
+- [ ] iPhone and Android: Frag, Note mode, record an audio note (allow the microphone); it sends, and the transcript appears under the audio once Netting core's Parakeet runs
+- [ ] Airplane mode: record an audio note; it shows pending with "Transcription needs Netting"; reconnect and it uploads once and is transcribed
+- [ ] Decide a maximum clip length or size (none exists yet), and note that the Recording indicator keeps counting if you revoke microphone permission mid-recording
+
+### H12 (retest, Lydia)
+Cloud: lint, build, 325 Vitest, 134 e2e (H12, H6, H8, shell, allowlist) pass against the fake server with a stubbed transport. Phone checks for Grant, once Netting core's voice agent runs:
+- [ ] Talk through a Frag session in Push to talk (hold, speak, release; the answer appears as text and is spoken), switch to Call mid-session (same session, transcript kept), then End
+- [ ] The phone's mic indicator turns off after End, and also after Back (leaving the screen without End)
+
 ### H13 (retest, Lydia)
 Cloud: lint, build, 293 Vitest, 15 H13 e2e plus 78 shell/home/allowlist e2e pass (full e2e 367 passed, 1 skipped) against the fake server with a fake Distill build. Phone and iPad checks for Grant, once Distill's web build is on Netting:
 - [ ] Phone: Home, "Notes in Distill" opens Distill full screen (no tab bar); Back returns to Home
@@ -86,8 +97,35 @@ Cloud: lint, build, 293 Vitest, 15 H13 e2e plus 78 shell/home/allowlist e2e pass
 - [ ] Before the build is on Netting: the card shows "Distill isn't installed on Netting yet"
 - [ ] Decide (ISSUES 40): accept same-origin Distill, or give it its own origin. Note: `allow=""` will block the microphone for Distill audio until revisited
 
-### H11 (retest, Lydia)
-Cloud: lint, build, 333 Vitest, full e2e (521 passed, 1 skipped) pass against the fake server with a fake MediaRecorder. Stretch and Draft (not yet approved by Grant). Phone checks for Grant:
-- [ ] iPhone and Android: Frag, Note mode, record an audio note (allow the microphone); it sends, and the transcript appears under the audio once Netting core's Parakeet runs
-- [ ] Airplane mode: record an audio note; it shows pending with "Transcription needs Netting"; reconnect and it uploads once and is transcribed
-- [ ] Decide a maximum clip length or size (none exists yet), and note that the Recording indicator keeps counting if you revoke microphone permission mid-recording
+### H10 (final run, Lydia)
+Cloud: lint, build, 340 Vitest (42 files), full e2e 573 passed, 1 skipped (ref board at 360, by design) against the fake. Phone checks for Grant, from the test URL (`pnpm build && node fake/server.mjs`, `http://localhost:<port>/hoard/`, reachable from the phone over Tailscale or the same network; install needs a secure context, so HTTPS or localhost):
+- [ ] iPhone Safari: open the test URL, Share, "Add to Home Screen"; the Hoard icon appears and opens full screen (no Safari bars)
+- [ ] Android Chrome: open the test URL, menu, "Install app"; the icon appears and opens standalone
+- [ ] On both: pair, visit Home, close the app, turn on airplane mode, open from the home screen icon; Home shows cached data with "as of" in about 2 s or less
+
+## Success criteria -> tests (H10, Lydia)
+Cloud specs are in `products/hoard/app/e2e/`; Vitest in `src/` and `packages/`. "Only Grant's phones" lists what a fake and Chromium cannot show.
+
+| # | Criterion | Spec files | Only Grant's phones |
+| --- | --- | --- | --- |
+| SC1 | Pair in 6 steps or fewer, incl. CA (`h3-pairing`: "CA not trusted: step 2 fails...") | `h3-pairing.spec.ts`, `h3-connection.spec.ts` | Real QR scan, Tailscale app, installing and trusting the Netting CA on iPhone and Android |
+| SC2 | Home online/offline within 5 s | `h4-home.spec.ts` | Real machines going on and off |
+| SC3 | Jolt Shared file opens in 2 taps; previews | `h5-files.spec.ts`, `h5-preview.spec.ts` | PDF and photo on real iOS and Android viewers |
+| SC4 | Upload reaches Shared on the fake (checksum, GPS removed) | `h5-upload.spec.ts` | Shows in Collide's Recent within 10 s and opens for markup (no automated test) |
+| SC5 | Save lands on the fake with the base etag; conflict keeps both | `h8-markdown.spec.ts`, `h8r1-coder.spec.ts` | 5 s to a PC and the PC-side open (no automated test); edit on phone and PC at once, check the conflict copy |
+| SC6 | Frag note/photo "from [phone-1]"; Ask streams (H11 audio note and H12 Talk through are Stretch, extra) | `h6-frag.spec.ts`, `h6r1-coder.spec.ts`, `h11-audio.spec.ts`, `h12-talk-through.spec.ts` | HEIC (iPhone) and JPEG (Android) photos, location removed, real Frag answer |
+| SC7 | "Show on phones" port in Hoard within 5 s, full screen | `h7-ports.spec.ts` | Real dev server with live reload on the phone; same URL loads in Shatter's viewing area (no automated test, Shatter is not in the fake) |
+| SC8 | Offline open under 2 s, outbox once | `h10-test-build.spec.ts`, `h4-home.spec.ts`, `sw.spec.ts`, `h6-frag.spec.ts` (offline Note once), `h8-markdown.spec.ts` (offline save once), `h9-send-clip.spec.ts` (offline clip once), Vitest `packages/netting-client/test/outbox.test.ts` | Airplane mode on both phones, queued note sends once |
+| SC9 | Traffic only to Netting origin and port subdomains | `allowlist.spec.ts`, `h10-test-build.spec.ts`, `h7-ports.spec.ts` | A real phone's traffic in the Netting log shows only the Netting origin and port subdomains |
+| SC10 | Revoke wipes cache, back to pairing | `h3-pairing.spec.ts` ("revoke on the fake, next request: token, cache and outbox wiped"), `h3-connection.spec.ts` ("revoked" wipes and shows S0); `h3-settings.spec.ts` (Forget, extra) | Revoke from the real dashboard |
+
+| # | Acceptance (Run 1) | Spec files | Only Grant's phones |
+| --- | --- | --- | --- |
+| A1 | Must tasks Done; Vitest (in `src/`, `app/test/`, `packages/netting-client/test/`) and Playwright (`phone-390` 390x844, `phone-360` 360x800) | all `e2e/*.spec.ts`, `pnpm test` | none |
+| A2 | SC1-10 pass against the fake and are listed here | this table | the right-hand column above |
+| A3 | Network test: Netting origin and port subdomains only | `allowlist.spec.ts`, `h10-test-build.spec.ts` | none |
+| A4 | No token or secret in repo, logs, caches, URLs; masked clip never full | `h3-pairing.spec.ts` ("token never in the URL, DOM, storage..."), `h10-test-build.spec.ts`, `h5r1-coder.spec.ts` (masked clip never fetched or stored) | fail2ban log shows no ban for the phone |
+| A5 | Never retries 401/403; soak under 1 failed auth/min | `h3-pairing.spec.ts` ("401 on pairing is never retried"), Vitest `packages/netting-client/test/auth.test.ts`, soak `packages/netting-client/test/soak.test.ts` | none |
+| A6 | Offline open under 2 s; outbox replays without duplicates | `h10-test-build.spec.ts`, `h4-home.spec.ts`, `client.spec.ts` | Airplane mode on a real phone |
+| A7 | Shell matches mobile pattern, tokens, mark, 44 px, 200% text | `shell.spec.ts`, `pwa.spec.ts`, `h10-test-build.spec.ts`, Vitest `test/mark.test.tsx`, `test/tokens.test.ts` | Look and feel on both phones, install to home screen |
+| A8 | Draft PR into `development` open; nothing merged by an agent | none (process, checked on GitHub) | Grant merges |

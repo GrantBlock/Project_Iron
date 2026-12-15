@@ -198,6 +198,9 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-12: Boxx storage: option B, the two 1 TB drives as a RAID 1 mirror with LUKS + LVM (about 100 GB Ubuntu, about 0.8 TB Shared at `/srv/netting`); Windows Disk 0 untouched. This replaces the about-2 TB start for this host (Grant).
 - [stated] 2026-12-12 (replaces the system part of the line above): Ubuntu goes on the Boxx's 500 GB drive; the two 1 TB drives are the data mirror (RAID 1, LUKS), about 0.9 TB at `/srv/netting` (Grant).
 - [stated] 2026-12-12: Boxx: Windows removed, the whole 500 GB drive goes to Ubuntu; disk unlock uses the TPM (automatic after a power cut) with the LUKS passphrase kept as fallback. A UPS and a backup drive for the NVMe mirror are to be specified (Draft specs in `products/netting/SPEC.md` §7.0b) (Grant).
+- [stated] 2026-12-13: Jolt Run 1: Grant accepts every (A) decision and every Planner-accepted test edit listed in `products/jolt/HANDOFF.md` "Stop note" (ISSUES rows 1–27 as built); Windows checks (`products/jolt/TESTER-NOTES.md`) to be done by Grant this week. Still open: demo installer user-data folder (ISSUES 26) and whether to merge the other unmerged `claude/*` branches (ISSUES 1).
+- [stated] 2026-12-10: Designer dependencies `server-only` 0.0.1 and `three` 0.187.0 (with `@types/three` 0.187.0) are approved (Grant).
+- [stated] 2026-12-10: The Designer chat editor uses Opus 5.5 only; no server-side fallback to another model (Grant).
 
 ## Roles
 

@@ -1,23 +1,53 @@
-# Hoard — Run 1 Handoff (in progress, `hoard/run`)
+# Hoard — Run 1 Handoff (Run 1 done, `hoard/run`)
 
 Updated 2026-12-11 by the Planner (Claude) with Grant. **Pre-run. Nothing built.** Brief: `SPEC.md` (spec + Run 1 Planner brief). Board H1–H10 not started. **Grant 2026-12-12: "use the recommended defaults"; every OPEN item answered below; (A) items run as written. Board approved; ready for the run queue (item 4, after Distill).** The run folds in the 2026-12-12 decisions listed in `README.md` and follows the queue rules (`docs/run-queue.md`: branch from Grant's newest session branch, 9 PM – 9 AM, no new task after 8:30 AM, park and resume at a usage limit) in place of the 4 h 15 min and no-auto-resume lines.
+
+## Stop note (Run 1, 2026-12-14, Planner Irileth)
+
+**Run 1 is done:** every board task H1–H13 is Done on `hoard/run`. Each was tested first by Lydia, built by Hrongar, reviewed by Farengar and retested by Lydia, then squash-merged. Started 03:56Z (Sun 9:56 PM Central); every task finished by 7:00 AM Central (parallel with Distill Run 1 session 2). One 5-hour usage limit at ~09:49Z (3:49 AM Central): H11/H12 work in progress was committed and pushed, then resumed at the reset. Stop reason: board complete; Grant's 6:45 AM stop rule (`PLAN.md`). Draft pull request #20 (`hoard/run` → `development`) is open; nothing merged by an agent.
+
+**Tests (final H10 run on `hoard/run` + H10):** lint and build clean, Vitest 340/340 (42 files), Playwright 573 passed and 1 skipped by design (phone-390 287, phone-360 286 + 1 ref board), 0 failed, at 390×844 and 360×800 (H13 also 820×1180) in Chromium against the fake Netting server. Reports per task in `reports/H<n>.md`, reviews in `reviews/`. Success criteria → tests table and phone checks in `TESTER-NOTES.md`.
+
+**Parallel worktrees:** to fit the night, H4/H5/H7, then H6/H8/H9, then H11/H12/H13 ran in separate git worktrees on separate fake-server ports; each branch merged `hoard/run` before its squash. Only `products/hoard/` changed.
+
+### For Grant (all (A) unless you change them; details in `ISSUES.md`)
+
+1. **2026-12-12 decisions folded in as Stretch tasks** (ISSUES 6, Draft): H11 audio notes, H12 Talk through, H13 Distill inside Hoard; Ask hidden with no host (AI rule).
+2. **Distill inside Hoard shares Hoard's origin and storage, no sandbox** (ISSUES 40): Distill T13 must use only its own storage keys; the frame's `allow=""` will block the microphone for Distill audio later.
+3. **Contract additions, all Draft** for Netting core to review: `PATCH /me` (14), `recent` query, `GET /jolt/clips/{id}`, `/transcribe`, `/jobs/{id}`, `GET /uploads/{id}`, voice sessions (50), events `transcript.done`, `voice.turn`, `voice.state`. Packages live in `products/hoard/packages/` (2).
+4. **For the Netting core team (H7):** the port proxy must send CORS exposing `X-Frame-Options`/CSP for Hoard's token-free HEAD probe and scope the open cookie per port host (20, `reports/H7-build.md`); `/hoard/distill` must not redirect to `/hoard/distill/` (41).
+5. **Accent contrast:** white on `#9A7420` is 4.29:1; used only for large/bold labels (10).
+6. **Photos:** HEIC uploads keep their location, with a visible notice (19); JPEG/PNG/WebP are stripped, fail-closed.
+7. **Behaviour defaults:** rejected outbox items stay visible until discarded, no SSE backlog on first connect (12); CA-untrusted detection and full wipe (13); 403 keeps state with a notice (15); Back keeps the Markdown draft without a confirm, editor keeps editing the conflict copy (30, 31); outbox pauses while Netting is unreachable (47); Home composer targets the session with the latest activity; photo-only send; 64 KB clip limit counts characters, not bytes (H9).
+8. **Set a number:** no audio clip size/length cap yet (H11).
+9. **Design vs spec:** Home board vs spec (9); Notes in Distill is a 4th Home card (A).
+10. **Test edits the Planner accepted:** ISSUES 8, 11, 16, 17, 18, 25, 26, 41, 45, 46, 48, 51, 53 (each marked "Planner, ISSUES n" in the test).
+11. **Phone checks** you run (`TESTER-NOTES.md`): Tailscale + Headscale QR, CA trust, pair/revoke, HEIC/JPEG photos, Collide Recent within 10 s, `.md` round trip within 5 s, ports in Hoard and Shatter, offline open, DERP relay, fail2ban log, install to the home screen.
+
+### Next 3 tasks (suggested, Draft (not yet approved by Grant))
+1. Netting core implements `products/hoard/packages/netting-api` (contract review with the Jolt, Frag, Shatter and Distill teams), the CA, the port proxy and the device list; then point Hoard at the real host.
+2. Distill T13 web build mounted at `/hoard/distill/` (ISSUES 40 storage rule), and the microphone `allow` for Distill audio.
+3. Grant's phone checks, then fixes from them; tablet layout (OPEN-14) and the deferred review nits in `reviews/*-r2.md`.
 
 ### Board
 
 | ID | Task | Must/Stretch | Result |
 | --- | --- | --- | --- |
-| H1 | Scaffold (PWA), designengineering.ai-style shell, icons, fake Netting server, network-allowlist test | Must | Not started |
-| H2 | `packages/netting-api` + `packages/netting-client` (contract, SSE, backoff, cache, outbox, uploads) | Must | Not started |
-| H3 | Pairing (QR pre-auth key, private CA) and connection states | Must | Not started |
-| H4 | Home and computer detail | Must | Not started |
-| H5 | Jolt: Files, Clipboard, photo upload for Collide | Must | Not started |
-| H6 | Frag sessions: thread, Note, Ask, photos | Must | Not started |
-| H7 | Mobile ports (from Shatter, full screen in Hoard, health) | Must | Not started |
-| H8 | Markdown view and edit (no callouts) | Must | Not started |
-| H9 | Send a text clip from the phone | Stretch | Not started |
-| H10 | Test build and handoff | Must | Not started |
+| H1 | Scaffold (PWA), designengineering.ai-style shell, icons, fake Netting server, network-allowlist test | Must | Done |
+| H2 | `packages/netting-api` + `packages/netting-client` (contract, SSE, backoff, cache, outbox, uploads) | Must | Done |
+| H3 | Pairing (QR pre-auth key, private CA) and connection states | Must | Done |
+| H4 | Home and computer detail | Must | Done |
+| H5 | Jolt: Files, Clipboard, photo upload for Collide | Must | Done |
+| H6 | Frag sessions: thread, Note, Ask, photos | Must | Done |
+| H7 | Mobile ports (from Shatter, full screen in Hoard, health) | Must | Done |
+| H8 | Markdown view and edit (no callouts) | Must | Done |
+| H9 | Send a text clip from the phone | Stretch | Done (Stretch) |
+| H10 | Test build and handoff | Must | Done |
+| H11 | Audio notes + transcription (fake), folded in 2026-12-12 | Stretch | Done |
+| H12 | Talk through screen (fake V8), folded in | Stretch | Done |
+| H13 | Distill inside Hoard (mount, fake build), folded in | Stretch | Done |
 
-Tests at the start: none (no app yet).
+Tests at the start: none (no app yet). At the end: see the Stop note.
 
 ### For Grant
 

@@ -4,7 +4,7 @@
 // errors, 5xx, 408, 425 and 429 reconnect (429/503 honour Retry-After); any other 4xx closes it. Each subscription
 // keeps its own last id, so two screens listening at once both get every event. The `retry:` field is ignored: the
 // client owns the backoff.
-import { SseEvent } from "@hoard/netting-api";
+import { AnyEvent, SseEvent, SseEventTypes } from "@hoard/netting-api";
 import { backoffDelay } from "./backoff";
 import type { Core } from "./core";
 import { RETRY_STATUS, retryAfterMs } from "./errors";
@@ -13,6 +13,8 @@ export type StreamState = "connecting" | "open" | "retrying" | "closed";
 export type SubscribeOptions = { onState?(s: StreamState): void };
 export type Events = {
   subscribe(onEvent: (e: SseEvent) => void, opts?: SubscribeOptions): () => void;
+  /** Like subscribe, also delivering the Draft voice events (`voice.turn`, `voice.state`; H12). */
+  subscribeAll(onEvent: (e: AnyEvent) => void, opts?: SubscribeOptions): () => void;
   /** The last delivered event id (null before the first). */
   readonly lastEventId: string | null;
 };
@@ -69,7 +71,13 @@ const isNewer = (id: string, last: string | null) =>
 export function createEvents(core: Core): Events {
   let latest: string | null = null;
 
-  function subscribe(onEvent: (e: SseEvent) => void, opts: SubscribeOptions = {}) {
+  const spec = new Set<string>(SseEventTypes);
+  const subscribe = (onEvent: (e: SseEvent) => void, opts: SubscribeOptions = {}) =>
+    subscribeAll((e) => {
+      if (spec.has(e.type)) onEvent(e as SseEvent);
+    }, opts);
+
+  function subscribeAll(onEvent: (e: AnyEvent) => void, opts: SubscribeOptions = {}) {
     let lastId: string | null = null;
     const newer = (id: string) => isNewer(id, lastId);
     const ctl = new AbortController();
@@ -147,7 +155,7 @@ export function createEvents(core: Core): Events {
             } catch {
               continue;
             }
-            const ev = SseEvent.safeParse({ id: f.id, type: f.event, data });
+            const ev = AnyEvent.safeParse({ id: f.id, type: f.event, data });
             if (!ev.success) continue; // unknown or malformed event: skipped, not fatal
             lastId = f.id;
             latest = f.id;
@@ -173,6 +181,7 @@ export function createEvents(core: Core): Events {
 
   return {
     subscribe,
+    subscribeAll,
     get lastEventId() {
       return latest;
     },
