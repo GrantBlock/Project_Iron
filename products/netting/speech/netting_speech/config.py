@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Service config and the loopback-only host check."""
 import ipaddress
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -53,3 +54,25 @@ def validate_host(host: str) -> str:
     if not ip.is_loopback:
         raise ValueError(f"speech service binds loopback only, not {host!r}")
     return host
+
+
+TOKEN_CREDENTIAL = "speech-ai.token"  # NR2 (A): systemd LoadCredential name; core writes the file at setup
+
+
+def read_core_token(env=None):
+    """NR2: core's `ai`-scope token from $CREDENTIALS_DIRECTORY/speech-ai.token (systemd LoadCredential). Surrounding
+    whitespace is stripped. No other variable or file name supplies it. Every failure is a ValueError without the content."""
+    env = os.environ if env is None else env
+    d = env.get("CREDENTIALS_DIRECTORY")
+    if not d:
+        raise ValueError("CREDENTIALS_DIRECTORY is not set; the speech-ai.token credential is missing")
+    try:
+        raw = (Path(d) / TOKEN_CREDENTIAL).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise ValueError("the speech-ai.token credential cannot be read") from None
+    tok = raw.strip()
+    if not tok:
+        raise ValueError("the speech-ai.token credential is empty")
+    if any(c.isspace() for c in tok):
+        raise ValueError("the speech-ai.token credential must be one line")
+    return tok

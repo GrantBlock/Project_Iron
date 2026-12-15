@@ -1,10 +1,64 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-only
-# netting-host postinst. Creates the service user and directories, enables the units.
+# netting-host postinst. Creates the service user and directories, builds the speech venv, writes
+# core.env from the tailnet IP, enables the units and starts them in order (NR1).
 # Generates missing host keys into /etc/netting/secrets (root 0600, never overwritten), so
 # netting-core's LoadCredential= finds them before first-run (NT14 r2). Headscale's API key
 # is created later by netting-headscale-key.service; until then the file is empty.
+# NETTING_ROOT prefixes every absolute path this script touches; it is empty on a real host
+# and set to a temp root by the simulated install test (NR1, A). NR5: it is honoured only together
+# with NETTING_TEST_ROOT_OK=1, so a stray NETTING_ROOT in root's environment cannot redirect a real install.
 set -e
+
+R=""
+if [ "${NETTING_TEST_ROOT_OK:-}" = "1" ]; then
+  R="${NETTING_ROOT:-}"
+fi
+
+# 0 when $1 is one IPv4 CIDR a.b.c.d/n: octets 0..255 without leading zeros, prefix 8..32 (NR5).
+is_lan_cidr() {
+  case "$1" in ""|*[!0-9./]*|*/*/*) return 1 ;; */*) ;; *) return 1 ;; esac
+  addr=${1%/*}
+  bits=${1#*/}
+  case "$bits" in ""|0?*) return 1 ;; esac
+  [ ${#bits} -le 2 ] && [ "$bits" -ge 8 ] && [ "$bits" -le 32 ] || return 1
+  case "$addr" in ""|.*|*.|*..*) return 1 ;; esac
+  old_ifs=$IFS; IFS=.
+  # shellcheck disable=SC2086
+  set -- $addr
+  IFS=$old_ifs
+  [ $# -eq 4 ] || return 1
+  for o in "$@"; do
+    case "$o" in 0?*) return 1 ;; esac
+    [ ${#o} -le 3 ] && [ "$o" -le 255 ] || return 1
+  done
+}
+
+# 0 when node --version ($1, e.g. v22.13.0) is at least 22.13 (NR5; control Depends says the same).
+node_new_enough() {
+  v=${1#v}
+  major=${v%%.*}
+  rest=${v#*.}
+  minor=${rest%%.*}
+  case "$major" in ""|*[!0-9]*) return 1 ;; esac
+  case "$minor" in ""|*[!0-9]*) return 1 ;; esac
+  [ "$major" -gt 22 ] || { [ "$major" -eq 22 ] && [ "$minor" -ge 13 ]; }
+}
+
+# 0 when $1 is a dotted IPv4 address inside the tailnet range 100.64.0.0/10.
+is_tailnet_ip() {
+  case "$1" in ""|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
+  old_ifs=$IFS; IFS=.
+  # shellcheck disable=SC2086
+  set -- $1
+  IFS=$old_ifs
+  [ $# -eq 4 ] || return 1
+  for o in "$@"; do
+    case "$o" in 0?*) return 1 ;; esac
+    [ ${#o} -le 3 ] && [ "$o" -le 255 ] || return 1
+  done
+  [ "$1" -eq 100 ] && [ "$2" -ge 64 ] && [ "$2" -le 127 ]
+}
 
 case "$1" in
   configure)
@@ -12,28 +66,136 @@ case "$1" in
       adduser --system --group --home /srv/netting --no-create-home --shell /usr/sbin/nologin netting
     fi
 
-    install -d -o netting -g netting -m 0750 /srv/netting
-    install -d -o root -g root -m 0755 /etc/netting
-    install -d -o root -g root -m 0700 /etc/netting/secrets
+    install -d -o netting -g netting -m 0750 "$R/srv/netting"
+    install -d -o root -g root -m 0755 "$R/etc/netting"
+    install -d -o root -g root -m 0700 "$R/etc/netting/secrets"
+
+    # NR5: core needs node 22.13 or later. Warn only; dpkg's Depends is the real gate.
+    nv="$(node --version 2>/dev/null || true)"
+    if ! node_new_enough "$nv"; then
+      echo "netting: node ${nv#v} is older than 22.13; netting-core needs node 22.13 or later. Upgrade nodejs, then run 'dpkg-reconfigure netting-host'." >&2
+    fi
+
     umask 077
-    S=/etc/netting/secrets
-    [ -f $S/ca.key ] || { node -e 'const c=require("node:crypto");process.stdout.write(c.generateKeyPairSync("ec",{namedCurve:"P-256"}).privateKey.export({type:"pkcs8",format:"pem"}))' > $S/ca.key.tmp && mv $S/ca.key.tmp $S/ca.key; }
-    [ -f $S/session-signing.key ] || { node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' > $S/session-signing.key.tmp && mv $S/session-signing.key.tmp $S/session-signing.key; }
-    [ -f $S/headscale-noise.key ] || { node -e 'process.stdout.write("privkey:"+require("node:crypto").randomBytes(32).toString("hex"))' > $S/headscale-noise.key.tmp && mv $S/headscale-noise.key.tmp $S/headscale-noise.key; }
-    [ -f $S/headscale-derp.key ] || { node -e 'process.stdout.write("privkey:"+require("node:crypto").randomBytes(32).toString("hex"))' > $S/headscale-derp.key.tmp && mv $S/headscale-derp.key.tmp $S/headscale-derp.key; }
-    [ -f $S/headscale-api.key ] || : > $S/headscale-api.key
+    S="$R/etc/netting/secrets"
+    # Each key is generated only when absent; one node process writes the missing ones (each via .tmp
+    # then rename, never overwriting), so a configure starts node once instead of four times.
+    missing=""
+    [ -f "$S/ca.key" ] || missing="$missing ca.key"
+    [ -f "$S/session-signing.key" ] || missing="$missing session-signing.key"
+    [ -f "$S/headscale-noise.key" ] || missing="$missing headscale-noise.key"
+    [ -f "$S/headscale-derp.key" ] || missing="$missing headscale-derp.key"
+    [ -z "$missing" ] || S="$S" node -e '
+      const c = require("node:crypto"), fs = require("node:fs"), d = process.env.S;
+      const gen = {
+        "ca.key": () => c.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }),
+        "session-signing.key": () => c.randomBytes(32).toString("hex"),
+        "headscale-noise.key": () => "privkey:" + c.randomBytes(32).toString("hex"),
+        "headscale-derp.key": () => "privkey:" + c.randomBytes(32).toString("hex"),
+      };
+      for (const k of process.argv.slice(1)) {
+        const f = gen[k], p = d + "/" + k;
+        if (fs.existsSync(p)) continue;
+        fs.writeFileSync(p + ".tmp", f(), { mode: 0o600 });
+        fs.renameSync(p + ".tmp", p);
+      }' $missing
+    [ -f "$S/headscale-api.key" ] || : > "$S/headscale-api.key"
     for k in ca.key session-signing.key headscale-noise.key headscale-derp.key headscale-api.key; do
-      chown root:root $S/$k
-      chmod 0600 $S/$k
+      chown root:root "$S/$k"
+      chmod 0600 "$S/$k"
     done
     umask 022
-    # Core binds the tailnet address, so the host joins its tailnet first (GUIDE step 6).
-    # Without it core.env is not written and netting-core stays stopped (no fallback bind).
-    if [ ! -f /etc/netting/core.env ] && command -v tailscale >/dev/null; then
+
+    # Speech venv (NR1): built here, never shipped. An existing venv is reused; pip refreshes the package.
+    V="$R/opt/netting/speech"
+    SP="$R/usr/lib/netting/speech"
+    install -d -o root -g root -m 0755 "$R/opt/netting"
+    # NR5: a failed venv (e.g. python3-venv or ensurepip missing) is not fatal: everything else is
+    # installed and enabled, only speech is not started until a later dpkg-reconfigure builds the venv.
+    venv_ok=1
+    if [ ! -x "$V/bin/python" ]; then
+      if ! python3 -m venv "$V"; then
+        venv_ok=0
+        rm -rf "$V"
+        echo "netting: python3 -m venv could not create the speech venv in $V; netting-speech is not started. Fix python3-venv, then run 'dpkg-reconfigure netting-host'." >&2
+      fi
+    fi
+    if [ "$venv_ok" = 1 ] && ! "$V/bin/pip" install --quiet --upgrade "$SP"; then
+      echo "netting: pip could not install the speech service into $V; netting-speech will not start until 'dpkg-reconfigure netting-host' succeeds." >&2
+    fi
+    rm -rf "$SP/build" "$SP"/*.egg-info
+    if command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,memory.total --format=csv,noheader >/dev/null 2>&1; then
+      echo "netting: NVIDIA GPU found; speech uses it."
+    else
+      echo "netting: no NVIDIA GPU found (nvidia-smi); speech runs on the CPU."
+    fi
+
+    # Core binds the tailnet address, so the host joins its tailnet first (GUIDE Step 9).
+    # core.env is written (or rewritten when the IP changed) only for an address in 100.64.0.0/10;
+    # otherwise nothing is written and netting-core stays stopped (no fallback bind).
+    E="$R/etc/netting/core.env"
+    tip=""
+    if command -v tailscale >/dev/null; then
       tip="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
-      if [ -n "$tip" ]; then
-        printf 'NETTING_TAILNET_IP=%s\n' "$tip" > /etc/netting/core.env
-        chmod 0644 /etc/netting/core.env
+    fi
+    if is_tailnet_ip "$tip"; then
+      line="NETTING_TAILNET_IP=$tip"
+      if [ ! -f "$E" ] || [ "$(cat "$E")" != "$line" ]; then
+        umask 077
+        printf '%s\n' "$line" > "$E.tmp"
+        chown root:root "$E.tmp"
+        chmod 0600 "$E.tmp"
+        mv "$E.tmp" "$E"
+        umask 022
+      fi
+    else
+      tip=""
+      echo "netting: tailscale has no tailnet IPv4 address yet (tailscale ip -4); /etc/netting/core.env not written and netting-core not started." >&2
+      echo "netting: join the tailnet (GUIDE Step 9), then run 'dpkg-reconfigure netting-host'." >&2
+    fi
+    # NR5: an existing core.env (also one an older postinst left at 0644) is root-only on every configure.
+    if [ -f "$E" ]; then
+      chown root:root "$E"
+      chmod 0600 "$E"
+    fi
+
+    # NR5: Headscale ACL owner. The shipped ACL owns every tag by the placeholder [admin-user];
+    # it is replaced by the name in /etc/netting/headscale-admin-user (one line, [a-z0-9._-]+ with an optional
+    # trailing @). NR5 r2 (A): Headscale 0.23+ policy v2 wants users as "name@", so the owner is written as "name@".
+    # An ACL without the placeholder (already substituted or edited by the admin) is left alone.
+    A="$R/etc/netting/headscale-acl.json"
+    AU="$R/etc/netting/headscale-admin-user"
+    if [ -f "$A" ] && grep -q '\[admin-user\]' "$A"; then
+      au=""
+      [ -f "$AU" ] && au="$(cat "$AU")"
+      if [ ! -f "$AU" ]; then
+        echo "netting: /etc/netting/headscale-admin-user is missing; the Headscale ACL keeps the [admin-user] placeholder. Write the Headscale user name there (GUIDE Step 8.7), then run 'dpkg-reconfigure netting-host'." >&2
+      elif ! (LC_ALL=C; n="${au%@}"; case "$n" in ""|*[!a-z0-9._-]*) exit 1 ;; esac); then
+        echo "netting: /etc/netting/headscale-admin-user must hold one name of a-z 0-9 . _ - only (an optional trailing @ is allowed); the Headscale ACL is left unchanged." >&2
+      else
+        au="${au%@}@"
+        sed "s/\[admin-user\]/$au/g" "$A" > "$A.tmp"
+        chmod 0644 "$A.tmp"
+        mv "$A.tmp" "$A"
+        echo "netting: Headscale ACL tags are owned by $au; restart headscale to load it."
+      fi
+    fi
+
+    # NR5: fail2ban never bans the LAN given in /etc/netting/lan-subnet (one IPv4 CIDR). The override
+    # is owned by postinst (not a conffile); absent or invalid input removes a stale one.
+    L="$R/etc/netting/lan-subnet"
+    O="$R/etc/fail2ban/jail.d/netting-lan.local"
+    rm -f "$O"
+    if [ -f "$L" ]; then
+      lan="$(cat "$L")"
+      if (LC_ALL=C; is_lan_cidr "$lan"); then
+        install -d -m 0755 "$R/etc/fail2ban/jail.d"
+        ign="127.0.0.1/8 ::1 100.64.0.0/10 $lan"
+        printf '# Written by netting-host postinst from /etc/netting/lan-subnet. Do not edit; edit that file.\n[netting-headscale]\nignoreip = %s\n\n[netting-tls-flood]\nignoreip = %s\n' "$ign" "$ign" > "$O.tmp"
+        chmod 0644 "$O.tmp"
+        mv "$O.tmp" "$O"
+      else
+        echo "netting: /etc/netting/lan-subnet must hold one IPv4 CIDR such as [lan-subnet] (a.b.c.d/n, prefix 8 to 32); no LAN ignoreip override written." >&2
       fi
     fi
 
@@ -41,7 +203,17 @@ case "$1" in
     for unit in netting-headscale-key netting-core netting-speech radicale fail2ban; do
       systemctl enable "$unit.service" || true
     done
-    systemctl restart netting-core.service netting-speech.service radicale.service || true
+    # NR2 r1b: the path unit starts netting-speech once setup has written the speech token.
+    systemctl enable netting-speech.path || true
+    # Start order: core, then speech, then radicale (units also order themselves by After=).
+    if [ -n "$tip" ]; then
+      systemctl restart netting-core.service || true
+    fi
+    if [ "$venv_ok" = 1 ]; then
+      systemctl restart netting-speech.service || true
+      systemctl start netting-speech.path || true
+    fi
+    systemctl restart radicale.service || true
     fail2ban-client reload || systemctl restart fail2ban.service || true
     ;;
   abort-upgrade|abort-remove|abort-deconfigure)

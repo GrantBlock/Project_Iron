@@ -1,6 +1,6 @@
 # Netting — Run 1 Starting Handoff (planning, ready for the queue)
 
-Updated 2026-12-14 by Irileth (Planner): **Run 1a built** (NT01–NT16, see "Run 1a result" below). Earlier: 2026-12-12 by the plan chat (Grant). Brief: `SPEC.md` (this folder). **Grant answered every conflict (C1–C28) and open decision (N1–N26) with "use defaults"** *(Grant 2026-12-12)*; the answers are in `SPEC.md` §9. **Board approved** with those answers. Queue slot: `docs/run-queue.md` item 6, unchanged *(Grant 2026-12-12: do not change the queue order)*. The run cuts `tickets/NT01.md`–`NT16.md` and `V1.md`–`V9.md`, `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
+Updated 2026-12-14 by Irileth (Planner): **Run 1a built** (NT01–NT16) and **Run 1b built** (V1–V9); see "Run 1a result" and "Run 1b result" below. Earlier: 2026-12-12 by the plan chat (Grant). Brief: `SPEC.md` (this folder). **Grant answered every conflict (C1–C28) and open decision (N1–N26) with "use defaults"** *(Grant 2026-12-12)*; the answers are in `SPEC.md` §9. **Board approved** with those answers. Queue slot: `docs/run-queue.md` item 6, unchanged *(Grant 2026-12-12: do not change the queue order)*. The run cuts `tickets/NT01.md`–`NT16.md` and `V1.md`–`V9.md`, `PLAN.md`, `PROGRESS.md`, `ISSUES.md` and `TESTER-NOTES.md` from `SPEC.md` at its start.
 
 ## Goal
 
@@ -178,6 +178,14 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 2. Run 1b V1–V9.
 3. Follow-ups from the reviews (`TESTER-NOTES.md` "Known follow-ups", ISSUES rows marked Open).
 
+## Run 1b result (2026-12-14, V9)
+
+- **Board:** V1–V8 Done, V9 this handoff. Every task: Lydia's tests first → Hrongar's build → Farengar's review (V2–V7 took 2 rounds; V1 and V8 PASS in 1 and 2) → Lydia's retest; squash-merged into `netting/run`. Details in `PROGRESS.md`, `reports/V*-build.md`, `reviews/V*-review-*.md`.
+- **What exists:** Python speech service `speech/` (loopback only; Parakeet, Silero, Kokoro, Pipecat behind adapters with fakes; one GPU queue with TTS first, aging and cancel tokens; ffmpeg with a protocol whitelist and caps; model download with fail-closed checksums); core voice in `core/src/voice/` (status proxy, transcription jobs + `transcript.done`, issue extraction + Answers writer, live sessions relay, talk-through agent with explicit-yes writes, Frag `.jolt` records and resume after a dropped call or restart); Hoard contract `docs/VOICE-CLIENT.md` + voice schemas in `@netting/api` + scripted client.
+- **Tests:** 1806 Vitest + 16 `it.todo`, 283 pytest (`pnpm test:speech`, venv `~/.venvs/netting-speech`), build green. No flakes in three runs after the events-test hardening.
+- **Acceptance NA10 (`VOICE.md` criteria 1–8):** met against fakes and fake clocks in the cloud; real-model, GPU, WebRTC and phone checks are in `TESTER-NOTES.md` "Run 1b (voice)".
+- **Before the host check:** real model checksums (ISSUES 43 placeholders), the speech service's `ai`-scope token issued at host setup (install step to add), and the NA1 `.deb` precondition (core and speech programs in the package).
+
 ## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
 
 - **Run 1a (A) set:** still open. Grant flagged the 15 s event-stream heartbeat and the occurrence caps (62 days / 5000 items) and then skipped both for now; the rest of the set was not yet approved.
@@ -211,7 +219,10 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 - The host `.deb` doesn't yet ship the core and speech programs; NT16 makes that a precondition of the NA1 host check.
 - NT08: append-only violations are 409 `append_only`; items 64 KiB, session body 5 MB; no inline images (images go through `/files`) (31).
 - NT11: the one-time VNC password is returned once to the requesting client (`vncPassword` in `POST /remote/sessions`), never logged or stored in plain; all remote and port targets are tailnet-only (37–40). Alternative: core does the VNC login itself.
+- V7: `summary.md` is built deterministically; a new AI action `voice.summary` is Draft (not yet approved by Grant) (ISSUES 54). A dropped call's audio is kept as a second asset (`audio-2.opus`) (A).
+- V6: deferred issues are written only in the final Answers write (A); the agent writes only after an explicit yes.
 - V5: an issue's short `label` is the file's own id (Q3, O2, N12, #4) when present, else "Issue N"; the full text is `question` (Planner A, reviewer's suggestion).
+- V4: the speech service calls core's AI router with its own `ai`-scope device token, created at host setup (install step to add, A); real WebRTC (Pipecat SmallWebRTC) is a host check.
 - V3: the one fixed voice is Kokoro "af_heart" (A).
 - NT12: core reuses Burst's own occurrence and conflict modules read-only by relative path; occurrence queries are capped at 62 days and 5000 items (33–36).
 
@@ -226,3 +237,40 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 7. Request VNC to a PC: View only first, then Control; it stops after you disconnect (NA11).
 8. Revoke a PC: it loses access within 5 s (NA5).
 9. Run 1b: talk through an issues file from Hoard (NA10).
+
+## Run 2 (Netting core Run 2, `RUN2.md`)
+
+- **Started 2026-12-15 12:41Z (Tuesday 6:41 AM Central)** by Irileth (Planner), resumed from the nightly queue. Merged `origin/development` and `origin/claude/irileth-netting-host-install` into `netting/run` (HANDOFF.md conflict: both sides kept). Window: no new task after 8:30 AM Central, close-out by 9:00 AM. Board order NR1, NR2, NR3, NR4, NT17, NR5, NR6, NR7.
+
+## Run 2 result (2026-12-15, NR7)
+
+- **Board:** NR1, NR2, NR3, NR4 (+ NR4b guide aligned with NR2), NR5, NR6 Done; NR7 this handoff. **NT17 parked**: its ticket changes `packages/netting-api` at the repo root, and this run may edit only `products/netting/` (RUN2 run rules); waits for Grant. Every task: Lydia's tests first → Hrongar builds → Farengar reviews (two rounds at most) → Lydia retests; squash-merged into `netting/run`. Details in `PROGRESS.md`, `reports/NR*-build.md`, `reviews/NR*-review-*.md`.
+- **What exists now:** one host `.deb` that ships the bundled core (Node 22.13+) and the speech service (venv built by postinst at `/opt/netting/speech`), units in order headscale → key → core → speech → radicale, `core.env` written only for a tailnet IP, nothing on a wildcard address; the speech service's `ai` token issued at first-run (`POST /setup/complete`, loopback only) into `/var/lib/netting/speech-ai.token`, speech starts once it exists (`netting-speech.path`); model downloads refuse a placeholder hash before any request; systemd hardening (exposure core 6.0 → 1.6, speech 8.3 → 1.6, Radicale 8.3 → 1.4); Headscale ACL owner from the guide's admin user; fail2ban on the journal with your LAN subnet ignored; one install guide `install/GUIDE.md` (14 steps, a Check after each); the NR6 core and speech follow-ups.
+- **Tests:** 2063 Vitest + 16 todo, 359 pytest, build green.
+- **Planner actions to note (all in `ISSUES.md`):** test changes approved and logged (56–59, 63–66); the Planner set the silero hash back to `[placeholder]` (NR3 r2), fixed the setup `curl` port (NR4 r2) and ported NR5's guide steps into the NR4 guide (NR5 squash, reviewed).
+- **Not verified anywhere yet:** a real install. Everything ran against fakes in the cloud; the host checks are in `TESTER-NOTES.md` "Run 2 NR1–NR5 host check".
+
+## For Grant: install day
+
+**Blockers before NA1 can pass (decide first):**
+1. **No first admin user.** Nothing in production creates it, so `POST /setup/complete` answers 409, no speech token is written and the speech service never starts. The guide (Step 12) says to stop there. Proposed next task (A): a first-run-only, loopback-only "create admin" step on `/setup`.
+2. **Core has no TLS** (ISSUES 61): it serves plain HTTP on 443, also on the tailnet address. First-run works over the SSH tunnel; the hub over the tailnet is unencrypted HTTP until TLS from the Netting CA is wired.
+3. **Model hashes:** five are `[placeholder]` (Silero VAD, Parakeet TDT 0.6B v3, Kokoro-82M model/config/voices; ISSUES 43), so the speech model install stops before downloading until they are pinned. Pin them on the Boxx (`sha256sum`, `TESTER-NOTES.md`) or send them.
+
+**Have ready:**
+- A USB stick (8 GB or more, A) with Ubuntu Server 24.04 LTS; a monitor, keyboard and Ethernet cable for the host; paper for the two LUKS recovery passphrases (system disk and data mirror), kept offline.
+- Router admin access (Google Home app for the Nest Wifi Pro): DHCP reservation for `[lan-ip]`, forward 443/TCP and 3478/UDP, UPnP off; your public WAN IP to compare for CGNAT.
+- Cloudflare: an API token limited to your one zone with DNS Edit **and** Zone Read (stored only on the host for `ddclient`); the A record for `[headscale-url]` grey-cloud (DNS only), no AAAA, CAA allowing letsencrypt.org.
+- A dev PC (Linux, macOS or WSL) with Node 22.13+ and pnpm 10 to build the `.deb` (Step 8.2), and `scp`/`ssh` to the host.
+- Headscale 0.23+ release `.deb`; a name for `[tailnet-domain]` (`<name>.internal`); a Headscale admin user name.
+- Your LAN subnet (`[lan-subnet]`) for fail2ban.
+
+**Watch on the day (host checks):** Headscale's first start with the placeholder ACL owner (Step 8.7); `/dev/nvidia-uvm` present after reboot and a CUDA call in `netting-speech`; `headscale policy check` accepts the `name@` owner; fail2ban matches journal lines; `systemd-analyze security` scores match.
+
+**Decisions waiting (defaults used, A):** TLS now or later; first-admin task; nodejs (>= 22.13) from NodeSource; build the `.deb` on a dev PC vs a prebuilt download; Nest Wifi Pro first vs OPNsense (your 2026-12-14 answer named OPNsense; the guide follows RUN2 and leads with the Nest); NT17 scope (`packages/netting-api`); speech `Wants=` core retries when tailscale is down; NR5's extra Draft hardening keys; per-run (A) values (4 GiB model cap, token path, port 3800, `/setup/complete`, admin-user and LAN-subnet files, `name@`, NR6 timeouts and caps).
+
+- **Ended 2026-12-15 ~8:10 AM Central** (Irileth); NR7 review r1 text fixes applied. Draft PR #22 updated; sprint summary posted on issue #2. Next nightly wake (9:02 PM Central) resumes here: if Grant has answered, the first-admin task and TLS; otherwise Shatter Run 2 is next in the queue (`docs/run-queue.md`).
+
+## Grant's answer (2026-12-15, after Run 2)
+
+- **Build admin and TLS** before the Boxx install: NR8 (first admin user at first-run) and NR9 (core TLS from the Netting CA), added to `RUN2.md`; tickets `tickets/NR8.md`, `tickets/NR9.md`. They run at the next nightly wake (9:02 PM Central), before Shatter Run 2. The other For Grant questions are still open.

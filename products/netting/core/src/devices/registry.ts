@@ -15,6 +15,9 @@ import { isCleanAbsolute, normalize, within } from "./paths";
 
 const DAY_MS = 86_400_000;
 export const REPORT_RETENTION_MS = 7 * DAY_MS;
+/** NR6-3 (A): at most one accepted heartbeat per device per 5 s; the 7-day prune runs at most every 10 min. */
+export const HEARTBEAT_MIN_INTERVAL_MS = 5_000;
+export const REPORT_PRUNE_EVERY_MS = 10 * 60_000;
 export const CADENCE_WATCHED_MS = 10_000;
 export const CADENCE_IDLE_MS = 60_000;
 export const RELAY_TIMEOUT_MS = 10_000; // (A)
@@ -182,12 +185,23 @@ export function createDevices(deps: DevicesDeps) {
   }
 
   // ---- agent link ----
+  /** NR6-3: last accepted heartbeat per device (core clock) and when the 7-day prune last ran. */
+  const lastBeat = new Map<string, number>();
+  let lastPrune: number | undefined;
   function heartbeat(link: Link, f: Extract<z.infer<typeof upFrame>, { type: "heartbeat" }>) {
-    const db = deps.db();
     const now = deps.clock.now();
+    const prev = lastBeat.get(link.deviceId);
+    if (prev !== undefined && now - prev < HEARTBEAT_MIN_INTERVAL_MS) {
+      send(link, { type: "error", code: "rate_limited", status: 429, message: "Too many heartbeats" });
+      return;
+    }
+    const db = deps.db();
     const at = new Date(now).toISOString();
     const rep = { deviceId: link.deviceId, at, ...f.report };
-    db.prepare("DELETE FROM device_reports WHERE at_ms < ?").run(now - REPORT_RETENTION_MS);
+    if (lastPrune === undefined || now - lastPrune >= REPORT_PRUNE_EVERY_MS) {
+      db.prepare("DELETE FROM device_reports WHERE at_ms < ?").run(now - REPORT_RETENTION_MS);
+      lastPrune = now;
+    }
     db.prepare("INSERT INTO device_reports (device_id, at_ms, body) VALUES (?, ?, ?)").run(link.deviceId, now, JSON.stringify(rep));
     db.prepare(`INSERT INTO device_agent (device_id, path, agent_version, capabilities, last_heartbeat, last_report)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -196,6 +210,7 @@ export function createDevices(deps: DevicesDeps) {
         capabilities = COALESCE(excluded.capabilities, capabilities),
         last_heartbeat = excluded.last_heartbeat, last_report = excluded.last_report`)
       .run(link.deviceId, f.path ?? null, f.agentVersion ?? null, f.capabilities ? JSON.stringify(f.capabilities) : null, at, JSON.stringify(rep));
+    lastBeat.set(link.deviceId, now);
     if (!link.announced) {
       link.announced = true;
       publishStatus(link, true);
@@ -374,7 +389,9 @@ export function createDevices(deps: DevicesDeps) {
       const data = r.ok ? (r.data as { contentBase64?: unknown; mime?: unknown } | null) : null;
       if (!data || typeof data.contentBase64 !== "string") throw agentError(r);
       const mime = typeof data.mime === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(data.mime) ? data.mime : "application/octet-stream";
-      return reply.type(mime).send(Buffer.from(data.contentBase64, "base64"));
+      // NR6-1: never rendered inline, whatever mime the Agent names.
+      return reply.type(mime).header("x-content-type-options", "nosniff").header("content-disposition", "attachment")
+        .send(Buffer.from(data.contentBase64, "base64"));
     });
 
     app.addHook("preClose", async () => shutdown());

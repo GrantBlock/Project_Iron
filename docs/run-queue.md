@@ -43,3 +43,8 @@ Not in the queue: Collide (Grant is using it and working on it himself), Designe
 - Sun 9:00 PM: start queue item 2. Hourly resume checks 10:05 PM – 8:05 AM.
 - Mon 12-14 to Mon 12-21 (extended, Grant 2026-12-12): every night 9:02 PM start check, hourly resume checks to 8:02 AM; nothing in working hours. Same scheduled task, end date moved to Mon 2026-12-21 9:00 AM.
 - The Frag planning session's own 8:30 PM, 10 PM and 3 AM wakes are disabled (they would start Frag from the wrong branch).
+
+## Tonight, Tue 2026-12-15 → Wed 9:00 AM (Grant 2026-12-15)
+
+1. **Netting NR8–NR10** (`products/netting/RUN2.md` "Added 2026-12-15"; branch `netting/run`): first admin user at first-run, core TLS from the Netting CA, handoff. Grant: "Build admin and TLS" before the Boxx install.
+2. **Shatter Run 2** (`products/shatter/RUN2.md`; branch `shatter/run2`), as queued.

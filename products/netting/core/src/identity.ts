@@ -103,19 +103,22 @@ export interface IdentityDeps {
 /** Paths reachable without a token. Everything else under /api/v1 needs one (checked before routing). */
 const PUBLIC = new Set(["GET /api/v1/health", "HEAD /api/v1/health", "POST /api/v1/devices/pair"]);
 
+/** NR2 r2: marker capability core sets on its own service devices (never set by pairing or PATCH). */
+export const serviceMarker = (name: string) => `netting-service:${name}`;
+
 export function createIdentity(deps: IdentityDeps) {
   const iso = () => new Date(deps.clock.now()).toISOString();
   // brute force, real time (SPEC 6); keyed by socket address (trustProxy off), bounded (NT15)
   const fails = new BoundedMap<string, { n: number; first: number }>(BRUTE_MAX_ENTRIES, (v) => v.n >= BRUTE_MAX_FAILS && Date.now() - v.first <= BRUTE_WINDOW_MS);
 
-  function insertDevice(userId: string, o: { name: string; kind: DeviceKind; os: string; headscaleNodeId?: string; scopes: Scope[] }) {
+  function insertDevice(userId: string, o: { name: string; kind: DeviceKind; os: string; headscaleNodeId?: string; scopes: Scope[]; capabilities?: string[] }) {
     const db = deps.db();
     const id = randomUUID();
     const now = iso();
     db.prepare(`INSERT INTO devices (id, user_id, name, kind, os, headscale_node_id, tags, capabilities, scopes, paired_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?)`).run(
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, userId, o.name, o.kind, o.os, o.headscaleNodeId ?? `pending-${randomUUID()}`,
-      JSON.stringify(TAGS[o.kind]), JSON.stringify(o.scopes), now);
+      JSON.stringify(TAGS[o.kind]), JSON.stringify(o.capabilities ?? []), JSON.stringify(o.scopes), now);
     const token = newToken();
     db.prepare("INSERT INTO device_tokens (id, device_id, token_hash, created_at) VALUES (?, ?, ?, ?)")
       .run(randomUUID(), id, sha256hex(token), now);
@@ -134,6 +137,38 @@ export function createIdentity(deps: IdentityDeps) {
     const { token } = insertDevice(admin.id, { name: "[bootstrap]", kind: "host", os: "linux", scopes: [...SCOPES] });
     return { userId: admin.id, token };
   }
+
+  /**
+   * NR2: the token of a host service device (e.g. `speech`) owned by the oldest admin, with exactly `scopes`. Only the
+   * host's own service device counts: kind `host`, owned by that admin, carrying the core-set marker capability
+   * `netting-service:<name>` (NR2 r2: a user-paired device that happens to be named `speech` is never touched, and a
+   * renamed service device is still found). When a live one exists, its old tokens are revoked and it gets a new one (one
+   * live device, one live token); else a new device is made. Throws when there is no admin user. Returns the new token.
+   */
+  function issueServiceDevice(name: string, scopes: Scope[]): string {
+    const db = deps.db();
+    const admin = db.prepare("SELECT * FROM users WHERE role = 'admin' ORDER BY created_at, id LIMIT 1").get() as UserRow | undefined;
+    if (!admin) throw new Error(`no admin user: cannot issue the ${name} service token`);
+    const marker = JSON.stringify([serviceMarker(name)]);
+    const live = db.prepare("SELECT id FROM devices WHERE user_id = ? AND kind = 'host' AND capabilities = ? AND revoked_at IS NULL ORDER BY paired_at, id")
+      .all(admin.id, marker) as { id: string }[];
+    const now = iso();
+    const [keep, ...extra] = live;
+    for (const d of extra) { // (A) more than one live device of that name: only the oldest is kept
+      db.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").run(now, d.id);
+      db.prepare("UPDATE device_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL").run(now, d.id);
+      deps.onRevoke?.(d.id);
+    }
+    if (!keep) return insertDevice(admin.id, { name, kind: "host", os: "linux", scopes: [...scopes], capabilities: [serviceMarker(name)] }).token;
+    db.prepare("UPDATE device_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL").run(now, keep.id);
+    db.prepare("UPDATE devices SET scopes = ? WHERE id = ?").run(JSON.stringify([...scopes]), keep.id);
+    const token = newToken();
+    db.prepare("INSERT INTO device_tokens (id, device_id, token_hash, created_at) VALUES (?, ?, ?, ?)")
+      .run(randomUUID(), keep.id, sha256hex(token), now);
+    return token;
+  }
+
+  const hasAdmin = () => !!deps.db().prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get();
 
   function authenticate(req: FastifyRequest): AuthCtx {
     const h = req.headers.authorization;
@@ -330,5 +365,5 @@ export function createIdentity(deps: IdentityDeps) {
     });
   }
 
-  return { register, bootstrap, authenticate, bruteForceEntries: () => fails.size };
+  return { register, bootstrap, authenticate, issueServiceDevice, hasAdmin, bruteForceEntries: () => fails.size };
 }

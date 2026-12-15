@@ -18,11 +18,13 @@ from .adapters.tts import MAX_TEXT_CHARS, VOICE
 from .config import SpeechConfig
 from .gpu_queue import TTS
 from .jobs import JobQueue, fmt_of
+from .voice import VoiceSessions, register as register_voice
 
 MAX_AUDIO = 500_000_000  # (A) 500 MB per job, checked before conversion (core uses the same cap)
 _LANG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?")
 
 PARTS = ("stt", "tts", "vad", "gpu")
+TTS_BODY_CAP = 16 * 1024  # (A) NR6-6: POST /tts body cap in bytes
 log = logging.getLogger("netting_speech")
 
 
@@ -84,15 +86,17 @@ def _media_file(root: Path, rel) -> Optional[Path]:
     return p
 
 
-def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
+def create_app(config: Optional[SpeechConfig] = None, *, voice: Optional[dict] = None) -> FastAPI:
     cfg = config if config is not None else SpeechConfig()
     jobs = JobQueue(cfg)
+    sessions = VoiceSessions(voice)  # V4 r2: /voice/sessions; omitted `voice` = real SmallWebRTC, built lazily
 
     @asynccontextmanager
     async def lifespan(_app):
         try:
             yield
         finally:
+            await sessions.end_all()
             jobs.stop()
             if getattr(cfg, "owns_queue", False):
                 cfg.queue.close()
@@ -176,8 +180,18 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
     @app.post("/tts")
     async def tts(request: Request):
         """Internal (V4 uses it inside this service): { text, voice? } -> audio/wav, rendered on the GPU queue at TTS priority."""
+        # NR6-6 (A): body cap. A declared Content-Length over it is refused unread; otherwise the read stops at the cap.
+        clen = request.headers.get("content-length")
+        if clen is not None and (not clen.isdigit() or int(clen) > TTS_BODY_CAP):
+            return _err(413, "too_large", "Body is too large")
+        chunks, n = [], 0
+        async for chunk in request.stream():
+            n += len(chunk)
+            if n > TTS_BODY_CAP:
+                return _err(413, "too_large", "Body is too large")
+            chunks.append(chunk)
         try:
-            body = json.loads(await request.body())
+            body = json.loads(b"".join(chunks))
         except ValueError:
             return _err(400, "bad_request", "Body is not JSON")
         if not isinstance(body, dict):
@@ -202,4 +216,5 @@ def create_app(config: Optional[SpeechConfig] = None) -> FastAPI:
         app.state.tts_ms = (app.state.tts_ms + [ms])[-100:]
         return Response(data, media_type="audio/wav", headers={"Server-Timing": f"tts;dur={ms:.1f}"})
 
+    register_voice(app, sessions)
     return app

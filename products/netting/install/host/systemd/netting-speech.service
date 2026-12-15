@@ -1,21 +1,55 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Netting speech (placeholder until Run 1b). Loopback only; core proxies to it.
+# Netting speech (NR1): python -m netting_speech from the venv postinst builds in /opt/netting/speech.
+# Loopback only (the service refuses any other host); core proxies to it. Models live under /srv/netting.
 [Unit]
 Description=Netting speech
-Wants=network-online.target
+Documentation=file:///usr/share/doc/netting-host
+Wants=network-online.target netting-core.service
 After=network-online.target netting-core.service
+# NR2 r1b: no token yet (setup not run) = skipped cleanly, not failed; netting-speech.path starts it once the token exists.
+ConditionPathExists=/var/lib/netting/speech-ai.token
 
 [Service]
 Type=simple
 User=netting
 Group=netting
-ExecStart=/usr/bin/node /usr/lib/netting/speech/main.js --models /srv/netting/speech --bind 127.0.0.1:3810
+Environment=NETTING_SPEECH_MODELS_DIR=/srv/netting/speech
+# NR2: core's loopback plain-HTTP bind (netting-core ExecStart) and core's `ai` token, written by core at setup.
+Environment=NETTING_CORE_URL=http://127.0.0.1:3800
+LoadCredential=speech-ai.token:/var/lib/netting/speech-ai.token
+ExecStart=/opt/netting/speech/bin/python -m netting_speech --host 127.0.0.1 --port 8765
 WorkingDirectory=/srv/netting
 ReadWritePaths=/srv/netting
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+# NR5 hardening. GPU access (A): no PrivateDevices; only the NVIDIA device nodes are opened
+# (host check: add /dev/nvidia-uvm, /dev/nvidiactl or /dev/nvidia-caps/* if the glob misses one).
+# NR5 r2: the glob is resolved at unit start; /etc/modules-load.d/netting-nvidia.conf loads nvidia-uvm at
+# boot so /dev/nvidia-uvm exists by then. (char-nvidia-uvm is not added: the NR5 test allows /dev/nvidia* only.)
+# No MemoryDenyWriteExecute: CUDA and Python JIT libraries need writable+executable pages.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+DevicePolicy=closed
+DeviceAllow=/dev/nvidia* rw
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Deny-list on top of the allow-list; @resources stays allowed (CUDA and libuv set affinity and limits).
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 Restart=on-failure
 RestartSec=5
 
