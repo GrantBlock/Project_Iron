@@ -26,6 +26,12 @@ function excalidrawAssets(): Plugin {
         createReadStream(file).pipe(res);
       });
     },
+    // Excalidraw adds its CDN after the app's own path as a fallback for every font: a build points that fallback at the app too,
+    // so no font request can ever leave the app (the desktop CSP would refuse it and log an error).
+    transform(code, id) {
+      if (!id.includes("@excalidraw") || !code.includes('"ASSETS_FALLBACK_URL",`https://esm.sh/')) return null;
+      return { code: code.replace(/"ASSETS_FALLBACK_URL",`https:\/\/esm\.sh\/.*?\/dist\/prod\/`/g, '"ASSETS_FALLBACK_URL",new URL("excalidraw-assets/",document.baseURI).href'), map: null };
+    },
     closeBundle() {
       if (cfg.command !== "build") return;
       cpSync(join(EXCALIDRAW_DIST, "fonts"), resolve(cfg.root, cfg.build.outDir, "excalidraw-assets", "fonts"), { recursive: true });

@@ -335,8 +335,10 @@ export class InkController {
 /** Excalidraw's own SVG export, loaded with the canvas (lazily). */
 async function renderSvg(scene: InkScene): Promise<string> {
   const { exportScene } = await loadExcalidraw();
+  // (A) fonts are not inlined: subsetting needs eval and workers, which the desktop CSP refuses; the preview's text falls back to a system font.
   const svg = await exportScene({
     type: "svg",
+    config: { skipInliningFonts: true } as never,
     data: {
       elements: scene.elements.filter((e) => !e.isDeleted) as never,
       appState: { viewBackgroundColor: typeof scene.appState.viewBackgroundColor === "string" ? scene.appState.viewBackgroundColor : "#ffffff" } as never,
