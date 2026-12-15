@@ -157,6 +157,8 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' blob: data:",
+  // T16: the inline player plays a recording from a blob: URL.
+  "media-src 'self' blob:",
   "font-src 'self' data: https://fonts.gstatic.com",
   "connect-src 'self'",
   "object-src 'none'",

@@ -91,3 +91,12 @@
 .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: var(--space-1) var(--space-2); }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--t1); }
 .cm-completionDetail { margin-left: var(--space-2); color: var(--t4); font-style: normal; font-size: var(--fs-xs); }
+
+/* T16: the recorder's bar, its error, the transcription chip and the inline player (design tokens only). */
+.rec-bar { display: flex; align-items: center; gap: var(--space-2); }
+.rec-bar .grow { flex: 1; }
+.rec-dot { width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--distill-accent); }
+.rec-error { color: var(--t1); }
+.transcribe-chip { align-self: flex-start; margin: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-3); border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t2); font-size: var(--fs-xs); display: inline-flex; gap: var(--space-2); align-items: center; }
+.audio-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.audio-player audio { max-width: 100%; }

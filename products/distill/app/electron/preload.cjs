@@ -125,6 +125,13 @@ contextBridge.exposeInMainWorld("distill", {
   // { service, text } back; no key, token or URL ever comes this way.
   // T12: the pen is offered only where the bridge declares ink (test/T12-CONTRACT.md); the drawing is saved through store.
   ink: { version: 1 },
+  // T16: the page records with its own MediaRecorder (no IPC); transcription goes through the Netting core only (main process).
+  audio: { version: 1 },
+  transcribe: {
+    status: () => call("distill:transcribe:status"),
+    start: (req) => call("distill:transcribe:start", req),
+    job: (id) => call("distill:transcribe:job", id),
+  },
   ai: {
     status: () => call("distill:ai:status"),
     run: (req) => call("distill:ai:run", req),

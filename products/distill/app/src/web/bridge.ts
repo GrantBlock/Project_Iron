@@ -31,6 +31,8 @@ export interface WebBridge {
   bridge: DistillBridge;
   /** The bridge object's own keys, sorted. */
   members: string[];
+  /** T16: transcription through the host module (src/native/transcribe.ts) run in the page; checked by the caller as the desktop's are. */
+  transcribe: { status(): Promise<{ host: boolean; model: string | null }>; start(req: { library: string; path: string }): Promise<{ jobId: string }>; job(id: string): Promise<{ id: string; state: "queued" | "running" | "done" | "failed"; path: string; transcriptPath?: string }> };
   /** Resolves when IndexedDB is closed. */
   close(): Promise<void>;
 }
@@ -229,6 +231,18 @@ export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
   return {
     bridge: bridge as unknown as DistillBridge,
     members: Object.keys(bridge).sort(),
+    transcribe: {
+      status: async () => {
+        try {
+          const r = (await call("distill:transcribe:status")) as { host?: unknown; model?: unknown };
+          return { host: r.host === true, model: typeof r.model === "string" ? r.model : null };
+        } catch {
+          return { host: false, model: null };
+        }
+      },
+      start: async (req) => (await call("distill:transcribe:start", { library: req.library, path: req.path })) as { jobId: string },
+      job: async (id) => (await call("distill:transcribe:job", id)) as { id: string; state: "queued" | "running" | "done" | "failed"; path: string; transcriptPath?: string },
+    },
     async close() {
       if (destroyed) return;
       destroyed = true;

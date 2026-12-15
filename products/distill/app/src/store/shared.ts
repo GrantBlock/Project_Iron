@@ -269,6 +269,8 @@ export function createSharedStore(deps: {
         if (!r.success) return;
         cursor = Math.max(cursor ?? 0, r.data.cursor);
         if (r.data.client === clientId) return;
+        // T16: the transcript file's own create event follows (or came first); this one only moves the cursor on.
+        if (r.data.type === "transcript.done") return;
         const rel = toRel(r.data.path);
         if (!rel || isHiddenPath(rel)) return;
         cb({ type: r.data.type, path: rel, ...(r.data.rev ? { rev: r.data.rev } : {}), ...(r.data.pc ? { pc: r.data.pc } : {}) });

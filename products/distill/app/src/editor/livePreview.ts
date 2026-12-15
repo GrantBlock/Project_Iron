@@ -6,6 +6,7 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { Facet, StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { isInkEmbed } from "../ink/format";
+import { isAudioEmbed } from "../audio/model";
 
 /** What the editor needs from the app for links and embeds (per tab). */
 export interface EditorContext {
@@ -24,6 +25,10 @@ export interface EditorContext {
   ink?: {
     preview(target: string): Promise<{ kind: "ok"; url: string } | { kind: "error"; reason: string } | { kind: "missing" }>;
     open(target: string): void;
+  };
+  /** T16: an audio embed's player (a blob URL) and, when offered, its Transcribe action; null when the file is not there. */
+  audio?: {
+    player(target: string): Promise<{ url: string; transcribe: (() => void) | null } | null>;
   };
 }
 export type LinkState = "resolved" | "unresolved" | "pending";
@@ -154,6 +159,44 @@ class EmbedWidget extends WidgetType {
     const name = linkTargetName(this.target);
     const isNote = !/\.[A-Za-z0-9]{1,8}$/.test(name) || /\.md$/i.test(name);
     if (!ctx) return wrap;
+    if (ctx.audio && isAudioEmbed(name)) {
+      const audio = ctx.audio;
+      wrap.classList.add("audio-embed");
+      void audio.player(name).then((p) => {
+        if (!p) {
+          wrap.textContent = `Missing recording ${name}`;
+          return;
+        }
+        const box = document.createElement("div");
+        box.className = "audio-player";
+        box.setAttribute("data-testid", "audio-player");
+        const el = document.createElement("audio");
+        el.controls = true;
+        el.preload = "metadata";
+        el.src = p.url;
+        box.appendChild(el);
+        const row = document.createElement("div");
+        row.className = "audio-row";
+        row.appendChild(box);
+        if (p.transcribe) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "ctl tap";
+          b.setAttribute("data-testid", "audio-transcribe");
+          b.textContent = "Transcribe";
+          const go = p.transcribe;
+          b.addEventListener("mousedown", (e) => e.preventDefault());
+          b.addEventListener("click", (e) => {
+            e.preventDefault();
+            b.disabled = true;
+            go();
+          });
+          row.appendChild(b);
+        }
+        wrap.replaceChildren(row);
+      });
+      return wrap;
+    }
     if (ctx.ink && isInkEmbed(name)) {
       const ink = ctx.ink;
       wrap.classList.add("ink-embed");

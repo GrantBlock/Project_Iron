@@ -8,6 +8,8 @@ import { NEEDS_AGENT_TEXT, NEEDS_HOST_TEXT, type Integrations } from "../integra
 import type { AiController } from "../ai/controller";
 import { DistillMenu } from "../ai/DistillMenu";
 import type { InkController } from "../ink/controller";
+import type { AudioController } from "../audio/controller";
+import { chipText } from "../audio/model";
 
 interface Props {
   ws: Workspace;
@@ -18,6 +20,8 @@ interface Props {
   ai?: AiController;
   /** T12: the pen (absent: disabled). */
   ink?: InkController;
+  /** T16: the recorder (absent: disabled). */
+  audio?: AudioController;
 }
 
 /** A toolbar button: a mousedown never takes the focus or the selection out of the editor. */
@@ -39,7 +43,7 @@ function Btn({ label, children, onClick, disabled, pressed, reason, onHover }: {
   );
 }
 
-export function EditorArea({ ws, tab, ig, ai, ink }: Props) {
+export function EditorArea({ ws, tab, ig, ai, ink, audio }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const distillBtn = useRef<HTMLButtonElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -98,7 +102,7 @@ export function EditorArea({ ws, tab, ig, ai, ink }: Props) {
         <Btn label="Draw with pen" onHover={() => ink?.preload()} disabled={!ink || !!ink.reason(tab)} reason={ink?.reason(tab) ?? "Draw with pen: the pen is not available in this window"} onClick={() => ink && void ink.drawNew(tab)}>
           ✎
         </Btn>
-        <Btn label="Record audio" disabled>
+        <Btn label="Record audio" disabled={!audio || !!audio.reason(tab) || audio.recording} reason={audio?.reason(tab) ?? (audio?.recording ? "Record audio: a recording is running" : "Record audio: recording is not available in this window")} onClick={() => audio && void audio.record(tab)}>
           Mic
         </Btn>
         <span className="grow" />
@@ -137,6 +141,35 @@ export function EditorArea({ ws, tab, ig, ai, ink }: Props) {
           }}
         />
       </div>
+      {audio?.recording && (
+        <div className="banner rec-bar" data-testid="rec-bar" role="status">
+          <span className="rec-dot" aria-hidden="true" />
+          <span>Recording</span>
+          <span data-testid="rec-time">{`${Math.floor(audio.seconds / 60)}:${String(audio.seconds % 60).padStart(2, "0")}`}</span>
+          <span className="grow" />
+          <button type="button" className="ctl tap" data-testid="rec-cancel" onMouseDown={(e) => e.preventDefault()} onClick={() => audio.cancel()}>
+            Cancel
+          </button>
+          <button type="button" className="ctl primary tap" data-testid="rec-stop" onMouseDown={(e) => e.preventDefault()} onClick={() => void audio.stopAndSave()}>
+            Stop
+          </button>
+        </div>
+      )}
+      {audio?.error && !audio.recording && (
+        <div className="banner rec-error" data-testid="rec-error" role="alert">
+          {audio.error}
+        </div>
+      )}
+      {audio?.job(tab) && (
+        <div className="transcribe-chip" data-testid="transcribe-chip" role="status" data-state={audio.job(tab)!.state}>
+          {chipText(audio.job(tab)!.state)}
+          {audio.job(tab)!.state === "failed" && (
+            <button type="button" className="ctl" aria-label="Dismiss" onClick={() => audio.dismiss(tab)}>
+              ×
+            </button>
+          )}
+        </div>
+      )}
       {ai?.menuOpen && <DistillMenu ai={ai} ws={ws} anchor={() => distillBtn.current} />}
       {tab.conflict && (
         <div className="banner" data-testid="changed-on-disk" role="alert">

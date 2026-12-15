@@ -384,6 +384,9 @@ export class Workspace {
       loadNote: (target) => this.loadNote(tab, target),
       openLink: (target, split) => this.openLink(tab, target, split),
       linkState: (target) => this.linkState(tab, target),
+      audio: {
+        player: (target) => (this.audioHost ? this.audioHost.player(tab, target) : Promise.resolve(null)),
+      },
       ink: {
         preview: (target) => (this.inkHost ? this.inkHost.preview(tab, target) : Promise.resolve({ kind: "missing" as const })),
         open: (target) => this.inkHost?.open(tab, target),
@@ -705,6 +708,8 @@ export class Workspace {
       if (this.view === view) this.view = null;
     };
   }
+  /** T16: the recorder's side (src/audio/controller.ts): an audio embed's player and its Transcribe action. */
+  audioHost: { player(tab: Tab, target: string): Promise<{ url: string; transcribe: (() => void) | null } | null> } | null = null;
   /** T12: the pen's side (src/ink/controller.ts): an ink embed's preview and a click on it. */
   inkHost: { preview(tab: Tab, target: string): Promise<{ kind: "ok"; url: string } | { kind: "error"; reason: string } | { kind: "missing" }>; open(tab: Tab, target: string): void } | null = null;
   /** T12: a drawing was saved (its previews load again); `rendered` draws the note fully rendered again (the canvas closed, A). */

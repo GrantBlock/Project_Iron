@@ -296,6 +296,22 @@ export class AiController {
       this.emit();
     }
   }
+  /**
+   * T16: a finished transcription becomes an AI notes entry of its note (action `transcript`, service Netting core), through the same write
+   * path as every AI action (`origin: "ai"`, the AI notes file only; the note's body is never written). The section opens.
+   */
+  async addTranscript(library: string, path: string, text: string): Promise<void> {
+    const key = `${library}\n${path}`;
+    this.host?.showRight();
+    expandSection("ai-notes");
+    try {
+      await this.writeNotes(library, path, (cur) => addEntry(cur, { action: "transcript", service: "core", time: aiTime(new Date()), text }));
+      this.errors.delete(key);
+    } catch (e) {
+      this.errors.set(key, errText(e));
+    }
+    this.emit();
+  }
   /** The tags in use in a library (T6's index), for Suggest title and tags. */
   private tagsInUse(library: string): string[] {
     const idx = this.ws.index.index(library);
