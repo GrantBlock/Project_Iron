@@ -105,6 +105,9 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "Distill-Setup-${version}.exe"
     },
-    "afterPack": "scripts/after-pack.cjs"
+    "afterPack": "scripts/after-pack.cjs",
+    "nsisWeb": {
+      "artifactName": "Distill-Setup-${version}-offline.exe"
+    }
   }
 }
