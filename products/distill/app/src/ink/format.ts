@@ -74,7 +74,7 @@ function asScene(v: unknown): InkScene | string {
 export function parseInk(text: string): InkParse {
   try {
     const t = text.replace(/\r\n?/g, "\n");
-    const fm = /^﻿?---\n([\s\S]*?)\n---(?:\n|$)/.exec(t);
+    const fm = /^\uFEFF?---\n([\s\S]*?)\n---(?:\n|$)/.exec(t);
     if (!fm || !/^excalidraw-plugin:\s*\S/m.test(fm[1]!)) return { ok: false, reason: "not an Excalidraw drawing (no excalidraw-plugin key in the front matter)" };
     const at = t.lastIndexOf("\n## Drawing\n");
     if (at < 0) return { ok: false, reason: "no ## Drawing section" };
