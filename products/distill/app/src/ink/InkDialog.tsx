@@ -54,7 +54,7 @@ export function InkDialog({ ink }: { ink: InkController }) {
           ))}
           <span className="grow" />
           <span className="ink-status" data-testid="ink-status" role="status">
-            {ink.status === "Unsaved ink" ? "● Unsaved ink" : ink.status}
+            {ink.status === "Unsaved ink" ? (ink.error ? `● Unsaved ink: ${ink.error}` : "● Unsaved ink") : ink.status}
           </span>
           <button type="button" className="ctl primary" data-testid="ink-close" onClick={() => void ink.close()}>
             Done

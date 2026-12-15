@@ -241,6 +241,7 @@ export class InkController {
     this.tool = "pen";
     this.color = INKS[0].hex;
     this.status = "Saved";
+    this.error = null;
     this.live = { elements: scene.elements.filter((e) => !e.isDeleted).length, selected: 0 };
     this.savedSig = sigOf(scene.elements.filter((e) => !e.isDeleted));
     this.ready = false;
@@ -338,9 +339,12 @@ export class InkController {
         this.parsed.delete(`${d.library}\n${d.path}`);
         this.ws.inkChanged(false);
         this.status = this.sceneToWrite()?.sig === this.savedSig ? "Saved" : "Unsaved ink";
+        this.error = null;
       } catch (e) {
         this.status = "Unsaved ink";
-        this.error = `Not saved: ${e instanceof Error ? e.message : String(e)}`;
+        // Review r2 must-fix 2: a file Distill cannot save into without losing parts of it is not written; the canvas says why.
+        const m = e instanceof Error ? e.message : String(e);
+        this.error = m.startsWith("Not saved") ? m : `Not saved: ${m}`;
       }
       this.emit();
     })();

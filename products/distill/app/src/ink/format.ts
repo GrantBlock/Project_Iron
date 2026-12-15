@@ -12,10 +12,10 @@ export const INK_SUFFIX = ".excalidraw.md";
 /** The largest drawing file read (characters of its text; a UTF-8 file of that many bytes has at most that many). */
 export const INK_MAX_FILE_BYTES = 20 * 1024 * 1024;
 /**
- * The largest drawing JSON a compressed block may decompress to (a plain block is bounded by the file cap). Kept low: the Vitest bomb test builds cap + 1 with
- * lz-string's own compressor inside its 5 s timeout, which grows faster than linearly (2 M characters take about 3 s here). ISSUES 81.
+ * The largest drawing JSON a compressed block may decompress to (a plain block is bounded by the file cap). (A) [placeholder] for Grant, ISSUES 82;
+ * the contract allows 4 to 64 MiB.
  */
-export const INK_MAX_JSON_CHARS = 2 * 1024 * 1024;
+export const INK_MAX_JSON_CHARS = 32 * 1024 * 1024;
 /** The most elements in one drawing. */
 export const INK_MAX_ELEMENTS = 50_000;
 /** The most entries in a drawing's files map. */
@@ -137,14 +137,18 @@ export function serializeInk(scene: InkScene, opts: { compress?: boolean; base?:
   // A text element's own text is kept on one line in the Text Elements list (the JSON block holds the real text).
   const texts = (eol: string) => textElementsOf(kept).map((t) => `${t.text.replace(/\r?\n/g, " ")} ^${t.id}${eol}${eol}`).join("");
   if (opts.base !== undefined) {
-    const out = intoBase(opts.base, texts, block);
-    if (out !== null) return out;
+    return intoBase(opts.base, texts, block);
   }
   return `---\n\nexcalidraw-plugin: parsed\ntags: [excalidraw]\n\n---\n${WARNING}\n\n\n# Excalidraw Data\n\n## Text Elements\n${texts("\n")}%%\n## Drawing\n${block("\n")}\n%%`;
 }
 
-/** The base file with its Text Elements list and Drawing block replaced; null when the base does not have the plugin's layout. */
-function intoBase(base: string, texts: (eol: string) => string, block: (eol: string) => string): string | null {
+/**
+ * The base file with its Text Elements list and Drawing block replaced, everything else byte for byte. Review r2 must-fix 2 (A): a base with no
+ * `## Text Elements` heading before its (last) Drawing block gets one inserted just before that block's `%%` line; a heading only after the drawing, or a
+ * second one, is left where it is (the list nearest before the drawing is the one written). A base with no Drawing fence is refused with an Error, never
+ * written from the template; so is one with no Drawing section.
+ */
+function intoBase(base: string, texts: (eol: string) => string, block: (eol: string) => string): string {
   const eol = base.includes("\r\n") ? "\r\n" : "\n";
   // The last `## Drawing` line and its fence.
   const drawRe = /(^|\n)## Drawing\r?\n/g;
@@ -154,16 +158,23 @@ function intoBase(base: string, texts: (eol: string) => string, block: (eol: str
     draw = m.index + m[1]!.length;
     drawEnd = m.index + m[0].length;
   }
-  if (draw < 0) return null;
+  if (draw < 0) throw new Error("Not saved: the drawing file has no ## Drawing section, so Distill cannot save into it without losing the rest of the file");
   const fence = /^```(?:json|compressed-json)\r?\n[\s\S]*?\r?\n```/.exec(base.slice(drawEnd));
-  if (!fence) return null;
+  if (!fence) throw new Error("Not saved: the ## Drawing section of this file has no json block where Distill expects it, so it cannot be saved without losing the rest of the file");
   const fenceEnd = drawEnd + fence[0].length;
-  // The Text Elements list: the lines after its heading, up to the next `## ` or `%%` line, before the drawing.
-  const head = /(^|\n)## Text Elements\r?\n/.exec(base.slice(0, draw));
-  if (!head) return null;
-  const listStart = head.index + head[0].length;
-  const rest = base.slice(listStart, draw);
-  const stop = /(^|\n)(## |%%)/.exec(rest);
-  const listEnd = stop ? listStart + stop.index + stop[1]!.length : draw;
-  return base.slice(0, listStart) + texts(eol) + base.slice(listEnd, drawEnd) + block(eol) + base.slice(fenceEnd);
+  const drawing = base.slice(draw, drawEnd) + block(eol) + base.slice(fenceEnd);
+  // The Text Elements list nearest before the drawing: the lines after its heading, up to the next `## ` or `%%` line.
+  const headRe = /(^|\n)## Text Elements\r?\n/g;
+  let listStart = -1;
+  for (let m = headRe.exec(base); m && m.index < draw; m = headRe.exec(base)) listStart = m.index + m[0].length;
+  if (listStart >= 0 && listStart <= draw) {
+    const rest = base.slice(listStart, draw);
+    const stop = /(^|\n)(## |%%)/.exec(rest);
+    const listEnd = stop ? listStart + stop.index + stop[1]!.length : draw;
+    return base.slice(0, listStart) + texts(eol) + base.slice(listEnd, draw) + drawing;
+  }
+  // No list before the drawing: insert one before the `%%` line that opens the drawing's comment (or right before `## Drawing`).
+  const before = base.slice(0, draw);
+  const pct = before.endsWith(`%%${eol}`) && (before.length === 2 + eol.length || before.endsWith(`\n%%${eol}`)) ? draw - (2 + eol.length) : draw;
+  return base.slice(0, pct) + `## Text Elements${eol}` + texts(eol) + base.slice(pct, draw) + drawing;
 }
