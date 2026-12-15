@@ -258,8 +258,8 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 3. **Model hashes:** five are `[placeholder]` (Silero VAD, Parakeet TDT 0.6B v3, Kokoro-82M model/config/voices; ISSUES 43), so the speech model install stops before downloading until they are pinned. Pin them on the Boxx (`sha256sum`, `TESTER-NOTES.md`) or send them.
 
 **Have ready:**
-- A USB stick (8 GB or more) with Ubuntu Server 24.04 LTS; paper for the LUKS passphrase (kept offline).
-- Router admin access (Nest Wifi Pro app): DHCP reservation for `[lan-ip]`, forward 443/TCP and 3478/UDP, UPnP off; your public WAN IP to compare for CGNAT.
+- A USB stick (8 GB or more, A) with Ubuntu Server 24.04 LTS; a monitor, keyboard and Ethernet cable for the host; paper for the two LUKS recovery passphrases (system disk and data mirror), kept offline.
+- Router admin access (Google Home app for the Nest Wifi Pro): DHCP reservation for `[lan-ip]`, forward 443/TCP and 3478/UDP, UPnP off; your public WAN IP to compare for CGNAT.
 - Cloudflare: an API token limited to your one zone with DNS Edit **and** Zone Read (stored only on the host for `ddclient`); the A record for `[headscale-url]` grey-cloud (DNS only), no AAAA, CAA allowing letsencrypt.org.
 - A dev PC (Linux, macOS or WSL) with Node 22.13+ and pnpm 10 to build the `.deb` (Step 8.2), and `scp`/`ssh` to the host.
 - Headscale 0.23+ release `.deb`; a name for `[tailnet-domain]` (`<name>.internal`); a Headscale admin user name.
@@ -269,4 +269,4 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 
 **Decisions waiting (defaults used, A):** TLS now or later; first-admin task; nodejs (>= 22.13) from NodeSource; build the `.deb` on a dev PC vs a prebuilt download; Nest Wifi Pro first vs OPNsense (your 2026-12-14 answer named OPNsense; the guide follows RUN2 and leads with the Nest); NT17 scope (`packages/netting-api`); speech `Wants=` core retries when tailscale is down; NR5's extra Draft hardening keys; per-run (A) values (4 GiB model cap, token path, port 3800, `/setup/complete`, admin-user and LAN-subnet files, `name@`, NR6 timeouts and caps).
 
-- **Ended 2026-12-15 ~8:15 AM Central** (Irileth). Next nightly wake (9:02 PM Central) resumes here: if Grant has answered, the first-admin task and TLS; otherwise Shatter Run 2 is next in the queue (`docs/run-queue.md`).
+- **Ended 2026-12-15 ~8:20 AM Central** (Irileth); NR7 review r1 text fixes applied. Next nightly wake (9:02 PM Central) resumes here: if Grant has answered, the first-admin task and TLS; otherwise Shatter Run 2 is next in the queue (`docs/run-queue.md`).
