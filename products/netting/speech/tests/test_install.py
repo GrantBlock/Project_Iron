@@ -157,15 +157,18 @@ def test_download_uses_the_fetcher_not_the_network(tmp_path, no_outbound_network
 
 
 def test_default_model_list_names_the_three_models_and_holds_no_weights():
-    """netting_speech.install.MODELS (A): the three pinned models; each has an https url and a 64-hex sha256 (placeholders allowed until the host check). The package ships no weight files."""
+    """netting_speech.install.MODELS (A): the three pinned models; each has an https url and a sha256 that is either 64 lowercase hex or exactly PLACEHOLDER_SHA256 (RUN2 NR3 (A); never all zeros). The package ships no weight files."""
     import pathlib
     import netting_speech
-    from netting_speech.install import MODELS
+    import re
+    from netting_speech.install import MODELS, PLACEHOLDER_SHA256
     names = [m.name for m in MODELS]
     assert {"parakeet-tdt-0.6b-v3", "kokoro-82m", "silero"} <= set(names)  # V3 r2 adds kokoro-82m/{config,voices,g2p} entries
     assert len(names) == len(set(names))
     for m in MODELS:
-        assert m.url.startswith("https://") and len(m.sha256) == 64 and int(m.sha256, 16) >= 0
+        assert m.url.startswith("https://")
+        assert m.sha256 == PLACEHOLDER_SHA256 or re.fullmatch(r"[0-9a-f]{64}", m.sha256)
+        assert m.sha256 != "0" * 64
     big = [p for p in pathlib.Path(netting_speech.__file__).parent.rglob("*") if p.is_file() and p.stat().st_size > 1_000_000]
     assert big == []
 

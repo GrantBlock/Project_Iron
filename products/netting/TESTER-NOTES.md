@@ -143,3 +143,9 @@ Lydia (V9). The cloud used fakes for models, GPU, ffmpeg media, Pipecat/WebRTC, 
 - [ ] Change the tailnet IP (re-register the node), run `dpkg-reconfigure netting-host`: `/etc/netting/core.env` is rewritten with the new `NETTING_TAILNET_IP`, mode 0600, and core restarts bound to it. With tailscale down, the old file is kept and the message names tailscale.
 - [ ] NA1 hub Services page: every row (core, speech, radicale, headscale) green.
 - [ ] `dpkg -r` leaves no files in `/usr/lib/netting/speech` (the `/opt` venv stays; cleanup is a later ticket).
+
+## Run 2 NR3 host check (on the Boxx, with network; cloud sessions cannot reach HF or GitHub raw)
+Five files still ship as `[placeholder]` (ISSUES 43); the installer refuses them before any request until pinned.
+- [ ] `sha256sum` each file from the publisher: Parakeet TDT 0.6B v3 (`parakeet-tdt-0.6b-v3.nemo`), Kokoro-82M model, config and voices (the `MODELS` urls), and silero at commit 446da2ad: `curl -L https://github.com/snakers4/silero-vad/raw/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/silero_vad.onnx | sha256sum`. Cross-check the HF ones against the LFS `oid sha256` on the file's page.
+- [ ] Pin the five hashes in `speech/netting_speech/install.py` (lowercase 64 hex), then re-run the installer: all five download, verify and land as 0644 files under the models dir; a second run opens nothing (idempotent).
+- [ ] Flip one byte of one downloaded file (or pin one wrong hash) and re-run: `ChecksumError` naming that model, the old file untouched, no `.partial-*` left.
