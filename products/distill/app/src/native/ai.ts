@@ -52,6 +52,8 @@ const CLAUDE_DOWN = "Claude did not answer";
 const CLAUDE_FAILED = (s: number) => `Claude failed (it answered ${s})`;
 const CLAUDE_LATE = (s: number) => `Claude did not answer within ${s} s`;
 const CLAUDE_REFUSED = "Claude refused the key saved in Settings";
+const CORE_REDIRECT = "the Netting core's AI answered with a redirect, which Distill does not follow";
+const CLAUDE_REDIRECT = "Claude answered with a redirect, which Distill does not follow";
 const TOO_LONG = (who: string) => `${who} sent an answer longer than Distill accepts`;
 
 export function registerAi(deps: AiDeps): void {
@@ -65,8 +67,10 @@ export function registerAi(deps: AiDeps): void {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), AI_STATUS_TIMEOUT_MS);
     try {
-      const res = await doFetch(`${n.url}/files/.distill-probe`, { method: "GET", headers: { Authorization: `Bearer ${n.token}`, "X-Distill-PC": deps.pcName }, signal: ac.signal });
+      // Review r1 should-fix 4: never followed; a redirect means the host is not up.
+      const res = await doFetch(`${n.url}/files/.distill-probe`, { method: "GET", headers: { Authorization: `Bearer ${n.token}`, "X-Distill-PC": deps.pcName }, signal: ac.signal, redirect: "manual" });
       await res.body?.cancel().catch(() => undefined);
+      if (res.type === "opaqueredirect") return false;
       return (res.status >= 200 && res.status <= 299) || res.status === 404;
     } catch {
       return false;
@@ -111,9 +115,14 @@ export function registerAi(deps: AiDeps): void {
     try {
       let res: Response;
       try {
-        res = await doFetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body, signal: ac.signal });
+        // Review r1 should-fix 4: a redirect is never followed (the token or the key would go with it); it is an error naming the service.
+        res = await doFetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body, signal: ac.signal, redirect: "manual" });
       } catch {
         throw new AiError("unavailable", who === "core" ? (late ? CORE_LATE(secs) : CORE_DOWN) : late ? CLAUDE_LATE(secs) : CLAUDE_DOWN);
+      }
+      if (res.type === "opaqueredirect" || (res.status >= 300 && res.status <= 399)) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new AiError("unavailable", who === "core" ? CORE_REDIRECT : CLAUDE_REDIRECT);
       }
       if (who === "claude" && (res.status === 401 || res.status === 403)) {
         await res.body?.cancel().catch(() => undefined);
