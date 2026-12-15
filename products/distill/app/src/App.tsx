@@ -385,7 +385,7 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
               {left === "expanded" ? "«" : "»"}
             </button>
           </div>
-          {kind === "web" && !web?.token ? (
+          {web && !web.token ? (
             <p className="web-no-token" data-testid="web-no-token" role="status">
               Open Distill from Hoard to sign in. This page has no session, so it shows no libraries and sends nothing.
             </p>

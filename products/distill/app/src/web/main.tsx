@@ -5,7 +5,6 @@
 import { web } from "../platform/web";
 import { start } from "../start";
 import { TOKEN_REQUEST, parseSessionMessage } from "./handshake";
-import { createWebPlatform } from "./platform";
 
 const framed = (() => {
   try {
@@ -29,7 +28,8 @@ if (!framed) {
     window.removeEventListener("message", onMessage);
     const token = s.token;
     const host = s.host ?? `${location.origin}/v1`;
-    void createWebPlatform({ host, getToken: async () => token }).then((wp) => {
+    // The configured platform (and the desktop modules it runs in the page) loads only once there is a session.
+    void import("./platform").then(({ createWebPlatform }) => createWebPlatform({ host, getToken: async () => token })).then((wp) => {
       stop();
       stop = start(wp.platform, "web", { web: { mode: "frame", token: true, host, navigate } });
       window.addEventListener("pagehide", () => {
