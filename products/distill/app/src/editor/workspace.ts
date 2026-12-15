@@ -15,7 +15,7 @@ import { linkCompletion } from "./linkComplete";
 import type { LibraryView, Platform, StoreWatchEvent } from "../platform/types";
 import { assetEmbed, assetFileName, assetsFolderOf, pasteImageName } from "./assets";
 import { createAutosave, type Autosave } from "./autosave";
-import { editorContext, indexChanged, isImageTarget, linkTargetName, livePreview, revealed, sourceView, type EditorContext, type LinkState } from "./livePreview";
+import { editorContext, indexChanged, inkSaved, isImageTarget, linkTargetName, livePreview, revealed, sourceView, unreveal, type EditorContext, type LinkState } from "./livePreview";
 import { obsidianMarkdown } from "./markdownExt";
 import { joltMarkerMode, joltMarkers } from "./joltMarks";
 import { findJoltLinks, newLocalJoltLinks } from "../sidebar/joltLinks";
@@ -384,6 +384,10 @@ export class Workspace {
       loadNote: (target) => this.loadNote(tab, target),
       openLink: (target, split) => this.openLink(tab, target, split),
       linkState: (target) => this.linkState(tab, target),
+      ink: {
+        preview: (target) => (this.inkHost ? this.inkHost.preview(tab, target) : Promise.resolve({ kind: "missing" as const })),
+        open: (target) => this.inkHost?.open(tab, target),
+      },
     };
     const ext: Extension[] = [
       tabId.of(tab.id),
@@ -700,6 +704,14 @@ export class Workspace {
       view.destroy();
       if (this.view === view) this.view = null;
     };
+  }
+  /** T12: the pen's side (src/ink/controller.ts): an ink embed's preview and a click on it. */
+  inkHost: { preview(tab: Tab, target: string): Promise<{ kind: "ok"; url: string } | { kind: "error"; reason: string } | { kind: "missing" }>; open(tab: Tab, target: string): void } | null = null;
+  /** T12: a drawing was saved (its previews load again); `rendered` draws the note fully rendered again (the canvas closed, A). */
+  inkChanged(rendered: boolean): void {
+    const v = this.view;
+    if (!v) return;
+    v.dispatch({ effects: rendered ? [inkSaved.of(null), unreveal.of(null)] : [inkSaved.of(null)] });
   }
   /** T7: focus back in the editor with its own selection (a plain DOM focus would put the caret at the top). */
   focusEditor(): boolean {

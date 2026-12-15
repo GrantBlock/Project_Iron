@@ -7,6 +7,7 @@ import type { Tab, Workspace } from "./workspace";
 import { NEEDS_AGENT_TEXT, NEEDS_HOST_TEXT, type Integrations } from "../integrations/controller";
 import type { AiController } from "../ai/controller";
 import { DistillMenu } from "../ai/DistillMenu";
+import type { InkController } from "../ink/controller";
 
 interface Props {
   ws: Workspace;
@@ -15,6 +16,8 @@ interface Props {
   ig?: Integrations;
   /** T10: the Distill menu and the AI toggle. */
   ai?: AiController;
+  /** T12: the pen (absent: disabled). */
+  ink?: InkController;
 }
 
 /** A toolbar button: a mousedown never takes the focus or the selection out of the editor. */
@@ -35,7 +38,7 @@ function Btn({ label, children, onClick, disabled, pressed, reason }: { label: s
   );
 }
 
-export function EditorArea({ ws, tab, ig, ai }: Props) {
+export function EditorArea({ ws, tab, ig, ai, ink }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const distillBtn = useRef<HTMLButtonElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -91,7 +94,7 @@ export function EditorArea({ ws, tab, ig, ai }: Props) {
         <Btn label="Insert from Frag" disabled={!hostOn} reason={`Insert from Frag ${NEEDS_HOST_TEXT}`} onClick={() => ig?.openFrag(tab)}>
           Frag
         </Btn>
-        <Btn label="Draw with pen" disabled>
+        <Btn label="Draw with pen" disabled={!ink || !!ink.reason(tab)} reason={ink?.reason(tab) ?? "Draw with pen: the pen is not available in this window"} onClick={() => ink && void ink.drawNew(tab)}>
           ✎
         </Btn>
         <Btn label="Record audio" disabled>

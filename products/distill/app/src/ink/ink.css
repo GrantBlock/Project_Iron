@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T12: the ink dialog (a modal over the editor) and the inline preview of an ink embed. Design tokens only. */
+.ink-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(9, 9, 11, .35); display: flex; align-items: center; justify-content: center; }
+.ink-dialog { width: calc(100vw - var(--space-8, 32px)); height: calc(100vh - var(--space-8, 32px)); display: flex; flex-direction: column; background: var(--raised); border: var(--border-w) solid var(--line-2); border-radius: var(--r-panel); box-shadow: var(--shadow); overflow: hidden; }
+.ink-tools { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: var(--border-w) solid var(--line); }
+.ink-tools .grow { flex: 1; }
+.ink-tools .tool[aria-pressed="true"] { background: var(--hover); color: var(--distill-accent); }
+.ink-color { width: 20px; height: 20px; border-radius: 50%; border: var(--border-w) solid var(--line-2); cursor: pointer; padding: 0; }
+.ink-color[aria-pressed="true"] { outline: 2px solid var(--distill-accent); outline-offset: 2px; }
+.ink-status { color: var(--t3); font-size: var(--fs-xs); margin-right: 8px; }
+.ink-canvas { flex: 1; position: relative; min-height: 0; background: #ffffff; }
+.ink-excalidraw { position: absolute; inset: 0; }
+.ink-loading { padding: 16px; color: var(--t3); }
+/* Excalidraw's own chrome is hidden (A): Distill's tool bar drives it. */
+.ink-canvas .layer-ui__wrapper, .ink-canvas .App-menu, .ink-canvas .App-toolbar, .ink-canvas .welcome-screen-center, .ink-canvas .footer-center, .ink-canvas .layer-ui__wrapper__footer { display: none !important; }
+.cm-lp-embed.ink-embed img { max-width: 100%; cursor: pointer; border: var(--border-w) solid var(--line); border-radius: var(--r-panel); background: #ffffff; }
+.ink-error, .ink-missing { color: var(--t3); font-size: var(--fs-xs); padding: 4px 8px; border: var(--border-w) dashed var(--line-2); border-radius: var(--r-panel); display: inline-block; }

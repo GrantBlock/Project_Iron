@@ -43,7 +43,11 @@ export interface DistillState {
    * request is running, and how many AI notes the active note has (src/ai/controller.ts).
    */
   ai: AiState;
+  /** T12: the ink canvas (src/ink/controller.ts): open, tool, colour, counts of the open drawing, saved, its library-relative path. */
+  ink: InkState;
 }
+
+export interface InkState { open: boolean; tool: string; color: string; elements: number; selected: number; saved: boolean; path: string | null }
 
 export interface AiState { mode: "core" | "claude" | "none" | "legacy"; busy: boolean; entries: number }
 
@@ -97,7 +101,16 @@ const copy = (s: DistillState): DistillState => ({
   settings: JSON.parse(JSON.stringify(s.settings)) as SettingsState,
   integrations: { agent: s.integrations.agent, host: s.integrations.host, clips: s.integrations.clips },
   ai: { mode: s.ai.mode, busy: s.ai.busy, entries: s.ai.entries },
+  ink: { ...s.ink },
 });
+let inkSource: (() => InkState) | null = null;
+/** T12: read live (a stroke's count shows before React re-renders). */
+export function setInkSource(fn: () => InkState): () => void {
+  inkSource = fn;
+  return () => {
+    if (inkSource === fn) inkSource = null;
+  };
+}
 let aiSource: (() => AiState) | null = null;
 /** T10: read live (a status answer or a finished request shows before React re-renders). */
 export function setAiSource(fn: () => AiState): () => void {
@@ -170,7 +183,8 @@ export function snapshot(): DistillState | null {
   const withSearch = searchSource ? { ...withIndex, search: searchSource() } : withIndex;
   const withShell = shellSource ? { ...withSearch, ...shellSource() } : withSearch;
   const withIntegrations = integrationsSource ? { ...withShell, integrations: integrationsSource() } : withShell;
-  return copy(aiSource ? { ...withIntegrations, ai: aiSource() } : withIntegrations);
+  const withAi = aiSource ? { ...withIntegrations, ai: aiSource() } : withIntegrations;
+  return copy(inkSource ? { ...withAi, ink: inkSource() } : withAi);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */
