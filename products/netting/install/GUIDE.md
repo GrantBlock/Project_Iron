@@ -144,20 +144,21 @@ For the first host check, use the Google Nest Wifi Pro in the Google Home app (A
 ## Step 8. Headscale
 Headscale's service override (from the Netting package) reads its keys from `/etc/netting/secrets`, so the Netting package goes in here too. Step 10 finishes it.
 
-1. Install Node.js 22 first: the package needs `nodejs (>= 22)`, and Ubuntu 24.04's own `nodejs` is older. Use NodeSource's official setup script for 22.x (`setup_22.x`), which adds their apt repository and signing key (A). `<nodesource-setup-22-url>` is that script's address from NodeSource's install instructions (it is not written here: the repo's hygiene test allows no NodeSource address yet, ISSUES 60). Download it, read it, then run it:
+1. Install Node.js 22 first: the package needs `nodejs (>= 22)`, and Ubuntu 24.04's own `nodejs` is older. Add NodeSource's apt repository for Node 22 by hand (their documented keyring and `nodistro` repository method, ISSUES 61): fetch their signing key into a keyring, add one sources line, then install:
    ```
-   sudo apt install -y curl ca-certificates
-   curl -fsSL <nodesource-setup-22-url> -o nodesource_setup.sh
-   less nodesource_setup.sh
-   sudo bash nodesource_setup.sh
+   sudo apt install -y curl ca-certificates gnupg
+   sudo install -d -m 0755 /etc/apt/keyrings
+   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
+   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
+   sudo apt update
    sudo apt install -y nodejs
    node --version
    ```
-   `node --version` must print `v22.` or later. `apt-cache policy nodejs` shows the NodeSource repository as the source.
-2. Build the Netting package on your dev PC (Linux, macOS or WSL, with Node.js 22.13 or later and pnpm 10), from this repository (`<project-iron-clone-url>` is the clone address on the repository's GitHub page). Pick the version, for example `0.1.0-1`; it is `<version>` below:
+   `node --version` must print `v22.` or later. `apt-cache policy nodejs` shows `deb.nodesource.com` as the source.
+2. Build the Netting package on your dev PC (Linux, macOS or WSL, with Node.js 22.13 or later and pnpm 10), from this repository. Pick the version, for example `0.1.0-1`; it is `<version>` below:
    ```
-   git clone <project-iron-clone-url>
-   cd Project_Iron/products/netting
+   git clone https://github.com/grantblock/project_iron.git
+   cd project_iron/products/netting
    pnpm install --frozen-lockfile
    cd install
    node --experimental-strip-types --input-type=module -e "import { buildDeb } from './src/build-deb.ts'; console.log((await buildDeb({ version: '<version>', outDir: 'out' })).path)"
@@ -230,7 +231,7 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
 1. From your PC, open an SSH tunnel to the host and keep that window open:
    `ssh -L 8443:127.0.0.1:443 <admin>@[lan-ip]`
    Then open `http://localhost:8443/setup` in the PC's browser. The tunnel ends on the host's 127.0.0.1, so core treats you as loopback. Today core serves plain HTTP on 443 (TLS from the Netting CA is not wired in yet, ISSUES 59), so the page opens with `http://` and shows no certificate warning; the SSH tunnel encrypts it on the LAN. Once core serves TLS, use `https://localhost:8443/setup` and expect one certificate warning, because your PC does not trust the Netting CA yet. To test from the host itself (a server install has no browser): `curl -s http://127.0.0.1/setup | grep -c 'Netting setup'` prints a number above `0`.
-2. The page answers on loopback only, and only until setup is done.
+2. The page answers on loopback only, and only until setup is done. Put no local reverse proxy in front of core while first-run is on: its requests would reach core from 127.0.0.1 and pass as loopback.
 3. Create the admin user, confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models, turn on the fail2ban jail.
 4. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). Add `[lan-subnet]` to `ignoreip` in `/etc/fail2ban/jail.d/netting.conf`, then `sudo systemctl restart fail2ban`.
 
