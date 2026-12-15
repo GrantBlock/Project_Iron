@@ -237,3 +237,7 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 7. Request VNC to a PC: View only first, then Control; it stops after you disconnect (NA11).
 8. Revoke a PC: it loses access within 5 s (NA5).
 9. Run 1b: talk through an issues file from Hoard (NA10).
+
+## Run 2 (Netting core Run 2, `RUN2.md`)
+
+- **Started 2026-12-15 12:41Z (Tuesday 6:41 AM Central)** by Irileth (Planner), resumed from the nightly queue. Merged `origin/development` and `origin/claude/irileth-netting-host-install` into `netting/run` (HANDOFF.md conflict: both sides kept). Window: no new task after 8:30 AM Central, close-out by 9:00 AM. Board order NR1, NR2, NR3, NR4, NT17, NR5, NR6, NR7.
