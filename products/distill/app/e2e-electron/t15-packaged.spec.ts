@@ -51,6 +51,17 @@ const noteRows = (page: Page) => page.getByTestId("note-row");
 /** Folder or file names of the fakes and the tests in an asar header (not the bare text "e2e", which Excalidraw's fonts and SHA-256 hex contain; ISSUES 108). */
 const FAKES_IN_HEADER = /"e2e(-electron)?"|"test"|fakes\.cjs|fake-netting|fake-ai|fake-transcribe/;
 
+type AsarEntry = { offset: string; size: number };
+type AsarDir = { files: Record<string, AsarEntry & AsarDir> };
+/** Reads an asar: [4, header pickle size, payload size, JSON length] as 4 x uint32, the JSON, then the data at 8 + header pickle size (not 16 + JSON length: they differ when the JSON length is not a multiple of 4). */
+function readAsar(file: string): { header: string; json: AsarDir; read(e: AsarEntry): string } {
+  const bytes = readFileSync(file);
+  const jsonLen = bytes.readUInt32LE(12);
+  const header = bytes.subarray(16, 16 + jsonLen).toString("utf8");
+  const dataStart = 8 + bytes.readUInt32LE(4);
+  return { header, json: JSON.parse(header) as AsarDir, read: (e) => bytes.subarray(dataStart + Number(e.offset), dataStart + Number(e.offset) + e.size).toString("utf8") };
+}
+
 test("the header pattern catches what it must: a header with \"e2e\", \"e2e-electron\", \"test\" or \"fakes.cjs\", and passes font names and hex", () => {
   for (const bad of ['{"files":{"e2e":{"files":{}}}}', '{"e2e-electron":{}}', '{"test":{"files":{}}}', '{"dist-electron":{"files":{"fakes.cjs":{"size":1}}}}', '"fake-netting"']) expect(FAKES_IN_HEADER.test(bad), bad).toBe(true);
   for (const ok of ['"Excalifont-e2e5.woff2"', '"integrity":{"hash":"ab12e2e9f"}', '"main.cjs"', '"latest"']) expect(FAKES_IN_HEADER.test(ok), ok).toBe(false);
@@ -112,15 +123,11 @@ test.describe("the normal package (release/linux-unpacked)", () => {
     const asar = join(NORMAL, "resources", "app.asar");
     const unpacked = join(NORMAL, "resources", "app");
     if (existsSync(asar)) {
-      const bytes = readFileSync(asar);
-      const headerLen = bytes.readUInt32LE(12); // pickle: size, header size, json size, json length
-      const header = bytes.subarray(16, 16 + headerLen).toString("utf8");
+      const { header, json, read } = readAsar(asar);
       expect(header).toContain("main.cjs");
       expect(header).not.toMatch(FAKES_IN_HEADER);
-      expect(header).not.toContain("distillDemo");
-      const pkgOffset = JSON.parse(header).files["package.json"] as { offset: string; size: number };
-      const body = bytes.subarray(16 + headerLen + Number(pkgOffset.offset), 16 + headerLen + Number(pkgOffset.offset) + pkgOffset.size).toString("utf8");
-      expect(JSON.parse(body).distillDemo).toBeUndefined();
+      const pkgJson = JSON.parse(read(json.files["package.json"])) as { distillDemo?: unknown };
+      expect(pkgJson.distillDemo, "the packaged package.json has no distillDemo").toBeUndefined();
     } else {
       expect(existsSync(join(unpacked, "dist-electron", "fakes.cjs"))).toBe(false);
       expect(JSON.parse(readFileSync(join(unpacked, "package.json"), "utf8")).distillDemo).toBeUndefined();
@@ -130,6 +137,15 @@ test.describe("the normal package (release/linux-unpacked)", () => {
 
 test.describe("the demo flavour (release-demo/linux-unpacked)", () => {
   test.skip(!existsSync(exeOf(DEMO)), `release-demo/linux-unpacked is not built: ${HOW}`);
+
+  test("the demo package does carry the fakes and the demo mark (this proves the asar reader works)", async () => {
+    const asar = join(DEMO, "resources", "app.asar");
+    test.skip(!existsSync(asar), "the demo package is not an asar");
+    const { header, json, read } = readAsar(asar);
+    expect(header).toContain("main.cjs");
+    expect(header).toContain("fakes.cjs");
+    expect((JSON.parse(read(json.files["package.json"])) as { distillDemo?: unknown }).distillDemo).toBe(true);
+  });
 
   test("started with --distill-demo: the shell, the \"Demo data\" badge, and the packaged fakes' sample libraries with notes", async () => {
     const { page, close } = await start(DEMO, { args: ["--distill-demo"] });
