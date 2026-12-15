@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, readFileS
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
-import { p, read, parseIni, walkFiles } from "./helpers";
+import { p, read, parseIni, walkFiles, simEnv } from "./helpers";
 
 // ---------- 1. systemd hardening ----------
 const UNITS = {
@@ -151,10 +151,10 @@ function install(o: Opts = {}): Run {
   if (o.admin !== undefined && o.admin !== null) writeFileSync(join(root, "etc/netting/headscale-admin-user"), o.admin);
   const r = spawnSync("sh", [POSTINST, "configure"], {
     cwd: root, encoding: "utf8", timeout: 60_000,
-    env: {
-      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, NETTING_ROOT: root, NETTING_TEST_ROOT_OK: "1", FAKE_LOG: logDir,
+    env: simEnv(root, {
+      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, FAKE_LOG: logDir,
       FAKE_TS_MODE: o.ts ?? "ok", FAKE_TS_IP: o.ip ?? "100.64.0.7", FAKE_VENV: o.venv ?? "ok", FAKE_NODE_VERSION: o.node ?? "v22.14.0", HOME: root, ...(o.env ?? {}),
-    },
+    }),
   });
   const log = (n: string) => (existsSync(join(logDir, n)) ? readFileSync(join(logDir, n), "utf8").split("\n").filter(Boolean) : []);
   return { root, status: r.status, out: (r.stdout ?? "") + (r.stderr ?? ""), log };

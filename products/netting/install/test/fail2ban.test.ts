@@ -27,7 +27,9 @@ describe("NT14 fail2ban", () => {
       expect(existsSync(p(filter))).toBe(true);
       expect(Number(j!.maxretry?.[0])).toBeGreaterThan(0);
       expect(j!.bantime?.[0]).toBeTruthy();
-      expect(j!.logpath?.[0]).toMatch(/^\/(var\/log|run)\//);
+      expect(j!.backend).toEqual(["systemd"]);
+      expect(j!.journalmatch).toEqual(["_SYSTEMD_UNIT=headscale.service"]);
+      expect(j!.logpath).toBeUndefined();
     }
   });
   it("filter is self-contained and defines failregex", () => {

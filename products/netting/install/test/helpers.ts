@@ -97,3 +97,10 @@ export function controlField(text: string, field: string): string | undefined {
   const m = new RegExp("^" + field + ":[ \\t]*(.*(?:\\n[ \\t].*)*)", "mi").exec(text);
   return m ? m[1]!.trim() : undefined;
 }
+
+/** Shared safety guard (NR5): a postinst run in a test needs BOTH NETTING_ROOT and NETTING_TEST_ROOT_OK=1, else it could touch the real filesystem. */
+export function simEnv(root: string, extra: Record<string, string>): Record<string, string> {
+  const env = { ...extra, NETTING_ROOT: root, NETTING_TEST_ROOT_OK: "1" };
+  if (!env.NETTING_ROOT || env.NETTING_TEST_ROOT_OK !== "1") throw new Error("refusing to run postinst without NETTING_ROOT and NETTING_TEST_ROOT_OK=1");
+  return env;
+}
