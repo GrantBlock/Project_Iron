@@ -266,19 +266,23 @@ test.describe("the build and the mount API", () => {
     expect((await fetch(`${stub.url}/hoard/distill/mount.js`)).headers.get("content-type")).toMatch(/javascript/);
   });
 
-  test("[T13-2] mountDistill(element, options): mounts the full app with the host's token, applies the theme, calls onNavigate for the way back to Hoard, and unmount leaves nothing running", async ({ page, stub, host }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    const ui = await openDistill(page, stub, "mount", "?theme=dark");
-    await expect.poll(async () => (await state(ui)).web).toMatchObject({ mode: "mount", token: true, host: host.url });
-    expect((await state(ui)).theme).toBe("dark");
-    await expect(byId(ui, "library-item")).toHaveCount(2);
-    await tap(ui, "exit-to-hoard");
-    expect(await page.evaluate(() => (window as unknown as { __navs: unknown[] }).__navs)).toEqual([{ to: "home" }]);
-    const before = host.writes().length;
-    await page.evaluate(() => (window as unknown as { __api: { unmount(): void } }).__api.unmount());
-    await expect(page.locator("#root")).toBeEmpty();
-    await page.waitForTimeout(1500);
-    expect(host.writes().length).toBe(before);
+  // This test taps (the exit button), so it needs a touch context; scoped to it so the build test above stays as it is (ISSUES 87).
+  test.describe("on a phone", () => {
+    test.use({ hasTouch: true, isMobile: true });
+    test("[T13-2] mountDistill(element, options): mounts the full app with the host's token, applies the theme, calls onNavigate for the way back to Hoard, and unmount leaves nothing running", async ({ page, stub, host }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const ui = await openDistill(page, stub, "mount", "?theme=dark");
+      await expect.poll(async () => (await state(ui)).web).toMatchObject({ mode: "mount", token: true, host: host.url });
+      expect((await state(ui)).theme).toBe("dark");
+      await expect(byId(ui, "library-item")).toHaveCount(2);
+      await tap(ui, "exit-to-hoard");
+      expect(await page.evaluate(() => (window as unknown as { __navs: unknown[] }).__navs)).toEqual([{ to: "home" }]);
+      const before = host.writes().length;
+      await page.evaluate(() => (window as unknown as { __api: { unmount(): void } }).__api.unmount());
+      await expect(page.locator("#root")).toBeEmpty();
+      await page.waitForTimeout(1500);
+      expect(host.writes().length).toBe(before);
+    });
   });
 
   test("[T13-2] bad mount options throw with a reason, mount nothing and make no request; the reason does not echo the token", async ({ page, stub, host }) => {
