@@ -33,6 +33,7 @@ window.addEventListener("message", (e) => {
 });
 const f = document.createElement("iframe");
 f.title = "Distill";
+f.setAttribute("allow", cfg.allow || ""); // Hoard's own frame has allow="" (no microphone); `?allow=microphone` gives it
 f.src = cfg.distillBase;
 document.body.appendChild(f);
 </script>
