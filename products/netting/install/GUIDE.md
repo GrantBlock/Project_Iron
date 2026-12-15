@@ -102,7 +102,7 @@ The two 1 TB NVMe disks become one md RAID 1, encrypted with LUKS, ext4 at `/srv
    ```
 6. The first sync takes a while. It can run while you go on.
 
-- **Check**: `cat /proc/mdstat` shows `md0 : active raid1` with `[2/2] [UU]` (both drives in sync; during the first sync it also shows a resync line). `df -h /srv/netting` shows about 0.9 TB. After `sudo reboot`, `findmnt /srv/netting` shows `/dev/mapper/netting-data` without any prompt. `lsinitramfs /boot/initrd.img-$(uname -r) | grep -c netting-data.key` prints `0`: `/boot` is not encrypted, so the key file must never be in the initramfs.
+- **Check**: `cat /proc/mdstat` shows `md0 : active raid1` with `[2/2] [UU]` (both drives in sync; during the first sync it also shows a resync line). `df -h /srv/netting` shows about 0.9 TB. After `sudo reboot`, `findmnt /srv/netting` shows `/dev/mapper/netting-data` without any prompt. `lsinitramfs /boot/initrd.img-$(uname -r) | grep -q netting-data.key && echo FOUND || echo absent` prints `absent`: `/boot` is not encrypted, so the key file must never be in the initramfs. If it prints `FOUND`, stop and tell the Planner.
 
 ## Step 6. Router: reservation, forwards, UPnP off
 For the first host check, use the Google Nest Wifi Pro in the Google Home app (A). The OPNsense box (`SPEC.md` §7.0, option B, chosen) replaces it later: redo the same four settings there.
@@ -209,14 +209,17 @@ You built it and installed it in Step 8 with `sudo apt install ./netting-host_<v
 - generates each missing key there at 0600, never overwriting one: `ca.key`, `session-signing.key`, `headscale-noise.key`, `headscale-derp.key`, and an empty `headscale-api.key`;
 - builds the speech venv at `/opt/netting/speech` from `/usr/lib/netting/speech` (pip), and says whether it found the NVIDIA GPU;
 - writes `/etc/netting/core.env` (`NETTING_TAILNET_IP=`, mode 0600) from `tailscale ip -4`, only for an address in `100.64.0.0/10`. Without one it writes nothing and leaves core stopped;
-- enables core, speech, Radicale and fail2ban; starts core, speech and Radicale; and reloads fail2ban (Ubuntu's fail2ban package starts it). Core binds the tailnet address and 127.0.0.1 on 443 only.
+- enables core, speech, `netting-speech.path`, Radicale and fail2ban; starts core and Radicale, arms `netting-speech.path`, and reloads fail2ban (Ubuntu's fail2ban package starts it);
+- does not start speech. Speech needs core's speech token, which only first-run setup writes (Step 12). Until then systemd skips `netting-speech` ("start condition unmet"; not failed, no restart loop), and `netting-speech.path` waits for the token and starts speech once it exists.
+
+Core binds the tailnet address and 127.0.0.1 on 443, and 127.0.0.1 on 3800 (plain HTTP, loopback only, for the speech service). Nothing of core listens on 3800 on any other address.
 
 At Step 8 the host had no tailnet address yet, so run it again now:
 `sudo dpkg-reconfigure netting-host`
 
 On first start, `netting-headscale-key.service` creates core's Headscale API key in `/etc/netting/secrets/headscale-api.key` (0600).
 
-- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core netting-speech radicale fail2ban` shows `active` four times. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`; until NR5 they read the empty file from Step 8.3 and show no bans (ISSUES 60). If fail2ban is not active, check that `/var/log/headscale/headscale.log` exists (Step 8.3). `sudo ss -ltnp | grep :443` shows core on 127.0.0.1 and the tailnet address, and Headscale on `[lan-ip]`.
+- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core radicale fail2ban netting-speech.path` shows `active` four times. `systemctl is-active netting-speech` shows `inactive`, and `systemctl status netting-speech` says the start condition is unmet: that is correct until Step 12. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`; until NR5 they read the empty file from Step 8.3 and show no bans (ISSUES 60). If fail2ban is not active, check that `/var/log/headscale/headscale.log` exists (Step 8.3). `sudo ss -ltnp | grep -E ':(443|3800) '` shows core on `127.0.0.1:443`, the tailnet address `:443` and `127.0.0.1:3800`, and Headscale on `[lan-ip]:443`. The only `:3800` line is `127.0.0.1:3800` (not a wildcard `*:3800` and not the tailnet address).
 
 ## Step 11. Speech model hashes
 Skip this step when `speech/netting_speech/install.py` has no placeholder hash left. If any speech file still ships with a placeholder hash (ISSUES 43; five at the time of writing), the model download refuses it until a real hash is pinned. This needs the host's network.
@@ -225,19 +228,25 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
 2. `sha256sum <file>` for each. For the Hugging Face files, compare with the LFS `oid sha256` on the file's page.
 3. Give the hashes to the Planner to pin in `install.py`. Install the rebuilt package with `sudo apt install ./netting-host_<version>_amd64.deb`.
 
-- **Check**: Skipped, or `sha256sum` prints one line of 64 hex characters per file, and each matches the publisher's value. After the rebuilt package is in, the model download in Step 12 finishes without a `ChecksumError`.
+- **Check**: Skipped, or `sha256sum` prints one line of 64 hex characters per file, and each matches the publisher's value. After the rebuilt package is in, the model download in Step 12 finishes without a `ChecksumError`. The download fetches from the publishers and does not use the speech token, so it may run before setup completes; speech itself only starts after setup completes (Step 12), so test speech only then.
 
 ## Step 12. First-run setup
 1. From your PC, open an SSH tunnel to the host and keep that window open:
    `ssh -L 8443:127.0.0.1:443 <admin>@[lan-ip]`
    Then open `http://localhost:8443/setup` in the PC's browser. The tunnel ends on the host's 127.0.0.1, so core treats you as loopback. Today core serves plain HTTP on 443 (TLS from the Netting CA is not wired in yet, ISSUES 61), so the page opens with `http://` and shows no certificate warning; the SSH tunnel encrypts it on the LAN. Once core serves TLS, use `https://localhost:8443/setup` and expect one certificate warning, because your PC does not trust the Netting CA yet. To test from the host itself (a server install has no browser): `curl -s http://127.0.0.1:443/setup | grep -c 'Netting setup'` prints a number above `0`.
 2. The page answers on loopback only, and only until setup is done. Put no local reverse proxy in front of core while first-run is on: its requests would reach core from 127.0.0.1 and pass as loopback.
-3. Create the admin user, confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models, turn on the fail2ban jail.
+3. In the page: create the admin user, confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models, turn on the fail2ban jail.
+   Known gap (TESTER-NOTES, NR2 follow-up b): nothing in production creates the first admin user yet. If the page offers no way to create the admin user, stop here and tell the Planner. Do not create the user another way (no database edits, no scripts).
 4. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). Add `[lan-subnet]` to `ignoreip` in `/etc/fail2ban/jail.d/netting.conf`, then `sudo systemctl restart fail2ban`.
+5. End setup. Until the wizard has a finish button, send this on the host itself (loopback only; core serves plain HTTP on 443 today, ISSUES 61):
+   ```
+   curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:443/setup/complete
+   ```
+   It prints `{"ok":true} 200`. A `409` with `no_admin` means no admin user exists yet: go back to 3 (and see the known gap). Once core serves TLS, use `https://127.0.0.1/setup/complete` with `-k` instead.
 
-When setup completes, core writes `/var/lib/netting/setup-done` and `/setup` is gone for good (restarting core does not bring it back).
+`POST /setup/complete` first writes the speech token `speech-ai.token` in core's state folder `/var/lib/netting` (0600, owned by `netting`), then `/var/lib/netting/setup-done`. `netting-speech.path` sees the token and starts speech. From then on `/setup` is gone for good (restarting core does not bring it back), and a repeat of the POST returns `200` and writes nothing.
 
-- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:443/setup` on the host prints `404`. You can sign in to the hub as the admin user.
+- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `sudo ls -l /var/lib/netting` shows `speech-ai.token` as `-rw-------` owned by `netting netting`. Within a few seconds `systemctl is-active netting-speech` shows `active`, with no manual start. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:443/setup` on the host prints `404`. You can sign in to the hub as the admin user.
 
 ## Step 13. Rotate core's API key
 Core's Headscale API key lasts 365 days. Rotate it before then, and whenever it may have leaked. After setup, `netting-headscale-key.service` is skipped (it only runs while `/var/lib/netting/setup-done` is missing), so run the script as root instead:
@@ -261,7 +270,7 @@ Core's Headscale API key lasts 365 days. Rotate it before then, and whenever it 
   - The host reaches the login prompt with no passphrase prompt.
   - `cat /proc/mdstat` shows `[UU]`. `findmnt /srv/netting` shows the mirror.
   - `nvidia-smi` shows the GPU.
-  - `systemctl is-active headscale tailscaled netting-core netting-speech radicale fail2ban ddclient` shows `active` seven times. `sudo fail2ban-client status` lists both Netting jails (no bans expected until NR5, ISSUES 60).
+  - `systemctl is-active headscale tailscaled netting-core netting-speech radicale fail2ban ddclient` shows `active` seven times. `netting-speech` is `active` only once Step 12 has written the speech token; before that it is `inactive` (start condition unmet), which is expected. `sudo fail2ban-client status` lists both Netting jails (no bans expected until NR5, ISSUES 60).
   - `tailscale ip -4` shows the same address as `/etc/netting/core.env`.
   - The hub's Services tab is all green: core, Headscale and DERP, speech, CalDAV, fail2ban, CA.
 
