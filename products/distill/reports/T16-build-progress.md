@@ -53,3 +53,13 @@ Branch `distill/T16-audio`. Spec: `app/test/T16-CONTRACT.md`, ISSUES 94–96. My
   - `audioEmbeds` is cleared in `stop()`.
 - (A) choices: ISSUES 101.
 - Suites, one at a time after the last code commit: Vitest 1369/1369 (79 files), lint clean, build and build:web OK, browser e2e 504/504, Electron e2e 102/102, ref 79 + 79.
+
+## Review r2 (2026-12-15 11:04Z)
+- A kept recording is dropped only by its own successful save or by `rec-discard`. Several kept recordings can coexist, each with its own Retry, Download and Discard.
+- `visibilitychange` to hidden ends and saves a recording only under 1100 px (`layoutFor`); `pagehide` ends it at every width.
+- The `[1c]` tests save the file.
+- (A) choices: ISSUES 103.
+- Suites, one at a time after the last code commit:
+  - Vitest 1369/1369 (79 files); lint clean; build and build:web OK.
+  - Browser e2e 511/512. The one failure was "[1d] unmount while recording", only "Tearing down stub exceeded the test timeout" after its assertions passed. Run alone it passed 3 of 3; recorded under ISSUES 98.
+  - Electron e2e 102/102; ref 79 + 79.
