@@ -88,12 +88,15 @@ export class InkController {
   async start(): Promise<void> {
     try {
       this.available = (await this.platform.ink.status()).available;
-      // The canvas's bundle is fetched ahead (from the app, A), so the first pen click opens a ready canvas.
-      if (this.available) void loadExcalidraw().then(() => import("./InkCanvas")).catch(() => undefined);
     } catch {
       this.available = false;
     }
     this.emit();
+  }
+
+  /** The canvas's bundle is fetched ahead when the pointer comes to the pen (not at start-up: its parse would stall typing, A). */
+  preload(): void {
+    if (this.available) void loadExcalidraw().then(() => import("./InkCanvas")).catch(() => undefined);
   }
 
   state(): InkState {

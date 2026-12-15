@@ -21,7 +21,7 @@ interface Props {
 }
 
 /** A toolbar button: a mousedown never takes the focus or the selection out of the editor. */
-function Btn({ label, children, onClick, disabled, pressed, reason }: { label: string; children: ReactNode; onClick?: () => void; disabled?: boolean; pressed?: boolean; reason?: string }) {
+function Btn({ label, children, onClick, disabled, pressed, reason, onHover }: { label: string; children: ReactNode; onClick?: () => void; disabled?: boolean; pressed?: boolean; reason?: string; onHover?: () => void }) {
   return (
     <button
       type="button"
@@ -31,6 +31,7 @@ function Btn({ label, children, onClick, disabled, pressed, reason }: { label: s
       disabled={disabled}
       aria-pressed={pressed}
       onMouseDown={(e) => e.preventDefault()}
+      onPointerEnter={onHover}
       onClick={onClick}
     >
       {children}
@@ -94,7 +95,7 @@ export function EditorArea({ ws, tab, ig, ai, ink }: Props) {
         <Btn label="Insert from Frag" disabled={!hostOn} reason={`Insert from Frag ${NEEDS_HOST_TEXT}`} onClick={() => ig?.openFrag(tab)}>
           Frag
         </Btn>
-        <Btn label="Draw with pen" disabled={!ink || !!ink.reason(tab)} reason={ink?.reason(tab) ?? "Draw with pen: the pen is not available in this window"} onClick={() => ink && void ink.drawNew(tab)}>
+        <Btn label="Draw with pen" onHover={() => ink?.preload()} disabled={!ink || !!ink.reason(tab)} reason={ink?.reason(tab) ?? "Draw with pen: the pen is not available in this window"} onClick={() => ink && void ink.drawNew(tab)}>
           ✎
         </Btn>
         <Btn label="Record audio" disabled>
