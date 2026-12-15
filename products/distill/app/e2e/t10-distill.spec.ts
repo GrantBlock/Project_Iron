@@ -23,6 +23,7 @@ import {
   lineOf,
   t10Seed,
   tighten,
+  unstamped,
 } from "../test/t10-fixtures";
 import { body as sectionBody, caretLine, editor, header, link, noteRow, openNote, right, state as baseState } from "../test/t6-ui";
 
@@ -76,6 +77,12 @@ async function selectFirstLine(page: Page) {
   await editor(page).click();
   await page.keyboard.press("Control+Home");
   await page.keyboard.press("Shift+End");
+}
+/** The saved note keeps its id (a valid ULID, so the save does not re-id it) and gets no `distill-old-id`. */
+async function expectIdKept(f: ReturnType<typeof fake4>) {
+  const fm = fmOf(await text(f, ENABLED));
+  expect(fm).toContain(`id: ${ENABLED_ID}`);
+  expect(fm).not.toContain("distill-old-id");
 }
 const fmOf = (t: string) => /^---\n([\s\S]*?)\n---\n/.exec(t)?.[1] ?? "";
 
@@ -524,7 +531,8 @@ test.describe("AI-enabled note (T10-4)", () => {
     await expect(insert).toBeEnabled();
     await insert.click();
     await expect(editor(page)).toBeFocused();
-    await expect.poll(async () => await text(f, ENABLED), { timeout: 5000 }).toBe(`${ENABLED_TEXT}${calloutOf(e!)}\n`);
+    await expect.poll(async () => unstamped(await text(f, ENABLED)), { timeout: 5000 }).toBe(`${unstamped(ENABLED_TEXT)}${calloutOf(e!)}\n`);
+    await expectIdKept(f);
     expect((await state(page)).ai.entries).toBe(1); // inserting adds no entry
     expect(parseFile(await text(f, aiNotesOf(ENABLED)))).toHaveLength(1);
   });
@@ -541,8 +549,10 @@ test.describe("AI-enabled note (T10-4)", () => {
     await entries(page).first().getByTestId("ai-insert").click();
     const [e] = parseFile(await text(f, aiNotesOf(ENABLED)));
     expect(e!.text).toBe(tighten(sel));
-    await expect.poll(async () => await text(f, ENABLED), { timeout: 5000 }).toBe(`${ENABLED_TEXT}${calloutOf(e!)}\n`);
-    expect(await text(f, ENABLED)).not.toContain(`> ${sel}`);
+    await expect.poll(async () => unstamped(await text(f, ENABLED)), { timeout: 5000 }).toBe(`${unstamped(ENABLED_TEXT)}${calloutOf(e!)}\n`);
+    await expectIdKept(f);
+    // The selection itself (the unrewritten line, quoted) is not inserted anywhere: only the rewrite, inside the one callout compared above.
+    expect(await text(f, ENABLED)).not.toContain(`> ${sel}\n`);
   });
 
   test("a callout goes on a line of its own: with the cursor in the middle of a line it starts on the next line", async ({ page }) => {
@@ -555,7 +565,8 @@ test.describe("AI-enabled note (T10-4)", () => {
     await page.keyboard.press("Control+End");
     await page.keyboard.type("tail");
     await entries(page).first().getByTestId("ai-insert").click();
-    await expect.poll(async () => await text(f, ENABLED), { timeout: 5000 }).toBe(`${ENABLED_TEXT}tail\n${calloutOf(e!)}\n`);
+    await expect.poll(async () => unstamped(await text(f, ENABLED)), { timeout: 5000 }).toBe(`${unstamped(ENABLED_TEXT)}tail\n${calloutOf(e!)}\n`);
+    await expectIdKept(f);
   });
 });
 

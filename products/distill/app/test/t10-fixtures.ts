@@ -13,7 +13,7 @@ export const MANUAL = "Line 3 guides.md";
 export const MANUAL_ID = `${LOCAL.id}:${MANUAL}`;
 /** An AI-enabled note with a front matter id. */
 export const ENABLED = "Projects/Jam review.md";
-export const ENABLED_ID = "01JF3Z8K6Q2W9X7V4T0RMB5AIE";
+export const ENABLED_ID = "01JF3Z8K6Q2W9X7V4T0RMB5A1E";
 export const ENABLED_TEXT = [
   "---",
   `id: ${ENABLED_ID}`,
@@ -31,10 +31,11 @@ export const ENABLED_TEXT = [
 export const FRAG_NOTE = "Frag/Line 3 jam.md";
 export const FRAG_NOTE_TEXT = ["---", "source:", "  app: frag", "  ref: L3-jam", "---", "# Line 3 jam", "", "Summary from the session: the guide steps in at roller 14.", ""].join("\n");
 
-/** Tags in use in the Local library (from the front matter above and `Notes/Tagged.md`): conveyor, line3. Nothing else. */
-export const TAGS_IN_USE = ["conveyor", "line3"];
+/** Tags in use in the Local library (front matter of the notes above, `Notes/Tagged.md` and `Tasks/Plan B.md`): conveyor, line3, shutdown. */
+export const TAGS_IN_USE = ["conveyor", "line3", "shutdown"];
 /** What "Suggest title and tags" must show for FAKE_SUGGESTED_TAGS: at most 5, the ones in use first (reply order inside each group). */
-export const SUGGESTED_FIVE = ["conveyor", "line3", "zeta", "jam", "guide"];
+
+export const SUGGESTED_FIVE = ["conveyor", "line3", "shutdown", "zeta", "jam"];
 
 /** Notes with tasks and highlights for the no-AI actions. Line numbers (1-based, front matter included) are computed by `lineOf`. */
 export const PLAN_A = "Tasks/Plan A.md";
@@ -87,3 +88,9 @@ export const CLAUDE_ACCOUNT = "claude-api-key";
 export const LABEL_CORE = "Netting core";
 export const LABEL_CLAUDE = "Claude";
 export const ACTIONS_FIXTURE_CHECK = TAGS_IN_USE.every((t) => SUGGESTED_FIVE.includes(t)) && SUGGESTED_FIVE.length === 5;
+
+/**
+ * What T5's autosave does to a saved note's front matter (`stampForSave`): `updated` always, `created` when missing. A test that compares a saved note with its
+ * seed byte for byte takes those two lines out of both first; the id, every other line and the body must still match exactly.
+ */
+export const unstamped = (text: string): string => text.replace(/^---\n([\s\S]*?)\n---\n/, (_m, fm: string) => `---\n${fm.split("\n").filter((l) => !/^(created|updated):/.test(l)).join("\n")}\n---\n`);

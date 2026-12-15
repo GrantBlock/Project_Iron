@@ -8,7 +8,7 @@ import { startFakeNetting, type FakeNetting } from "../test/fake-netting";
 import { treeHash } from "../test/t3-helpers";
 import { LOCAL, SHARED, SHARED_ROOT, localFiles, sharedFiles } from "../test/t4-fixtures";
 import { bodyOf } from "../test/t5-fixtures";
-import { CLAUDE_ACCOUNT, ENABLED, ENABLED_ID, ENABLED_TEXT, MANUAL, MANUAL_ID, PLAN_A, PLAN_A_TEXT, T10_CLAUDE_KEY, fakeAiText, lineOf, t10Local } from "../test/t10-fixtures";
+import { CLAUDE_ACCOUNT, ENABLED, ENABLED_ID, ENABLED_TEXT, MANUAL, MANUAL_ID, PLAN_A, PLAN_A_TEXT, T10_CLAUDE_KEY, fakeAiText, lineOf, t10Local, unstamped } from "../test/t10-fixtures";
 import { DEFAULTS, clone } from "../test/t14-fixtures";
 import { launch } from "./launch";
 
@@ -265,7 +265,10 @@ test("[T10-4] AI-enabled note: the action leaves the file as it was; Insert into
     await entries(page).first().getByTestId("ai-insert").click();
     await until(() => c.disk(ENABLED) !== ENABLED_TEXT);
     await until(() => c.disk(ENABLED)!.endsWith("\n"));
-    expect(c.disk(ENABLED)).toBe(`${ENABLED_TEXT}> [!ai] Summarize · Netting core · ${m![2]}\n> ${m![3]}\n`);
+    expect(unstamped(c.disk(ENABLED)!)).toBe(`${unstamped(ENABLED_TEXT)}> [!ai] Summarize · Netting core · ${m![2]}\n> ${m![3]}\n`);
+    // T5's save stamped `updated` / `created` only: the id is the one the note had, no distill-old-id.
+    expect(c.disk(ENABLED)).toContain(`id: ${ENABLED_ID}\n`);
+    expect(c.disk(ENABLED)).not.toContain("distill-old-id");
   });
 });
 
