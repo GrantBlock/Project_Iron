@@ -23,7 +23,7 @@
 | T9 | Integrations: Jolt picker, clips, Open in Jolt, Send to Collide, Insert from Frag | **Done** 2026-12-14, squash-merged into distill/run. Review r1 changes requested (Frag insert on broken front matter + 7 should-fix), r2 approved. Retest: Vitest 1,132, lint clean, builds OK, e2e 378, Electron 87, ref 70+70. Planner-approved test changes: ISSUES 71 (ef7864c8), broken-front-matter test (df1c819a). (A) for Grant: ISSUES 69, 70 (collapsed Clipboard, picker 5 min, reply caps 1 MB/64 MB, "Send ↗", probe route) |
 | T10 | Distill actions (no-AI + AI through Netting core), AI notes | **Done** 2026-12-15, squash-merged into distill/run. Review r1 approved, should-fix 1,3,4,5 taken (tests first); r2 must-fix U+2028/U+2029 forging ai-notes, fixed 47d39db1 and Planner-verified (no third round). Retest: Vitest 1,237, e2e 411, Electron 95, ref 79+79. Planner-approved test changes ISSUES 75. For Grant: should-fix 2 (blank line after callout), limits 120 s / 1 MB / 4 MB, `<library>:<path>` id sent to AI, ISSUES 72–74, 76, `ai-notes.md` in another note's assets |
 | T12 | Handwriting (Excalidraw) | **Done** 2026-12-15, squash-merged into distill/run. Review r1 changes requested (hostile-drawing size caps, Obsidian round trip, 4 should-fix), r2 must-fix (lz-string MIT notice, unusual layouts) fixed 3ed5381c and Planner-verified. Retest: Vitest 1,282, e2e 436, Electron 98, ref 79+79. Planner-approved test change ISSUES 83 (bomb tests no longer cap the product limit). For Grant: caps 20 MiB file / 32 MiB JSON / 50,000 elements / 5,000 files; 12.8 MB CJK font; Excalidraw prerelease 0.18.0-dabd83c; compressed or plain; root LICENSE file; Settings pen defaults not wired |
-| T13 | Web build for Hoard | Not started (stretch) |
+| T13 | Web build for Hoard | **Done** 2026-12-15, squash-merged into distill/run. r1 changes (flush on hide/exit/unmount, session retry, CSP, cache clear, mount lifecycle), r2 Approve. 2,033 tests. Real Hoard shows `web-no-token` until a Hoard ticket answers the handshake (ISSUES 85). |
 | T16 | Audio recorder + transcription (fake) | Not started (stretch) |
 | T15 | Test build (Linux only in the cloud) and handoff | Not started (last) |
 | T11 | Node map | Later run (O14) |
@@ -34,7 +34,7 @@
 
 ## Next task
 
-**Start T13** (Web build for Hoard): cut `distill/T13-<slug>` from distill/run; Lydia writes tests first, Hrongar builds, Farengar reviews (max 2 rounds), Lydia retests, Planner squash-merges and updates draft PR #23. Then T16, and T15 last. Queued for the next run: T17–T20 (Must, Grant 2026-12-14).
+**Start T16** (Audio recorder + fake transcription): cut `distill/T16-<slug>` from distill/run; Lydia writes tests first, Hrongar builds, Farengar reviews (max 2 rounds), Lydia retests, Planner squash-merges and updates draft PR #23. Then T15 last. Open: ISSUES 92 (T13 follow-ups, incl. Safari < 17.4) and 93 (T12 Done-without-edit race). Queued for the next run: T17–T20 (Must, Grant 2026-12-14).
 
 ## Run log
 
@@ -69,6 +69,7 @@
 - 2026-12-15 02:40Z: T12 tests first (Lydia, 9c8530ae), built by Hrongar (e36e8cdd), all T12 tests green; parked for the 9:00 PM Central stop before review. Stop note below.
 - 2026-12-15 03:05Z: night run start (session 6; Grant via the planning session: T12 → T13, T16, T15 last; stop starting 8:30 AM Central). Merged origin/claude/epic-ride-cccqra, lucid-ritchie-pz7zrd, irileth-netting-host-install (with irileth-shatter-run2 and irileth-qa-2026-12-14): Grant's T1–T8/T14 answers and tickets T17–T20 (Must, next run). HANDOFF conflict kept both sides.
 - 2026-12-15 04:43Z: T12 done: full Electron 98/98 after the start-up fix (Lydia), review r1 changes + tests first, r2 must-fix fixed 3ed5381c and Planner-verified, retest ab7259c7 (Lydia, 1,974 pass); squash-merged into `distill/run`.
+- 2026-12-15 08:15Z: T13 done: build 44c37626 (Hrongar), test fix ISSUES 87 (Lydia), review r1 changes requested, tests first f4e187cb, fixes a0d0abe9/fa13c920, test fix ISSUES 90 d1d7d41e, r2 Approve 5374129b, retest 302f11b2 (Lydia: 2,033 pass; one T12 timing race under load, ISSUES 93); squash-merged into `distill/run`.
 
 ## Stop note (2026-12-14 14:59Z, session 2)
 

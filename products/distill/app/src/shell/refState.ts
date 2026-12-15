@@ -45,7 +45,13 @@ export interface DistillState {
   ai: AiState;
   /** T12: the ink canvas (src/ink/controller.ts): open, tool, colour, counts of the open drawing, saved, its library-relative path. */
   ink: InkState;
+  /** T13: the layout class (`layoutFor(window.innerWidth)` in the web build; always "desktop" in the desktop build, A). */
+  layout: "phone" | "tablet" | "desktop";
+  /** T13: how the web build got its session, and the touch layout's pane and AI sheet (desktop build: page, no token, A). */
+  web: WebState;
 }
+
+export interface WebState { mode: "mount" | "frame" | "page"; token: boolean; host: string | null; bridge?: string[]; pane: "libraries" | "notes" | "editor" | null; sheet: boolean }
 
 export interface InkState { open: boolean; tool: string; color: string; elements: number; selected: number; saved: boolean; path: string | null }
 
@@ -102,6 +108,7 @@ const copy = (s: DistillState): DistillState => ({
   integrations: { agent: s.integrations.agent, host: s.integrations.host, clips: s.integrations.clips },
   ai: { mode: s.ai.mode, busy: s.ai.busy, entries: s.ai.entries },
   ink: { ...s.ink },
+  web: { ...s.web, ...(s.web.bridge ? { bridge: [...s.web.bridge] } : {}) },
 });
 let inkSource: (() => InkState) | null = null;
 /** T12: read live (a stroke's count shows before React re-renders). */

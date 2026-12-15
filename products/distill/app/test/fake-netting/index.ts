@@ -173,6 +173,14 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   const jsonBody = async (req: IncomingMessage) => JSON.parse(new TextDecoder().decode(await body(req))) as unknown;
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    // T13 (additive): the web build calls the host from a page of another origin, so every answer carries CORS headers and a preflight is answered before the token check.
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Expose-Headers", "*");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS", "Access-Control-Allow-Headers": String(req.headers["access-control-request-headers"] ?? "*"), "Access-Control-Max-Age": "600" });
+      res.end();
+      return;
+    }
     if (req.headers.authorization !== `Bearer ${token}`) return json(res, 401, { error: "unauthorized" });
     const u = new URL(req.url ?? "/", "http://127.0.0.1");
     if (!u.pathname.startsWith(BASE_PATH + "/")) return json(res, 404, { error: "not found" });
