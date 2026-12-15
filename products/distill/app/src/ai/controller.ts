@@ -112,7 +112,17 @@ export class AiController {
     this.started = true;
     void this.askStatus();
     this.timer = setInterval(() => void this.askStatus(), AI_STATUS_POLL_MS);
-    this.offWs = this.ws.subscribe(() => this.follow());
+    const offWs = this.ws.subscribe(() => this.follow());
+    // Review r1 should-fix 5: a change to the active note's own ai-notes.md made elsewhere (a sync, another program) reloads the list.
+    const onExternal = (library: string, e: { path: string }) => {
+      const f = this.file;
+      if (f && f.library === library && e.path === aiNotesPath(f.path)) void this.reload(f.key, f.library, f.path);
+    };
+    this.ws.externalObservers.add(onExternal);
+    this.offWs = () => {
+      offWs();
+      this.ws.externalObservers.delete(onExternal);
+    };
     this.follow();
   }
   stop() {

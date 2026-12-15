@@ -920,7 +920,10 @@ export class Workspace {
     }
   }
 
+  /** T10: other parts of the page that follow changes made by other programs (the AI notes list). */
+  readonly externalObservers = new Set<(library: string, e: StoreWatchEvent) => void>();
   private async onExternal(library: string, e: StoreWatchEvent) {
+    for (const fn of this.externalObservers) fn(library, e);
     this.revokeFiles(library, e.path);
     this.index.external(library, e);
     this.listener?.external(library, e);
