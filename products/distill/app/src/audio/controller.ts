@@ -7,6 +7,7 @@ import type { Platform } from "../platform/types";
 import type { Tab, Workspace } from "../editor/workspace";
 import type { AiController } from "../ai/controller";
 import { assetsFolderOf } from "../editor/assets";
+import { refreshAudioEmbeds } from "../editor/livePreview";
 import { audioEmbed, audioFileName, canTranscribe, pickRecorderFormat, recorderError, transcriptPathOf, type JobState } from "./model";
 
 export interface AudioState { available: boolean; recording: boolean; seconds: number; job: JobState | null; transcribe: boolean }
@@ -91,7 +92,7 @@ export class AudioController {
     if (s.host !== this.status.host || s.model !== this.status.model) {
       this.status = s;
       this.emit();
-      this.ws.inkChanged(false);
+      refreshAudioEmbeds();
     }
   }
 
@@ -209,6 +210,8 @@ export class AudioController {
       this.emit();
       return;
     }
+    // The note is drawn rendered again (as after the pen, A), so the player shows although the cursor sits on the embed's line.
+    if (saved && this.ws.active === tab) this.ws.inkChanged(true);
     if (saved && this.transcribeFor(tab)) void this.transcribe(tab, `${assetsFolderOf(tab.path!)}/${saved}`);
   }
 
@@ -231,7 +234,7 @@ export class AudioController {
     }
     this.jobs.set(k, { id: jobId, state: "queued", library: tab.library!, note: tab.path!, audio: audioPath, doneAt: null, handled: false });
     this.emit();
-    this.ws.inkChanged(false);
+    refreshAudioEmbeds();
     this.poll(k);
   }
   private poll(k: string) {
@@ -255,7 +258,7 @@ export class AudioController {
         if (info.state === "done") void this.finish(k, j, info.transcriptPath ?? transcriptPathOf(j.audio));
         else if (info.state === "failed") {
           this.emit();
-          this.ws.inkChanged(false);
+          refreshAudioEmbeds();
         } else this.poll(k);
       }, JOB_POLL_MS),
     );
@@ -271,7 +274,7 @@ export class AudioController {
     // The entry's text is the transcript's lines (its own heading dropped, A).
     const body = text.replace(/\r\n?/g, "\n").replace(/^# .*\n+/, "").trim();
     if (body) await this.ai.addTranscript(j.library, j.note, body);
-    this.ws.inkChanged(false);
+    refreshAudioEmbeds();
     this.emit();
     this.hideTimers.set(
       k,

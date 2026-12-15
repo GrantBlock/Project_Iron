@@ -163,11 +163,6 @@ export function EditorArea({ ws, tab, ig, ai, ink, audio }: Props) {
       {audio?.job(tab) && (
         <div className="transcribe-chip" data-testid="transcribe-chip" role="status" data-state={audio.job(tab)!.state}>
           {chipText(audio.job(tab)!.state)}
-          {audio.job(tab)!.state === "failed" && (
-            <button type="button" className="ctl" aria-label="Dismiss" onClick={() => audio.dismiss(tab)}>
-              ×
-            </button>
-          )}
         </div>
       )}
       {ai?.menuOpen && <DistillMenu ai={ai} ws={ws} anchor={() => distillBtn.current} />}
