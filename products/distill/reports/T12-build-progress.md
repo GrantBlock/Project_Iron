@@ -39,3 +39,9 @@ Commit 9e5d571c went in with one lint error (a literal BOM in a regex): the lint
 - Every review r1 must-fix and should-fix 1 to 4 is done; should-fix 5 (the CJK font) is left for Grant. No test was edited.
 - Suites, run one at a time: Vitest 1270/1270 (69 files), lint clean, build and build:web OK, browser e2e 436/436, Electron e2e 98/98, ref 79 + 79.
 - Caps (A) [placeholder]: see ISSUES 82. The decompressed cap is 2 MiB because the Vitest bomb test must build cap + 1 within its 5 s timeout.
+
+## Review r2 (2026-12-15 04:27Z)
+- Must-fix 1: the `src/ink/lzBounded.ts` header now has the MIT notice in full and SPDX `AGPL-3.0-only AND MIT`.
+- Must-fix 2: a file with no `## Text Elements` list before its drawing gets one inserted. A file with no Drawing block Distill can find is refused: nothing is written and `ink-status` gives the reason. ISSUES 82 has the details (A).
+- `INK_MAX_JSON_CHARS` is now 32 MiB (A) [placeholder].
+- Suites, one at a time: Vitest 1282/1282 (69 files), lint clean, build and build:web OK, browser e2e 436/436, Electron e2e 98/98, ref 79 + 79.
