@@ -71,3 +71,54 @@ export function recorderError(e: { name?: string } | null): string {
   if (n === "NotReadableError") return "The microphone is busy or cannot be used right now (another app may be using it).";
   return "The recording could not start.";
 }
+
+// ---- review r1 ---------------------------------------------------------------------------------------------------------------------------
+/** [cap] (A, ISSUES 99): placeholder for Grant, Farengar's suggestion. A recording stops by itself at this length. */
+export const MAX_RECORDING_MS = 60 * 60_000;
+/** [cap] (A, ISSUES 99): placeholder for Grant, Farengar's suggestion. A recording stops by itself at this size. */
+export const MAX_RECORDING_BYTES = 100 * 1024 * 1024;
+export type RecordingLimit = "duration" | "size";
+export function recordingLimit(ms: number, bytes: number): RecordingLimit | null {
+  if (ms >= MAX_RECORDING_MS) return "duration";
+  if (bytes >= MAX_RECORDING_BYTES) return "size";
+  return null;
+}
+export function limitMessage(kind: RecordingLimit): string {
+  return kind === "duration"
+    ? `The recording reached the longest allowed length (${Math.round(MAX_RECORDING_MS / 60_000)} minutes) and stopped; what was recorded is saved.`
+    : `The recording reached the largest allowed size (${Math.round(MAX_RECORDING_BYTES / (1024 * 1024))} MB) and stopped; what was recorded is saved.`;
+}
+
+/** The usual request limit (T3), the least an audio upload gets. */
+export const AUDIO_UPLOAD_BASE_MS = 10_000;
+/** (A) the slowest upload rate still expected to finish: 256 KB/s. */
+const UPLOAD_BYTES_PER_MS = 256;
+/** How long an audio upload may take: 10 s plus the time at 256 KB/s (A), at most an hour. */
+export function uploadDeadlineMs(bytes: number): number {
+  const b = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  return Math.min(3_600_000, AUDIO_UPLOAD_BASE_MS + Math.ceil(b / UPLOAD_BYTES_PER_MS));
+}
+
+/** (A) how long a job is followed before the chip says it failed. */
+export const POLL_LIMIT_MS = 20 * 60_000;
+/**
+ * The delay before the next poll of a job (A): 150 ms for the first 2 s (a quick job still shows "running"), then from 500 ms growing to 5 s;
+ * after 3 failures in a row at least 2 s, doubling to 30 s.
+ */
+export function pollDelayMs(elapsedMs: number, errors = 0): number {
+  const t = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : 0;
+  const base = t < 2000 ? 150 : Math.min(5000, 500 + Math.floor((t - 2000) / 4));
+  if (errors < 3) return base;
+  return Math.max(base, Math.min(30_000, 2000 * 2 ** Math.min(errors - 3, 10)));
+}
+
+/** The frame's `allow` list grants the microphone (review r1 should-fix 4): no attribute grants; "", no `microphone` directive or `'none'` refuse. */
+export function allowGrantsMicrophone(allow: string | null): boolean {
+  if (allow === null) return true;
+  for (const d of allow.split(";")) {
+    const parts = d.trim().split(/\s+/).filter(Boolean);
+    if (parts[0] !== "microphone") continue;
+    return !parts.slice(1).includes("'none'");
+  }
+  return false;
+}

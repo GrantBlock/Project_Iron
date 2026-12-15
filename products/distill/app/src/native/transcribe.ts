@@ -3,7 +3,7 @@
 // zod-checked by ipc.ts's `handle`. Only a Shared library's audio, only with a host and a model; with no host nothing is sent, and the direct Claude
 // connection never transcribes (A, SPEC). No reply, error or log holds the token.
 import { z } from "zod";
-import { parseJob, parseTranscribeStatus } from "../audio/model";
+import { isAudioEmbed, parseJob, parseTranscribeStatus } from "../audio/model";
 import type { Library } from "./libraries";
 
 type Handle = <A extends unknown[]>(channel: string, args: z.ZodType<A>, fn: (a: A) => Promise<unknown> | unknown) => void;
@@ -36,7 +36,9 @@ const cleanRel = z
   .string()
   .min(1)
   .max(4096)
-  .refine((p) => !p.startsWith("/") && !p.includes("\\") && !p.split("/").some((s) => s === ".." || s === "." || s === ""), "bad-path");
+  .refine((p) => !p.startsWith("/") && !p.includes("\\") && !p.split("/").some((s) => s === ".." || s === "." || s === ""), "bad-path")
+  // Review r1 should-fix 3: only an audio file is sent to the transcriber.
+  .refine((p) => isAudioEmbed(p), "not-audio");
 const startArg = z.object({ library: z.string().min(1).max(200), path: cleanRel }).strict();
 
 export function registerTranscribe(deps: TranscribeDeps): void {
