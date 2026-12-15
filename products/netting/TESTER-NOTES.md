@@ -135,3 +135,11 @@ Lydia (V9). The cloud used fakes for models, GPU, ffmpeg media, Pipecat/WebRTC, 
 **Tests to fix (Lydia/ISSUES 41, 42, 45, 47, 48, 49, 50)** are tracked in `ISSUES.md`; check they are closed before the host run.
 
 **Cloud suite runs (V9)**: Lydia ran `pnpm test` x3 on V6 + V7 r1 (1800 passed, 16 todo) and `pnpm test:speech` x3 (278 passed), no flake. After V7 r2 the merged `netting/run` has 1806 Vitest + 16 todo and 283 pytest, all green (Planner, V9 review r1 correction).
+
+## Run 2 NR1 host check (Boxx, real services)
+- [ ] `dpkg -i netting-host_*.deb` on the Boxx with real `tailscale` (logged in) and real `headscale`; install exits 0 and prints no tailscale warning. Venv exists at `/opt/netting/speech`, pip pulled fastapi and uvicorn.
+- [ ] `systemctl list-dependencies netting-core netting-speech radicale` shows the order headscale, netting-headscale-key, netting-core, netting-speech, radicale; `systemctl status` shows all units active.
+- [ ] `ss -ltnp` shows nothing on `0.0.0.0` or `::` for the netting units: core on 127.0.0.1:443 and the tailnet IP:443, speech on 127.0.0.1:8765, radicale on loopback.
+- [ ] Change the tailnet IP (re-register the node), run `dpkg-reconfigure netting-host`: `/etc/netting/core.env` is rewritten with the new `NETTING_TAILNET_IP`, mode 0600, and core restarts bound to it. With tailscale down, the old file is kept and the message names tailscale.
+- [ ] NA1 hub Services page: every row (core, speech, radicale, headscale) green.
+- [ ] `dpkg -r` leaves no files in `/usr/lib/netting/speech` (the `/opt` venv stays; cleanup is a later ticket).

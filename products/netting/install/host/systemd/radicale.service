@@ -2,8 +2,8 @@
 # Radicale (CalDAV for Burst), loopback only; core proxies it. Overrides the distro unit.
 [Unit]
 Description=Radicale CalDAV server for Netting
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target netting-speech.service
+After=network-online.target netting-speech.service
 
 [Service]
 Type=simple
