@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Core entrypoint (NT15, ISSUES 6): env -> config; wildcard binds refused; the test hook only on loopback.
 // NR1: flags from the host unit (repeatable --bind host:port, --data-dir, --first-run) override the env.
+// NR2: speechUrl (NETTING_SPEECH_URL, loopback only) and speechTokenPath (NETTING_SPEECH_TOKEN_PATH) wire speech.
 import { createServer, type Server } from "node:net";
 import { pathToFileURL } from "node:url";
-import { createCore, isLoopback } from "./server";
+import { isAbsolute, join } from "node:path";
+import { createCore, isLoopback, type Core, type CoreOptions } from "./server";
+import { httpSpeech, parseSpeechUrl } from "./adapters/speech";
+import { DEFAULT_SPEECH_TOKEN_PATH } from "./speechToken";
 import { assertNotWildcard, isBindableHost } from "./security";
 import { DEFAULT_AI_EGRESS } from "./egress";
 
-export interface MainConfig { host: string; port: number; dataDir: string; testHook: boolean; allowedHosts: string[]; egressAllowlist: string[] }
+export interface MainConfig { host: string; port: number; dataDir: string; testHook: boolean; allowedHosts: string[]; egressAllowlist: string[]; speechUrl: string; speechTokenPath: string }
+
+/** NR2 (A): the speech service's default loopback URL (netting-speech ExecStart --port 8765). */
+export const DEFAULT_SPEECH_URL = "http://127.0.0.1:8765";
 
 export function loadConfig(env: Record<string, string | undefined>): MainConfig {
   const host = env.NETTING_BIND ?? "127.0.0.1";
@@ -24,7 +31,25 @@ export function loadConfig(env: Record<string, string | undefined>): MainConfig 
   // Egress default-deny (A, Planner 2026-12-14): always a list; an unset or empty env never means allow-all.
   const extra = (env.NETTING_EGRESS_ALLOWLIST ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => s && !/[*?]/.test(s));
   const egressAllowlist = [...new Set([...DEFAULT_AI_EGRESS, ...extra])];
-  return { host, port, dataDir, testHook, allowedHosts, egressAllowlist };
+  const speechUrl = env.NETTING_SPEECH_URL ?? DEFAULT_SPEECH_URL;
+  parseSpeechUrl(speechUrl); // throws at load: not http(s), not loopback, or carries credentials
+  const rawTokenPath = env.NETTING_SPEECH_TOKEN_PATH || DEFAULT_SPEECH_TOKEN_PATH;
+  let speechTokenPath: string;
+  if (isAbsolute(rawTokenPath)) speechTokenPath = rawTokenPath;
+  else {
+    if (rawTokenPath.split(/[\\/]+/).includes("..")) throw new Error("NETTING_SPEECH_TOKEN_PATH must not contain .. segments");
+    speechTokenPath = join(dataDir, rawTokenPath); // (A) relative = under the data dir (tests)
+  }
+  return { host, port, dataDir, testHook, allowedHosts, egressAllowlist, speechUrl, speechTokenPath };
+}
+
+/** NR2: the one place core is built from config: httpSpeech from cfg.speechUrl and the speech token path. */
+export function createConfiguredCore(cfg: MainConfig, overrides: Partial<CoreOptions> = {}): Core {
+  const { speechUrl, speechTokenPath, ...rest } = cfg;
+  return createCore({
+    ...rest, speechTokenPath, ...overrides,
+    adapters: { speech: httpSpeech(speechUrl), ...overrides.adapters },
+  });
 }
 
 export interface Bind { host: string; port: number }
@@ -79,7 +104,7 @@ export async function run(argv: string[], env: Record<string, string | undefined
   if (args.binds.length && !merged.NETTING_ALLOWED_HOSTS) merged.NETTING_ALLOWED_HOSTS = [...new Set([...args.binds.map((b) => b.host), "localhost"])].join(",");
   const cfg = loadConfig(merged);
   if (cfg.testHook && rest.some((b) => !isLoopback(b.host))) throw new Error("NETTING_TEST_HOOK=1 is only allowed when every bind is loopback");
-  const core = createCore({ ...cfg, firstRun: args.firstRun });
+  const core = createConfiguredCore(cfg, { firstRun: args.firstRun });
   const { url } = await core.listen();
   process.stdout.write(`netting core listening on ${url}\n`);
   const extra: Server[] = [];

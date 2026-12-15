@@ -53,6 +53,20 @@ class CoreLlm:
         self._token = token
         self._post = self._http_post
 
+    @classmethod
+    def from_env(cls, env=None):
+        """NR2: the real client. NETTING_CORE_URL (required, loopback IP-literal http) + the credential file token."""
+        import os
+
+        from ..config import read_core_token
+
+        env = os.environ if env is None else env
+        base = env.get("NETTING_CORE_URL")
+        if not base:
+            raise ValueError("NETTING_CORE_URL is not set")
+        _loopback_base(base)  # checked before the token is read
+        return cls(base_url=base, token=read_core_token(env))
+
     def __repr__(self):
         return "CoreLlm()"
 

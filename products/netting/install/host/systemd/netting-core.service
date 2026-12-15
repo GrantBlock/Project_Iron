@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Netting core. Binds the tailnet address and loopback only (SPEC 6), never all interfaces.
+# NR2: 127.0.0.1:3800 is a loopback-only plain-HTTP bind for local services (netting-speech NETTING_CORE_URL).
+# Core writes the speech token to /var/lib/netting/speech-ai.token (its StateDirectory) at setup.
 [Unit]
 Description=Netting core
 Documentation=file:///usr/share/doc/netting-host
@@ -15,7 +17,7 @@ LoadCredential=ca.key:/etc/netting/secrets/ca.key
 LoadCredential=session-signing.key:/etc/netting/secrets/session-signing.key
 LoadCredential=headscale-api.key:/etc/netting/secrets/headscale-api.key
 ExecStartPre=/bin/sh -c 'test -n "$NETTING_TAILNET_IP"'
-ExecStart=/usr/lib/netting/netting-core-start --data-dir /srv/netting --bind 127.0.0.1:443 --bind ${NETTING_TAILNET_IP}:443
+ExecStart=/usr/lib/netting/netting-core-start --data-dir /srv/netting --bind 127.0.0.1:443 --bind ${NETTING_TAILNET_IP}:443 --bind 127.0.0.1:3800
 WorkingDirectory=/srv/netting
 ReadWritePaths=/srv/netting
 StateDirectory=netting

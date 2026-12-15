@@ -12,6 +12,9 @@ Type=simple
 User=netting
 Group=netting
 Environment=NETTING_SPEECH_MODELS_DIR=/srv/netting/speech
+# NR2: core's loopback plain-HTTP bind (netting-core ExecStart) and core's `ai` token, written by core at setup.
+Environment=NETTING_CORE_URL=http://127.0.0.1:3800
+LoadCredential=speech-ai.token:/var/lib/netting/speech-ai.token
 ExecStart=/opt/netting/speech/bin/python -m netting_speech --host 127.0.0.1 --port 8765
 WorkingDirectory=/srv/netting
 ReadWritePaths=/srv/netting

@@ -50,6 +50,12 @@ class VoiceSessions:
     def _models(self):
         p = self.parts or {}
         need = ("stt", "vad", "llm", "tts", "clock")
+        if p.get("llm") is None and all(p.get(k) is not None for k in need if k != "llm"):
+            import os
+
+            from .adapters.llm import CoreLlm
+
+            p = {**p, "llm": CoreLlm.from_env(os.environ)}  # NR2: lazily, per session; a ValueError is the clean 503
         if any(p.get(k) is None for k in need):
             raise RuntimeError("voice models are not configured")  # (A) real host wiring: TESTER-NOTES
         return {k: p[k] for k in need}

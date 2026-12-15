@@ -23,6 +23,7 @@ import { registerDav } from "./schedules/dav";
 import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
 import { assertAiEndpoint } from "./egress";
 import { createFirstRun } from "./firstRun";
+import { ensureSpeechToken, SPEECH_DEVICE } from "./speechToken";
 import { registerVoiceIssues } from "./voice/issuesRoute";
 import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
 import { createSpeech } from "./voice/speech";
@@ -71,6 +72,8 @@ export interface CoreOptions {
   firstRun?: boolean;
   /** First-run completion marker (default /var/lib/netting/setup-done). */
   setupMarkerPath?: string;
+  /** NR2: where completeSetup writes the speech service's `ai` token (0600). Unset: no token is issued. */
+  speechTokenPath?: string;
 }
 
 export interface Core {
@@ -85,7 +88,7 @@ export interface Core {
   schedules: { seed(input: { runAgents?: readonly object[]; schedules?: readonly object[] }): Promise<void> };
   /** NT15: brute-force map size (bounded). */
   stats(): { bruteForceEntries: number };
-  /** Ends first-run: writes the setup marker; /setup is 404 from then on. */
+  /** Ends first-run: issues the speech token (when speechTokenPath is set; needs an admin user), then writes the setup marker; /setup is 404 from then on. */
   completeSetup(): Promise<void>;
 }
 
@@ -176,7 +179,13 @@ export function createCore(opts: CoreOptions): Core {
     maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
     schedules: { seed: (i) => schedules.seed(i) },
     stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
-    completeSetup: () => firstRun.complete(),
+    async completeSetup() {
+      if (opts.speechTokenPath) {
+        if (!identity.hasAdmin()) throw new Error("setup needs an admin user before the speech token can be issued");
+        ensureSpeechToken(opts.speechTokenPath, () => identity.issueServiceDevice(SPEECH_DEVICE, ["ai"]));
+      }
+      await firstRun.complete();
+    },
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));

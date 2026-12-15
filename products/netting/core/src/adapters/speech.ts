@@ -69,13 +69,19 @@ function sid(id: string): string {
   return id;
 }
 
-/** HTTP client for the speech service. Refuses any base URL that is not http(s) on loopback (no audio leaves the host). */
-export function httpSpeech(baseUrl: string): SpeechAdapter {
+/** NR2: the speech base URL check shared by httpSpeech and loadConfig (http(s), loopback, no credentials). */
+export function parseSpeechUrl(baseUrl: string): URL {
   let u: URL;
   try { u = new URL(String(baseUrl)); } catch { throw new Error("speech base URL is not a valid absolute URL"); }
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("speech base URL must be http(s)");
   if (u.username || u.password) throw new Error("speech base URL must not carry credentials");
   if (!isLoopbackHost(u.hostname)) throw new Error("speech service must be on loopback");
+  return u;
+}
+
+/** HTTP client for the speech service. Refuses any base URL that is not http(s) on loopback (no audio leaves the host). */
+export function httpSpeech(baseUrl: string): SpeechAdapter {
+  const u = parseSpeechUrl(baseUrl);
   const base = u.origin + u.pathname.replace(/\/+$/, "");
   const url = base + "/status";
   return {
