@@ -202,6 +202,34 @@ app.on("web-contents-created", (_event, contents) => {
 // dist-electron/native.cjs by `pnpm build` (vite.electron.config.ts). Every handler checks event.senderFrame's URL.
 const native = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
 const { registerIpc } = native;
+
+// T15 (ISSUES 105, Jolt T10 as the model): the demo build only (`pnpm dist:offline:demo` / `dist:linux-dir:demo` put `distillDemo: true` in the
+// packaged package.json and keep dist-electron/fakes.cjs): packaged and launched with --distill-demo or DISTILL_DEMO=1, the sample data starts
+// (a fake Netting host with a Shared library, and a Local library) and the page shows the "Demo data" badge. A normal packaged build has neither, so
+// it never loads fakes.cjs. The test variables stay ignored in a packaged app, the demo included (every reader checks !app.isPackaged).
+function readDistillDemo() {
+  try {
+    return native.distillDemoOf(require(path.join(__dirname, "..", "package.json")));
+  } catch {
+    return undefined;
+  }
+}
+const demo = native.demoEnabled(app.isPackaged, readDistillDemo(), process.argv, process.env);
+// The demo keeps its own settings beside the real ones, so its sample libraries never replace a user's (A).
+if (demo) app.setPath("userData", path.join(app.getPath("userData"), "demo"));
+let demoFakes = null;
+async function startDemo(userData) {
+  let fakes;
+  try {
+    fakes = require(path.join(__dirname, "..", "dist-electron", "fakes.cjs"));
+  } catch (e) {
+    throw new Error("This Distill build has no demo data: install the demo build (Distill-Setup-<version>-offline-demo.exe).", { cause: e });
+  }
+  demoFakes = await fakes.startDemoFakes(userData);
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(path.join(userData, "libraries.json"), JSON.stringify({ version: 1, libraries: demoFakes.libraries }, null, 2) + "\n");
+  return demoFakes.netting;
+}
 let ipc = null;
 // IPC callers must be the app's own page. A custom scheme's URL origin is "null" (as file: URLs are), so this compares
 // the URL's start with the start URL instead of the origin.
@@ -279,7 +307,7 @@ function createMainWindow() {
   // Keep the window title "Distill" whatever the page sets.
   win.on("page-title-updated", (event) => event.preventDefault());
   holdCloseUntilFlushed(win);
-  void win.loadURL(startUrl);
+  void win.loadURL(demo ? native.demoStartUrl(startUrl) : startUrl);
   return win;
 }
 
@@ -295,18 +323,20 @@ function fakeCredentialsRefused() {
   return true;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (fakeCredentialsRefused()) {
     app.exit(2);
     return;
   }
   protocol.handle(SCHEME, serveDist);
   const userData = app.getPath("userData");
-  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), agent: agentFromEnv(), claude: claudeFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
+  const demoNetting = demo ? await startDemo(userData) : null;
+  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: demoNetting || nettingFromEnv(), agent: agentFromEnv(), claude: claudeFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
   createMainWindow();
 });
 
 app.on("window-all-closed", () => {
   ipc?.closeAll();
+  if (demoFakes) void demoFakes.stop();
   app.quit();
 });

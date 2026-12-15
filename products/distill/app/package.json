@@ -21,7 +21,10 @@
     "lint": "eslint .",
     "dist": "pnpm build && electron-builder --win nsis --x64",
     "dist:offline": "pnpm build && electron-builder --win nsis --x64 -c.nsis.artifactName=Distill-Setup-${version}-offline.exe",
-    "dist:linux-dir": "pnpm build && electron-builder --linux dir"
+    "dist:linux-dir": "pnpm build && electron-builder --linux dir",
+    "dist:offline:demo": "pnpm build && electron-builder --win nsis --x64 --config electron-builder.demo.cjs",
+    "dist:linux-dir:demo": "pnpm build && electron-builder --linux dir --config electron-builder.demo.cjs",
+    "build:linux-smoke": "node scripts/build-linux-unpacked.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -51,6 +54,7 @@
     "electron-builder": "^25.1.8",
     "eslint": "^10.15.0",
     "jsdom": "^31.0.1",
+    "resedit": "2.0.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",
     "vite": "^8.3.8",
@@ -67,6 +71,7 @@
     "files": [
       "dist/**",
       "dist-electron/**",
+      "!dist-electron/fakes.cjs",
       "electron/**",
       "!node_modules"
     ],
@@ -80,7 +85,7 @@
         }
       ],
       "icon": "electron/icons/icon.ico",
-      "signAndEditExecutable": true
+      "signAndEditExecutable": false
     },
     "directories": {
       "output": "release"
@@ -100,6 +105,7 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "Distill-Setup-${version}.exe"
     },
+    "afterPack": "scripts/after-pack.cjs",
     "nsisWeb": {
       "artifactName": "Distill-Setup-${version}-offline.exe"
     }

@@ -25,7 +25,7 @@
 | T12 | Handwriting (Excalidraw) | **Done** 2026-12-15, squash-merged into distill/run. Review r1 changes requested (hostile-drawing size caps, Obsidian round trip, 4 should-fix), r2 must-fix (lz-string MIT notice, unusual layouts) fixed 3ed5381c and Planner-verified. Retest: Vitest 1,282, e2e 436, Electron 98, ref 79+79. Planner-approved test change ISSUES 83 (bomb tests no longer cap the product limit). For Grant: caps 20 MiB file / 32 MiB JSON / 50,000 elements / 5,000 files; 12.8 MB CJK font; Excalidraw prerelease 0.18.0-dabd83c; compressed or plain; root LICENSE file; Settings pen defaults not wired |
 | T13 | Web build for Hoard | **Done** 2026-12-15, squash-merged into distill/run. r1 changes (flush on hide/exit/unmount, session retry, CSP, cache clear, mount lifecycle), r2 Approve. 2,033 tests. Real Hoard shows `web-no-token` until a Hoard ticket answers the handshake (ISSUES 85). |
 | T16 | Audio recorder + transcription (fake) | **Done** 2026-12-15, squash-merged into distill/run. r1 changes (mic release, recordings never lost, caps, polling), r2 Approve + 3 should-fix (Planner-checked). 2,141 tests. Open follow-ups ISSUES 104. |
-| T15 | Test build (Linux only in the cloud) and handoff | Not started (last) |
+| T15 | Test build (Linux only in the cloud) and handoff | **Done** 2026-12-15, squash-merged into distill/run. Demo flavour, resedit route (no Wine), packaged Linux smoke (normal + demo). Review r1 Approve; test fixes ISSUES 108 (Planner-approved). Final suites 2,177 pass. Windows installers are Grant's check (TESTER-NOTES T15). |
 | T11 | Node map | Later run (O14) |
 | T17 | Front-matter repair on save (Grant 2026-12-14) | Next run (Must) |
 | T18 | Rewrite path embeds on rename (Grant 2026-12-14) | Next run (Must) |
@@ -34,7 +34,7 @@
 
 ## Next task
 
-**Start T15** (Test build and handoff, last): cut `distill/T15-test-build` from distill/run; Lydia writes tests first, Hrongar builds (Linux unpacked only, no Windows build in the cloud), Farengar reviews, Lydia runs the final suites, Planner squash-merges and updates draft PR #23. Open: ISSUES 92 (T13 follow-ups, incl. Safari < 17.4), 98 (load-only T13 unmount flakes), 104 (T16 follow-ups, incl. minimised-window close). Queued for the next run: T17–T20 (Must, Grant 2026-12-14).
+**Run 1 board done** (T11 later run). Next run: T17–T20 (Must, Grant 2026-12-14), then the follow-ups Grant picks from ISSUES 92 (T13: Safari < 17.4 `AbortSignal.any`, flush-wait cap, `live` on failed load), 104 (T16: minimised-window close loses a running recording, late transcript, upload vs 5 s close hold), 98 (load-only T13 unmount flakes). A Hoard ticket is needed for the session handshake and the microphone (ISSUES 85, 96, 97).
 
 ## Run log
 
@@ -71,6 +71,7 @@
 - 2026-12-15 04:43Z: T12 done: full Electron 98/98 after the start-up fix (Lydia), review r1 changes + tests first, r2 must-fix fixed 3ed5381c and Planner-verified, retest ab7259c7 (Lydia, 1,974 pass); squash-merged into `distill/run`.
 - 2026-12-15 08:15Z: T13 done: build 44c37626 (Hrongar), test fix ISSUES 87 (Lydia), review r1 changes requested, tests first f4e187cb, fixes a0d0abe9/fa13c920, test fix ISSUES 90 d1d7d41e, r2 Approve 5374129b, retest 302f11b2 (Lydia: 2,033 pass; one T12 timing race under load, ISSUES 93); squash-merged into `distill/run`.
 - 2026-12-15 11:45Z: T16 done: tests 2090c1cd (Lydia), build 23c2e74f (Hrongar; also T12 ISSUES 93 fix), r1 changes requested 4ae3f9ea, tests first 9a96001c, fixes c43edb09, r2 Approve 3964f77b, 3 should-fix (tests then 688ba4b2, Planner-checked), retest 201059f6 (Lydia: 2,141 pass, e2e twice, no flake); squash-merged into `distill/run`.
+- 2026-12-15 12:40Z: T15 done: tests e91388e5 (Lydia), build 0bd17c3b (Hrongar), test fixes ISSUES 108 (Planner-approved), review r1 Approve a616c79b, final suites 1ecc6d87 (Lydia: 2,177 pass, packaged smoke ran); squash-merged into `distill/run`. Board done.
 
 ## Stop note (2026-12-14 14:59Z, session 2)
 
@@ -122,3 +123,20 @@ Every T1–T8 and T14 "For Grant" item answered; all ISSUES rows named in the Q&
 - (A) for Grant: T9 ISSUES 69–70 (Clipboard collapsed, picker 5 min, reply caps 1 MB / 64 MB, "Send ↗"); T10 ISSUES 72–76 (blank line after an inserted callout, limits 120 s / 1 MB / 4 MB, `<library>:<path>` id sent to AI, `ai-notes.md` in another note's assets); T12 ISSUES 77–80 (Excalidraw prerelease and fonts, compressed or plain drawings).
 - Planner-approved test changes to confirm: ISSUES 71, T9 broken-front-matter test (df1c819a), ISSUES 75.
 - Next: resume T12 (see Next task).
+
+## Stop note (2026-12-15 12:45Z, session 6, night run)
+- Window 9:00 PM – 9:00 AM Central (03:05Z start). Done: T12, T13, T16, T15, all squash-merged into `distill/run`; draft PR #23 updated. **Run 1 board done** except T11 (later run). No task parked.
+- `distill/run` tests: 2,177, 0 failed, 0 skipped (Vitest 1,395, Playwright 512, Electron 112 incl. packaged Linux smoke, ref 79 + 79); lint, build, web build clean.
+- Blocked: none. Rules kept: no real Claude Code CLI calls, no Windows build, nothing merged into `development` or `main`, no force-push, no branch deleted, no test weakened or skipped.
+- Planner-approved test changes to confirm: ISSUES 83 (T12), 87 and 90 (T13), 100/102 (Lydia's own T16 tests, stricter), 108 (T15); test-infra fix 98 (Hoard stub closes connections).
+- **For Grant** (the run used the (A) defaults, per Grant 2026-12-13 and the planning session 2026-12-15):
+  1. T13 session in Hoard: handshake as built (needs a Hoard ticket), a cookie, a `#` token, or Distill's own sign-in (ISSUES 85). Hoard should also call `clearDistillCache()` on sign-out.
+  2. Hoard frame microphone: `allow=""` does not block a same-origin frame; Distill refuses on its own unless `allow` names `microphone` (courtesy, not a boundary) (ISSUES 96, 97).
+  3. T13 (A): web is Shared-only, phone < 640 px, tablet < 1100 px (86); desktop modules run in the page over IndexedDB (88); CSP on Distill's own pages (89); session retry timings, exit order, cache in memory (91).
+  4. T16 `[cap]` placeholders: 60 min / 100 MB per recording; upload deadline 10 s + size at 256 KB/s (max 1 h); job polling 150 ms → 5 s, 20 min limit (ISSUES 99, 101).
+  5. T16 (A): Stop starts transcription; extension kept as recorded; only Shared notes transcribed; locking a phone (hidden page on phone/tablet widths) ends a recording, desktop keeps recording when covered; one banner per unsaved recording with Retry / Download / Discard (95, 100, 102, 103).
+  6. T15 (A): demo data (two notes each in a Shared and a Local sample library); resedit route instead of `signAndEditExecutable` (no Wine); Windows installer checks in TESTER-NOTES T15 (105–107, 109).
+  7. T12: caps 20 MiB / 32 MiB / 50,000 / 5,000; 12.8 MB CJK font; Excalidraw prerelease 0.18.0-dabd83c; compressed or plain drawings; pen defaults not wired; root LICENSE (AGPL-3.0-only) (ISSUES 77–82).
+  8. T10 and T9 open choices: ISSUES 69–70, 72–76.
+  9. Follow-ups for the next run: ISSUES 92, 98, 104 (see Next task).
+- Next: next run starts T17 (see Next task).
