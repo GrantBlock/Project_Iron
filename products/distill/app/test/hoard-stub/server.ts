@@ -60,6 +60,6 @@ export async function startHoardStub(o: StubOptions): Promise<HoardStub> {
     port,
     requests: () => log.map((r) => ({ ...r })),
     clear: () => void log.splice(0),
-    stop: () => new Promise<void>((ok) => server.close(() => ok())),
+    stop: () => new Promise<void>((ok) => { server.close(() => ok()); server.closeAllConnections(); }),
   };
 }
