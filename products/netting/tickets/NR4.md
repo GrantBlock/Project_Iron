@@ -18,4 +18,4 @@
 Structure and order, per-section content, key rotation, placeholder/IP/domain/token hygiene, units and paths parsed from the guide against `buildDeb` and `buildAgentDeb` data, docs pointer by `git show 34ba10e` and `git diff`.
 
 ## Resolved (Planner, Irileth, 2026-12-15)
-`hygiene.test.ts` allows the literal `letsencrypt.org` in `install/GUIDE.md` only (ISSUES 57). RFC 5737 IPs stay forbidden in the guide.
+`hygiene.test.ts` allows the literal `letsencrypt.org` in `install/GUIDE.md` only (ISSUES 59). RFC 5737 IPs stay forbidden in the guide.
