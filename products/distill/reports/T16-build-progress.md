@@ -33,3 +33,23 @@ Branch `distill/T16-audio`. Spec: `app/test/T16-CONTRACT.md`, ISSUES 94–96. My
 - ISSUES 97 (1): the T13 pin tests still list seven bridge members. Should `audio` and `transcribe` move onto the bridge (and the pins be updated)?
 - ISSUES 97 (2): `allow=""` does not block the microphone in a same-origin frame. Distill refuses on its own there.
 - ISSUES 98: the T13 unmount flake. No app race found.
+
+## Review r1 (2026-12-15 10:16Z)
+- Must-fix 1: the microphone is released when:
+  - the recording's tab closes (also the last tab);
+  - the page fires `pagehide` or is hidden;
+  - a track ends, or the recorder errors or stops by itself;
+  - the app's flush runs (the web build's `unmount()`).
+  In every case the recording is kept: saved to `.assets/`, and embedded when its tab is still open.
+- Must-fix 2:
+  - a failed save keeps the bytes with `rec-error` and `rec-retry`; a second failure adds `rec-download`;
+  - audio creates get `uploadDeadlineMs(bytes)`;
+  - `MAX_RECORDING_MS` (60 min) and `MAX_RECORDING_BYTES` (100 MB) are [cap] placeholders.
+- Should-fix 1 to 5:
+  - `pollDelayMs` back-off and `POLL_LIMIT_MS`, with no polling for a closed note;
+  - the player uses its cached URL first;
+  - `start` takes audio files only (checked in the main process);
+  - `allowGrantsMicrophone` treats `'none'` as a refusal;
+  - `audioEmbeds` is cleared in `stop()`.
+- (A) choices: ISSUES 101.
+- Suites, one at a time after the last code commit: Vitest 1369/1369 (79 files), lint clean, build and build:web OK, browser e2e 504/504, Electron e2e 102/102, ref 79 + 79.
