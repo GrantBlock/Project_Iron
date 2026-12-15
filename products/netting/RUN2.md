@@ -40,3 +40,15 @@ Order: NR1, NR2, NR3, NR4, NT17, NR5, NR6, NR7.
 - Same task loop and queue rules as Run 1 (`docs/run-queue.md`). One lane: this run goes first tonight, then Shatter Run 2 (Grant 2026-12-14).
 - No real hostnames, IPs, tailnet names, tokens or model weights in the repo. Real-hardware checks go in `TESTER-NOTES.md`.
 - The run edits only `products/netting/` and the one pointer line in `docs/setup/netting-host-install.md`.
+
+## Added 2026-12-15 (Grant: "Build admin and TLS")
+
+Before the Boxx install, after the Run 2 board. Same task loop and rules.
+
+| ID | Task | Acceptance check | Must/Stretch |
+| --- | --- | --- | --- |
+| NR8 | **First admin user at first-run** (`tickets/NR8.md`) | Loopback, first-run only `POST /setup/admin` creates one admin; then `/setup/complete` writes the speech token; guide Step 12 updated | Must |
+| NR9 | **Core TLS from the Netting CA** (`tickets/NR9.md`) | 443 binds serve HTTPS from the core CA (90-day host cert, auto renewal, `/ca.crt`); 127.0.0.1:3800 stays plain loopback; guide back to `https://` | Must |
+| NR10 | Handoff for NR8–NR9 | `HANDOFF.md` "Run 2b result"; PR #22 updated | Must |
+
+Order: NR8, NR9, NR10. Then Shatter Run 2 as queued.

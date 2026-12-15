@@ -270,3 +270,7 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 **Decisions waiting (defaults used, A):** TLS now or later; first-admin task; nodejs (>= 22.13) from NodeSource; build the `.deb` on a dev PC vs a prebuilt download; Nest Wifi Pro first vs OPNsense (your 2026-12-14 answer named OPNsense; the guide follows RUN2 and leads with the Nest); NT17 scope (`packages/netting-api`); speech `Wants=` core retries when tailscale is down; NR5's extra Draft hardening keys; per-run (A) values (4 GiB model cap, token path, port 3800, `/setup/complete`, admin-user and LAN-subnet files, `name@`, NR6 timeouts and caps).
 
 - **Ended 2026-12-15 ~8:10 AM Central** (Irileth); NR7 review r1 text fixes applied. Draft PR #22 updated; sprint summary posted on issue #2. Next nightly wake (9:02 PM Central) resumes here: if Grant has answered, the first-admin task and TLS; otherwise Shatter Run 2 is next in the queue (`docs/run-queue.md`).
+
+## Grant's answer (2026-12-15, after Run 2)
+
+- **Build admin and TLS** before the Boxx install: NR8 (first admin user at first-run) and NR9 (core TLS from the Netting CA), added to `RUN2.md`; tickets `tickets/NR8.md`, `tickets/NR9.md`. They run at the next nightly wake (9:02 PM Central), before Shatter Run 2. The other For Grant questions are still open.
