@@ -164,3 +164,14 @@ Cloud retest (no systemd host here): `pnpm vitest run` x3 = 1928 passed, 16 todo
 - (b) Nothing in production creates the first admin, so `/setup/complete` is 409 on a fresh install. Install-day blocker; Planner is raising it with Grant.
 - (c) An existing token file is not checked against the DB (a stale or foreign file is kept as is).
 - (d) The path unit can hit the systemd start rate limit on repeated speech crashes.
+
+## Run 2 NR5 host check (Lydia, retest on `netting/NR5-host-hardening` r2)
+Cloud retest: `pnpm vitest run` x2 = 2004 passed, 16 todo, 0 failed each; `pnpm -r run build` OK. `systemd-analyze security --offline=yes` (systemd 255): core 1.6, speech 1.6, radicale 1.4 (matches the build note). Host checks open (Grant, on the Boxx):
+- [ ] `systemd-analyze security` on the Boxx for netting-core, netting-speech, radicale: compare with the recorded scores 1.6, 1.6, 1.4.
+- [ ] After reboot `ls /dev/nvidia-uvm` exists (loaded by `modules-load.d`); `netting-speech` runs a CUDA call with no "no CUDA device".
+- [ ] `journalctl -u netting-core -u netting-speech` shows no EPERM and no SECCOMP kills (`journalctl -k | grep -i seccomp`, `ausearch -m SECCOMP`).
+- [ ] `headscale policy check --file /etc/netting/headscale-acl.json` accepts the ACL with the `name@` owner.
+- [ ] A node joins with a tagged pre-auth key.
+- [ ] `fail2ban-client status` lists the netting jails active with `backend = systemd`.
+- [ ] Test ban from a non-LAN tailnet-test address: `fail2ban-regex systemd-journal /etc/fail2ban/filter.d/netting-headscale.conf` (and tls-flood) matches real journal lines; the address is banned, then unbanned.
+- [ ] `ignoreip` includes `[lan-subnet]` (`fail2ban-client get <jail> ignoreip`); a LAN address is never banned.

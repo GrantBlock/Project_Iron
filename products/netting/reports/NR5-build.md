@@ -37,3 +37,8 @@ Branch `netting/NR5-host-hardening`. Ticket: `tickets/NR5.md`, ISSUES 64. Tests 
 - New tests: `install/test/nr5-r2.test.ts` (12). Existing tests not edited.
 - `pnpm vitest run`: 2004 passed, 16 todo, 0 failed. `pnpm -r run build`: OK.
 - Host checks (Boxx): after reboot `ls /dev/nvidia-uvm`, then a CUDA call in `netting-speech` (no "no CUDA device"); `sudo headscale policy check --file /etc/netting/headscale-acl.json` (or the server log) accepts `name@`; `fail2ban-regex systemd-journal /etc/fail2ban/filter.d/netting-headscale.conf` matches a real failed-auth line.
+
+## Retest (Lydia, cloud, r2)
+- `pnpm vitest run` x2: 2004 passed, 16 todo, 0 failed each. `pnpm -r run build`: OK.
+- `systemd-analyze security --offline=yes`: netting-core 1.6, netting-speech 1.6, radicale 1.4 (match the table above).
+- Verdict: PASS. Host checks listed in `TESTER-NOTES.md` ("Run 2 NR5 host check") remain open for Grant on the Boxx.
