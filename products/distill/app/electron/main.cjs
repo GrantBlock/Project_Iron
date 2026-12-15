@@ -132,7 +132,9 @@ async function pickFolder(sender) {
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 }
 
-protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// T12: corsEnabled lets the page load Excalidraw's fonts from dist/excalidraw-assets/ (a font load is a CORS request); without it the
+// browser falls back to Excalidraw's CDN, which the CSP refuses.
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 /** The file of dist/ a distill://app/ request names, or null if it leaves dist/. */
 function distFile(url) {

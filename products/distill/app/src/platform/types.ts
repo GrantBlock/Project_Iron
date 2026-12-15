@@ -146,6 +146,12 @@ export interface PlatformAi {
   run(req: AiRunRequest): Promise<AiRunResult>;
 }
 
+/** T12 (test/T12-CONTRACT.md "Platform and bridge"): the pen is offered only where the bridge declares `ink`. */
+export interface PlatformInk {
+  /** { available: true } only when `window.distill.ink` is { version: 1 }; never throws. */
+  status(): Promise<{ available: boolean }>;
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -176,4 +182,6 @@ export interface Platform {
   integrations: PlatformIntegrations;
   /** T10. Web: status() answers null, run() rejects "not available on web". */
   ai: PlatformAi;
+  /** T12. Web: { available: false }. */
+  ink: PlatformInk;
 }

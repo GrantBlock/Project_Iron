@@ -123,6 +123,8 @@ contextBridge.exposeInMainWorld("distill", {
   },
   // T10: AI through Netting core or the device's own Claude connection (main process). The page sends the request and gets
   // { service, text } back; no key, token or URL ever comes this way.
+  // T12: the pen is offered only where the bridge declares ink (test/T12-CONTRACT.md); the drawing is saved through store.
+  ink: { version: 1 },
   ai: {
     status: () => call("distill:ai:status"),
     run: (req) => call("distill:ai:run", req),
