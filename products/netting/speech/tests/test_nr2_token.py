@@ -176,7 +176,7 @@ def test_a_revoked_token_mid_session_fails_the_turn_cleanly_and_leaks_nothing(tm
 # --- the unit hands the file to the service ----------------------------------------------------
 def test_the_speech_unit_loads_the_credential_and_names_the_core_url():
     unit = (ROOT / "install/host/systemd/netting-speech.service").read_text()
-    assert re.search(r"^LoadCredential=speech-ai\.token:/etc/netting/secrets/speech-ai\.token\s*$", unit, re.M)
+    assert re.search(r"^LoadCredential=speech-ai\.token:/var/lib/netting/speech-ai\.token\s*$", unit, re.M)
     m = re.search(r"^Environment=\"?NETTING_CORE_URL=(http://127\.0\.0\.1:\d+)\"?\s*$", unit, re.M)
     assert m, "the unit must set NETTING_CORE_URL to a loopback http URL"
     assert not re.search(r"(?i)token=|nt_[A-Za-z0-9_-]{20,}", unit.replace("speech-ai.token", ""))

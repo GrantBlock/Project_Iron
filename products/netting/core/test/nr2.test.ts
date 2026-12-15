@@ -178,10 +178,10 @@ describe("NR2 setup issues the speech token", () => {
 
 describe("NR2 core config: speech URL and token path", () => {
   const base = { NETTING_DATA_DIR: "/srv/netting-test" };
-  it("defaults: speechUrl http://127.0.0.1:8765, speechTokenPath /etc/netting/secrets/speech-ai.token", () => {
+  it("defaults: speechUrl http://127.0.0.1:8765, speechTokenPath /var/lib/netting/speech-ai.token", () => {
     const c = loadConfig(base) as any;
     expect(c.speechUrl).toBe("http://127.0.0.1:8765");
-    expect(c.speechTokenPath).toBe("/etc/netting/secrets/speech-ai.token");
+    expect(c.speechTokenPath).toBe("/var/lib/netting/speech-ai.token");
   });
   it.each(["http://127.0.0.1:9000", "http://localhost:8765", "http://[::1]:8765", "http://127.4.5.6:8765"])("accepts loopback NETTING_SPEECH_URL %s", (u) => {
     expect((loadConfig({ ...base, NETTING_SPEECH_URL: u }) as any).speechUrl).toBe(u);

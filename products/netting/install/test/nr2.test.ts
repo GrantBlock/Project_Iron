@@ -9,7 +9,7 @@ const words = (u: ReturnType<typeof unit>, sec: string, key: string) => (u[sec]?
 
 describe("NR2 units", () => {
   it("netting-speech loads the token as a credential from the secret store", () => {
-    expect(unit("netting-speech.service").Service?.LoadCredential).toContain("speech-ai.token:/etc/netting/secrets/speech-ai.token");
+    expect(unit("netting-speech.service").Service?.LoadCredential).toContain("speech-ai.token:/var/lib/netting/speech-ai.token");
   });
   it("netting-speech names core's loopback URL and carries no token text", () => {
     const u = unit("netting-speech.service");
@@ -23,14 +23,15 @@ describe("NR2 units", () => {
     const exec = (unit("netting-core.service").Service?.ExecStart ?? []).join(" ");
     expect(exec).toContain(`--bind 127.0.0.1:${port}`);
   });
-  it("netting-core can write the token: /etc/netting/secrets is in ReadWritePaths (ProtectSystem=strict)", () => {
+  it("netting-core needs no secrets write access: /etc/netting/secrets is not in ReadWritePaths; state dir is netting's", () => {
     const u = unit("netting-core.service");
-    expect(words(u, "Service", "ReadWritePaths")).toContain("/etc/netting/secrets");
+    expect(words(u, "Service", "ReadWritePaths")).not.toContain("/etc/netting/secrets");
     expect(words(u, "Service", "ReadWritePaths")).toContain("/srv/netting");
+    expect(u.Service?.StateDirectory).toContain("netting");
   });
   it("core is told where the token goes only through the default or a non-secret path variable", () => {
     const u = read("host/systemd/netting-core.service");
-    expect(u).not.toMatch(/NETTING_SPEECH_TOKEN_PATH=(?!\/etc\/netting\/secrets\/speech-ai\.token)/);
+    expect(u).not.toMatch(/NETTING_SPEECH_TOKEN_PATH=(?!\/var\/lib\/netting\/speech-ai\.token)/);
     expect(u).not.toMatch(/NETTING_SPEECH_URL=(?!http:\/\/127\.0\.0\.1)/);
   });
   it("the unit order still has core before speech", () => {
@@ -41,8 +42,9 @@ describe("NR2 units", () => {
 
 describe("NR2 postinst", () => {
   const post = read("host/debian/postinst");
-  it("/etc/netting/secrets is owned by the netting user (core writes the token there), mode 0700", () => {
-    expect(post).toMatch(/install\s+-d[^\n]*-o\s+netting[^\n]*-g\s+netting[^\n]*-m\s*0?700[^\n]*\/etc\/netting\/secrets|install\s+-d[^\n]*-m\s*0?700[^\n]*-o\s+netting[^\n]*\/etc\/netting\/secrets/);
+  it("/etc/netting/secrets stays root-owned: postinst never chowns it or gives it to netting", () => {
+    expect(post).not.toMatch(/chown[^\n]*\/etc\/netting\/secrets/);
+    for (const l of post.split("\n")) if (/\/etc\/netting\/secrets/.test(l) && /install\s+-d/.test(l)) expect(l).not.toMatch(/-o\s+netting|-g\s+netting/);
   });
   it("postinst never creates or writes the speech token itself (core does, at setup)", () => {
     expect(post).not.toMatch(/speech-ai\.token/);
