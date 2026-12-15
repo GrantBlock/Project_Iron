@@ -67,6 +67,7 @@
 - 2026-12-14 22:28Z: T9 done: built by Hrongar, review r1 changes requested, r2 approved 72f6de14 (Farengar), retest 8c12419c (Lydia, 1,737 pass); squash-merged into `distill/run`.
 - 2026-12-15 01:00Z: T10 done: tests first (Lydia), built (Hrongar), review r1 approve + should-fix taken, r2 must-fix fixed 47d39db1 and Planner-verified, retest 2fbb1683 (Lydia, 1,901 pass); squash-merged into `distill/run`.
 - 2026-12-15 02:40Z: T12 tests first (Lydia, 9c8530ae), built by Hrongar (e36e8cdd), all T12 tests green; parked for the 9:00 PM Central stop before review. Stop note below.
+- 2026-12-15 03:05Z: night run start (session 6; Grant via the planning session: T12 → T13, T16, T15 last; stop starting 8:30 AM Central). Merged origin/claude/epic-ride-cccqra, lucid-ritchie-pz7zrd, irileth-netting-host-install (with irileth-shatter-run2 and irileth-qa-2026-12-14): Grant's T1–T8/T14 answers and tickets T17–T20 (Must, next run). HANDOFF conflict kept both sides.
 
 ## Stop note (2026-12-14 14:59Z, session 2)
 
