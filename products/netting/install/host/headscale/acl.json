@@ -1,11 +1,8 @@
 {
   "tagOwners": {
-    "tag:host": ["group:admin"],
-    "tag:pc": ["group:admin"],
-    "tag:phone": ["group:admin"]
-  },
-  "groups": {
-    "group:admin": []
+    "tag:host": ["[admin-user]"],
+    "tag:pc": ["[admin-user]"],
+    "tag:phone": ["[admin-user]"]
   },
   "acls": [
     { "action": "accept", "src": ["tag:phone"], "dst": ["tag:host:443"] },

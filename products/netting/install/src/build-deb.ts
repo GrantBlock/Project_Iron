@@ -35,6 +35,7 @@ const HOST_FILES: FileSpec[] = [
   { dest: "etc/fail2ban/jail.d/netting.conf", src: "host/fail2ban/jail.d/netting.conf", mode: 0o644 },
   { dest: "etc/fail2ban/filter.d/netting-headscale.conf", src: "host/fail2ban/filter.d/netting-headscale.conf", mode: 0o644 },
   { dest: "etc/fail2ban/filter.d/netting-tls-flood.conf", src: "host/fail2ban/filter.d/netting-tls-flood.conf", mode: 0o644 },
+  { dest: "etc/modules-load.d/netting-nvidia.conf", src: "host/modules-load.d/netting-nvidia.conf", mode: 0o644 },
   { dest: "usr/share/doc/netting-host/GUIDE.md", src: "GUIDE.md", mode: 0o644 },
 ];
 

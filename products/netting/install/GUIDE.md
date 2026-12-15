@@ -165,12 +165,7 @@ Headscale's service override (from the Netting package) reads its keys from `/et
    ```
    It prints the path of `out/netting-host_<version>_amd64.deb` (this is the same `buildDeb` the tests use). Copy it to the host's home folder:
    `scp out/netting-host_<version>_amd64.deb <admin>@[lan-ip]:~/`
-3. fail2ban workaround until NR5 (ISSUES 60): the Netting jails read `/var/log/headscale/headscale.log`, but Headscale logs to the journal and nothing creates that file. fail2ban refuses to start a jail whose log file is missing. Create an empty one **before** installing the package, so fail2ban starts:
-   ```
-   sudo install -d -m 0755 /var/log/headscale
-   sudo touch /var/log/headscale/headscale.log
-   ```
-   The two jails then run but see no events, so they ban nothing until NR5 fixes the jails.
+3. fail2ban reads Headscale from the systemd journal (NR5; `backend = systemd`), so no log file is needed.
 4. Download Headscale's release `.deb` (version 0.23 or later, `headscale_<version>_linux_amd64.deb`) from its GitHub releases page to the host, then install it and the Netting package (both are local files in your home folder):
    ```
    cd ~
@@ -188,13 +183,17 @@ Headscale's service override (from the Netting package) reads its keys from `/et
    ```
    sudo systemctl enable --now headscale
    sudo headscale users create <admin>
+   echo <admin> | sudo tee /etc/netting/headscale-admin-user
+   sudo dpkg-reconfigure netting-host
+   sudo systemctl restart headscale
    ```
+   `<admin>` is lower case, `a-z 0-9 . _ -` only, with an optional trailing `@`. `dpkg-reconfigure` writes it into `/etc/netting/headscale-acl.json` as the owner (`<admin>@`, the form Headscale 0.23+ expects, A) of `tag:host`, `tag:pc` and `tag:phone`.
 
 - **Check**: `node --version` shows `v22.` or later. `dpkg -l netting-host` shows `ii` and the `<version>` of the `netting-host_<version>_amd64.deb` you copied. `systemctl is-active headscale` shows `active`. `sudo headscale users list` shows `<admin>`. On a phone with Wi-Fi off, `https://[headscale-url]/health` opens with a valid certificate and shows `pass`.
 
 ## Step 9. Join the host to the tailnet
 1. Install the Tailscale client from Tailscale's Linux install page (its apt repository).
-2. Make a single-use key that carries the host tag. The tag comes from the key, so the host does not ask for it with `--advertise-tags`. The shipped ACL has no tag owner yet (`group:admin` is empty), so Headscale would refuse an advertised tag; NR5 sets `tagOwners` to a real admin user.
+2. Make a single-use key that carries the host tag. The tag comes from the key, so the host does not ask for it with `--advertise-tags`. The ACL's tag owner is the admin user from Step 8.7.
    `sudo headscale preauthkeys create --user <user-id> --tags tag:host --expiration 1h`
    `<user-id>` is your admin user's ID from `sudo headscale users list`. Headscale 0.26 and later take the numeric ID; 0.23 to 0.25 take the user name `<admin>` (A: check `headscale preauthkeys create --help` on the installed version).
 3. Join, with the key from the last line. To keep the key off the command line, save it to a root-only file and pass `--authkey file:<path>` instead (A: needs a recent Tailscale client); it is single use and expires in 1 h either way.
@@ -219,7 +218,7 @@ At Step 8 the host had no tailnet address yet, so run it again now:
 
 On first start, `netting-headscale-key.service` creates core's Headscale API key in `/etc/netting/secrets/headscale-api.key` (0600).
 
-- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core radicale fail2ban netting-speech.path` shows `active` four times. `systemctl is-active netting-speech` shows `inactive`, and `systemctl status netting-speech` says the start condition is unmet: that is correct until Step 12. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`; until NR5 they read the empty file from Step 8.3 and show no bans (ISSUES 60). If fail2ban is not active, check that `/var/log/headscale/headscale.log` exists (Step 8.3). `sudo ss -ltnp | grep -E ':(443|3800) '` shows core on `127.0.0.1:443`, the tailnet address `:443` and `127.0.0.1:3800`, and Headscale on `[lan-ip]:443`. The only `:3800` line is `127.0.0.1:3800` (not a wildcard `*:3800` and not the tailnet address).
+- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core radicale fail2ban netting-speech.path` shows `active` four times. `systemctl is-active netting-speech` shows `inactive`, and `systemctl status netting-speech` says the start condition is unmet: that is correct until Step 12. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`, both reading the journal. `sudo headscale policy check --file /etc/netting/headscale-acl.json` accepts the ACL (A: on versions without `policy check`, `journalctl -u headscale` shows no policy error). `sudo ss -ltnp | grep -E ':(443|3800) '` shows core on `127.0.0.1:443`, the tailnet address `:443` and `127.0.0.1:3800`, and Headscale on `[lan-ip]:443`. The only `:3800` line is `127.0.0.1:3800` (not a wildcard `*:3800` and not the tailnet address).
 
 ## Step 11. Speech model hashes
 Skip this step when `speech/netting_speech/install.py` has no placeholder hash left. If any speech file still ships with a placeholder hash (ISSUES 43; five at the time of writing), the model download refuses it until a real hash is pinned. This needs the host's network.
@@ -237,7 +236,8 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
 2. The page answers on loopback only, and only until setup is done. Put no local reverse proxy in front of core while first-run is on: its requests would reach core from 127.0.0.1 and pass as loopback.
 3. In the page: create the admin user, confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models, turn on the fail2ban jail.
    Known gap (TESTER-NOTES, NR2 follow-up b): nothing in production creates the first admin user yet. If the page offers no way to create the admin user, stop here and tell the Planner. Do not create the user another way (no database edits, no scripts).
-4. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). Add `[lan-subnet]` to `ignoreip` in `/etc/fail2ban/jail.d/netting.conf`, then `sudo systemctl restart fail2ban`.
+4. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). To also never ban your LAN, write its subnet (one IPv4 CIDR) and reconfigure; do not edit the jail file:
+   `echo [lan-subnet] | sudo tee /etc/netting/lan-subnet && sudo dpkg-reconfigure netting-host`
 5. End setup. Until the wizard has a finish button, send this on the host itself (loopback only; core serves plain HTTP on 443 today, ISSUES 61):
    ```
    curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:443/setup/complete
@@ -270,7 +270,7 @@ Core's Headscale API key lasts 365 days. Rotate it before then, and whenever it 
   - The host reaches the login prompt with no passphrase prompt.
   - `cat /proc/mdstat` shows `[UU]`. `findmnt /srv/netting` shows the mirror.
   - `nvidia-smi` shows the GPU.
-  - `systemctl is-active headscale tailscaled netting-core netting-speech radicale fail2ban ddclient` shows `active` seven times. `netting-speech` is `active` only once Step 12 has written the speech token; before that it is `inactive` (start condition unmet), which is expected. `sudo fail2ban-client status` lists both Netting jails (no bans expected until NR5, ISSUES 60).
+  - `systemctl is-active headscale tailscaled netting-core netting-speech radicale fail2ban ddclient` shows `active` seven times. `netting-speech` is `active` only once Step 12 has written the speech token; before that it is `inactive` (start condition unmet), which is expected. `sudo fail2ban-client status` lists both Netting jails; `sudo fail2ban-client get netting-headscale ignoreip` includes `[lan-subnet]` if you set it.
   - `tailscale ip -4` shows the same address as `/etc/netting/core.env`.
   - The hub's Services tab is all green: core, Headscale and DERP, speech, CalDAV, fail2ban, CA.
 

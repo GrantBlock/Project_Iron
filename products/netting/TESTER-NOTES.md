@@ -182,3 +182,13 @@ Lydia, 2026-12-15, branch `netting/NR4-install-guide` at 92c351da. Cloud suite: 
 - [ ] Step 13 Rotation: new key non-empty; old key expired; Services tab Headscale green.
 - [ ] Step 14 Reboot (NR4b text): no passphrase; `[UU]`; `nvidia-smi`; seven units `active` (`netting-speech` active only after Step 12 wrote the token); jails listed; tailnet IP equals `core.env`; Services tab all green.
 NR4b retest (Lydia, 2026-12-15, `netting/NR4b-guide-nr2`): the guide now carries the NR2 changes; Check texts for Steps 5, 10, 12 and 14 updated above. Still unticked: no Boxx in this container.
+## Run 2 NR5 host check (Lydia, retest on `netting/NR5-host-hardening` r2)
+Cloud retest: `pnpm vitest run` x2 = 2004 passed, 16 todo, 0 failed each; `pnpm -r run build` OK. `systemd-analyze security --offline=yes` (systemd 255): core 1.6, speech 1.6, radicale 1.4 (matches the build note). Host checks open (Grant, on the Boxx):
+- [ ] `systemd-analyze security` on the Boxx for netting-core, netting-speech, radicale: compare with the recorded scores 1.6, 1.6, 1.4.
+- [ ] After reboot `ls /dev/nvidia-uvm` exists (loaded by `modules-load.d`); `netting-speech` runs a CUDA call with no "no CUDA device".
+- [ ] `journalctl -u netting-core -u netting-speech` shows no EPERM and no SECCOMP kills (`journalctl -k | grep -i seccomp`, `ausearch -m SECCOMP`).
+- [ ] `headscale policy check --file /etc/netting/headscale-acl.json` accepts the ACL with the `name@` owner.
+- [ ] A node joins with a tagged pre-auth key.
+- [ ] `fail2ban-client status` lists the netting jails active with `backend = systemd`.
+- [ ] Test ban from a non-LAN tailnet-test address: `fail2ban-regex systemd-journal /etc/fail2ban/filter.d/netting-headscale.conf` (and tls-flood) matches real journal lines; the address is banned, then unbanned.
+- [ ] `ignoreip` includes `[lan-subnet]` (`fail2ban-client get <jail> ignoreip`); a LAN address is never banned.

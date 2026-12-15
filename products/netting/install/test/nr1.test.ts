@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, readFileS
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
 import { spawnSync } from "node:child_process";
-import { readDeb, parseIni, walkFiles, p, read, type Deb } from "./helpers";
+import { readDeb, parseIni, walkFiles, p, read, simEnv, type Deb } from "./helpers";
 import { buildDeb } from "../src/build-deb";
 import { nettingRoot } from "./helpers";
 
@@ -92,9 +92,9 @@ describe("NR1 deb hygiene: no venv, node_modules, caches, tests or model weights
       expect(e.path).not.toMatch(/\.key$|\.pem$|(^|\/)secrets\/[^/]/);
     }
   });
-  it("control Depends adds python3 (>= 3.11) and python3-venv, keeps nodejs (>= 22)", () => {
+  it("control Depends adds python3 (>= 3.11) and python3-venv, nodejs (>= 22.13)", () => {
     const dep = /^Depends:[ \t]*(.*(?:\n[ \t].*)*)/m.exec(deb.controlText)?.[1] ?? "";
-    expect(dep).toMatch(/nodejs \(>= 22\)/);
+    expect(dep).toMatch(/nodejs \(>= 22\.13\)/);
     expect(dep).toMatch(/python3 \(>= 3\.11\)/);
     expect(dep).toContain("python3-venv");
   });
@@ -294,7 +294,7 @@ function install(opts: { ts?: "ok" | "down" | "empty"; ip?: string; nv?: "ok" | 
   const r = spawnSync("sh", [script, ...(opts.args ?? ["configure"])], {
     cwd: root,
     encoding: "utf8",
-    env: { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, NETTING_ROOT: root, FAKE_LOG: logDir, FAKE_TS_MODE: opts.ts ?? "ok", FAKE_TS_IP: opts.ip ?? TS_IP, FAKE_NVSMI: opts.nv ?? "ok", HOME: root },
+    env: simEnv(root, { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, FAKE_LOG: logDir, FAKE_TS_MODE: opts.ts ?? "ok", FAKE_TS_IP: opts.ip ?? TS_IP, FAKE_NVSMI: opts.nv ?? "ok", HOME: root }),
     timeout: 60_000,
   });
   const log = (n: string) => (existsSync(join(logDir, n)) ? readFileSync(join(logDir, n), "utf8").split("\n").filter(Boolean) : []);

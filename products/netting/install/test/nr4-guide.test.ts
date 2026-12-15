@@ -300,6 +300,8 @@ describe("NR4 units and paths match the built package", () => {
     "/var/lib/netting", "/var/lib/netting/setup-done",
     "/opt/netting", "/opt/netting/speech", "/opt/netting/speech/bin/python",
     "/usr/lib/netting", "/usr/lib/netting/speech",
+    // NR5 (Planner-approved, ISSUES 65): files the guide writes for postinst to read.
+    "/etc/netting/headscale-admin-user", "/etc/netting/lan-subnet",
   ]);
 
   it("the package and runtime sets are populated (parsed from HOST_FILES and buildDeb)", () => {

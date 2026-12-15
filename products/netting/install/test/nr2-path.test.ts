@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsS
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
-import { parseIni, read, readDeb, type Deb } from "./helpers";
+import { parseIni, read, readDeb, simEnv, type Deb } from "./helpers";
 import { buildDeb } from "../src/build-deb";
 
 const TOKEN = "/var/lib/netting/speech-ai.token";
@@ -79,7 +79,7 @@ describe("NR2 r1b postinst / prerm", () => {
     writeFileSync(script, body);
     const r = spawnSync("sh", [script, "configure"], {
       cwd: root, encoding: "utf8", timeout: 60_000,
-      env: { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, NETTING_ROOT: root, FAKE_LOG: log, HOME: root },
+      env: simEnv(root, { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, FAKE_LOG: log, HOME: root }),
     });
     expect(r.status, (r.stdout ?? "") + (r.stderr ?? "")).toBe(0);
     const f = join(log, "systemctl");
