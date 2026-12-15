@@ -14,3 +14,12 @@ Branch `netting/NR3-model-checksums`, on Lydia's tests (`speech/tests/test_nr3_c
 - speech pytest: 314 passed, 1 failed. NR3 file: all pass.
 - The failure is V1 `tests/test_install.py::test_default_model_list_names_the_three_models_and_holds_no_weights`: it requires every shipped hash to be 64 hex, which contradicts NR3's `[placeholder]` marker. Left unchanged for Lydia (it passes once the four HF hashes are pinned).
 - No TS touched.
+
+## r2 (Hrongar, after Farengar r1 CHANGES)
+- Must-fix: `default_opener` and `default_fetcher` now open through `_build_https_opener()`, whose redirect handler raises `ValueError` for any non-https `Location` (http, ftp, file, relative-to-http), checked before urllib's own scheme check, on 301/302/303/307/308. urllib stays a function-local import.
+- `silero` url pinned to commit `446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4` (`SILERO_COMMIT`; full id from `git ls-remote`, still master HEAD today). The file itself could not be re-downloaded here (GitHub raw blocked by the session proxy), so the hash is the r1 value, not re-verified; Grant or the host check should confirm it.
+- Final files are chmod `0644` after verify, just before `os.replace` (the file is 0644 the moment it appears; temp is 0600 while writing).
+- (A) `ModelSpec.max_bytes`, default `MAX_BYTES` = 4 GiB; a body past the cap aborts with `DownloadError`, temp removed, old file kept. Fetcher path checks it too.
+- `DownloadError(OSError)` wraps open/read/write OSErrors (model named, cause chained); hash failures stay `ChecksumError`; redirect refusals stay `ValueError`.
+- Tests: new `speech/tests/test_nr3_r2.py` (fake urllib HTTPS transport, no network); Lydia's tests untouched.
+- speech pytest: 331 passed, 1 failed (the known V1 `test_install.py` hash case).
