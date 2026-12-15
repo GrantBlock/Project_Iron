@@ -1,0 +1,18 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "G1",
+      "question": "Compost bin location",
+      "options": [],
+      "line": 5
+    },
+    {
+      "n": 2,
+      "label": "G2",
+      "question": "Shed roof repair",
+      "options": [],
+      "line": 6
+    }
+  ]
+}

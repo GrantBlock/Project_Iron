@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T10: the Distill menu (Distill.dc.html screen 5: a 320 px popover, two groups headed by small bold spaced capitals, 13 px rows, the
+   service sentence in a quiet grey box under the last row), the Collect actions dialog, and the AI notes section (RightPanel.dc.html:
+   the grey manual-note sentence, entry cards with a bold action, the meta at the right end, the text with its line breaks, and small
+   Copy / Delete / Insert buttons, Insert dashed while AI is off). Tokens only. */
+:root {
+  --dm-w: 320px; --dm-row-pad: 7px; --dm-label-track: .08em;
+  --ai-card-pad: 10px; --ai-text-fs: 12.5px; --ai-note-pad: 10px;
+  --ai-muted: var(--t3); --ai-pop-shadow: var(--shadow);
+}
+/* Aura draws no shadows and mixes its muted text from the ground; the popover still floats (A, as the design), and the small labels take
+   the Collide muted ink, since the Aura ink is the same near-black on every ground. */
+:root[data-app-theme="aura"] {
+  --ai-muted: var(--ink-500);
+  --ai-pop-shadow: 0 var(--space-2) var(--space-6) color-mix(in srgb, var(--aura-ink) 18%, transparent);
+}
+.editor-area .distill-menu {
+  position: absolute; top: var(--toolbar-h); right: var(--space-3); z-index: 8; width: var(--dm-w); box-sizing: border-box;
+  display: flex; flex-direction: column; padding: var(--space-1-5); gap: 0;
+  background: var(--raised); border: var(--space-px) solid var(--line-2); border-radius: var(--radius-sm); box-shadow: var(--ai-pop-shadow);
+}
+.dm-label {
+  padding: var(--space-1-5) var(--space-2) var(--space-1); font-size: var(--fs-micro); font-weight: var(--fw-semibold);
+  letter-spacing: var(--dm-label-track); color: var(--ai-muted);
+}
+.dm-label + .dm-item { margin-top: 0; }
+.dm-item + .dm-label { margin-top: var(--space-1-5); border-top: var(--space-px) solid var(--line); }
+.dm-item {
+  display: block; width: 100%; box-sizing: border-box; border: 0; background: none; text-align: left; cursor: pointer;
+  padding: var(--dm-row-pad) var(--space-2); border-radius: var(--radius-xs); font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--t1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dm-item:hover:not([aria-disabled="true"]) { background: var(--hover); }
+.dm-item[aria-disabled="true"] { color: var(--t4); cursor: default; }
+.dm-hint { color: var(--t4); font-size: var(--fs-xs); margin-left: var(--space-1); }
+.dm-service {
+  margin-top: var(--space-1-5); padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs);
+  background: var(--panel); color: var(--t2); font-size: var(--fs-micro); line-height: var(--lh-snug);
+}
+.dm-hint-line { margin-top: var(--space-1-5); padding: var(--space-1-5) var(--space-2); color: var(--t3); font-size: var(--fs-micro); line-height: var(--lh-snug); }
+
+/* ---- Collect actions ---- */
+.dialog.collect-dialog { left: 50%; top: var(--space-24); bottom: auto; transform: translateX(-50%); width: calc(var(--space-24) * 3); }
+.collect-field { display: grid; grid-template-columns: var(--space-14) 1fr; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--t3); }
+.collect-field select { height: var(--space-6); border: var(--border-w) solid var(--line-2); border-radius: var(--radius-xs); background: var(--raised); color: var(--t1); font-size: var(--fs-xs); }
+
+/* ---- AI notes ---- */
+.ai-notes { display: flex; flex-direction: column; gap: var(--space-2); }
+.ai-manual-note { padding: var(--ai-note-pad); border-radius: var(--radius-sm); background: var(--bg); color: var(--t2); font-size: var(--fs-xs); line-height: var(--lh-snug); }
+.ai-busy { color: var(--t3); font-size: var(--fs-xs); }
+.ai-error { padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.ai-notes-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.ai-entry { padding: var(--ai-card-pad); border: var(--space-px) solid var(--line-2); border-radius: var(--radius-sm); background: var(--raised); min-width: 0; }
+.ai-entry-head { display: flex; align-items: center; gap: var(--space-1); font-size: var(--fs-micro); line-height: var(--lh-snug); color: var(--ai-muted); white-space: nowrap; min-width: 0; }
+.ai-spark { flex: none; color: var(--accent); }
+.ai-entry-action { font-weight: var(--fw-semibold); color: var(--t1); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ai-entry-meta { flex: none; margin-left: auto; }
+.ai-entry-text { margin-top: var(--space-1-5); font-size: var(--ai-text-fs); line-height: var(--lh-body); color: var(--t1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-diff { margin-top: var(--space-1-5); display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--ai-text-fs); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-diff-old { color: var(--t3); text-decoration: line-through; }
+.ai-diff-new { color: var(--t1); }
+.ai-entry-actions { display: flex; gap: var(--space-1); margin-top: var(--space-2); }
+.ai-btn { border: var(--space-px) solid var(--line-2); border-style: solid; background: var(--raised); color: var(--t2); border-radius: var(--radius-xs); padding: var(--space-0-5) var(--space-1-5); font-size: var(--fs-micro); line-height: var(--lh-snug); }
+.ai-btn:hover:not(:disabled) { background: var(--hover); }
+.ai-btn.ai-insert:disabled { border-style: dashed; color: var(--t4); background: none; cursor: not-allowed; }
+.ai-service { color: var(--t4); font-size: var(--fs-micro); }

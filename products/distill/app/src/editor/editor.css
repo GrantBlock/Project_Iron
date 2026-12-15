@@ -3,10 +3,16 @@
    Tokens only: the app tokens of shell.css and the design system's (--fs-*, --space-*, --font-mono, --radius-*). */
 :root {
   /* The design's sizes: tabs 30/32 px in a 40 px strip, a 40 px ribbon, a 680 px page (A: tokens for the sizes). */
-  --tab-h: 30px; --tab-max-w: 220px; --toolbar-h: 40px; --page-w: 680px; --dirty-dot: 6px; --tab-min-w: 64px; --rule-w: 3px;
+  --tab-h: 30px; --tab-max-w: 220px; --toolbar-h: 40px; --page-w: var(--page-w-normal); --dirty-dot: 6px; --tab-min-w: 64px; --rule-w: 3px;
+  /* T14: the three line widths of Settings › Editor (A): narrow 600, normal 680 (the T5 page), wide 760 px. */
+  --page-w-narrow: 600px; --page-w-normal: 680px; --page-w-wide: 760px;
   /* T6: a pending link (review r1 must-fix 1). */
   --link-pending-opacity: .6;
 }
+
+/* T14: Settings › Editor › Line width (src/settings/apply.ts sets data-line-width on <html>). */
+:root[data-line-width="narrow"] { --page-w: var(--page-w-narrow); }
+:root[data-line-width="wide"] { --page-w: var(--page-w-wide); }
 
 /* ---------- Tab strip ---------- */
 .tabstrip { display: flex; align-items: center; gap: var(--space-1); min-width: 0; flex: 1; height: 100%; }
@@ -40,14 +46,15 @@
 .status-error { color: var(--danger); }
 
 /* ---------- The editor (CodeMirror) ---------- */
-.editor-page .cm-editor { background: transparent; color: var(--t1); font: var(--fw-regular) var(--fs-body-lg)/1.6 var(--font-ui); }
+/* T14: --editor-fs is Settings › Editor › Font size (src/settings/apply.ts); unset (no settings bridge) the T5 sizes stand. */
+.editor-page .cm-editor { background: transparent; color: var(--t1); font: var(--fw-regular) var(--editor-fs, var(--fs-body-lg))/1.6 var(--font-ui); }
 .editor-page .cm-editor.cm-focused { outline: none; }
 .editor-page .cm-scroller { font: inherit; overflow: visible; }
 .editor-page .cm-content { padding: 0; caret-color: var(--t1); }
 .editor-page .cm-line { padding: 0; }
 .editor-page .cm-cursor { border-left-color: var(--t1); }
 .editor-page .cm-selectionBackground, .editor-page .cm-focused .cm-selectionBackground { background: var(--accent-soft) !important; }
-.cm-mode-source .cm-content { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.cm-mode-source .cm-content { font-family: var(--font-mono); font-size: var(--editor-fs, var(--fs-sm)); }
 
 .cm-lp-h { font-weight: var(--fw-semibold); letter-spacing: var(--tracking-heading); line-height: var(--lh-snug); }
 .cm-lp-h1 { font-size: var(--fs-h2); padding-bottom: var(--space-1) !important; }
@@ -84,3 +91,12 @@
 .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: var(--space-1) var(--space-2); }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--t1); }
 .cm-completionDetail { margin-left: var(--space-2); color: var(--t4); font-style: normal; font-size: var(--fs-xs); }
+
+/* T16: the recorder's bar, its error, the transcription chip and the inline player (design tokens only). */
+.rec-bar { display: flex; align-items: center; gap: var(--space-2); }
+.rec-bar .grow { flex: 1; }
+.rec-dot { width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--distill-accent); }
+.rec-error { color: var(--t1); }
+.transcribe-chip { align-self: flex-start; margin: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-3); border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t2); font-size: var(--fs-xs); display: inline-flex; gap: var(--space-2); align-items: center; }
+.audio-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.audio-player audio { max-width: 100%; }

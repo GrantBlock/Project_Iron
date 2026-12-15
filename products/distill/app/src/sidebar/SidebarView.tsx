@@ -222,6 +222,11 @@ function Library({ sb, lib }: { sb: Sidebar; lib: LibraryView }) {
           {statusText(lib)}
         </p>
       )}
+      {sb.listError(lib.id) && (
+        <p className="empty-line lib-status" data-testid="library-list-error" data-library={lib.id} role="status">
+          Could not list {lib.name}. Trying again.
+        </p>
+      )}
       {open && (
         <div role="tree" aria-label={lib.name} className="tree">
           <Tree sb={sb} lib={lib} folder="" depth={0} />

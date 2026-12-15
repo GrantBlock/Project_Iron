@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# One-shot: creates core's Headscale API key in /etc/netting/secrets (NT14 r2).
+# Skipped once first-run has completed; the script itself never overwrites a key.
+[Unit]
+Description=Netting: create the Headscale API key for core
+Wants=headscale.service
+After=headscale.service
+Before=netting-core.service
+ConditionPathExists=!/var/lib/netting/setup-done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UMask=0077
+# Runs headscale apikeys create and writes headscale-api.key at 0600.
+ExecStart=/usr/lib/netting/netting-headscale-key
+
+[Install]
+WantedBy=multi-user.target

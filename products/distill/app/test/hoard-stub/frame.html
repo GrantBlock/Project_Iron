@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The Hoard stub's Distill screen (T13, Lydia): Hoard's page that frames Distill's web build in a same-origin iframe with no sandbox, as Hoard's DistillScreen does, and answers
+     Distill's token request. Plants Hoard's own storage so a test can prove Distill never touches it. Not Hoard: a stand-in for tests. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoard stub: Distill screen</title>
+<style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
+</head>
+<body>
+<script>
+const cfg = __CONFIG__;
+window.__stub = { requests: [], navigations: [], answered: 0, answering: cfg.answer, sendSession(token, host) { const w = document.querySelector("iframe") && document.querySelector("iframe").contentWindow; if (w) w.postMessage({ type: "hoard:session", version: 1, token, host }, "*"); } };
+// Hoard's own storage (Distill must keep to its own keys).
+localStorage.setItem("hoard.theme", "hoard-sentinel-theme");
+const idb = indexedDB.open("hoard", 1);
+idb.onupgradeneeded = () => idb.result.createObjectStore("kv");
+idb.onsuccess = () => { const tx = idb.result.transaction("kv", "readwrite"); tx.objectStore("kv").put("hoard-sentinel-token", "token"); tx.oncomplete = () => idb.result.close(); };
+window.__hoardStorage = () => new Promise((ok) => {
+  const o = indexedDB.open("hoard", 1);
+  o.onsuccess = () => { const g = o.result.transaction("kv").objectStore("kv").get("token"); g.onsuccess = () => { o.result.close(); ok({ theme: localStorage.getItem("hoard.theme"), token: g.result }); }; };
+});
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  window.__stub.requests.push({ origin: e.origin, type: d && d.type });
+  if (d && d.type === "distill:token-request" && d.version === 1 && window.__stub.answering && e.source) {
+    window.__stub.answered++;
+    e.source.postMessage({ type: "hoard:session", version: 1, token: cfg.token, host: cfg.nettingUrl }, "*");
+  }
+  if (d && d.type === "distill:navigate") { window.__stub.navigations.push(d); if (cfg.removeOnNavigate) { const fr = document.querySelector("iframe"); if (fr) fr.remove(); } }
+});
+const f = document.createElement("iframe");
+f.title = "Distill";
+f.setAttribute("allow", cfg.allow || ""); // Hoard's own frame has allow="" (no microphone); `?allow=microphone` gives it
+f.src = cfg.distillBase;
+document.body.appendChild(f);
+</script>
+</body>
+</html>

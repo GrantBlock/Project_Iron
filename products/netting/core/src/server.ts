@@ -14,6 +14,19 @@ import { createDevices, migrateDevices } from "./devices/registry";
 import { createClips, migrateClips } from "./clips/clips";
 import { noopAi, memorySecrets, type AiAdapter, type SecretsAdapter } from "./ai/adapters";
 import { createAiRouter, ensureAiTables, type AiLogEntry } from "./ai/router";
+import { createRemoteModule, migratePorts } from "./remote/index";
+import type { WebsockifyAdapter } from "./remote/websockify";
+import type { PortsAdapter } from "./remote/ports";
+import { createSessions, ensureSessionTables } from "./sessions/store";
+import { createSchedules, migrateSchedules } from "./schedules/store";
+import { registerDav } from "./schedules/dav";
+import { assertNotWildcard, registerHostGuard, fastifyLogger, BODY_LIMIT, type LoggerOption } from "./security";
+import { assertAiEndpoint } from "./egress";
+import { createFirstRun } from "./firstRun";
+import { registerVoiceIssues } from "./voice/issuesRoute";
+import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
+import { createSpeech } from "./voice/speech";
+import { createTranscribe } from "./voice/transcribe";
 
 export interface CoreOptions {
   dataDir: string;
@@ -23,7 +36,13 @@ export interface CoreOptions {
   testHook?: boolean;
   /** With testHook: create an admin user and bootstrap device; GET /__netting/bootstrap returns its token. */
   bootstrapAdmin?: boolean;
-  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter };
+  adapters?: { headscale?: HeadscaleAdapter; ai?: AiAdapter; secrets?: SecretsAdapter; disk?: DiskAdapter; websockify?: WebsockifyAdapter; ports?: PortsAdapter; speech?: SpeechAdapter };
+  /** V1: speech status timeout in ms (default 2000, A); slower means "down". */
+  speechTimeoutMs?: number;
+  /** V2: how often core polls a speech job, in ms (default 1000). */
+  speechPollMs?: number;
+  /** V2 r2: largest audio file core sends to the speech service, in bytes (default 500 MB, A). */
+  speechMaxBytes?: number;
   /** Receives each AI request log entry (ids, timing, token counts; never bodies). Default no-op (A). */
   aiLog?: (e: AiLogEntry) => void;
   clock?: Clock;
@@ -33,6 +52,24 @@ export interface CoreOptions {
   eventRetention?: { maxEvents?: number };
   /** NT06: each user's Shared quota in bytes (default 50 GiB (A)). */
   defaultQuotaBytes?: number;
+  /** NT12: Radicale base URL behind /dav/ (A); without it /dav/ answers 501. */
+  radicaleUrl?: string;
+  /** NT11: public host for `<id>.ports.<publicHost>` (placeholder [netting-host]). */
+  publicHost?: string;
+  /** NT11: ticker for idle stop and port probes (default 1000 ms). */
+  tickMs?: number;
+  /** NT11 r2 test-only: exact hosts the remote/ports target check also accepts (ignored unless testHook). */
+  testAllowTargets?: string[];
+  /** Host header names served (no port; exact, case-insensitive). Anything else is 421. Default: host plus localhost (A). */
+  allowedHosts?: string[];
+  /** Fastify logger (default off). Authorization is redacted; bodies and query strings are never logged. */
+  logger?: LoggerOption;
+  /** NA12 (A): hosts outbound adapters may call. `loadConfig` always sets it (default-deny); when set, an AI `endpoint` outside it is refused (`local`: loopback or 100.64.0.0/10 only). */
+  egressAllowlist?: string[];
+  /** D5 first-run page: GET /setup to loopback peers only (default false). */
+  firstRun?: boolean;
+  /** First-run completion marker (default /var/lib/netting/setup-done). */
+  setupMarkerPath?: string;
 }
 
 export interface Core {
@@ -42,7 +79,13 @@ export interface Core {
   /** In-process publisher for the event feed (SPEC 3.2). */
   events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
   /** NT06: purges expired Trash with the injected clock (an hourly timer calls it too). */
-  maintenance: { run(): Promise<void> };
+  maintenance: { run(): Promise<unknown> };
+  /** NT12: in-process seeding of run agents and schedules. */
+  schedules: { seed(input: { runAgents?: readonly object[]; schedules?: readonly object[] }): Promise<void> };
+  /** NT15: brute-force map size (bounded). */
+  stats(): { bruteForceEntries: number };
+  /** Ends first-run: writes the setup marker; /setup is 404 from then on. */
+  completeSetup(): Promise<void>;
 }
 
 export function isLoopback(host: string): boolean {
@@ -52,12 +95,14 @@ export function isLoopback(host: string): boolean {
 export function createCore(opts: CoreOptions): Core {
   const host = opts.host ?? "127.0.0.1";
   const port = opts.port ?? 0;
+  assertNotWildcard(host);
   if (opts.testHook === true && !isLoopback(host)) {
     throw new Error("testHook is only allowed when core binds a loopback address");
   }
   const clock: Clock = opts.clock ?? { now: () => Date.now() };
   const started = Date.now();
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: fastifyLogger(opts.logger), bodyLimit: BODY_LIMIT, trustProxy: false });
+  registerHostGuard(app, opts.allowedHosts ?? [host, "localhost", ...(isLoopback(host) && host !== "127.0.0.1" ? ["127.0.0.1"] : [])]);
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
@@ -69,19 +114,37 @@ export function createCore(opts: CoreOptions): Core {
   const devices = createDevices({ db: getDb, clock, headscale, publish: (e) => events.publish(e) });
   const identity = createIdentity({
     db: getDb, clock, headscale,
-    onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); },
+    onRevoke: (deviceId) => { events.closeDevice(deviceId); devices.closeDevice(deviceId); remote.onRevoke(deviceId); },
   });
   identity.register(app);
-  createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}) })
-    .register(app, { testHook: opts.testHook === true });
+  const aiRouter = createAiRouter({ db: getDb, clock, ai: opts.adapters?.ai ?? noopAi(), secrets: opts.adapters?.secrets ?? memorySecrets(), log: opts.aiLog ?? (() => {}),
+    ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) });
+  aiRouter.register(app, { testHook: opts.testHook === true });
   events.register(app);
+  const firstRun = createFirstRun({ enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath });
+  firstRun.register(app);
   devices.register(app);
   const files = createFiles({
     db: getDb, clock, dataDir: opts.dataDir, disk: opts.adapters?.disk ?? localDisk(opts.dataDir),
     quotaBytes: opts.defaultQuotaBytes, publish: (e) => events.publish(e),
   });
   files.register(app);
+  createSessions({ db: getDb, clock, publish: (e) => events.publish(e), ai: aiRouter }).register(app);
+  registerVoiceIssues(app, { files, ai: aiRouter });
   createClips({ db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a) }).register(app);
+  const schedules = createSchedules({ db: getDb, clock, publish: (e) => events.publish(e) });
+  schedules.register(app);
+  registerDav(app, { radicaleUrl: opts.radicaleUrl, authenticate: (req) => identity.authenticate(req) });
+  const remote = createRemoteModule({
+    db: getDb, clock, publish: (e) => events.publish(e), relay: (d, n, a) => devices.relay(d, n, a),
+    websockify: opts.adapters?.websockify, ports: opts.adapters?.ports, publicHost: opts.publicHost, tickMs: opts.tickMs,
+    testHook: opts.testHook === true, testAllowTargets: opts.testAllowTargets,
+  });
+  remote.register(app);
+  const speech = opts.adapters?.speech ?? noopSpeech();
+  createSpeech({ speech, timeoutMs: opts.speechTimeoutMs }).register(app);
+  const transcribe = createTranscribe({ speech, files, publish: (e) => events.publish(e), pollMs: opts.speechPollMs, maxBytes: opts.speechMaxBytes });
+  transcribe.register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
 
@@ -107,15 +170,22 @@ export function createCore(opts: CoreOptions): Core {
   return {
     app,
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
-    maintenance: files.maintenance,
+    maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
+    schedules: { seed: (i) => schedules.seed(i) },
+    stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
+    completeSetup: () => firstRun.complete(),
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));
       migrate(db);
       migrateDevices(db);
       migrateClips(db);
+      migratePorts(db);
       ensureAiTables(db);
+      ensureSessionTables(db);
+      migrateSchedules(db);
       files.start();
+      schedules.start();
       if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
       await app.listen({ host, port });
       const addr = app.server.address();
@@ -124,7 +194,9 @@ export function createCore(opts: CoreOptions): Core {
       return { url: `http://${urlHost}:${actualPort}` };
     },
     async close() {
+      transcribe.stop();
       files.stop();
+      schedules.stop();
       await app.close();
       db?.close();
       db = undefined;

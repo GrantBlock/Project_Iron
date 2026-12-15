@@ -91,12 +91,12 @@ export const endpoints: Endpoint[] = [
   // Voice (VOICE.md)
   e("GET", "/speech/status", "voice", "json"),
   e("POST", "/transcribe", "voice", "json", true),
-  e("GET", "/jobs/{id}", "voice", "json"),
-  e("POST", "/voice/sessions", "voice", "json", true),
-  e("POST", "/voice/sessions/{id}/answer", "voice", "json"),
-  e("POST", "/voice/sessions/{id}/mode", "voice", "json"),
-  e("POST", "/voice/sessions/{id}/end", "voice", "json"),
-  e("GET", "/voice/sessions/{id}", "voice", "json"),
+  e("GET", "/jobs/{id}", "voice", "TranscribeJob"),
+  e("POST", "/voice/sessions", "voice", "VoiceSessionCreated", true),
+  e("POST", "/voice/sessions/{id}/answer", "voice", "VoiceSession"),
+  e("POST", "/voice/sessions/{id}/mode", "voice", "VoiceSession"),
+  e("POST", "/voice/sessions/{id}/end", "voice", "VoiceSession"),
+  e("GET", "/voice/sessions/{id}", "voice", "VoiceSession"),
   // Schedules (Burst)
   e("GET", "/run-agents", "schedules", "json"),
   e("GET", "/schedules", "schedules", "json"),

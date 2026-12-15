@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T9: the Jolt clipboard section (RightPanel.dc.html, Clipboard tab), the Frag dialog and the Local-file warning (JoltPicker.dc.html's
+   amber line). Tokens only: the design's values are app tokens here, with dark-theme values; the rest comes from shell.css and the
+   design system. Sizes: reference/SPECS-T9.md. */
+:root {
+  --clip-mark: #E25822; --clip-mark-size: 18px; --clip-mark-r: 5px; --clip-title-fs: 13px; --clip-title-weight: 700;
+  --clip-card: #FCFCFC; --clip-rule: #DAD7D0; --clip-ink: #0B0B0A; --clip-muted: #5B6060; --clip-thumb: #2A2B29;
+  --clip-r: 6px; --clip-pad-y: 8px; --clip-pad-x: 9px; --clip-gap: 6px; --clip-fs: 12px; --clip-lh: 1.45; --clip-meta-fs: 11px;
+  --clip-dot: 6px; --clip-thumb-h: 54px; --clip-thumb-r: 4px; --clip-label-track: .05em; --clip-body-pad: 10px;
+  --clip-dot-text: #4C87C4; --clip-dot-code: #6C7464; --clip-dot-image: #5B3A29; --clip-dot-markdown: #9A7420;
+  --jolt-warn-ground: #F7EBD2; --jolt-warn-ink: #7A4E00; --jolt-warn-fs: 12px; --jolt-warn-r: 4px;
+  --frag-w: 440px;
+}
+:root[data-app-theme="dark"] {
+  --clip-card: var(--ink-800); --clip-rule: var(--ink-700); --clip-ink: var(--ink-50); --clip-muted: var(--ink-300); --clip-thumb: var(--ink-950);
+  --jolt-warn-ground: #3A2E17; --jolt-warn-ink: #F2D9A6;
+}
+
+/* ---------- the Clipboard section ---------- */
+.clips-section { display: flex; flex-direction: column; }
+.clips-body { padding: var(--clip-body-pad); display: flex; flex-direction: column; }
+.clips-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.clips-mark { flex: none; display: inline-block; width: var(--clip-mark-size); height: var(--clip-mark-size); border-radius: var(--clip-mark-r); background: var(--clip-mark); }
+.clips-title { font-size: var(--clip-title-fs); font-weight: var(--clip-title-weight); color: var(--t1); }
+.clips-refresh { flex: none; margin-left: auto; border: 0; background: none; color: var(--t3); border-radius: var(--r-ctl); padding: var(--space-0-5) var(--space-1-5); font-size: var(--fs-xs); }
+.clips-refresh:hover { background: var(--hover); }
+.clips-group-label { font-size: var(--clip-meta-fs); font-weight: var(--fw-semibold); letter-spacing: var(--clip-label-track); color: var(--clip-muted); margin: var(--space-2) var(--space-0-5) var(--space-1-5); }
+.clips-list { display: flex; flex-direction: column; }
+.clip-item { display: block; width: 100%; text-align: left; background: var(--clip-card); border: var(--space-px) solid var(--clip-rule); border-radius: var(--clip-r);
+  padding: var(--clip-pad-y) var(--clip-pad-x); margin: 0 0 var(--clip-gap); color: var(--clip-ink); font: inherit; }
+.clip-item:hover:not(:disabled) { border-color: var(--accent); }
+.clip-item:disabled { cursor: default; }
+.clip-thumb { height: var(--clip-thumb-h); border-radius: var(--clip-thumb-r); background: var(--clip-thumb); margin-bottom: var(--clip-gap); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.clip-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.clip-text { font-size: var(--clip-fs); line-height: var(--clip-lh); color: var(--clip-ink); font-family: var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.clip-item[data-kind="code"] .clip-text { font-family: var(--font-mono); }
+.clip-meta { display: flex; align-items: center; gap: var(--space-1-5); margin-top: var(--space-1-5); font-size: var(--clip-meta-fs); color: var(--clip-muted); }
+.clip-dot { flex: none; width: var(--clip-dot); height: var(--clip-dot); border-radius: calc(var(--clip-dot) / 2); background: var(--clip-dot-text); }
+.clip-item[data-kind="code"] .clip-dot { background: var(--clip-dot-code); }
+.clip-item[data-kind="image"] .clip-dot { background: var(--clip-dot-image); }
+.clip-item[data-kind="markdown"] .clip-dot { background: var(--clip-dot-markdown); }
+.clip-spacer { flex: 1; }
+.clips-hidden-note { font-size: var(--clip-meta-fs); color: var(--clip-muted); margin-top: var(--space-1-5); line-height: 1.4; }
+.clips-unavailable, .clips-empty { margin: 0; font-size: var(--fs-xs); color: var(--clip-muted); line-height: 1.4; }
+
+/* ---------- the Local-file warning (T4's banner in the design's amber) ---------- */
+.banner.jolt-warning { background: var(--jolt-warn-ground); color: var(--jolt-warn-ink); font-size: var(--jolt-warn-fs); border-radius: var(--jolt-warn-r);
+  padding: var(--space-1) var(--space-2); margin: var(--space-1-5) var(--space-3) 0; border-bottom: 0; }
+.banner.jolt-warning .ctl { font-size: var(--jolt-warn-fs); padding: var(--space-0-5) var(--space-2); }
+
+/* ---------- the Frag dialog ---------- */
+.frag-scrim { position: fixed; inset: 0; z-index: 70; background: var(--scrim); }
+.frag-dialog { position: fixed; z-index: 71; top: var(--space-18); left: 50%; transform: translateX(-50%); width: var(--frag-w); max-width: calc(100vw - var(--space-8));
+  max-height: calc(100vh - var(--space-24)); overflow: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4);
+  background: var(--raised); color: var(--t1); border: var(--border-w) solid var(--line-2); border-radius: var(--r-card); box-shadow: var(--shadow); font-size: var(--fs-sm); }
+.frag-head { display: flex; align-items: center; gap: var(--space-2); }
+.frag-head strong { flex: 1; }
+.frag-sessions { display: flex; flex-direction: column; gap: var(--space-1); }
+.frag-session { display: flex; flex-direction: column; gap: var(--space-0-5); text-align: left; border: var(--border-w) solid var(--line-2); background: var(--panel); color: var(--t1); border-radius: var(--r-ctl); padding: var(--space-1-5) var(--space-2); font: inherit; }
+.frag-session[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.frag-session .hint, .frag-dialog .hint { color: var(--t3); font-size: var(--fs-xs); }
+.frag-picks { display: flex; flex-direction: column; gap: var(--space-1); }
+.frag-picks label { display: flex; align-items: center; gap: var(--space-1-5); }
+.frag-error { margin: 0; padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-xs); }
+.frag-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }

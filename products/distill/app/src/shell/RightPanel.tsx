@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The right sidebar (T6, RightPanel.dc.html in the spec's structure, ISSUES 47): Outline, Backlinks, Tags · Properties and
 // AI notes as four collapsible sections (T1's headers), each one's state kept per device. Ids: test/T6-CONTRACT.md.
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import type { Tab, Workspace } from "../editor/workspace";
 import { bodyLineOffset, FRONT_MATTER_REFUSAL, frontMatterBroken } from "../editor/workspace";
 import { collectTags, parseHeadings } from "../model";
 import type { Sidebar } from "../sidebar/sidebar";
+import type { Integrations } from "../integrations/controller";
+import { ClipsSection } from "../integrations/ClipsSection";
+import type { AiController } from "../ai/controller";
+import { AiNotesSection } from "../ai/AiNotesSection";
+import "../ai/ai.css";
+import { onExpandSection, type SectionId } from "./panelSections";
 import "./rightPanel.css";
 
-type SectionId = "outline" | "backlinks" | "tags-properties" | "ai-notes";
 const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "outline", label: "Outline" },
   { id: "backlinks", label: "Backlinks" },
@@ -42,9 +47,24 @@ const listText = (v: unknown): string => (Array.isArray(v) ? v.filter((x) => typ
 const listOf = (s: string): string[] => s.split(",").map((x) => x.trim()).filter(Boolean);
 const plain = (v: unknown): string => (v instanceof Date ? v.toISOString() : v === undefined || v === null ? "" : String(v));
 
-export function RightPanel({ ws, sb }: { ws: Workspace; sb: Sidebar }) {
+export function RightPanel({ ws, sb, ig, ai }: { ws: Workspace; sb: Sidebar; ig?: Integrations; ai?: AiController }) {
   const [open, setOpen] = useState(loadSections);
   const tab = ws.active;
+  // T10: Distill › Outline and an AI action expand their section (kept per device like a click).
+  useEffect(
+    () =>
+      onExpandSection((id) =>
+        setOpen((o) => {
+          if (o[id]) return o;
+          const next = { ...o, [id]: true };
+          saveSections(next);
+          return next;
+        }),
+      ),
+    [],
+  );
+  // T10: with no AI service set up the AI notes section is not drawn; the old shell (a bridge with no `ai`) keeps it (A, ISSUES 72).
+  const sections = ai && !ai.showsAiNotes ? SECTIONS.filter((s) => s.id !== "ai-notes") : SECTIONS;
   const toggle = (id: SectionId) => {
     if (!tab) return;
     const next = { ...open, [id]: !open[id] };
@@ -54,7 +74,7 @@ export function RightPanel({ ws, sb }: { ws: Workspace; sb: Sidebar }) {
   const backlinks = tab?.library && tab.path ? ws.index.backlinks({ library: tab.library, path: tab.path }) : [];
   return (
     <div className="col-body rp">
-      {SECTIONS.map((s) => {
+      {sections.map((s) => {
         const expanded = !!tab && open[s.id];
         return (
           <section key={s.id} className="rp-section">
@@ -75,12 +95,13 @@ export function RightPanel({ ws, sb }: { ws: Workspace; sb: Sidebar }) {
                 {s.id === "outline" && <Outline ws={ws} tab={tab} />}
                 {s.id === "backlinks" && <Backlinks ws={ws} items={backlinks} />}
                 {s.id === "tags-properties" && <TagsProperties ws={ws} sb={sb} tab={tab} />}
-                {s.id === "ai-notes" && <p className="empty-line">AI notes arrive with T10.</p>}
+                {s.id === "ai-notes" && (ai ? <AiNotesSection ai={ai} tab={tab} /> : <p className="empty-line">No AI notes yet.</p>)}
               </div>
             )}
           </section>
         );
       })}
+      {ig && <ClipsSection ws={ws} ig={ig} />}
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { linkCompletion } from "./linkComplete";
 import type { LibraryView, Platform, StoreWatchEvent } from "../platform/types";
 import { assetEmbed, assetFileName, assetsFolderOf, pasteImageName } from "./assets";
 import { createAutosave, type Autosave } from "./autosave";
-import { editorContext, indexChanged, isImageTarget, linkTargetName, livePreview, revealed, sourceView, type EditorContext, type LinkState } from "./livePreview";
+import { editorContext, indexChanged, inkSaved, isImageTarget, linkTargetName, livePreview, revealed, sourceView, unreveal, type EditorContext, type LinkState } from "./livePreview";
 import { obsidianMarkdown } from "./markdownExt";
 import { joltMarkerMode, joltMarkers } from "./joltMarks";
 import { findJoltLinks, newLocalJoltLinks } from "../sidebar/joltLinks";
@@ -87,6 +87,11 @@ export interface TabInfo { id: string; path: string | null; title: string; dirty
 
 const tabId = Facet.define<string, string>({ combine: (v) => v[0] ?? "" });
 const viewMode = new Compartment();
+/** T14: the editor's spellcheck attribute follows the setting, in every open tab. */
+const spellMode = new Compartment();
+const spellAttr = (on: boolean) => EditorView.contentAttributes.of({ spellcheck: on ? "true" : "false" });
+/** T14: the editor settings the workspace applies itself (font size and line width are CSS on <html>, src/settings/apply.ts). */
+export interface WorkspaceEditorSettings { sourceByDefault: boolean; spellcheck: boolean }
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const codeOf = (e: unknown) => errText(e).split(":")[0];
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -184,6 +189,22 @@ export class Workspace {
    * tab so the host's 409 makes the conflict. Local notes and bridges without sync keep T5's banner (contract rule 9).
    */
   syncOn = false;
+  /** T14: Source by default (new tabs) and spell check (every tab), from the saved settings. */
+  editorSettings: WorkspaceEditorSettings = { sourceByDefault: false, spellcheck: true };
+  /** T14: where a new note goes with nothing selected (Settings › Default scope). */
+  defaultScope: "local" | "shared" = "shared";
+  /** T14: apply the saved editor settings: spell check at once in every open tab, Source by default for tabs opened after. */
+  setEditorSettings(e: WorkspaceEditorSettings) {
+    const spellChanged = e.spellcheck !== this.editorSettings.spellcheck;
+    this.editorSettings = { sourceByDefault: e.sourceByDefault, spellcheck: e.spellcheck };
+    if (!spellChanged) return;
+    const effects = spellMode.reconfigure(spellAttr(e.spellcheck));
+    for (const tab of this.tabs) {
+      if (this.view && this.activeId === tab.id && this.view.state.facet(tabId) === tab.id) this.view.dispatch({ effects });
+      else tab.state = tab.state.update({ effects }).state;
+    }
+    this.emit();
+  }
   /** T8: does a note have an open sync conflict (the controller answers). */
   conflictCheck: ((library: string | null, path: string | null) => boolean) | null = null;
   private syncShared(library: string | null) {
@@ -282,6 +303,10 @@ export class Workspace {
     else this.showNotice("info", `Changes made by other programs are not seen in ${this.libraries.find((l) => l.id === library)?.name ?? library}: ${err.message}`);
   }
   private defaultLibrary(): string | null {
+    if (this.defaultScope === "local") {
+      const local = this.libraries.find((l) => l.reachable && l.scope === "local");
+      if (local) return local.id;
+    }
     return this.libraries.find((l) => l.reachable && l.scope === "shared")?.id ?? this.libraries.find((l) => l.reachable && l.scope === "local")?.id ?? null;
   }
   isShared(library: string | null): boolean {
@@ -336,7 +361,7 @@ export class Workspace {
       rev: init.rev,
       note,
       text,
-      view: init.view ?? "live",
+      view: init.view ?? (this.editorSettings.sourceByDefault ? "source" : "live"),
       conflict: false,
       declined: new Set<string>(),
       renameAsk: null,
@@ -359,6 +384,13 @@ export class Workspace {
       loadNote: (target) => this.loadNote(tab, target),
       openLink: (target, split) => this.openLink(tab, target, split),
       linkState: (target) => this.linkState(tab, target),
+      audio: {
+        player: (target) => (this.audioHost ? this.audioHost.player(tab, target) : Promise.resolve(null)),
+      },
+      ink: {
+        preview: (target) => (this.inkHost ? this.inkHost.preview(tab, target) : Promise.resolve({ kind: "missing" as const })),
+        open: (target) => this.inkHost?.open(tab, target),
+      },
     };
     const ext: Extension[] = [
       tabId.of(tab.id),
@@ -374,7 +406,8 @@ export class Workspace {
         return idx ? completeLink(idx, typed, this.fromPath(tab)) : [];
       }),
       keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
-      EditorView.contentAttributes.of({ "data-testid": "editor", "aria-label": "Note text", spellcheck: "true" }),
+      EditorView.contentAttributes.of({ "data-testid": "editor", "aria-label": "Note text" }),
+      spellMode.of(spellAttr(this.editorSettings.spellcheck)),
       viewMode.of(tab.view === "live" ? livePreview : sourceView),
       joltMarkerMode.of(joltMarkers(this.isShared(tab.library))),
       EditorView.updateListener.of((u) => {
@@ -675,6 +708,16 @@ export class Workspace {
       if (this.view === view) this.view = null;
     };
   }
+  /** T16: the recorder's side (src/audio/controller.ts): an audio embed's player and its Transcribe action. */
+  audioHost: { player(tab: Tab, target: string): Promise<{ url: string; transcribe: (() => void) | null } | null> } | null = null;
+  /** T12: the pen's side (src/ink/controller.ts): an ink embed's preview and a click on it. */
+  inkHost: { preview(tab: Tab, target: string): Promise<{ kind: "ok"; url: string } | { kind: "error"; reason: string } | { kind: "missing" }>; open(tab: Tab, target: string): void } | null = null;
+  /** T12: a drawing was saved (its previews load again); `rendered` draws the note fully rendered again (the canvas closed, A). */
+  inkChanged(rendered: boolean): void {
+    const v = this.view;
+    if (!v) return;
+    v.dispatch({ effects: rendered ? [inkSaved.of(null), unreveal.of(null)] : [inkSaved.of(null)] });
+  }
   /** T7: focus back in the editor with its own selection (a plain DOM focus would put the caret at the top). */
   focusEditor(): boolean {
     const v = this.view;
@@ -894,7 +937,10 @@ export class Workspace {
     }
   }
 
+  /** T10: other parts of the page that follow changes made by other programs (the AI notes list). */
+  readonly externalObservers = new Set<(library: string, e: StoreWatchEvent) => void>();
   private async onExternal(library: string, e: StoreWatchEvent) {
+    for (const fn of this.externalObservers) fn(library, e);
     this.revokeFiles(library, e.path);
     this.index.external(library, e);
     this.listener?.external(library, e);
@@ -1175,6 +1221,93 @@ export class Workspace {
       tab.error = `Not attached: ${what}`;
       this.showNotice("info", embeds.length ? `Not attached: ${what}. ${embeds.length === 1 ? "The other file was" : `The other ${embeds.length} files were`} attached.` : `Not attached: ${what}`);
     }
+  }
+
+  // ---- T9: inserts from Jolt, the clips and Frag ------------------------------------------------------------------
+  /**
+   * Insert text that `produce` makes asynchronously at the tab's cursor as it is now (a selection is replaced), mapped through any
+   * typing meanwhile; the cursor ends after it and the editor has the focus. `produce` answering null or "" inserts nothing. A
+   * rejection inserts nothing and is passed on.
+   */
+  async insertLater(tabId: string, produce: (tab: Tab) => Promise<string | null>): Promise<boolean> {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return false;
+    const sel = (this.view && this.activeId === tab.id ? this.view.state : tab.state).selection.main;
+    const a = ++this.pendingSeq;
+    const b = ++this.pendingSeq;
+    this.dispatchTo(tab, { effects: [addPending.of({ key: a, pos: sel.from }), addPending.of({ key: b, pos: sel.to })] });
+    let text: string | null = null;
+    try {
+      text = await produce(tab);
+    } finally {
+      const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+      const from = state.field(pendingField).get(a);
+      const to = state.field(pendingField).get(b);
+      const drop = [dropPending.of(a), dropPending.of(b)];
+      if (this.tabs.includes(tab) && text && from !== undefined && to !== undefined) {
+        const end = Math.max(from, to);
+        this.dispatchTo(tab, { changes: { from, to: end, insert: text }, selection: EditorSelection.cursor(from + text.length), effects: drop });
+      } else if (this.tabs.includes(tab)) this.dispatchTo(tab, { effects: drop });
+      if (this.activeId === tab.id) this.focusEditor();
+    }
+    return !!text;
+  }
+  /**
+   * T10: insert `text` as a block of its own at the tab's cursor (Insert into note): a newline first when the cursor is not at the
+   * start of a line, one after the text. It goes through the editor like typing, so the normal autosave saves it. Focus returns to
+   * the editor when the tab is the active one.
+   */
+  insertBlock(tabId: string, text: string): boolean {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return false;
+    const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+    const pos = state.selection.main.head;
+    const insert = (pos === state.doc.lineAt(pos).from ? "" : "\n") + text + "\n";
+    this.dispatchTo(tab, { changes: { from: pos, insert }, selection: EditorSelection.cursor(pos + insert.length), userEvent: "input" });
+    if (this.activeId === tab.id) this.focusEditor();
+    return true;
+  }
+  /** T10: the active tab's selected text (the main selection), "" when there is none. */
+  selectedText(tabId: string): string {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return "";
+    const state = this.view && this.activeId === tab.id ? this.view.state : tab.state;
+    const sel = state.selection.main;
+    return sel.empty ? "" : state.sliceDoc(sel.from, sel.to);
+  }
+  /** T10: the tab's note text after the front matter as the file would hold it (the editor's text, with the note's line ends). */
+  bodyText(tabId: string): string {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab) return "";
+    const text = this.view && this.activeId === tab.id ? this.view.state.doc.toString() : tab.text;
+    return toFileText(text, tab.eol);
+  }
+  /** Save bytes into the tab's `<note>.assets/` (the note is saved first if it never was, as T5); the names used, in order. */
+  async saveAssets(tab: Tab, items: { bytes: Uint8Array; pick: (taken: Set<string>) => string }[]): Promise<string[]> {
+    if (!items.length) return [];
+    if (!tab.path) {
+      try {
+        await tab.autosave.flush();
+      } catch (e) {
+        throw new Error(`the note is not saved yet (${errText(e)})`, { cause: e });
+      }
+    }
+    if (!tab.path || !tab.library) throw new Error("Type a title first: the note is not saved yet");
+    const library = tab.library;
+    const folder = assetsFolderOf(tab.path);
+    let listed: string[];
+    try {
+      listed = (await this.platform.store.list(library, folder)).map((x) => x.name);
+    } catch {
+      listed = [];
+    }
+    const names: string[] = [];
+    for (const it of items) {
+      const name = await this.createAsset(library, folder, listed, it.pick, it.bytes);
+      listed.push(name);
+      names.push(name);
+    }
+    return names;
   }
 
   /** Create `<folder>/<name>` with a name nobody else is creating now; a name taken on disk moves to the next one. */

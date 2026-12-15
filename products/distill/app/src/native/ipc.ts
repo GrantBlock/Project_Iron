@@ -5,13 +5,18 @@
 // its input before the store sees it. Replies are { ok: true, value } or { ok: false, error: "<code>: <detail>" }.
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from "electron";
 import { z } from "zod";
-import { createLibraries, type Library } from "./libraries";
+import { createLibraries, LibraryError, type Library } from "./libraries";
+import { createSettingsStore, type CredentialStore } from "../settings/store";
 import { createLocalStore } from "../store/local";
 import { createSharedStore } from "../store/shared";
 import { transferNote } from "../store/transfer";
 import { StoreError, type Store, type Watcher } from "../store/types";
 import { createSyncEngine, type DrainStep, type SyncEngine } from "../sync/engine";
 import { conflictResolution, type SyncSnapshot } from "../sync/types";
+import { IntegrationError, registerIntegrations } from "./integrations";
+import { AiError, registerAi } from "./ai";
+import { TranscribeError, registerTranscribe } from "./transcribe";
+import { parseNote } from "../model";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
@@ -30,20 +35,79 @@ export interface IpcDeps {
    * T4 (A): the Netting host for Shared libraries, or null (every Shared library is then "no-host"). Run 1 takes it from
    * the environment only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the token is never written anywhere.
    */
-  netting?: { url: string; token: string } | null;
+  netting?: { url: string; token: string; getToken?: () => Promise<string> } | null;
+  /**
+   * T9 (A): the Netting Agent on this PC (Jolt's picker and reveal, Collide's open), or null. Run 1 takes it from DISTILL_AGENT_URL /
+   * DISTILL_AGENT_TOKEN only when unpackaged with DISTILL_E2E=1 (electron/main.cjs); the real Agent at 127.0.0.1:3800 replaces it later.
+   */
+  agent?: { url: string; token: string } | null;
   /** T8: this PC's name (header X-Distill-PC on every request); default the OS host name. */
   pcName?: string;
   /** T8: how often the host is probed and the queue drained (A: 2000 ms). */
   syncIntervalMs?: number;
   /** T8 test hook: awaited at each drain step, never caught (electron/main.cjs's killDrain). */
   onDrainStep?(step: DrainStep): void | Promise<void>;
+  /**
+   * T14: the OS credential store for the Claude key (test/T14-CONTRACT.md "The credential bridge"); null = this computer has none
+   * (a key is then refused). electron/main.cjs passes Electron safeStorage, or the tests' fake file store.
+   */
+  credentials?: CredentialStore | null;
+  /** T14: the OS folder dialog for Settings › Libraries (Electron `dialog.showOpenDialog`); absent = null. */
+  pickFolder?(sender: WebContents): Promise<string | null>;
+  /**
+   * T10 (A): the device's direct Claude endpoint, or null. Run 1 takes it from DISTILL_CLAUDE_URL only when unpackaged with
+   * DISTILL_E2E=1 (loopback only, electron/main.cjs); the key is read from `credentials` at each request, never from here.
+   */
+  claude?: { url: string } | null;
+  /** T10: the AI limit (A: 120 000 ms). */
+  aiTimeoutMs?: number;
+  /** T13: the fetch the Shared stores and the AI module use (the web build's can be aborted at unmount); default the global fetch. */
+  fetch?: typeof fetch;
 }
 
+// T15: the demo gate, for electron/main.cjs.
+export { DEMO_FLAG, demoEnabled, demoStartUrl, distillDemoOf } from "./demo";
+// T14 re-exports for electron/main.cjs (it loads this bundle only).
+export { createFileCredentials, createSafeStorageCredentials } from "../settings/credentials";
+
 const MAX_NOTES = 5000;
+/** Review r1 must-fix 2 (A): how long `distill:libraries` waits for a Shared library's probe before it answers without it. */
+export const SHARED_WAIT_MS = 300;
 const lib = z.string().min(1).max(200);
 const relPath = z.string().max(4096);
 const bytes = z.instanceof(Uint8Array);
 const subId = z.string().min(1).max(100);
+/** T14: a library error in words (the page shows them). */
+const LIBRARY_WORDS: Record<LibraryError["code"], string> = {
+  "not-found": "that folder or library does not exist",
+  duplicate: "that folder is already a library",
+  invalid: "enter a folder and a name (1 to 80 characters)",
+};
+/** T14: `distill:settings:save`'s one argument, strict; the key itself is checked by the store (never echoed). */
+const saveArg = z
+  .object({ settings: z.unknown().refine((v) => v !== undefined), claudeKey: z.union([z.string().max(65536), z.null()]).optional() })
+  .strict();
+const libraryAddArg = z.object({ name: z.string().max(200), root: z.string().min(1).max(4096), scope: z.enum(["local", "shared"]) }).strict();
+
+/**
+ * T10 (review r1 should-fix 3): the one file an AI-origin write may touch without the note's consent: `ai-notes.md` directly inside a
+ * `*.assets/` folder (`<note>.assets/ai-notes.md`). "." and ".." and empty segments never count.
+ */
+const isAiNotesFile = (p: string): boolean => {
+  const segs = p.split("/");
+  if (p.includes("\\") || segs.some((s) => s === "." || s === ".." || s === "")) return false;
+  return segs.length >= 2 && segs[segs.length - 1] === "ai-notes.md" && /.\.assets$/i.test(segs[segs.length - 2]!);
+};
+/** T10: anywhere below a `*.assets/` folder (never a note body). */
+const inAssetsFolder = (p: string): boolean => p.split("/").slice(0, -1).some((s) => /\.assets$/i.test(s));
+/** T10: the note's current front matter parses and says `ai: enabled` (a note that cannot be read counts as manual). */
+async function aiEnabled(store: Store, path: string): Promise<boolean> {
+  try {
+    return parseNote((await store.read(path)).bytes).ai === "enabled";
+  } catch {
+    return false;
+  }
+}
 
 export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   const { fs, ipcMain } = deps;
@@ -67,7 +131,7 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     const store =
       l.scope === "local"
         ? createLocalStore({ library: { id: l.id, root: l.root }, fs })
-        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => netting?.token ?? null }, pcName });
+        : createSharedStore({ library: { id: l.id, root: l.root }, baseUrl: netting?.url ?? null, credentials: { get: async () => (netting?.getToken ? await netting.getToken() : (netting?.token ?? null)) }, pcName, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
     const synced = l.scope === "shared" && netting ? sync.wrap({ id: l.id, name: l.name, root: l.root }, store) : store;
     const entry = { root: l.root, scope: l.scope, store, synced };
     stores.set(id, entry);
@@ -101,24 +165,63 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
     return out.sort();
   };
 
+  /**
+   * Review r1 must-fix 2 (A): a Shared library's probe (status, then its notes) never holds up the answer for long. The answer waits
+   * at most SHARED_WAIT_MS for the probe; a slower host is answered with the last result (or, before the first one, "offline" with
+   * this PC's cached notes: not reachable yet), and the probe goes on, so the next call (the page asks every 4 s) has its result.
+   * One probe per library at a time. A fast host answers as before.
+   */
+  const probes = new Map<string, { last: SharedPart | null; running: Promise<SharedPart> | null }>();
+  type SharedPart = { reachable: boolean; status: Awaited<ReturnType<Store["status"]>>; notes: string[] };
+  const probeShared = async (l: Library): Promise<SharedPart> => {
+    const store = await storeFor(l.id);
+    const status = await store.status();
+    // T8: offline, a Shared library lists the notes of this PC's cache (none without a host).
+    const cached = () => (deps.netting ? sync.cachedNotes(l.id) : []);
+    if (status !== "online") return { reachable: false, status, notes: status === "offline" ? cached() : ([] as string[]) };
+    try {
+      const notes = await listNotes(store);
+      sync.noteListed({ id: l.id, name: l.name, root: l.root }, true);
+      return { reachable: true, status, notes };
+    } catch (e) {
+      const code = e instanceof StoreError && (e.code === "unauthorized" || e.code === "offline") ? e.code : "offline";
+      return { reachable: false, status: code, notes: code === "offline" ? cached() : ([] as string[]) };
+    }
+  };
+  const sharedView = async (l: Library): Promise<SharedPart> => {
+    const key = `${l.id}\n${l.root}`;
+    let p = probes.get(key);
+    if (!p) probes.set(key, (p = { last: null, running: null }));
+    const entry = p;
+    if (!entry.running) {
+      entry.running = probeShared(l).then(
+        (r) => {
+          entry.last = r;
+          entry.running = null;
+          return r;
+        },
+        (e: unknown) => {
+          entry.running = null;
+          throw e;
+        },
+      );
+      // A probe that ends after the answer was sent must not be an unhandled rejection.
+      entry.running.catch(() => undefined);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), SHARED_WAIT_MS)));
+    try {
+      const r = await Promise.race([entry.running, late]);
+      if (r) return r;
+    } finally {
+      clearTimeout(timer);
+    }
+    return entry.last ?? { reachable: false, status: "offline", notes: deps.netting ? sync.cachedNotes(l.id) : [] };
+  };
+
   const view = async (l: Library) => {
     const base = { id: l.id, name: l.name, scope: l.scope, isObsidianVault: l.isObsidianVault };
-    if (l.scope === "shared") {
-      // Probed on every call (the page asks every few seconds, A): "online" | "offline" | "no-host" | "unauthorized".
-      const store = await storeFor(l.id);
-      const status = await store.status();
-      // T8: offline, a Shared library lists the notes of this PC's cache (none without a host).
-      const cached = () => (deps.netting ? sync.cachedNotes(l.id) : []);
-      if (status !== "online") return { ...base, reachable: false, status, notes: status === "offline" ? cached() : ([] as string[]) };
-      try {
-        const notes = await listNotes(store);
-        sync.noteListed({ id: l.id, name: l.name, root: l.root }, true);
-        return { ...base, reachable: true, status, notes };
-      } catch (e) {
-        const code = e instanceof StoreError && (e.code === "unauthorized" || e.code === "offline") ? e.code : "offline";
-        return { ...base, reachable: false, status: code, notes: code === "offline" ? cached() : ([] as string[]) };
-      }
-    }
+    if (l.scope === "shared") return { ...base, ...(await sharedView(l)) };
     try {
       return { ...base, reachable: true, status: "local", notes: await listNotes(await storeFor(l.id)) };
     } catch {
@@ -127,6 +230,8 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   };
 
   const errorText = (e: unknown, detail: string): string => {
+    if (e instanceof IntegrationError || e instanceof AiError || e instanceof TranscribeError) return `${e.code}: ${e.message}`;
+    if (e instanceof LibraryError) return `${e.code}: ${e.message === e.code ? LIBRARY_WORDS[e.code] : e.message}`;
     if (e instanceof StoreError) return `${e.code}: ${e.message === e.code ? detail : e.message}`;
     if (e instanceof z.ZodError) return "invalid: bad arguments";
     return `invalid: ${e instanceof Error ? e.message : String(e)}`;
@@ -155,10 +260,21 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   handle("distill:libraries", z.tuple([]), async () => Promise.all((await libraries.list()).map(view)));
   handle("distill:store:list", z.tuple([lib, relPath]), async ([l, folder]) => (await storeFor(l)).list(folder));
   handle("distill:store:read", z.tuple([lib, relPath]), async ([l, p]) => (await storeFor(l)).read(p));
-  handle("distill:store:create", z.tuple([lib, relPath, bytes]), async ([l, p, b]) => (await storeFor(l)).create(p, b));
-  handle("distill:store:write", z.tuple([lib, relPath, bytes, z.object({ baseRev: z.string().min(1).max(200) }).strict()]), async ([l, p, b, o]) =>
-    (await storeFor(l)).write(p, b, { baseRev: o.baseRev }),
-  );
+  // T10 (T10-6, A): the one write gate. A write or create with `origin: "ai"` may go inside a `*.assets/` folder (AI notes), and to
+  // a note body only when that note's current front matter parses and says `ai: enabled`; anything else is "ai-manual" and nothing
+  // is written (Local and Shared alike). A write with no origin is the user's and is never refused.
+  const originArg = z.object({ origin: z.literal("ai").optional() }).strict();
+  handle("distill:store:create", z.union([z.tuple([lib, relPath, bytes]), z.tuple([lib, relPath, bytes, originArg])]), async ([l, p, b, o]) => {
+    const store = await storeFor(l);
+    if (o?.origin === "ai" && !isAiNotesFile(p)) throw new StoreError("ai-manual", p);
+    return store.create(p, b);
+  });
+  handle("distill:store:write", z.tuple([lib, relPath, bytes, z.object({ baseRev: z.string().min(1).max(200), origin: z.literal("ai").optional() }).strict()]), async ([l, p, b, o]) => {
+    const store = await storeFor(l);
+    // A note body only when the note says `ai: enabled`; any other file (a picture in `.assets/`, a non-note) never.
+    if (o.origin === "ai" && !isAiNotesFile(p) && !(/\.md$/i.test(p) && !inAssetsFolder(p) && (await aiEnabled(store, p)))) throw new StoreError("ai-manual", p);
+    return store.write(p, b, { baseRev: o.baseRev });
+  });
   // A note's rename keeps it a note: the new name ends in .md (review r1 item 6); the store refuses folders, "..", etc.
   handle("distill:store:rename", z.tuple([lib, relPath, z.string().min(1).max(255)]), async ([l, p, n]) => {
     if (!/\.md$/i.test(n)) throw new StoreError("bad-path", n);
@@ -253,6 +369,28 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   });
   handle("distill:sync:conflict", z.tuple([lib, relPath]), ([l, p]) => sync.conflict(l, p));
   handle("distill:sync:resolve", z.tuple([lib, relPath, conflictResolution]), ([l, p, r]) => sync.resolve(l, p, r));
+
+  // T14: settings (test/T14-CONTRACT.md). A validation failure of a Save is a value ({ ok: false, errors }), not a channel error; no
+  // reply and no error text ever carries the key. Libraries change at once through the T3 API and are not part of a Save (A).
+  const settings = createSettingsStore({ fs, settingsDir: deps.settingsDir, credentials: deps.credentials ?? null });
+  handle("distill:settings:load", z.tuple([]), () => settings.load());
+  handle("distill:settings:save", z.tuple([saveArg]), ([a]) => settings.save(a as never));
+  handle("distill:libraries:list", z.tuple([]), () => libraries.list());
+  handle("distill:libraries:add", z.tuple([libraryAddArg]), ([a]) => libraries.add(a));
+  handle("distill:libraries:remove", z.tuple([lib]), async ([id]) => {
+    await libraries.remove(id);
+    return null;
+  });
+  handle("distill:libraries:rename", z.tuple([lib, z.string().max(200)]), ([id, name]) => libraries.rename(id, name));
+  handle("distill:libraries:pick", z.tuple([]), async (_a, event) => (deps.pickFolder ? deps.pickFolder(event.sender) : null));
+
+  // T9: Jolt, Collide and Frag (test/T9-CONTRACT.md "The main process"), sender-checked like every other channel.
+  registerIntegrations({ handle, libraries: () => libraries.list(), netting: deps.netting ?? null, agent: deps.agent ?? null, pcName });
+  // T10: AI through Netting core or the device's own Claude connection (test/T10-CONTRACT.md "The main process"), sender-checked as above.
+  registerAi({ handle, fs, settingsDir: deps.settingsDir, netting: deps.netting ?? null, claude: deps.claude ?? null, credentials: deps.credentials ?? null, pcName, aiTimeoutMs: deps.aiTimeoutMs, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+
+  // T16: transcription through the Netting core only (test/T16-CONTRACT.md "The main process"), sender-checked as above.
+  registerTranscribe({ handle, libraries: () => libraries.list(), netting: deps.netting ?? null, pcName, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
 
   // T7: the search index cache (test/T7-CONTRACT.md "The cache"; ISSUES 7: per PC, never in a library, never synced). The main
   // process only keeps the text: `<userData>/search-index/index.json`, written atomically (a temp file in that folder, then a

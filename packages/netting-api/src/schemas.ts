@@ -291,3 +291,85 @@ export type PairRequest = z.infer<typeof PairRequest>;
 
 export const PairResponse = z.object({ deviceId: Id, token: z.string().min(1), scopes: z.array(Scope) });
 export type PairResponse = z.infer<typeof PairResponse>;
+
+// Voice (VOICE.md "Data model", V8). Shapes marked (A) are Lydia's picks where VOICE.md is silent (TEST-CONTRACT V8).
+const Ms = z.number().int().min(0);
+const Speaker = z.enum(["agent", "user"]);
+
+export const VoiceMode = z.enum(["push_to_talk", "call"]);
+export type VoiceMode = z.infer<typeof VoiceMode>;
+
+export const VoiceSession = z.object({
+  id: Id,
+  kind: z.literal("talkthrough"),
+  mode: VoiceMode,
+  issuesPath: z.string().min(1),
+  startedAt: Timestamp,
+  endedAt: Timestamp.optional(),
+  state: z.enum(["live", "paused", "ended"]),
+  currentIssueId: z.string(),
+  answered: z.array(z.string()),
+  deferred: z.array(z.string()),
+  /** Exists once the session record is written to Frag storage (V7) (A). */
+  fragSessionId: Id.optional(),
+});
+export type VoiceSession = z.infer<typeof VoiceSession>;
+
+/** Extracted from the pasted text; never written back into it. */
+export const IssueEntry = z.object({
+  n: z.number().int().min(1),
+  label: z.string().min(1),
+  question: z.string(),
+  options: z.array(z.string()),
+  sourceExcerpt: z.string(),
+  answer: z.string().optional(),
+  notes: z.string().optional(),
+  status: z.enum(["open", "answered", "deferred"]),
+});
+export type IssueEntry = z.infer<typeof IssueEntry>;
+
+export const Turn = z.object({ sessionId: Id, speaker: Speaker, text: z.string(), startMs: Ms, endMs: Ms })
+  .refine((t) => t.endMs >= t.startMs, { message: "endMs is before startMs", path: ["endMs"] });
+export type Turn = z.infer<typeof Turn>;
+
+/** Kept until the Jolt write succeeds. */
+export const PendingWrite = z.object({
+  sessionId: Id,
+  issueId: Id,
+  field: z.enum(["answer", "notes"]),
+  text: z.string(),
+  confirmedAt: Timestamp,
+  written: z.boolean(),
+});
+export type PendingWrite = z.infer<typeof PendingWrite>;
+
+export const TranscribeJob = z.object({
+  id: Id,
+  path: z.string().min(1),
+  state: z.enum(["queued", "running", "done", "failed"]),
+  transcriptPath: z.string().optional(),
+  error: z.string().optional(),
+});
+export type TranscribeJob = z.infer<typeof TranscribeJob>;
+
+/** WebRTC data channel, for Hoard's live captions. `text` may be empty. */
+export const Caption = z.object({ speaker: Speaker, text: z.string(), final: z.boolean() });
+export type Caption = z.infer<typeof Caption>;
+
+export const VoiceSessionCreate = z.object({ kind: z.literal("talkthrough"), path: z.string().min(1), mode: VoiceMode });
+export type VoiceSessionCreate = z.infer<typeof VoiceSessionCreate>;
+
+/** (A) */
+export const WebrtcOffer = z.object({ type: z.literal("offer"), sdp: z.string().min(1) });
+export type WebrtcOffer = z.infer<typeof WebrtcOffer>;
+/** (A) */
+export const VoiceSessionCreated = z.object({ sessionId: Id, webrtcOffer: WebrtcOffer });
+export type VoiceSessionCreated = z.infer<typeof VoiceSessionCreated>;
+/** (A) */
+export const WebrtcAnswer = z.object({ type: z.literal("answer"), sdp: z.string().min(1) });
+export type WebrtcAnswer = z.infer<typeof WebrtcAnswer>;
+export const VoiceModeSwitch = z.object({ mode: VoiceMode });
+export type VoiceModeSwitch = z.infer<typeof VoiceModeSwitch>;
+/** (A) Push-to-talk marks on the data channel, around each held clip on the audio track. */
+export const PttMark = z.object({ type: z.enum(["ptt.start", "ptt.stop"]), clipId: Id, atMs: Ms });
+export type PttMark = z.infer<typeof PttMark>;

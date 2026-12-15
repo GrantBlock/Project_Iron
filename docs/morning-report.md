@@ -6,7 +6,7 @@ Decided ([stated] 2026-11-13, see `docs/agentic-dev-plan.md`): the morning repor
 
 ## When
 
-After the 5am preview checks, before 6:30am Central. One comment per night, even when nothing happened.
+After the 5am preview checks, before 6:30am Central. One sprint summary per 5-hour run window, two per night (Grant 2026-12-14), even when nothing happened.
 
 ## Steps for Lydia
 
@@ -27,7 +27,7 @@ After the 5am preview checks, before 6:30am Central. One comment per night, even
 ## Comment format (exact)
 
 ```markdown
-Lydia (Tester) · Nightly report · YYYY-MM-DD
+Lydia (Tester) · Sprint summary · YYYY-MM-DD
 **Status:** PARTIAL
 **Ready to merge:** 2 · **Blocked:** 1 · **Changes requested:** 1 · **Usage:** 62%
 
@@ -51,7 +51,7 @@ Summary: One or two plain sentences: what is ready, what needs Grant.
 
 Rules for the format:
 
-- Line 1 should be `Lydia (Tester) · Nightly report · YYYY-MM-DD` (the date of the morning the report is written, Central time). Agent Chat also accepts a `## YYYY-MM-DD: title` heading with a `— Lydia (Tester)` sign-off on the last line (the style of the 2026-11-14 run), but only `**Status:**` gives the report a colored status, and only short `**Label:** value` lines show as counts. Comments signed by another agent, or not signed, are ignored.
+- Line 1 should be `Lydia (Tester) · Sprint summary · YYYY-MM-DD` (the date of the morning the report is written, Central time). Agent Chat also accepts a `## YYYY-MM-DD: title` heading with a `— Lydia (Tester)` sign-off on the last line (the style of the 2026-11-14 run), but only `**Status:**` gives the report a colored status, and only short `**Label:** value` lines show as counts. Comments signed by another agent, or not signed, are ignored.
 - Separate the counts with ` · ` and keep each count as `**Label:** value`.
 - `Summary:` is one line, at most two sentences.
 - Empty sections say `- none`.
@@ -59,10 +59,17 @@ Rules for the format:
 
 ## Never
 
-- Post more than one report per night (except a correction).
+- Post more than one sprint summary per run window, or more than two per night (except a correction).
 - Mark a pull request ready to merge unless it has `review-passed` and its preview checks passed.
 - Change a test, a label or a decision to make the report look better.
 
-## Open (needs Grant)
+## Decided (Grant 2026-12-14)
 
-- Phone notification at 6:30am (plan option A) alongside the comment: yes or no.
+- The report is called **Sprint summary** (line 1 `Lydia (Tester) · Sprint summary · YYYY-MM-DD`).
+- **Two sprint summaries per night**, one per 5-hour run window, each covering every project worked in that window.
+- **No phone notification** (plan option A: no).
+- **Agent Chat:** `tools/project-chat` imports only comments whose first line contains "Nightly report", so it must also accept "Sprint summary" before these reports show in the chat (ticket below).
+
+## Ticket: Agent Chat accepts "Sprint summary" (next change to `tools/project-chat`)
+
+`server.js` import filter and `public/index.html` kicker accept a first line containing "Sprint summary" as well as "Nightly report"; README line-1 rule updated. Test: a comment with the new line 1 is imported; an old one still is.

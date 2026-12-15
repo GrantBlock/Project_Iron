@@ -3,6 +3,7 @@
 // reference harness. Every call returns a fresh plain object, so changing it changes nothing in the app.
 import type { AuraGround, Theme } from "./prefs";
 import type { SyncSnapshot } from "../sync/types";
+import type { SettingsState } from "../settings/controller";
 
 export type ColumnState = "expanded" | "collapsed";
 
@@ -29,7 +30,38 @@ export interface DistillState {
   sync: SyncSnapshot;
   /** T7: the Search panel and the index (src/search/service.ts), counts and the typed text only. */
   search: SearchState;
+  /** T14: the saved settings without `version` and without any secret (src/settings/controller.ts). */
+  settings: SettingsState;
+  /** T14: the bad-file notice of the settings load, until it is dismissed. */
+  settingsNotice: string | null;
+  /** T14: the status bar's items joined by " · " (src/shell/statusBar.ts). */
+  statusBar: string;
+  /** T9: which integration backends answer, and how many clip cards the Clipboard section lists (src/integrations/controller.ts). */
+  integrations: IntegrationsState;
+  /**
+   * T10: which AI service the page would send to ("legacy" = a bridge with no `ai` member, the old shell), whether the active note's
+   * request is running, and how many AI notes the active note has (src/ai/controller.ts).
+   */
+  ai: AiState;
+  /** T12: the ink canvas (src/ink/controller.ts): open, tool, colour, counts of the open drawing, saved, its library-relative path. */
+  ink: InkState;
+  /** T13: the layout class (`layoutFor(window.innerWidth)` in the web build; always "desktop" in the desktop build, A). */
+  layout: "phone" | "tablet" | "desktop";
+  /** T13: how the web build got its session, and the touch layout's pane and AI sheet (desktop build: page, no token, A). */
+  web: WebState;
+  /** T16: the recorder and the active note's transcription (src/audio/controller.ts). */
+  audio: AudioStateHook;
 }
+
+export interface AudioStateHook { available: boolean; recording: boolean; seconds: number; job: string | null; transcribe: boolean }
+
+export interface WebState { mode: "mount" | "frame" | "page"; token: boolean; host: string | null; bridge?: string[]; pane: "libraries" | "notes" | "editor" | null; sheet: boolean }
+
+export interface InkState { open: boolean; tool: string; color: string; elements: number; selected: number; saved: boolean; path: string | null }
+
+export interface AiState { mode: "core" | "claude" | "none" | "legacy"; busy: boolean; entries: number }
+
+export interface IntegrationsState { agent: boolean; host: boolean; clips: number }
 
 export interface SearchState {
   query: string;
@@ -53,6 +85,11 @@ export interface LibraryState {
   scope: "local" | "shared";
   isObsidianVault: boolean;
   reachable: boolean;
+  /**
+   * T14 round 2 (must-fix 2): a Shared library's host status, so a probe that answers late shows up ("offline" until then, then
+   * "online"). Only when a host is configured: absent for Local libraries and for "no-host", which keeps T3's shape (A, ISSUES 64).
+   */
+  status?: "online" | "offline" | "unauthorized";
 }
 
 /** The slate accent (SPEC O17, ISSUES 5); the same value as --distill-accent in shell.css. */
@@ -71,7 +108,54 @@ const copy = (s: DistillState): DistillState => ({
   index: { notes: s.index.notes, links: s.index.links, unresolved: s.index.unresolved, tags: { ...s.index.tags } },
   sync: { state: s.sync.state, queued: s.sync.queued, conflicts: s.sync.conflicts.map((c) => ({ ...c })) },
   search: { ...s.search, filters: { ...s.search.filters } },
+  settings: JSON.parse(JSON.stringify(s.settings)) as SettingsState,
+  integrations: { agent: s.integrations.agent, host: s.integrations.host, clips: s.integrations.clips },
+  ai: { mode: s.ai.mode, busy: s.ai.busy, entries: s.ai.entries },
+  ink: { ...s.ink },
+  audio: { ...s.audio },
+  web: { ...s.web, ...(s.web.bridge ? { bridge: [...s.web.bridge] } : {}) },
 });
+let audioSource: (() => AudioStateHook) | null = null;
+/** T16: read live (a recording's state shows before React re-renders). */
+export function setAudioSource(fn: () => AudioStateHook): () => void {
+  audioSource = fn;
+  return () => {
+    if (audioSource === fn) audioSource = null;
+  };
+}
+let inkSource: (() => InkState) | null = null;
+/** T12: read live (a stroke's count shows before React re-renders). */
+export function setInkSource(fn: () => InkState): () => void {
+  inkSource = fn;
+  return () => {
+    if (inkSource === fn) inkSource = null;
+  };
+}
+let aiSource: (() => AiState) | null = null;
+/** T10: read live (a status answer or a finished request shows before React re-renders). */
+export function setAiSource(fn: () => AiState): () => void {
+  aiSource = fn;
+  return () => {
+    if (aiSource === fn) aiSource = null;
+  };
+}
+let integrationsSource: (() => IntegrationsState) | null = null;
+/** T9: read live (a status answer shows before React re-renders). */
+export function setIntegrationsSource(fn: () => IntegrationsState): () => void {
+  integrationsSource = fn;
+  return () => {
+    if (integrationsSource === fn) integrationsSource = null;
+  };
+}
+/** T14: the settings, the notice and the status bar line are read live too (a save's result shows before React re-renders). */
+type ShellSource = () => Pick<DistillState, "settings" | "settingsNotice" | "statusBar">;
+let shellSource: ShellSource | null = null;
+export function setShellSource(fn: ShellSource): () => void {
+  shellSource = fn;
+  return () => {
+    if (shellSource === fn) shellSource = null;
+  };
+}
 let searchSource: (() => SearchState) | null = null;
 /** T7: the search state is read live (a keystroke's query and count show before React re-renders). */
 export function setSearchSource(fn: () => SearchState): () => void {
@@ -116,7 +200,12 @@ export function snapshot(): DistillState | null {
   const withTabs = live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current;
   const withSidebar = sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs;
   const withIndex = indexSource ? { ...withSidebar, index: indexSource() } : withSidebar;
-  return copy(searchSource ? { ...withIndex, search: searchSource() } : withIndex);
+  const withSearch = searchSource ? { ...withIndex, search: searchSource() } : withIndex;
+  const withShell = shellSource ? { ...withSearch, ...shellSource() } : withSearch;
+  const withIntegrations = integrationsSource ? { ...withShell, integrations: integrationsSource() } : withShell;
+  const withAi = aiSource ? { ...withIntegrations, ai: aiSource() } : withIntegrations;
+  const withInk = inkSource ? { ...withAi, ink: inkSource() } : withAi;
+  return copy(audioSource ? { ...withInk, audio: audioSource() } : withInk);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

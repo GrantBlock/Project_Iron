@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The one store interface over Local and Shared libraries (T3 contract).
-export type StoreErrorCode = "not-found" | "exists" | "protected" | "bad-path" | "offline" | "no-host" | "unauthorized" | "invalid";
+/** T10: "ai-manual" = an AI-origin write to a note body that is not `ai: enabled` (the write gate). */
+export type StoreErrorCode = "not-found" | "exists" | "protected" | "bad-path" | "offline" | "no-host" | "unauthorized" | "invalid" | "ai-manual";
 export class StoreError extends Error {
   code: StoreErrorCode;
   constructor(code: StoreErrorCode, message?: string) {
