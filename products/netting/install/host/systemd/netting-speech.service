@@ -26,6 +26,8 @@ ProtectHome=true
 PrivateTmp=true
 # NR5 hardening. GPU access (A): no PrivateDevices; only the NVIDIA device nodes are opened
 # (host check: add /dev/nvidia-uvm, /dev/nvidiactl or /dev/nvidia-caps/* if the glob misses one).
+# NR5 r2: the glob is resolved at unit start; /etc/modules-load.d/netting-nvidia.conf loads nvidia-uvm at
+# boot so /dev/nvidia-uvm exists by then. (char-nvidia-uvm is not added: the NR5 test allows /dev/nvidia* only.)
 # No MemoryDenyWriteExecute: CUDA and Python JIT libraries need writable+executable pages.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 DevicePolicy=closed

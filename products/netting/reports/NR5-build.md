@@ -29,3 +29,11 @@ Branch `netting/NR5-host-hardening`. Ticket: `tickets/NR5.md`, ISSUES 64. Tests 
 - All three units start; `journalctl` shows no EPERM from the syscall filter (widen with the named call, not by dropping `@system-service`). Core serves 443 (tailnet bind works without `AF_NETLINK`). Speech loads CUDA under `DevicePolicy=closed` (add `/dev/nvidia-uvm`, `/dev/nvidiactl`, `/dev/nvidia-caps/*` if the glob misses one). Radicale runs with `MemoryDenyWriteExecute`.
 - `headscale policy check` accepts the substituted owner (`name` or `name@`, version-dependent).
 - `fail2ban-regex systemd-journal ...netting-headscale.conf` matches a real line (filter regex starts `^\S+\s+`; journal messages may need that prefix adjusted). `fail2ban-client get netting-headscale ignoreip` shows the LAN subnet.
+
+## r2 (Hrongar, Planner decisions on review r1)
+- GPU: new `install/host/modules-load.d/netting-nvidia.conf` (`nvidia-uvm`) shipped as `/etc/modules-load.d/netting-nvidia.conf` (HOST_FILES, 0644, conffile), so `/dev/nvidia-uvm` exists before `netting-speech` resolves its `DeviceAllow=/dev/nvidia*` glob. `DeviceAllow=char-nvidia-uvm rw` NOT added: the NR5 test allows only `/dev/nvidia...` entries (no test edits).
+- fail2ban: both filters accept an optional journal prefix `<host> headscale[<pid>]: ` and an optional leading timestamp (headscale: `^(?:\S+\s+headscale\[\d+\]:\s+)?(?:\S+\s+)?WRN ...`; tls-flood: `^(?:\S+\s+headscale\[\d+\]:\s+)?(?:.*\s)?http: TLS handshake error ...`).
+- Headscale owner: `/etc/netting/headscale-admin-user` accepts `^[a-z0-9._-]+@?$`; postinst writes the owner as `name@` (never `@@`). (A) Headscale 0.23+ policy v2 expects `name@`. GUIDE step 5 says so and names `headscale policy check`.
+- New tests: `install/test/nr5-r2.test.ts` (12). Existing tests not edited.
+- `pnpm vitest run`: 2004 passed, 16 todo, 0 failed. `pnpm -r run build`: OK.
+- Host checks (Boxx): after reboot `ls /dev/nvidia-uvm`, then a CUDA call in `netting-speech` (no "no CUDA device"); `sudo headscale policy check --file /etc/netting/headscale-acl.json` (or the server log) accepts `name@`; `fail2ban-regex systemd-journal /etc/fail2ban/filter.d/netting-headscale.conf` matches a real failed-auth line.

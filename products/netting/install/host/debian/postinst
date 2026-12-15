@@ -160,7 +160,8 @@ case "$1" in
     fi
 
     # NR5: Headscale ACL owner. The shipped ACL owns every tag by the placeholder [admin-user];
-    # it is replaced by the name in /etc/netting/headscale-admin-user (one line, [a-z0-9._-]+).
+    # it is replaced by the name in /etc/netting/headscale-admin-user (one line, [a-z0-9._-]+ with an optional
+    # trailing @). NR5 r2 (A): Headscale 0.23+ policy v2 wants users as "name@", so the owner is written as "name@".
     # An ACL without the placeholder (already substituted or edited by the admin) is left alone.
     A="$R/etc/netting/headscale-acl.json"
     AU="$R/etc/netting/headscale-admin-user"
@@ -169,9 +170,10 @@ case "$1" in
       [ -f "$AU" ] && au="$(cat "$AU")"
       if [ ! -f "$AU" ]; then
         echo "netting: /etc/netting/headscale-admin-user is missing; the Headscale ACL keeps the [admin-user] placeholder. Write the Headscale user name there (GUIDE step 5), then run 'dpkg-reconfigure netting-host'." >&2
-      elif ! (LC_ALL=C; case "$au" in ""|*[!a-z0-9._-]*) exit 1 ;; esac); then
-        echo "netting: /etc/netting/headscale-admin-user must hold one name of a-z 0-9 . _ - only; the Headscale ACL is left unchanged." >&2
+      elif ! (LC_ALL=C; n="${au%@}"; case "$n" in ""|*[!a-z0-9._-]*) exit 1 ;; esac); then
+        echo "netting: /etc/netting/headscale-admin-user must hold one name of a-z 0-9 . _ - only (an optional trailing @ is allowed); the Headscale ACL is left unchanged." >&2
       else
+        au="${au%@}@"
         sed "s/\[admin-user\]/$au/g" "$A" > "$A.tmp"
         chmod 0644 "$A.tmp"
         mv "$A.tmp" "$A"
