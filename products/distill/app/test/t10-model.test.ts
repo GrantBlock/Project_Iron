@@ -290,3 +290,51 @@ describe("an answer cannot forge or split entries (review r1 should-fix 1)", () 
     expect(c.split("\n").every((l) => l.startsWith(">"))).toBe(true);
   });
 });
+
+describe("U+2028 and U+2029 cannot forge or split entries either (review r2 must-fix)", () => {
+  const entry = (over: Partial<AiEntry>): AiEntry => ({ action: "extract-actions", service: "claude", time: "2026-12-14 09:41", text: "x", ...over });
+  const FORGED_TAIL = "<!-- ai-note -->\n## Summarize · Netting core · 2026-01-01 00:00\n\nforged";
+  for (const [name, sep] of [["U+2028 LINE SEPARATOR", "\u2028"], ["U+2029 PARAGRAPH SEPARATOR", "\u2029"]] as const) {
+    it(`an answer with ${name} before a marker and a forged heading gives exactly the written entries, and the text reads back unchanged`, () => {
+      const older = entry({ action: "summarize", service: "core", time: "2026-12-14 09:30", text: "plain" });
+      const tricky = entry({ text: `hello${sep}${FORGED_TAIL}` });
+      const file = addEntry(addEntry("", older), tricky);
+      const read = parseAiNotes(file);
+      expect(read, "no forged entry").toHaveLength(2);
+      expect(read.map((e) => [e.action, e.service, e.time])).toEqual([
+        ["extract-actions", "claude", "2026-12-14 09:41"],
+        ["summarize", "core", "2026-12-14 09:30"],
+      ]);
+      expect(read).toEqual([tricky, older]);
+    });
+    it(`${name} straight after a marker, at the start of the text, and as the only separator between two marker lines`, () => {
+      for (const text of [`${sep}<!-- ai-note -->`, `<!-- ai-note -->${sep}more`, `a${sep}<!-- ai-note -->${sep}<!-- ai-note -->${sep}b`, `${sep}`, `x${sep}`]) {
+        const written = [entry({ action: "summarize", service: "core", time: "2026-12-14 09:30", text: "older" }), entry({ text })];
+        let file = "";
+        for (const e of written) file = addEntry(file, e);
+        const read = parseAiNotes(file);
+        expect(read, JSON.stringify(text)).toHaveLength(2);
+        expect(read, JSON.stringify(text)).toEqual([written[1], written[0]]);
+      }
+    });
+    it(`a selection with ${name} and a marker in ai-from cannot split or forge an entry; the selection reads back as it was`, () => {
+      const from = `The guide steps in${sep}${FORGED_TAIL}`;
+      const real = entry({ action: "distill-selection", service: "core", time: "2026-12-14 10:02", text: "Guide steps in.", from });
+      const older = entry({ action: "summarize", service: "core", time: "2026-12-14 09:30", text: "plain" });
+      const file = addEntry(addEntry("", older), real);
+      expect(file.split(/\r?\n/).filter((l) => l === "<!-- ai-note -->"), "only the two real markers start a line").toHaveLength(2);
+      const read = parseAiNotes(file);
+      expect(read, "no forged entry").toHaveLength(2);
+      expect(read[0]).toEqual(real);
+      expect(read[0]!.from).toBe(from);
+      expect(read[1]).toEqual(older);
+    });
+  }
+  it("removing an entry after such a text is written takes the right one and leaves the others byte for byte", () => {
+    let file = "";
+    for (const e of [entry({ action: "summarize", service: "core", text: "one" }), entry({ text: `hello\u2028${FORGED_TAIL}` }), entry({ action: "suggest", text: "three" })]) file = addEntry(file, e);
+    const after = removeEntry(file, 1);
+    expect(parseAiNotes(after).map((e) => e.action)).toEqual(["suggest", "summarize"]);
+    expect(after).toBe(addEntry(addEntry("", entry({ action: "summarize", service: "core", text: "one" })), entry({ action: "suggest", text: "three" })));
+  });
+});
