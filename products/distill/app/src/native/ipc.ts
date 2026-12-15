@@ -65,6 +65,8 @@ export interface IpcDeps {
   fetch?: typeof fetch;
 }
 
+// T15: the demo gate, for electron/main.cjs.
+export { DEMO_FLAG, demoEnabled, demoStartUrl, distillDemoOf } from "./demo";
 // T14 re-exports for electron/main.cjs (it loads this bundle only).
 export { createFileCredentials, createSafeStorageCredentials } from "../settings/credentials";
 

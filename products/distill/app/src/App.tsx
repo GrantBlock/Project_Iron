@@ -32,6 +32,8 @@ import { AiController } from "./ai/controller";
 import { InkController } from "./ink/controller";
 import { AudioController } from "./audio/controller";
 import { InkDialog } from "./ink/InkDialog";
+import { showDemoBadge } from "./shell/demo";
+import { hasDesktopBridge } from "./platform/desktop";
 import { layoutFor, type LayoutClass } from "./web/layout";
 import { PhoneView, type Pane } from "./web/PhoneView";
 import { AiSheet } from "./web/AiSheet";
@@ -359,6 +361,8 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
                   </span>
                 )
   );
+  // T15: the demo build's label (src/shell/demo.ts).
+  const demoBadge = showDemoBadge(typeof location !== "undefined" ? location.search : "", hasDesktopBridge());
   const toggle = (c: ColumnState): ColumnState => (c === "expanded" ? "collapsed" : "expanded");
 
   return (
@@ -388,6 +392,11 @@ export function App({ platform, kind, initialSettings = null, initialLibraries =
               <DistillMark />
               <span>Distill</span>
             </span>
+            {demoBadge && (
+              <span className="demo-badge" data-testid="demo-badge" title="This is the demo build with invented sample data">
+                Demo data
+              </span>
+            )}
             <span className="grow" />
             {touch && web?.navigate && (
               <button type="button" className="ctl tap" data-testid="exit-to-hoard" onClick={web.navigate}>
