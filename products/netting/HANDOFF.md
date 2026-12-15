@@ -241,3 +241,32 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 ## Run 2 (Netting core Run 2, `RUN2.md`)
 
 - **Started 2026-12-15 12:41Z (Tuesday 6:41 AM Central)** by Irileth (Planner), resumed from the nightly queue. Merged `origin/development` and `origin/claude/irileth-netting-host-install` into `netting/run` (HANDOFF.md conflict: both sides kept). Window: no new task after 8:30 AM Central, close-out by 9:00 AM. Board order NR1, NR2, NR3, NR4, NT17, NR5, NR6, NR7.
+
+## Run 2 result (2026-12-15, NR7)
+
+- **Board:** NR1, NR2, NR3, NR4 (+ NR4b guide aligned with NR2), NR5, NR6 Done; NR7 this handoff. **NT17 parked**: its ticket changes `packages/netting-api` at the repo root, and this run may edit only `products/netting/` (RUN2 run rules); waits for Grant. Every task: Lydia's tests first → Hrongar builds → Farengar reviews (two rounds at most) → Lydia retests; squash-merged into `netting/run`. Details in `PROGRESS.md`, `reports/NR*-build.md`, `reviews/NR*-review-*.md`.
+- **What exists now:** one host `.deb` that ships the bundled core (Node 22.13+) and the speech service (venv built by postinst at `/opt/netting/speech`), units in order headscale → key → core → speech → radicale, `core.env` written only for a tailnet IP, nothing on a wildcard address; the speech service's `ai` token issued at first-run (`POST /setup/complete`, loopback only) into `/var/lib/netting/speech-ai.token`, speech starts once it exists (`netting-speech.path`); model downloads refuse a placeholder hash before any request; systemd hardening (exposure core 6.0 → 1.6, speech 8.3 → 1.6, Radicale 8.3 → 1.4); Headscale ACL owner from the guide's admin user; fail2ban on the journal with your LAN subnet ignored; one install guide `install/GUIDE.md` (14 steps, a Check after each); the NR6 core and speech follow-ups.
+- **Tests:** 2063 Vitest + 16 todo, 359 pytest, build green.
+- **Planner actions to note (all in `ISSUES.md`):** test changes approved and logged (56–59, 63–66); the Planner set the silero hash back to `[placeholder]` (NR3 r2), fixed the setup `curl` port (NR4 r2) and ported NR5's guide steps into the NR4 guide (NR5 squash, reviewed).
+- **Not verified anywhere yet:** a real install. Everything ran against fakes in the cloud; the host checks are in `TESTER-NOTES.md` "Run 2 NR1–NR5 host check".
+
+## For Grant: install day
+
+**Blockers before NA1 can pass (decide first):**
+1. **No first admin user.** Nothing in production creates it, so `POST /setup/complete` answers 409, no speech token is written and the speech service never starts. The guide (Step 12) says to stop there. Proposed next task (A): a first-run-only, loopback-only "create admin" step on `/setup`.
+2. **Core has no TLS** (ISSUES 61): it serves plain HTTP on 443, also on the tailnet address. First-run works over the SSH tunnel; the hub over the tailnet is unencrypted HTTP until TLS from the Netting CA is wired.
+3. **Model hashes:** five are `[placeholder]` (Silero VAD, Parakeet TDT 0.6B v3, Kokoro-82M model/config/voices; ISSUES 43), so the speech model install stops before downloading until they are pinned. Pin them on the Boxx (`sha256sum`, `TESTER-NOTES.md`) or send them.
+
+**Have ready:**
+- A USB stick (8 GB or more, A) with Ubuntu Server 24.04 LTS; a monitor, keyboard and Ethernet cable for the host; paper for the two LUKS recovery passphrases (system disk and data mirror), kept offline.
+- Router admin access (Google Home app for the Nest Wifi Pro): DHCP reservation for `[lan-ip]`, forward 443/TCP and 3478/UDP, UPnP off; your public WAN IP to compare for CGNAT.
+- Cloudflare: an API token limited to your one zone with DNS Edit **and** Zone Read (stored only on the host for `ddclient`); the A record for `[headscale-url]` grey-cloud (DNS only), no AAAA, CAA allowing letsencrypt.org.
+- A dev PC (Linux, macOS or WSL) with Node 22.13+ and pnpm 10 to build the `.deb` (Step 8.2), and `scp`/`ssh` to the host.
+- Headscale 0.23+ release `.deb`; a name for `[tailnet-domain]` (`<name>.internal`); a Headscale admin user name.
+- Your LAN subnet (`[lan-subnet]`) for fail2ban.
+
+**Watch on the day (host checks):** Headscale's first start with the placeholder ACL owner (Step 8.7); `/dev/nvidia-uvm` present after reboot and a CUDA call in `netting-speech`; `headscale policy check` accepts the `name@` owner; fail2ban matches journal lines; `systemd-analyze security` scores match.
+
+**Decisions waiting (defaults used, A):** TLS now or later; first-admin task; nodejs (>= 22.13) from NodeSource; build the `.deb` on a dev PC vs a prebuilt download; Nest Wifi Pro first vs OPNsense (your 2026-12-14 answer named OPNsense; the guide follows RUN2 and leads with the Nest); NT17 scope (`packages/netting-api`); speech `Wants=` core retries when tailscale is down; NR5's extra Draft hardening keys; per-run (A) values (4 GiB model cap, token path, port 3800, `/setup/complete`, admin-user and LAN-subnet files, `name@`, NR6 timeouts and caps).
+
+- **Ended 2026-12-15 ~8:20 AM Central** (Irileth); NR7 review r1 text fixes applied. Next nightly wake (9:02 PM Central) resumes here: if Grant has answered, the first-admin task and TLS; otherwise Shatter Run 2 is next in the queue (`docs/run-queue.md`).
