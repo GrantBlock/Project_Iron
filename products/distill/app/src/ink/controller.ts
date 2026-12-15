@@ -7,7 +7,7 @@ import { assetsFolderOf } from "../editor/assets";
 import { inkEmbed, newInkName, parseInk, serializeInk, type InkElement, type InkScene } from "./format";
 
 export type InkTool = "select" | "type" | "pen" | "highlighter" | "eraser" | "lasso" | "shape";
-export interface InkState { open: boolean; tool: InkTool; color: string; elements: number; selected: number; saved: boolean; path: string | null }
+export interface InkState { open: boolean; tool: InkTool; color: string; elements: number; selected: number; saved: boolean; path: string | null; parses: number }
 export type InkStatus = "Saving..." | "Saved" | "Unsaved ink";
 
 /** The design's four inks (Canvas.dc.html, Draw ribbon). */
@@ -40,6 +40,8 @@ export interface OpenDrawing {
   /** The scene as read (Excalidraw's initial data). */
   scene: InkScene;
   compressed: boolean;
+  /** Review r1 must-fix 2: the file's text as last read or written; a save keeps everything but the two parts Distill manages. */
+  base: string;
 }
 
 export type InkPreview = { kind: "ok"; url: string; path: string } | { kind: "error"; reason: string } | { kind: "missing" };
@@ -68,7 +70,12 @@ export class InkController {
   private live: { elements: number; selected: number } = { elements: 0, selected: 0 };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private saving: Promise<void> | null = null;
+  /** Preview blob URLs per tab (`<tab>\n<library>\n<svg path>`), revoked when the tab closes (review r1 should-fix 3). */
   private svgUrls = new Map<string, string>();
+  /** Review r1 should-fix 2: parses by revision, so a redraw of an unchanged drawing parses nothing. */
+  private parsed = new Map<string, { rev: string; result: ReturnType<typeof parseInk> }>();
+  parses = 0;
+  private offWs: (() => void) | null = null;
 
   constructor(
     private platform: Platform,
@@ -85,7 +92,29 @@ export class InkController {
     for (const fn of this.listeners) fn();
   }
 
+  private parseAt(library: string, path: string, rev: string, text: string): ReturnType<typeof parseInk> {
+    const key = `${library}\n${path}`;
+    const hit = this.parsed.get(key);
+    if (hit && hit.rev === rev) return hit.result;
+    this.parses++;
+    const result = parseInk(text);
+    this.parsed.set(key, { rev, result });
+    return result;
+  }
+  /** Revokes the preview URLs of tabs that are no longer open. */
+  private dropClosedTabs() {
+    const open = new Set(this.ws.tabs.map((t) => t.id));
+    for (const [k, url] of [...this.svgUrls]) {
+      if (!open.has(k.slice(0, k.indexOf("\n")))) {
+        URL.revokeObjectURL(url);
+        this.svgUrls.delete(k);
+      }
+    }
+  }
+
   async start(): Promise<void> {
+    this.offWs?.();
+    this.offWs = this.ws.subscribe(() => this.dropClosedTabs());
     try {
       this.available = (await this.platform.ink.status()).available;
     } catch {
@@ -100,7 +129,7 @@ export class InkController {
   }
 
   state(): InkState {
-    return { open: !!this.drawing, tool: this.tool, color: this.color, elements: this.live.elements, selected: this.live.selected, saved: this.status === "Saved", path: this.drawing?.path ?? null };
+    return { open: !!this.drawing, tool: this.tool, color: this.color, elements: this.live.elements, selected: this.live.selected, saved: this.status === "Saved", path: this.drawing?.path ?? null, parses: this.parses };
   }
 
   /** Why the pen is disabled for this tab, or null when it is enabled. */
@@ -116,13 +145,14 @@ export class InkController {
     const library = tab.library!;
     const notePath = tab.path!;
     let file: string | null = null;
+    let base = "";
     const ok = await this.ws.insertLater(tab.id, async () => {
       const folder = assetsFolderOf(notePath);
       const listed = await this.platform.store.list(library, folder).then((l) => l.map((x) => x.name), () => [] as string[]);
       const name = newInkName(listed);
       const path = `${folder}/${name}`;
-      const scene = emptyScene();
-      const { rev } = await this.platform.store.create(library, path, enc.encode(serializeInk(scene)));
+      base = serializeInk(emptyScene());
+      const { rev } = await this.platform.store.create(library, path, enc.encode(base));
       file = path;
       this.rev = rev;
       return inkEmbed(name);
@@ -131,8 +161,13 @@ export class InkController {
       this.emit();
       return false;
     });
+    if (file && (!ok || !this.ws.tabs.includes(tab))) {
+      // Review r1 should-fix 4: the embed could not go in (the tab closed meanwhile): no drawing is left without its embed.
+      await this.platform.store.delete(library, file).catch(() => undefined);
+      return;
+    }
     if (!ok || !file) return;
-    this.openScene(library, file, emptyScene(), false, this.rev!);
+    this.openScene(library, file, emptyScene(), false, this.rev!, base);
   }
 
   // ---- embeds ------------------------------------------------------------------------------------------------------------------------
@@ -158,10 +193,10 @@ export class InkController {
   async preview(tab: Tab, target: string): Promise<InkPreview> {
     const hit = await this.find(tab, target);
     if (!hit || !tab.library) return { kind: "missing" };
-    const r = parseInk(hit.text);
+    const r = this.parseAt(tab.library, hit.path, hit.rev, hit.text);
     if (!r.ok) return { kind: "error", reason: r.reason };
     const svgPath = hit.path.replace(/\.md$/i, "") + ".svg";
-    const key = `${tab.library}\n${svgPath}`;
+    const key = `${tab.id}\n${tab.library}\n${svgPath}`;
     const cached = this.svgUrls.get(key);
     if (cached) return { kind: "ok", url: cached, path: hit.path };
     let svg: string | null = null;
@@ -175,7 +210,14 @@ export class InkController {
         if (svg === null) svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40"></svg>';
       }
     }
+    // Two draws of the same embed may race here: one URL per tab and drawing, the other is revoked at once.
+    const raced = this.svgUrls.get(key);
+    if (raced) return { kind: "ok", url: raced, path: hit.path };
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    if (!this.ws.tabs.includes(tab)) {
+      URL.revokeObjectURL(url);
+      return { kind: "missing" };
+    }
     this.svgUrls.set(key, url);
     return { kind: "ok", url, path: hit.path };
   }
@@ -184,13 +226,13 @@ export class InkController {
     if (this.drawing || !tab.library) return;
     const hit = await this.find(tab, target);
     if (!hit) return;
-    const r = parseInk(hit.text);
+    const r = this.parseAt(tab.library, hit.path, hit.rev, hit.text);
     if (!r.ok) return;
-    this.openScene(tab.library, hit.path, r.scene, r.compressed, hit.rev);
+    this.openScene(tab.library, hit.path, r.scene, r.compressed, hit.rev, hit.text);
   }
 
   // ---- the open canvas ----------------------------------------------------------------------------------------------------------------
-  private openScene(library: string, path: string, scene: InkScene, compressed: boolean, rev: string) {
+  private openScene(library: string, path: string, scene: InkScene, compressed: boolean, rev: string, base: string) {
     this.rev = rev;
     this.original = new Map(scene.elements.map((e) => [e.id, e]));
     this.loadedVersion = new Map();
@@ -202,7 +244,7 @@ export class InkController {
     this.live = { elements: scene.elements.filter((e) => !e.isDeleted).length, selected: 0 };
     this.savedSig = sigOf(scene.elements.filter((e) => !e.isDeleted));
     this.ready = false;
-    this.drawing = { seq: ++this.seq, library, path, scene, compressed };
+    this.drawing = { seq: ++this.seq, library, path, scene, compressed, base };
     this.emit();
   }
   /** True once the canvas is up and has the chosen tool (the tool bar shows the pressed tool from then on). */
@@ -280,10 +322,11 @@ export class InkController {
       this.status = "Saving...";
       this.emit();
       try {
-        const bytes = enc.encode(serializeInk(next.scene, { compress: d.compressed }));
-        const r = await this.platform.store.write(d.library, d.path, bytes, { baseRev: this.rev ?? "" });
+        const text = serializeInk(next.scene, { compress: d.compressed, base: d.base });
+        const r = await this.platform.store.write(d.library, d.path, enc.encode(text), { baseRev: this.rev ?? "" });
         if (!r.ok) throw new Error("the drawing changed on disk");
         this.rev = r.rev;
+        d.base = text;
         this.savedSig = next.sig;
         const svgFile = d.path.replace(/\.md$/i, "") + ".svg";
         try {
@@ -292,6 +335,7 @@ export class InkController {
           /* the preview is a cache: the next view renders it again */
         }
         this.dropSvg(d.library, svgFile);
+        this.parsed.delete(`${d.library}\n${d.path}`);
         this.ws.inkChanged(false);
         this.status = this.sceneToWrite()?.sig === this.savedSig ? "Saved" : "Unsaved ink";
       } catch (e) {
@@ -315,10 +359,12 @@ export class InkController {
     else await this.platform.store.write(library, path, bytes, { baseRev: rev });
   }
   private dropSvg(library: string, path: string) {
-    const key = `${library}\n${path}`;
-    const url = this.svgUrls.get(key);
-    if (url) URL.revokeObjectURL(url);
-    this.svgUrls.delete(key);
+    for (const [k, url] of [...this.svgUrls]) {
+      if (k.endsWith(`\n${library}\n${path}`)) {
+        URL.revokeObjectURL(url);
+        this.svgUrls.delete(k);
+      }
+    }
   }
 
   /** Done and Escape: save, close, focus back in the editor. */
