@@ -36,10 +36,10 @@ class DownloadError(OSError):
 
 
 # (A) Pinned models. Real sha256 where confirmed from the publisher (NR3, ISSUES.md 43); [placeholder] otherwise.
-# silero: computed from snakers4/silero-vad @ 446da2ad (2026-11-26); the url is pinned to that commit (NR3 r2) so the
-# file cannot drift under the hash. g2p wheel: computed from the GitHub release asset.
+# silero: url pinned to snakers4/silero-vad @ 446da2ad (NR3 r2). Hash not verifiable from the pinned file in the cloud
+# (NR3 review r2), so it stays [placeholder] until the host check (ISSUES 43, Planner 2026-12-15). g2p wheel: computed from the GitHub release asset.
 SILERO_COMMIT = "446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4"
-SILERO_SHA256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+SILERO_SHA256 = PLACEHOLDER_SHA256
 SPACY_EN_SM_380_SHA256 = "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"
 MODELS = (
     ModelSpec("parakeet-tdt-0.6b-v3", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/resolve/main/parakeet-tdt-0.6b-v3.nemo",
