@@ -17,7 +17,7 @@ Every row is **Draft (not yet approved by Grant)** unless marked *(Grant)*. Each
 - **C5. Users:** every record carries `userId`. The apps stay single-user until their change run (SPEC §2.1).
 - **C6. Files are links, not copies** *(Grant 2026-12-12)*. Multi-part work is saved as `.jolt` (`@netting/jolt-format`).
 
-## Shatter (proprietary) · Shatter Run 2 (`products/shatter/RUN2.md`)
+## Shatter (proprietary) · Shatter Run 3 (Grant 2026-12-14: after Netting core is on the Boxx; Run 2 keeps the host and does the demo goal, `products/shatter/RUN2.md`)
 
 | # | Change | Replaces | Contract |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ Every row is **Draft (not yet approved by Grant)** unless marked *(Grant)*. Each
 | SH7 | **Mesh:** the Headscale address comes from the Netting hub's pairing; drop Shatter's own Tailscale control if the Agent owns it (A) | T3, RUN2 S1 | Agent `/agent/status` |
 | SH8 | **Frag in Shatter:** the Frag panel uses core sessions and the Scramble-assigned agent, the same as Frag (FR1–FR3 below); a pinned answer goes to `/pins` instead of `runtime.clips.add` | Frag T8b adapter | — |
 
-RUN2 rows already planned: S1 Headscale field (may fold into SH7), S2 Collide tab, S3 Live/Mark, S4 → SH5, S5 → SH3, S6 → C4. RUN2.md needs SH1, SH2, SH4, SH6 and SH8 added, together with Grant's S9 feedback.
+Run 2 keeps S1 (Headscale field; SH7 may replace it), S2, S3 and S6 (→ C4). S4 → SH5 moves to Run 3. S5 → SH3 moves to Run 3 too, and S3 becomes the Collide sidebar in Shatter in Run 3 (Grant 2026-12-14).
 
 ## Collide (AGPL) · Collide's next run (Grant is working on it himself)
 

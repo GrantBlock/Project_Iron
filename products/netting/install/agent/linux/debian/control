@@ -1,0 +1,13 @@
+Package: netting-agent
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Block Concepts LLC <maintainer@example.com>
+Section: net
+Priority: optional
+Depends: libsecret-1-0, nodejs (>= 22)
+Recommends: tailscale, wl-clipboard, x11vnc
+Homepage: https://example.com/netting
+Description: Netting Agent for Linux PCs
+ The per-user Netting Agent: links this PC to the Netting host over the
+ tailnet, keeps its device token in libsecret, and asks before it trusts
+ the Netting CA.

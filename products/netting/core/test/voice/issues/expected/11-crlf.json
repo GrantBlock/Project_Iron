@@ -1,0 +1,21 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "Issue 1",
+      "question": "Is the tap brass?",
+      "options": [],
+      "line": 3
+    },
+    {
+      "n": 2,
+      "label": "Issue 2",
+      "question": "Does the hose reach?",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "line": 4
+    }
+  ]
+}

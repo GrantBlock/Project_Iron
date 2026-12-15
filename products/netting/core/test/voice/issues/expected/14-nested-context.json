@@ -1,0 +1,30 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "Issue 1",
+      "question": "Do we hire a second gardener?",
+      "options": [
+        "Yes",
+        "No",
+        "Seasonal only"
+      ],
+      "line": 1,
+      "endLineAtLeast": 3,
+      "excerptIncludes": [
+        "The budget note says one more person fits."
+      ]
+    },
+    {
+      "n": 2,
+      "label": "Issue 2",
+      "question": "Rename the shed project?",
+      "options": [],
+      "line": 5,
+      "endLineAtLeast": 6,
+      "excerptIncludes": [
+        "Current name is confusing."
+      ]
+    }
+  ]
+}

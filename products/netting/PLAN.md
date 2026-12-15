@@ -23,3 +23,9 @@ Lydia (Tester, Sonnet) writes the tests → Hrongar (Coder, Opus 5.5) builds →
 - **Test hook (A):** core and the Agent expose `/__netting/*` only when `NETTING_TEST_HOOK=1` and bound to loopback; the app exposes `window.__netting` in dev and test builds only.
 - **Fakes (A):** `core/src/adapters/` holds interfaces and fakes for Headscale, OS metrics (CPU/GPU/RAM/disks), VNC server, websockify, AI service, credential store, clipboard; no real network, GPU, Windows or Boxx in the cloud.
 - **Licences:** SPDX headers `AGPL-3.0-only` (core, app), `Apache-2.0` (agent, packages) (C17).
+
+## Run 1b planner lines (A) — started 2026-12-14 ~10:30 AM Central (daytime run, Grant 2026-12-14)
+- **Speech service (A):** Python 3 service in `products/netting/speech/` (FastAPI + uvicorn (A)), bound to loopback only; core is its only client (SPEC "process boundaries"). Parakeet (STT), Silero (VAD), Kokoro (TTS) and Pipecat (pipeline, WebRTC) sit behind adapter interfaces with fakes; pytest in the cloud; real models are downloaded at install (V1) and checked on the host (`TESTER-NOTES.md`). No model weights in the repo.
+- **Core side (A):** TypeScript in `core/src/voice/`: proxies `GET /speech/status`, `POST /transcribe`, `GET /jobs/{id}`, `/voice/sessions*` to the speech service through a `speech` adapter (fake in tests); owns issue extraction and the Answers writer (V5), the talk-through agent state (V6) and saving the session as a Frag `.jolt` record (V7), using the NT06 store, NT08 sessions and NT09 router (`voice.extract-issues`, `voice.turn`).
+- **No audio leaves the host:** an egress test asserts the speech service and core voice code make no outbound calls (VOICE "Rules").
+- **Order:** V1 ∥ V5 → V2 → V3 → V4 → V8 → V6 → V7 → V9. Stop starting tasks at 8:30 PM Central; finish by 9:00 PM.

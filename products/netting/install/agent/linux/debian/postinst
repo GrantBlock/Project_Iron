@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# netting-agent postinst. Registers the per-user unit for all users. It does not trust the
+# Netting CA: the Agent asks the user on first start (SPEC 7.2 step 4).
+set -e
+
+case "$1" in
+  configure)
+    systemctl --global enable netting-agent.service || true
+    ;;
+  abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+  *)
+    echo "postinst called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

@@ -21,7 +21,9 @@ export interface FeedEvent {
   subject: { kind: string; id: string }; payload: unknown;
 }
 /** `topic` is checked against TOPICS at runtime (callers may pass a plain string). */
-export type PublishInput = Omit<FeedEvent, "id" | "at" | "topic"> & { topic: string };
+export type PublishInput = Omit<FeedEvent, "id" | "at" | "topic"> & { topic: string;
+  /** NT08 r2 (A): push to open streams only; the id is reserved but nothing stays in the backlog. */
+  live?: boolean };
 
 interface Sub {
   userId: string; deviceId: string; topics: Set<string>; lastSent: bigint;
@@ -86,6 +88,7 @@ export function createEvents(deps: EventsDeps) {
     try {
       const r = db.prepare("INSERT INTO events (topic, user_id, body) VALUES (?, ?, ?)").run(body.topic, body.userId, JSON.stringify(body));
       id = String(r.lastInsertRowid);
+      if (input.live === true) db.prepare("DELETE FROM events WHERE id = ?").run(r.lastInsertRowid);
       db.prepare("DELETE FROM events WHERE id <= ?").run(BigInt(id) - BigInt(maxEvents));
       db.exec("COMMIT");
     } catch (err) {

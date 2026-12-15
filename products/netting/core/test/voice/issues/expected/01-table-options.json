@@ -1,0 +1,35 @@
+{
+  "issues": [
+    {
+      "n": 1,
+      "label": "#1",
+      "question": "Should seedlings share one tray?",
+      "options": [
+        "Yes",
+        "No",
+        "Per bed"
+      ],
+      "line": 5
+    },
+    {
+      "n": 2,
+      "label": "#2",
+      "question": "Which watering schedule?",
+      "options": [
+        "Daily",
+        "Every other day"
+      ],
+      "line": 6
+    },
+    {
+      "n": 3,
+      "label": "#3",
+      "question": "Label the pots?",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "line": 7
+    }
+  ]
+}
