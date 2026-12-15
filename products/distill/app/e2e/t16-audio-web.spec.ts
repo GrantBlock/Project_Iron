@@ -8,6 +8,7 @@ import { startFakeNetting, type FakeNetting } from "../test/fake-netting";
 import { startHoardStub, type HoardStub } from "../test/hoard-stub/server";
 import { SHARED_ROOT, sharedFiles, shopFiles } from "../test/t4-fixtures";
 import { AUDIO_NAME, TRANSCRIPT_MARK } from "../test/t16-fixtures";
+import { installR1, r1 } from "../test/t16-r1-hooks";
 
 // T16 acceptance (Lydia, before the code): the audio recorder in the T13 web build on a phone-sized touch browser (`pnpm e2e`): the BUILT web build served by the Hoard stub under
 // `/hoard/distill/`, against the fake Netting host (whose fake transcription runs: queued, running, done, the transcript file and `transcript.done` on the change feed), with
@@ -166,5 +167,79 @@ test.describe("the web build on a phone (T16, T13)", () => {
     expect(hostText(host, `${SHARED_ROOT}/${NOTE}`)).toBe(before);
     expect(host.writes().filter((w) => w.method === "PUT" && w.path.includes("Handbook"))).toEqual([]);
     expect((await state(ui)).audio.recording).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r1 (Lydia, before the fixes): the web build. Contract: test/T16-CONTRACT.md "Review r1".
+test.describe("review r1 on the web build", () => {
+  test("[1d] unmount while recording finishes the file instead of dropping it: the tracks end and the recording reaches the host", async ({ page, stub, host }) => {
+    await page.addInitScript(installR1);
+    const ui = await openDistill(page, stub, "mount");
+    await openNote(ui);
+    await byId(ui, "editor").tap();
+    await page.keyboard.press("Control+End");
+    await mic(ui).scrollIntoViewIfNeeded();
+    await mic(ui).tap();
+    await expect(byId(ui, "rec-bar")).toBeVisible();
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => (window as unknown as { __api: { unmount(): void } }).__api.unmount());
+    await expect.poll(async () => (await r1(page).states()).length > 0 && (await r1(page).states()).every((x) => x === "ended"), { timeout: 5000, message: "every track is ended" }).toBe(true);
+    await expect.poll(() => hostAudio(host).length, { timeout: 15_000, message: "the recording was saved to the host" }).toBe(1);
+    expect(host.read(hostAudio(host)[0]!)!.length).toBeGreaterThan(1000);
+  });
+
+  test("[2a] the host is down when Stop is pressed: the recording is kept with a Retry; the host back, Retry saves and embeds it", async ({ page, stub, host }) => {
+    const ui = await openDistill(page, stub, "mount");
+    await openNote(ui);
+    await byId(ui, "editor").tap();
+    await page.keyboard.press("Control+End");
+    await mic(ui).scrollIntoViewIfNeeded();
+    await mic(ui).tap();
+    await expect(byId(ui, "rec-bar")).toBeVisible();
+    await page.waitForTimeout(1200);
+    host.setOffline(true);
+    await byId(ui, "rec-stop").tap();
+    await expect(byId(ui, "rec-bar")).toHaveCount(0);
+    await expect(byId(ui, "rec-error")).toBeVisible({ timeout: 20_000 });
+    await expect(byId(ui, "rec-retry")).toBeVisible();
+    expect(hostAudio(host)).toEqual([]);
+    host.setOffline(false);
+    await byId(ui, "rec-retry").tap();
+    await expect.poll(() => hostAudio(host).length, { timeout: 20_000 }).toBe(1);
+    const name = hostAudio(host)[0]!.split("/").pop()!;
+    await expect.poll(() => hostText(host, `${SHARED_ROOT}/${NOTE}`), { timeout: 15_000 }).toContain(`![[${name}]]`);
+    await expect(byId(ui, "rec-retry")).toHaveCount(0);
+  });
+
+  test("[S1] the real host is asked about a 10 s job fewer than 30 times", async ({ page, stub, host }) => {
+    host.setJobStepMs(5000);
+    const ui = await openDistill(page, stub, "mount");
+    await openNote(ui);
+    await byId(ui, "editor").tap();
+    await page.keyboard.press("Control+End");
+    host.clearTranscribeRequests();
+    await record(ui, 800);
+    await expect(byId(ui, "transcribe-chip")).toHaveAttribute("data-state", "done", { timeout: 40_000 });
+    const gets = host.transcribeRequests().filter((r) => r.method === "GET" && r.route.startsWith("/jobs/"));
+    expect(gets.length, "GET /jobs/<id> requests for one job").toBeGreaterThan(2);
+    expect(gets.length, "GET /jobs/<id> requests for one job").toBeLessThan(30);
+  });
+
+  test("[S4] a frame that says allow=\"microphone 'none'\" counts as refused: a clear message, getUserMedia is never called, nothing is written", async ({ page, stub, host }) => {
+    await page.addInitScript(installR1);
+    const ui = (await openDistill(page, stub, "frame", `?allow=${encodeURIComponent("microphone 'none'")}`)) as Frame;
+    await openNote(ui);
+    const before = hostText(host, `${SHARED_ROOT}/${NOTE}`);
+    host.clearWrites();
+    await mic(ui).scrollIntoViewIfNeeded();
+    await mic(ui).tap();
+    await expect(byId(ui, "rec-error")).toBeVisible();
+    await expect(byId(ui, "rec-error")).toContainText(/microphone/i);
+    await page.waitForTimeout(800);
+    expect(await r1(ui).gum(), "the page never asked the browser for the microphone").toBe(0);
+    expect(hostAudio(host)).toEqual([]);
+    expect(hostText(host, `${SHARED_ROOT}/${NOTE}`)).toBe(before);
+    expect(host.writes().filter((w) => w.method === "PUT")).toEqual([]);
   });
 });
