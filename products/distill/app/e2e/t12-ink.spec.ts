@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
+import LZ from "lz-string";
 import { fake4, installFakeBridge4 } from "../test/t4-fake-bridge";
 import { bodyOf } from "../test/t5-fixtures";
-import { installT12 } from "../test/t12-fake-bridge";
-import { BROKEN_FILE, BROKEN_NOTE, COMPRESSED_FILE, COMPRESSED_NAME, COMPRESSED_NOTE, DRAW_NOTE, FIXTURE_IDS, LOCAL, MISSING_NOTE, PLAIN_FILE, SKETCH_NAME, SKETCH_NOTE, assetsOf, sceneOf, t12Seed } from "../test/t12-fixtures";
+import { installT12, t12 } from "../test/t12-fake-bridge";
+import { BOMB_NAME, BOMB_NOTE, CACHED_NAME, CACHED_NOTE, HOSTILE_NOTE_TEXT, inkCaps, MANY_NAME, MANY_NOTE, OBSIDIAN_FILE, OBSIDIAN_NAME, OBSIDIAN_NOTE, bigScene, drawingFile, BROKEN_FILE, BROKEN_NOTE, COMPRESSED_FILE, COMPRESSED_NAME, COMPRESSED_NOTE, DRAW_NOTE, FIXTURE_IDS, LOCAL, MISSING_NOTE, PLAIN_FILE, SKETCH_NAME, SKETCH_NOTE, assetsOf, sceneOf, t12Seed } from "../test/t12-fixtures";
 import { editor, noteRow, openNote, state as baseState } from "../test/t6-ui";
 
 // T12 acceptance (Lydia, before the code): handwriting in the browser build (`pnpm e2e`), on the T4 fake bridge plus `window.distill.ink`. The pen inserts
@@ -11,7 +12,7 @@ import { editor, noteRow, openNote, state as baseState } from "../test/t6-ui";
 // `<note>.assets/` and shows an SVG preview inline. Contract: test/T12-CONTRACT.md. Strokes are drawn with the mouse on the canvas; the saved files are the judges.
 test.describe.configure({ timeout: 90_000 });
 
-interface InkState { open: boolean; tool: string; color: string; elements: number; selected: number; saved: boolean; path: string | null }
+interface InkState { open: boolean; tool: string; color: string; elements: number; selected: number; saved: boolean; path: string | null; parses: number }
 type S = Awaited<ReturnType<typeof baseState>> & { ink: InkState };
 const state = (page: Page) => baseState(page) as Promise<S>;
 const bar = (page: Page) => page.getByTestId("editor-toolbar");
@@ -21,8 +22,8 @@ const canvas = (page: Page) => page.getByTestId("ink-canvas");
 const preview = (page: Page) => editor(page).getByTestId("ink-preview");
 const text = async (f: ReturnType<typeof fake4>, p: string) => (await f.text(LOCAL.id, p)) ?? "";
 
-async function boot(page: Page, o: { ink?: boolean } = {}) {
-  await page.addInitScript(installFakeBridge4, t12Seed());
+async function boot(page: Page, o: { ink?: boolean; seed?: ReturnType<typeof t12Seed> } = {}) {
+  await page.addInitScript(installFakeBridge4, o.seed ?? t12Seed());
   if (o.ink !== false) await page.addInitScript(installT12);
   await page.goto("/");
   await page.waitForFunction(() => typeof (window as unknown as { __distill?: { state?: unknown } }).__distill?.state === "function");
@@ -431,4 +432,140 @@ test("[T12] no request leaves the app for Excalidraw: no fonts, scripts or libra
   await done(page);
   await page.waitForTimeout(500);
   expect(outside).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r1 (47d57438)
+// ---------------------------------------------------------------------------------------------------------------------
+test.describe("hostile drawings (review r1 must-fix 1)", () => {
+  test("a compressed bomb and a drawing with too many elements are shown as ink-error with a reason, nothing opens, the file is untouched, and the page stays responsive", async ({ page }) => {
+    const { INK_MAX_ELEMENTS, INK_MAX_JSON_CHARS } = inkCaps(); // the caps of src/ink/format.ts (review r1 must-fix 1)
+    const seed = t12Seed();
+    const files = seed.libraries.find((l) => l.id === LOCAL.id)!.files;
+    const bombFile = PLAIN_WITH(LZ.compressToBase64("a".repeat(INK_MAX_JSON_CHARS + 1)));
+    const manyFile = drawingFile(bigScene(INK_MAX_ELEMENTS + 1));
+    files[BOMB_NOTE] = HOSTILE_NOTE_TEXT(BOMB_NAME);
+    files[`${assetsOf(BOMB_NOTE)}/${BOMB_NAME}`] = bombFile;
+    files[MANY_NOTE] = HOSTILE_NOTE_TEXT(MANY_NAME);
+    files[`${assetsOf(MANY_NOTE)}/${MANY_NAME}`] = manyFile;
+    const { f } = await boot(page, { seed });
+    const h = t12(page);
+    for (const [note, name, file, why] of [
+      [BOMB_NOTE, BOMB_NAME, bombFile, /too large|size|limit/i],
+      [MANY_NOTE, MANY_NAME, manyFile, /too many|elements/i],
+    ] as const) {
+      await h.clearLongTasks();
+      await openNote(page, LOCAL.id, note);
+      await expect(editor(page).getByTestId("ink-error")).toBeVisible({ timeout: 10_000 });
+      await expect(editor(page).getByTestId("ink-error")).toContainText(why);
+      await expect(preview(page)).toHaveCount(0);
+      await editor(page).getByTestId("ink-error").click();
+      await page.waitForTimeout(400);
+      await expect(dialog(page)).toHaveCount(0);
+      expect(await text(f, `${assetsOf(note)}/${name}`)).toBe(file);
+      expect(Math.max(0, ...(await h.longTasks())), "the longest task while the note opened (ms)").toBeLessThan(1000);
+      // The page still takes typing at once.
+      await editor(page).click();
+      await page.keyboard.type("ok");
+      await expect.poll(async () => (await text(f, note)).includes("ok"), { timeout: 5000 }).toBe(true);
+    }
+  });
+});
+const PLAIN_WITH = (compressedBase64: string) => COMPRESSED_FILE.replace(/```compressed-json\n[^\n]+\n```/, `\`\`\`compressed-json\n${compressedBase64}\n\`\`\``);
+
+test.describe("the Obsidian file around the drawing (review r1 must-fix 2)", () => {
+  test("a drawing made by the plugin keeps its open-md key, tag, link prefix, paragraph, Element Links, Embedded Files and closing note when Distill saves a new stroke", async ({ page }) => {
+    const { f } = await boot(page);
+    await openNote(page, LOCAL.id, OBSIDIAN_NOTE);
+    const path = `${assetsOf(OBSIDIAN_NOTE)}/${OBSIDIAN_NAME}`;
+    await preview(page).click();
+    await expect.poll(async () => (await state(page)).ink).toMatchObject({ open: true, elements: 3 });
+    await tool(page, "pen");
+    await stroke(page, line(0.8));
+    await done(page);
+    await expect.poll(async () => (await text(f, path)) !== OBSIDIAN_FILE, { timeout: 5000 }).toBe(true);
+    const t = await text(f, path);
+    expect(sceneOf(t).elements).toHaveLength(4);
+    for (const piece of [
+      "excalidraw-open-md: true\n",
+      'excalidraw-link-prefix: "link: "\n',
+      "tags: [excalidraw, mine]\n",
+      "My own paragraph before the data, with **bold** and a [[link]].\n",
+      "## Element Links\nfixtureRect01: [[Site visit]]\n",
+      "## Embedded Files\nabc123def456: [[pic.png]]\n",
+      "\nA closing note that Obsidian keeps below the drawing.\n",
+    ]) expect(t, piece).toContain(piece);
+    // Everything before the Drawing block is the original's bytes (the text list is the same: the text element was not touched).
+    expect(t.slice(0, t.indexOf("%%\n## Drawing"))).toBe(OBSIDIAN_FILE.slice(0, OBSIDIAN_FILE.indexOf("%%\n## Drawing")));
+  });
+});
+
+test.describe("a view is cheap (review r1 should-fix 2)", () => {
+  test("a note with an unchanged drawing and a cached SVG: opening and redrawing it parse the drawing once and write nothing", async ({ page }) => {
+    const { f } = await boot(page);
+    await openNote(page, LOCAL.id, CACHED_NOTE);
+    await expect(preview(page)).toBeVisible();
+    await f.clearOps();
+    // The note is drawn again and again: typing elsewhere in it, switching to another note and back.
+    await editor(page).click({ position: { x: 30, y: 12 } }); // the title line, clear of the preview
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type(`x${i}`);
+      await page.waitForTimeout(150);
+    }
+    await openNote(page, LOCAL.id, DRAW_NOTE);
+    await openNote(page, LOCAL.id, CACHED_NOTE);
+    await expect(preview(page)).toBeVisible();
+    await page.waitForTimeout(800);
+    const svg = `${assetsOf(CACHED_NOTE)}/${CACHED_NAME.replace(/\.md$/, ".svg")}`;
+    const drawing = `${assetsOf(CACHED_NOTE)}/${CACHED_NAME}`;
+    expect((await f.ops()).filter((o) => o.path === svg || o.path === drawing)).toEqual([]);
+    expect((await state(page)).ink.parses, "the drawing was parsed once, not on every draw").toBe(1);
+  });
+  test("a drawing with no cached SVG gets one SVG, written once, not again on later views", async ({ page }) => {
+    const { f } = await boot(page);
+    const svg = `${assetsOf(SKETCH_NOTE)}/${SKETCH_NAME.replace(/\.md$/, ".svg")}`;
+    await openNote(page, LOCAL.id, SKETCH_NOTE);
+    await expect(preview(page)).toBeVisible();
+    await expect.poll(() => f.has(LOCAL.id, svg), { timeout: 5000 }).toBe(true);
+    await f.clearOps();
+    await editor(page).click({ position: { x: 30, y: 12 } }); // the title line, clear of the preview
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("more");
+    await openNote(page, LOCAL.id, DRAW_NOTE);
+    await openNote(page, LOCAL.id, SKETCH_NOTE);
+    await page.waitForTimeout(800);
+    expect((await f.ops()).filter((o) => o.path === svg || o.path === `${assetsOf(SKETCH_NOTE)}/${SKETCH_NAME}`)).toEqual([]);
+    expect((await state(page)).ink.parses).toBe(1);
+    expect(await text(f, `${assetsOf(SKETCH_NOTE)}/${SKETCH_NAME}`)).toBe(PLAIN_FILE);
+  });
+});
+
+test("[review r1 should-fix 3] the blob URLs of a note's previews are revoked when the note's tab closes", async ({ page }) => {
+  await boot(page);
+  const h = t12(page);
+  await openNote(page, LOCAL.id, SKETCH_NOTE);
+  await expect(preview(page)).toBeVisible();
+  const { created } = await h.blobs();
+  expect(created.length).toBeGreaterThanOrEqual(1);
+  expect((await h.blobs()).revoked.filter((u) => created.includes(u))).toEqual([]); // still in use while the note is open
+  await page.getByTestId("tab-close").first().click();
+  await expect.poll(async () => (await h.blobs()).revoked.filter((u) => created.includes(u)).length, { timeout: 5000 }).toBe(created.length);
+});
+
+test("[review r1 should-fix 4] when the embed cannot be inserted because the tab closed, no empty drawing file is left behind and no canvas opens", async ({ page }) => {
+  const { f } = await boot(page);
+  const h = t12(page);
+  await drawNote(page);
+  await editor(page).click();
+  const before = await text(f, DRAW_NOTE);
+  await h.holdCreate();
+  await pen(page).click(); // the drawing file's create waits
+  await page.getByTestId("tab-close").first().click();
+  await expect(editor(page)).toHaveCount(0);
+  await h.releaseCreate();
+  await page.waitForTimeout(1200);
+  await expect(dialog(page)).toHaveCount(0);
+  expect((await f.paths(LOCAL.id)).filter((p) => p.startsWith(`${assetsOf(DRAW_NOTE)}/`))).toEqual([]);
+  expect(await text(f, DRAW_NOTE)).toBe(before);
 });

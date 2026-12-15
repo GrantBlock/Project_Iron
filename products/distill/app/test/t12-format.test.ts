@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @vitest-environment node
 import { readFileSync } from "node:fs";
+import LZ from "lz-string";
 import { describe, expect, it } from "vitest";
-import { INK_SUFFIX, inkAssetPath, inkEmbed, inkEmbedsIn, inkPreviewPath, isInkEmbed, isInkName, newInkName, parseInk, serializeInk, textElementsOf, type InkScene } from "../src/ink/format";
+import { INK_MAX_ELEMENTS, INK_MAX_FILES, INK_MAX_FILE_BYTES, INK_MAX_JSON_CHARS, INK_SUFFIX, inkAssetPath, inkEmbed, inkEmbedsIn, inkPreviewPath, isInkEmbed, isInkName, newInkName, parseInk, serializeInk, textElementsOf, type InkScene } from "../src/ink/format";
 
 // T12 acceptance (Lydia, before the code): the pure helpers of `src/ink/format.ts` (test/T12-CONTRACT.md "Names used by Vitest"): the Obsidian Excalidraw plugin's
 // `.excalidraw.md` layout, read (plain and compressed) and written, and the names and paths of an ink file. Red until the module exists. No Excalidraw code runs here.
 const fixture = (n: string) => readFileSync(new URL(`./fixtures/ink/${n}`, import.meta.url), "utf8");
+import { bigScene, drawingFile } from "./t12-fixtures";
 const FIXTURE_IDS = ["fixtureStroke1", "fixtureRect01", "fixtureText01"];
 
 const scene = (over: Partial<InkScene> = {}): InkScene => ({
@@ -165,3 +168,121 @@ describe("writing the file (T12-2)", () => {
     expect(r.ok && r.scene.elements).toEqual(evil.elements);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r1 must-fix 1: a hostile file is refused with a reason, before it can hang the page.
+// The caps are named constants of src/ink/format.ts, placeholders the Coder picks (A); the tests only go to "cap + 1". Constraint (A): the caps stay small enough
+// for a test to build cap + 1 (file at most 32 MiB, decompressed at most 64 MiB, at most 100,000 elements and 10,000 files, and the file cap is not under 8 MiB).
+// ---------------------------------------------------------------------------------------------------------------------
+describe("size bounds (review r1 must-fix 1)", () => {
+  const fail = (text: string, why: RegExp) => {
+    const t0 = Date.now();
+    const r = parseInk(text);
+    expect(r.ok, "refused").toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(why);
+    return Date.now() - t0;
+  };
+  it("the caps are positive whole numbers", () => {
+    for (const c of [INK_MAX_FILE_BYTES, INK_MAX_JSON_CHARS, INK_MAX_ELEMENTS, INK_MAX_FILES]) expect(Number.isInteger(c) && c > 0).toBe(true);
+    expect(INK_MAX_FILE_BYTES).toBeGreaterThanOrEqual(8 * 1024 * 1024);
+    expect(INK_MAX_FILE_BYTES).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(INK_MAX_JSON_CHARS).toBeLessThanOrEqual(64 * 1024 * 1024);
+    expect(INK_MAX_ELEMENTS).toBeLessThanOrEqual(100_000);
+    expect(INK_MAX_FILES).toBeLessThanOrEqual(10_000);
+  });
+  it("a file over the size cap is refused as too large, before any decoding (so its broken content is not what is reported)", () => {
+    fail("a".repeat(INK_MAX_FILE_BYTES + 1), /too large|size/i);
+    fail(PLAIN_FILE_PADDED(INK_MAX_FILE_BYTES + 1), /too large|size/i);
+  });
+  it("a compressed block that decompresses past the output cap is refused as too large, quickly, without producing the output (an lz-string bomb: cap + 1 characters in a few dozen KB)", () => {
+    const bomb = LZ.compressToBase64("a".repeat(INK_MAX_JSON_CHARS + 1));
+    expect(bomb.length, "the bomb itself is small").toBeLessThan(INK_MAX_FILE_BYTES / 4);
+    const head = readFileSync(new URL("./fixtures/ink/compressed.excalidraw.md", import.meta.url), "utf8").replace(/```compressed-json\n[^\n]+\n```/, `\`\`\`compressed-json\n${bomb}\n\`\`\``);
+    const ms = fail(head, /too large|size|limit/i);
+    expect(ms, "refused in under 5 s").toBeLessThan(5000);
+  });
+  it("one element over the element cap is refused, naming the elements; one under is not refused for that", () => {
+    fail(drawingFile(bigScene(INK_MAX_ELEMENTS + 1)), /too many|elements/i);
+    const ok = parseInk(drawingFile(bigScene(INK_MAX_ELEMENTS)));
+    expect(ok.ok).toBe(true);
+  }, 30_000);
+  it("one entry over the files cap is refused, naming the files", () => {
+    fail(drawingFile(bigScene(1, INK_MAX_FILES + 1)), /too many|files/i);
+    expect(parseInk(drawingFile(bigScene(1, INK_MAX_FILES))).ok).toBe(true);
+  });
+});
+const PLAIN_FILE_PADDED = (n: number) => {
+  const t = readFileSync(new URL("./fixtures/ink/plain.excalidraw.md", import.meta.url), "utf8");
+  return t + "\n" + " ".repeat(Math.max(0, n - t.length - 1));
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review r1 must-fix 2: what the plugin keeps outside the two managed parts survives an edit.
+// serializeInk(scene, { compress?, base? }): `base` is the file as it was read; the output keeps it byte for byte except the Text Elements list and the Drawing block.
+// ---------------------------------------------------------------------------------------------------------------------
+describe("the rest of the plugin's file survives a save (review r1 must-fix 2)", () => {
+  const original = readFileSync(new URL("./fixtures/ink/obsidian.excalidraw.md", import.meta.url), "utf8");
+  // before the text list | the list | what follows it up to the drawing | the drawing fence | after the closing %%
+  const split = (t: string) => {
+    const m = /^([\s\S]*?## Text Elements\n)([\s\S]*?)(\n## Element Links[\s\S]*?%%\n## Drawing\n)```(?:compressed-)?json\n[\s\S]*?\n```(\n%%[\s\S]*)$/.exec(t);
+    if (!m) return { before: "(the plugin's layout was lost)", list: "", between: "(the plugin's layout was lost)", after: "(the plugin's layout was lost)" };
+    return { before: m[1]!, list: m[2]!, between: m[3]!, after: m[4]! };
+  };
+  const edited = (): InkScene => {
+    const r = parseInk(original);
+    if (!r.ok) throw new Error(r.reason);
+    const s = r.scene;
+    return { ...s, elements: [...s.elements.map((e) => (e.type === "text" ? { ...e, text: "changed text", originalText: "changed text" } : e)), { id: "newStroke1", type: "freedraw", x: 5, y: 5, width: 9, height: 3, isDeleted: false, points: [[0, 0], [9, 3]] }] };
+  };
+
+  it("the fixture is the plugin's layout with open-md, a custom key, a tag, a paragraph, Element Links, Embedded Files and a closing note", () => {
+    expect(original).toContain("excalidraw-open-md: true");
+    expect(original).toContain("tags: [excalidraw, mine]");
+    expect(original).toContain("## Embedded Files\nabc123def456: [[pic.png]]");
+    expect(parseInk(original).ok).toBe(true);
+  });
+  it("after an edit, everything before the Text Elements list, between it and the drawing, and after the drawing is the same bytes; the list and the drawing are new", () => {
+    const out = serializeInk(edited(), { base: original });
+    const a = split(original);
+    const b = split(out);
+    expect(b.before).toBe(a.before);
+    expect(b.between).toBe(a.between);
+    expect(b.after).toBe(a.after);
+    expect(b.list).toContain("changed text ^fixtureText01");
+    expect(b.list).not.toContain("add 2 in lead-in here");
+    const r = parseInk(out);
+    expect(r.ok && r.scene.elements.map((e) => e.id)).toEqual([...FIXTURE_IDS, "newStroke1"]);
+  });
+  it("the named pieces are all still there: open-md, the custom key, the tag, the paragraph, Element Links, Embedded Files, the closing note", () => {
+    const out = serializeInk(edited(), { base: original });
+    for (const piece of [
+      "excalidraw-open-md: true\n",
+      'excalidraw-link-prefix: "link: "\n',
+      "tags: [excalidraw, mine]\n",
+      "My own paragraph before the data, with **bold** and a [[link]].\n",
+      "## Element Links\nfixtureRect01: [[Site visit]]\n",
+      "## Embedded Files\nabc123def456: [[pic.png]]\n",
+      "\nA closing note that Obsidian keeps below the drawing.\n",
+    ]) expect(out, piece).toContain(piece);
+  });
+  it("the same with a compressed drawing and with CRLF line ends", () => {
+    const comp = serializeInk(parseOk(original), { base: original, compress: true });
+    const again = serializeInk(edited(), { base: comp, compress: true });
+    expect(split(again).before).toBe(split(comp).before);
+    expect(again).toContain("tags: [excalidraw, mine]");
+    const crlf = original.replace(/\n/g, "\r\n");
+    const outCrlf = serializeInk(edited(), { base: crlf });
+    expect(outCrlf).toContain("excalidraw-open-md: true\r\n");
+    expect(outCrlf).toContain("## Embedded Files\r\nabc123def456: [[pic.png]]");
+  });
+  it("without a base the old layout is written (a new drawing)", () => {
+    const out = serializeInk(edited());
+    expect(out).not.toContain("Embedded Files");
+    expect(out).toMatch(/^---\n(?:\n)?excalidraw-plugin: parsed\n/);
+  });
+});
+function parseOk(text: string): InkScene {
+  const r = parseInk(text);
+  if (!r.ok) throw new Error(r.reason);
+  return r.scene;
+}
