@@ -17,3 +17,15 @@ Hrongar (Coder, Team A), 2026-12-15. Branch `netting/NR4-install-guide`.
 ## Results
 - `pnpm vitest run`: 105 files passed, 1 skipped; 1891 passed, 16 todo (nr4-guide 34/34, hygiene 8/8).
 - `pnpm -r run build`: green.
+
+## r2
+
+Hrongar, 2026-12-15. Fixes for `reviews/NR4-review-r1.md` (Planner decisions).
+
+- Must 1: Step 9 key carries the tag (`preauthkeys create --user <user-id> --tags tag:host --expiration 1h`, user ID vs name per Headscale version (A)); `tailscale up` has no `--advertise-tags`; Check shows `tag:host`. NR5 note on `tagOwners`; PC section notes the same workaround.
+- Must 2: ISSUES 58 (fail2ban log file). Step 8.3 creates an empty `/var/log/headscale/headscale.log` before the package so fail2ban starts; Steps 10 and 14 say the jails ban nothing until NR5.
+- Must 3: Step 8.1 NodeSource `setup_22.x` commands; Step 8.2 builds the `.deb` on a dev PC with the tests' `buildDeb` (`node --experimental-strip-types ...`, verified locally: writes `netting-host_<version>_amd64.deb`), `scp` to the host, `apt install`. Check names the file pattern. The hygiene tests allow no NodeSource or GitHub address in the guide, so both urls are `<...>` (ISSUES 60).
+- Must 4: token rows Zone → DNS → Edit and Zone → Zone → Read, one zone.
+- Must 5: Step 12 main path is the SSH tunnel to `127.0.0.1:443`. Finding: core serves plain HTTP on 443 today, so the url is `http://localhost:8443/setup` (ISSUES 59; `https` and one cert warning once TLS is wired).
+- Nits 1–7 done. Nit 8 not possible: `nr4-guide.test.ts` allows exactly one added docs line (ISSUES 60).
+- Tests unchanged. `pnpm vitest run`: 105 files passed, 1 skipped; 1891 passed, 16 todo. `pnpm -r run build`: green.

@@ -40,7 +40,7 @@ The data mirror unlocks at boot with a key file kept on the system disk (inside 
 5. Tick **Install OpenSSH server**. Add no snaps.
 6. After the first boot: `sudo apt update && sudo apt full-upgrade -y`, then `sudo reboot`.
 
-- **Check**: `lsb_release -d` shows Ubuntu 24.04. `lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS` shows the 500 GB disk with a 1G vfat `/boot/efi`, a 2G ext4 `/boot` and a `crypt` holding `/`; the two 1 TB NVMe disks have no mount points.
+- **Check**: `lsb_release -d` shows Ubuntu 24.04. `lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS` shows the 500 GB disk with a 1G vfat `/boot/efi`, a 2G ext4 `/boot` and a `crypt` device with an `lvm` volume (`ubuntu-lv`) inside it holding `/`; the two 1 TB NVMe disks have no mount points.
 
 ## Step 3. NVIDIA driver
 Do this **before** the clevis bind in Step 4. The driver can add a Secure Boot key (MOK), which changes what the TPM measures. Binding first would break the automatic unlock.
@@ -62,7 +62,7 @@ The system disk then unlocks from the TPM at boot. The passphrase stays as a sec
    It asks for the existing passphrase.
 4. Rebuild the initramfs: `sudo update-initramfs -u -k all`
 5. `sudo reboot`.
-6. After a firmware update or a Secure Boot change, the host asks for the passphrase once. Type it, then run `sudo clevis luks regen -d /dev/<luks-part> -s 1`.
+6. After a firmware update or a Secure Boot change, the host asks for the passphrase once. Type it, then read the clevis slot number with `sudo clevis luks list -d /dev/<luks-part>` (the number before `: tpm2`, `<slot>`) and run `sudo clevis luks regen -d /dev/<luks-part> -s <slot>`.
 
 - **Check**: `sudo clevis luks list -d /dev/<luks-part>` shows a `tpm2` binding. The reboot reaches the login prompt without asking for the passphrase.
 
@@ -102,7 +102,7 @@ The two 1 TB NVMe disks become one md RAID 1, encrypted with LUKS, ext4 at `/srv
    ```
 6. The first sync takes a while. It can run while you go on.
 
-- **Check**: `cat /proc/mdstat` shows `md0 : active raid1` with `[2/2] [UU]` (both drives in sync; during the first sync it also shows a resync line). `df -h /srv/netting` shows about 0.9 TB. After `sudo reboot`, `findmnt /srv/netting` shows `/dev/mapper/netting-data` without any prompt.
+- **Check**: `cat /proc/mdstat` shows `md0 : active raid1` with `[2/2] [UU]` (both drives in sync; during the first sync it also shows a resync line). `df -h /srv/netting` shows about 0.9 TB. After `sudo reboot`, `findmnt /srv/netting` shows `/dev/mapper/netting-data` without any prompt. `lsinitramfs /boot/initrd.img-$(uname -r) | grep -c netting-data.key` prints `0`: `/boot` is not encrypted, so the key file must never be in the initramfs.
 
 ## Step 6. Router: reservation, forwards, UPnP off
 For the first host check, use the Google Nest Wifi Pro in the Google Home app (A). The OPNsense box (`SPEC.md` §7.0, option B, chosen) replaces it later: redo the same four settings there.
@@ -122,8 +122,8 @@ For the first host check, use the Google Nest Wifi Pro in the Google Home app (A
 2. Add an **A record**: name = the subdomain part of `[headscale-url]`, IPv4 = `[public-ip]`, proxy status **DNS only** (grey cloud), TTL Auto. Headscale needs direct TCP and UDP, so never orange cloud.
 3. No AAAA record for `[headscale-url]`. Delete one if it exists. The host listens on IPv4 only.
 4. Add a **CAA** record on your domain: flags 0, tag `issue`, value `letsencrypt.org`. If the domain already has CAA records, keep them and add this one, so Headscale can get its certificate.
-5. Make an **API token**: My Profile, API Tokens, Create Token, template **Edit zone DNS**. Permissions: Zone, DNS, Edit (Zone.DNS edit). Zone resources: Include, Specific zone, your domain. That one zone only. Copy the token once.
-6. The token lives only on the host: never in the repo, a chat, an email or a command line. Install ddclient: `sudo apt install ddclient` (skip its setup questions; the file below replaces them).
+5. Make an **API token**: My Profile, API Tokens, Create Token, template **Edit zone DNS**. Permissions, two rows: **Zone → DNS → Edit** and **Zone → Zone → Read** (add the second row with **+ Add more**; ddclient reads the zone first to find its id). Zone resources: Include, Specific zone, your domain. That one zone only, for both rows. Copy the token once.
+6. The token lives only on the host: never in the repo, a chat, an email or a command line. Install ddclient and `dig`: `sudo apt install ddclient bind9-dnsutils` (skip its setup questions; the file below replaces them).
 7. Open the file with `sudo nano /etc/ddclient.conf`, replace its contents with these lines, and paste the token in place of `<token>`:
    ```
    daemon=300
@@ -144,70 +144,99 @@ For the first host check, use the Google Nest Wifi Pro in the Google Home app (A
 ## Step 8. Headscale
 Headscale's service override (from the Netting package) reads its keys from `/etc/netting/secrets`, so the Netting package goes in here too. Step 10 finishes it.
 
-1. Install Node.js 22 or later first: the package needs it, and Ubuntu 24.04's own `nodejs` is older. Use the NodeSource repository for Node 22 (A). Check with `node --version`.
-2. Download Headscale's release `.deb` from its GitHub releases page, then install it and the Netting package (both are local files):
+1. Install Node.js 22 first: the package needs `nodejs (>= 22)`, and Ubuntu 24.04's own `nodejs` is older. Use NodeSource's official setup script for 22.x (`setup_22.x`), which adds their apt repository and signing key (A). `<nodesource-setup-22-url>` is that script's address from NodeSource's install instructions (it is not written here: the repo's hygiene test allows no NodeSource address yet, ISSUES 60). Download it, read it, then run it:
    ```
+   sudo apt install -y curl ca-certificates
+   curl -fsSL <nodesource-setup-22-url> -o nodesource_setup.sh
+   less nodesource_setup.sh
+   sudo bash nodesource_setup.sh
+   sudo apt install -y nodejs
+   node --version
+   ```
+   `node --version` must print `v22.` or later. `apt-cache policy nodejs` shows the NodeSource repository as the source.
+2. Build the Netting package on your dev PC (Linux, macOS or WSL, with Node.js 22.13 or later and pnpm 10), from this repository (`<project-iron-clone-url>` is the clone address on the repository's GitHub page). Pick the version, for example `0.1.0-1`; it is `<version>` below:
+   ```
+   git clone <project-iron-clone-url>
+   cd Project_Iron/products/netting
+   pnpm install --frozen-lockfile
+   cd install
+   node --experimental-strip-types --input-type=module -e "import { buildDeb } from './src/build-deb.ts'; console.log((await buildDeb({ version: '<version>', outDir: 'out' })).path)"
+   ```
+   It prints the path of `out/netting-host_<version>_amd64.deb` (this is the same `buildDeb` the tests use). Copy it to the host's home folder:
+   `scp out/netting-host_<version>_amd64.deb <admin>@[lan-ip]:~/`
+3. fail2ban workaround until NR5 (ISSUES 58): the Netting jails read `/var/log/headscale/headscale.log`, but Headscale logs to the journal and nothing creates that file. fail2ban refuses to start a jail whose log file is missing. Create an empty one **before** installing the package, so fail2ban starts:
+   ```
+   sudo install -d -m 0755 /var/log/headscale
+   sudo touch /var/log/headscale/headscale.log
+   ```
+   The two jails then run but see no events, so they ban nothing until NR5 fixes the jails.
+4. Download Headscale's release `.deb` (`headscale_<version>_linux_amd64.deb`) from its GitHub releases page to the host, then install it and the Netting package (both are local files in your home folder):
+   ```
+   cd ~
    sudo apt install ./headscale_<version>_linux_amd64.deb
    sudo apt install ./netting-host_<version>_amd64.deb
    ```
-3. Pick the tailnet's private name: `<name>.internal`, where `<name>` is a short word of your choice. It must not be your public domain. This is `[tailnet-domain]`. Write it down.
-4. Copy the shipped template and fill it in:
+5. Pick the tailnet's private name: `<name>.internal`, where `<name>` is a short word of your choice. It must not be your public domain. This is `[tailnet-domain]`. Write it down.
+6. Copy the shipped template and fill it in:
    ```
    sudo cp /usr/share/netting/headscale-config.yaml.template /etc/headscale/config.yaml
    sudo nano /etc/headscale/config.yaml
    ```
    Replace `[headscale-url]` (twice), `[lan-ip]` and `[tailnet-domain]`. The embedded DERP, STUN on 3478, the Let's Encrypt certificate and the ACL at `/etc/netting/headscale-acl.json` are already set.
-5. Start it and make your admin user:
+7. Start it and make your admin user:
    ```
    sudo systemctl enable --now headscale
    sudo headscale users create <admin>
    ```
 
-- **Check**: `systemctl is-active headscale` shows `active`. `sudo headscale users list` shows `<admin>`. On a phone with Wi-Fi off, `https://[headscale-url]/health` opens with a valid certificate and shows `pass`.
+- **Check**: `node --version` shows `v22.` or later. `dpkg -l netting-host` shows `ii` and the `<version>` of the `netting-host_<version>_amd64.deb` you copied. `systemctl is-active headscale` shows `active`. `sudo headscale users list` shows `<admin>`. On a phone with Wi-Fi off, `https://[headscale-url]/health` opens with a valid certificate and shows `pass`.
 
 ## Step 9. Join the host to the tailnet
 1. Install the Tailscale client from Tailscale's Linux install page (its apt repository).
-2. Make a single-use key (find your user ID with `sudo headscale users list`):
-   `sudo headscale preauthkeys create --user <user-id> --expiration 1h`
-3. Join, with the key from the last line:
-   `sudo tailscale up --login-server https://[headscale-url] --authkey <key> --advertise-tags tag:host`
+2. Make a single-use key that carries the host tag. The tag comes from the key, so the host does not ask for it with `--advertise-tags`. The shipped ACL has no tag owner yet (`group:admin` is empty), so Headscale would refuse an advertised tag; NR5 sets `tagOwners` to a real admin user.
+   `sudo headscale preauthkeys create --user <user-id> --tags tag:host --expiration 1h`
+   `<user-id>` is your admin user's ID from `sudo headscale users list`. Headscale 0.26 and later take the numeric ID; 0.23 to 0.25 take the user name `<admin>` (A: check `headscale preauthkeys create --help` on the installed version).
+3. Join, with the key from the last line. To keep the key off the command line, save it to a root-only file and pass `--authkey file:<path>` instead (A: needs a recent Tailscale client); it is single use and expires in 1 h either way.
+   `sudo tailscale up --login-server https://[headscale-url] --authkey <key>`
 4. If it hangs, the router may not loop back to its own public address. Add the line `[lan-ip] [headscale-url]` (real values) to `/etc/hosts` and try again (A).
 
-- **Check**: `tailscale ip -4` shows one address in `100.64.0.0/10`. `sudo headscale nodes list` shows the host, online, with `tag:host`.
+- **Check**: `tailscale ip -4` shows one address in `100.64.0.0/10`. `sudo headscale nodes list` shows the host, online, with `tag:host` in its tags column.
 
 ## Step 10. Finish the netting-host package
-You installed it in Step 8 with `sudo apt install ./netting-host_<version>_amd64.deb`. Upgrades use the same command with the new file. Its postinst, run as root:
+You built it and installed it in Step 8 with `sudo apt install ./netting-host_<version>_amd64.deb`. Upgrades use the same command with the new file. Its postinst, run as root:
 - creates the `netting` user, `/srv/netting` (0750) and `/etc/netting/secrets` (root, 0700);
 - generates each missing key there at 0600, never overwriting one: `ca.key`, `session-signing.key`, `headscale-noise.key`, `headscale-derp.key`, and an empty `headscale-api.key`;
 - builds the speech venv at `/opt/netting/speech` from `/usr/lib/netting/speech` (pip), and says whether it found the NVIDIA GPU;
 - writes `/etc/netting/core.env` (`NETTING_TAILNET_IP=`, mode 0600) from `tailscale ip -4`, only for an address in `100.64.0.0/10`. Without one it writes nothing and leaves core stopped;
-- enables and starts core, speech, Radicale and fail2ban. Core binds the tailnet address and 127.0.0.1 on 443 only.
+- enables core, speech, Radicale and fail2ban; starts core, speech and Radicale; and reloads fail2ban (Ubuntu's fail2ban package starts it). Core binds the tailnet address and 127.0.0.1 on 443 only.
 
 At Step 8 the host had no tailnet address yet, so run it again now:
 `sudo dpkg-reconfigure netting-host`
 
 On first start, `netting-headscale-key.service` creates core's Headscale API key in `/etc/netting/secrets/headscale-api.key` (0600).
 
-- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core netting-speech radicale fail2ban` shows `active` four times. `sudo ss -ltnp | grep :443` shows core on 127.0.0.1 and the tailnet address, and Headscale on `[lan-ip]`.
+- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core netting-speech radicale fail2ban` shows `active` four times. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`; until NR5 they read the empty file from Step 8.3 and show no bans (ISSUES 58). If fail2ban is not active, check that `/var/log/headscale/headscale.log` exists (Step 8.3). `sudo ss -ltnp | grep :443` shows core on 127.0.0.1 and the tailnet address, and Headscale on `[lan-ip]`.
 
 ## Step 11. Speech model hashes
-Five speech files still ship with placeholder hashes (ISSUES 43), so the model download refuses them until real hashes are pinned. This needs the host's network.
+Skip this step when `speech/netting_speech/install.py` has no placeholder hash left. If any speech file still ships with a placeholder hash (ISSUES 43; five at the time of writing), the model download refuses it until a real hash is pinned. This needs the host's network.
 
 1. Download each file from its publisher, using the urls in `speech/netting_speech/install.py` (`MODELS`): Parakeet TDT 0.6B v3 (`parakeet-tdt-0.6b-v3.nemo`), the Kokoro-82M model, config and voices files, and `silero_vad.onnx` at commit `446da2ad` (`TESTER-NOTES.md`, NR3 host check).
 2. `sha256sum <file>` for each. For the Hugging Face files, compare with the LFS `oid sha256` on the file's page.
-3. Give the five hashes to the Planner to pin in `install.py`. Install the rebuilt package with `sudo apt install ./netting-host_<version>_amd64.deb`.
+3. Give the hashes to the Planner to pin in `install.py`. Install the rebuilt package with `sudo apt install ./netting-host_<version>_amd64.deb`.
 
-- **Check**: `sha256sum` prints one line of 64 hex characters per file, and each matches the publisher's value. After the rebuilt package is in, the model download in Step 12 finishes without a `ChecksumError`.
+- **Check**: Skipped, or `sha256sum` prints one line of 64 hex characters per file, and each matches the publisher's value. After the rebuilt package is in, the model download in Step 12 finishes without a `ChecksumError`.
 
 ## Step 12. First-run setup
-1. On the host's own screen open `https://127.0.0.1/setup`. Or from a PC on the LAN: `ssh -L 8443:127.0.0.1:443 <admin>@[lan-ip]`, then open `https://localhost:8443/setup`.
+1. From your PC, open an SSH tunnel to the host and keep that window open:
+   `ssh -L 8443:127.0.0.1:443 <admin>@[lan-ip]`
+   Then open `http://localhost:8443/setup` in the PC's browser. The tunnel ends on the host's 127.0.0.1, so core treats you as loopback. Today core serves plain HTTP on 443 (TLS from the Netting CA is not wired in yet, ISSUES 59), so the page opens with `http://` and shows no certificate warning; the SSH tunnel encrypts it on the LAN. Once core serves TLS, use `https://localhost:8443/setup` and expect one certificate warning, because your PC does not trust the Netting CA yet. To test from the host itself (a server install has no browser): `curl -s http://127.0.0.1/setup | grep -c 'Netting setup'` prints a number above `0`.
 2. The page answers on loopback only, and only until setup is done.
 3. Create the admin user, confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models, turn on the fail2ban jail.
 4. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). Add `[lan-subnet]` to `ignoreip` in `/etc/fail2ban/jail.d/netting.conf`, then `sudo systemctl restart fail2ban`.
 
 When setup completes, core writes `/var/lib/netting/setup-done` and `/setup` is gone for good (restarting core does not bring it back).
 
-- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `https://127.0.0.1/setup` no longer shows the setup page. You can sign in to the hub as the admin user.
+- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/setup` on the host prints `404`. You can sign in to the hub as the admin user.
 
 ## Step 13. Rotate core's API key
 Core's Headscale API key lasts 365 days. Rotate it before then, and whenever it may have leaked. After setup, `netting-headscale-key.service` is skipped (it only runs while `/var/lib/netting/setup-done` is missing), so run the script as root instead:
@@ -231,7 +260,7 @@ Core's Headscale API key lasts 365 days. Rotate it before then, and whenever it 
   - The host reaches the login prompt with no passphrase prompt.
   - `cat /proc/mdstat` shows `[UU]`. `findmnt /srv/netting` shows the mirror.
   - `nvidia-smi` shows the GPU.
-  - `systemctl is-active headscale tailscaled netting-core netting-speech radicale fail2ban ddclient` shows `active` seven times.
+  - `systemctl is-active headscale tailscaled netting-core netting-speech radicale fail2ban ddclient` shows `active` seven times. `sudo fail2ban-client status` lists both Netting jails (no bans expected until NR5, ISSUES 58).
   - `tailscale ip -4` shows the same address as `/etc/netting/core.env`.
   - The hub's Services tab is all green: core, Headscale and DERP, speech, CalDAV, fail2ban, CA.
 
@@ -239,7 +268,7 @@ Removing `netting-host` stops and disables its services and Radicale. Data, the 
 
 ## Each PC (§7.2)
 1. Hub: **Add device -> PC**. Note the pairing code and the single-use Headscale key.
-2. Join the tailnet: `tailscale up --login-server https://[headscale-url] --authkey <key> --advertise-tags tag:pc`.
+2. Join the tailnet: `tailscale up --login-server https://[headscale-url] --authkey <key> --advertise-tags tag:pc`. Until NR5 gives `tagOwners` a real admin user, Headscale refuses `--advertise-tags`; then make the key on the host with `--tags tag:pc` as in Step 9 and leave `--advertise-tags` off.
 3. Download the Agent from `https://[netting-host]/install` (tailnet only). Windows: the offline installer (resedit route, no Wine). Linux: `sudo apt install ./netting-agent_<version>_amd64.deb`.
 4. Agree to trust the Netting CA when asked, then enter the pairing code. The token goes to Credential Manager or libsecret.
 5. Agent settings: clip capture on, no authorized folders, VNC on request off (A).
