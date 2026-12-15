@@ -31,3 +31,19 @@ Branch `distill/T13-web-hoard`. Spec: `app/test/T13-CONTRACT.md`, ISSUES 84–86
 ## Left
 - ISSUES 87: the Tester adds `hasTouch` to "the build and the mount API" describe.
 - The real Hoard must answer `distill:token-request` (ISSUES 85, a Hoard ticket).
+
+## Review r1 (2026-12-15 07:35Z)
+- Must-fix: every tab is saved when the page is hidden, on `pagehide`, before the way back to Hoard and in `unmount()`, which now returns a promise. The wrong comment in `platform.ts` is fixed.
+- Should-fix 1 to 6 are done:
+  - session: the token request is retried, a later session from the parent replaces the token, and only the parent is trusted;
+  - CSP: a static meta in the built pages, plus `webCsp(host)` at run time;
+  - `clearDistillCache()`, with the memory cost noted in ISSUES 91;
+  - `web.css` uses design tokens;
+  - one mount at a time, requests aborted at unmount, `__distillAssetBase` cleared;
+  - the token is cleared on close.
+- `WEB_BRIDGE_MEMBERS` is shown in `state().web.bridge`.
+- Suites:
+  - Vitest: 1305/1306. The one failure is ISSUES 90, a test bug: its regex matches every string and also matches the host origin the test before it requires.
+  - Lint clean; build and build:web OK.
+  - Browser e2e: 470/470 on the second full run. The first full run had 469/470: one T13 test timed out tearing down the Hoard stub; it passed when run alone and on the second full run.
+  - Electron e2e: 98/98. Ref: 79 + 79.
