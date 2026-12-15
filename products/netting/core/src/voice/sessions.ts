@@ -56,7 +56,12 @@ interface Session {
   chain: Chain; issues?: IssueEntry[]; snapshot?: unknown; recorded?: Promise<void>; resumedBy?: string;
   /** V7 r2: this call's number in the chain (1 = first call). */
   leg: number; done?: boolean;
+  /** NR6-7: when the session was created (core clock) and whether the client answered the offer. */
+  createdAt?: number; answered?: boolean;
 }
+
+/** NR6-7 (A): a session with no /answer after this long is ended and dropped from memory. */
+export const VOICE_UNANSWERED_TIMEOUT_MS = 10 * 60_000;
 
 const unavailable = () => new HttpError(503, "speech_unavailable", "The speech service is not available");
 const isObj = (b: unknown): b is Record<string, unknown> => !!b && typeof b === "object" && !Array.isArray(b);
@@ -180,15 +185,32 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
     return s.recorded;
   }
 
+  /** NR6-7: ends and drops sessions never answered within the timeout. The SQLite row stays. */
+  function sweep(): void {
+    const now = clock.now();
+    for (const s of [...sessions.values()]) {
+      if (s.answered || s.ended || s.createdAt === undefined) continue;
+      if (now - s.createdAt < VOICE_UNANSWERED_TIMEOUT_MS) continue;
+      sessions.delete(s.id);
+      s.ended = true;
+      try { persist(s); } catch { /* best effort */ }
+      if (sp.voiceEnd) sp.voiceEnd(s.id).catch(() => { /* the speech service may already be gone */ });
+    }
+  }
+
   async function relay<T>(fn: (() => Promise<T>) | undefined): Promise<T> {
     if (!fn) throw unavailable();
     try { return await fn(); } catch { throw unavailable(); }
   }
 
   return {
+    /** NR6-7: in-memory sessions only. */
+    size: () => sessions.size,
+    sweep,
     register(app: FastifyInstance) {
       app.post("/api/v1/voice/sessions", async (req, reply) => {
         const a = need(req);
+        sweep();
         const b = req.body;
         if (!isObj(b)) throw new HttpError(400, "bad_request", "Body must be { kind, path, mode }");
         if (b.kind !== "talkthrough") throw new HttpError(400, "bad_kind", "kind must be talkthrough");
@@ -212,7 +234,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         if (!isObj(r) || typeof r.sessionId !== "string" || !r.sessionId || find(r.sessionId)) throw unavailable();
         const chain = prev?.chain ?? newChain();
         chains.set(chain.id, chain);
-        const next: Session = { id: r.sessionId, userId: a.user.id, deviceId: a.device.id, path, mode, ended: false, chain, leg: ++chain.calls };
+        const next: Session = { id: r.sessionId, userId: a.user.id, deviceId: a.device.id, path, mode, ended: false, chain, leg: ++chain.calls, createdAt: clock.now() };
         if (prev) {
           prev.resumedBy = next.id;
           await (prev.busy ?? Promise.resolve()).catch(() => {});
@@ -234,6 +256,7 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         if (s.ended) throw new HttpError(409, "session_ended", "The voice session has ended");
         const sdp = w.sdp;
         await relay(sp.voiceAnswer && (() => sp.voiceAnswer!(s.id, { type: "answer", sdp })));
+        s.answered = true;
         return reply.code(204).send();
       });
 
@@ -288,6 +311,9 @@ export function createVoiceSessions(deps: VoiceSessionDeps) {
         }
         persist(s);
         await record(s);
+        // NR6-7: drop it from memory (the SQLite row stays, so GET still finds it). A call whose PendingWrites are still
+        // unwritten (store down) stays, so a later /end can flush them (V6 r2 B1); the next clean /end drops it.
+        if (!s.agent || s.agent.pending().every((p) => p.written)) sessions.delete(s.id);
         return reply.code(204).send();
       });
 

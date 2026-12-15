@@ -193,7 +193,8 @@ export function createClips(deps: ClipsDeps) {
     app.get<{ Params: { id: string } }>("/api/v1/pins/:id/blob", async (req, reply: FastifyReply) => {
       const p = getPin(need(req), req.params.id);
       const mime = TEXT_TYPES.has(p.type) ? "text/plain; charset=utf-8" : "application/octet-stream";
-      return reply.type(mime).send(Buffer.from(p.body));
+      // NR6-1: a download, never rendered inline.
+      return reply.type(mime).header("x-content-type-options", "nosniff").header("content-disposition", "attachment").send(Buffer.from(p.body));
     });
 
     app.delete<{ Params: { id: string } }>("/api/v1/pins/:id", async (req, reply: FastifyReply) => {

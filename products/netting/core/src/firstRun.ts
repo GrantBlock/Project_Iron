@@ -70,11 +70,12 @@ export function createFirstRun(opts: {
       });
     },
     async complete() {
-      done = true;
+      // NR6-9: latch only after the marker is on disk, so a failed write leaves /setup open for a retry.
       mkdirSync(dirname(marker), { recursive: true });
       try { writeFileSync(marker, "", { flag: "wx", mode: 0o644 }); } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       }
+      done = true;
     },
   };
 }

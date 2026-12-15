@@ -192,3 +192,12 @@ Cloud retest: `pnpm vitest run` x2 = 2004 passed, 16 todo, 0 failed each; `pnpm 
 - [ ] `fail2ban-client status` lists the netting jails active with `backend = systemd`.
 - [ ] Test ban from a non-LAN tailnet-test address: `fail2ban-regex systemd-journal /etc/fail2ban/filter.d/netting-headscale.conf` (and tls-flood) matches real journal lines; the address is banned, then unbanned.
 - [ ] `ignoreip` includes `[lan-subnet]` (`fail2ban-client get <jail> ignoreip`); a LAN address is never banned.
+- [ ] Step 14 Reboot: no passphrase; `[UU]`; `nvidia-smi`; seven units `active`; jails listed; tailnet IP equals `core.env`; Services tab all green.
+Steps that will differ on the Boxx once NR2 is merged: Step 10 (netting-speech), Step 12 (core bind, `/setup/complete`, speech start), Step 14 only if speech was never started. Details in `reports/NR4-build.md` Retest.
+
+## Known follow-ups (Run 2)
+From Farengar's NR6 review r1 (PASS, nits only, not blocking):
+- (NR6-a) `httpHeadscale` fetch has no `redirect: "error"`; fetch drops Authorization cross-origin, but adding it would match `httpSpeech`.
+- (NR6-b) Heartbeat: `lastBeat` entries are never removed when a device is revoked; a core clock that steps backwards rate-limits that device until it catches up.
+- (NR6-c) Voice sessions: answered sessions the client never ends with `/end` stay in memory forever; a session with unwritten PendingWrites after `/end` stays too while the store is down (per V6 r2 B1). Worth an ISSUES row.
+- (NR6-d) `/setup/complete`: two concurrent first calls can both run `onComplete` (token issued twice). The marker `wx` flag keeps the marker safe.

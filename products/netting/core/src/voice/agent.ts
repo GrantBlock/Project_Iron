@@ -133,6 +133,9 @@ export function createTalkthrough(opts: TalkthroughOptions) {
     const key = JSON.stringify(want);
     const unwritten = pendingWrites.some((p) => !p.written);
     if (!unwritten && !(force && want.length && key !== lastWritten)) return "none";
+    // Contract (ISSUES row 64): any store failure is retried once (2 attempts) in the same turn.
+    // The last failure decides the result: 412 -> "conflict", anything else -> "down".
+    let last: WriteResult = "down";
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const cur = await store.read();
@@ -144,11 +147,10 @@ export function createTalkthrough(opts: TalkthroughOptions) {
         lastWritten = key;
         return "ok";
       } catch (e) {
-        if (isObj(e) && e.status === 412) continue; // re-read and retry once
-        return "down";
+        last = isObj(e) && e.status === 412 ? "conflict" : "down"; // re-read and retry once
       }
     }
-    return "conflict";
+    return last;
   }
 
   function writeMessage(r: WriteResult): string[] {

@@ -1,0 +1,27 @@
+# NR6 — Core and speech follow-ups (Stretch)
+
+**Level:** Stretch · **Branch:** `netting/NR6-core-speech-followups` · **Run:** 2 · Source: `RUN2.md` row NR6, `TESTER-NOTES.md` "Known follow-ups" (NT04, NT07, NR2 (a)) and "Known follow-ups (1b)" (speech, V4, V6).
+
+## Task
+Nine small hardening items, one test group each. Tests first (Lydia); the Coder makes them pass without changing a test. All other suites stay green.
+
+Tests: `core/test/nr6.test.ts` (Vitest, items 1, 2, 3, 5, 7, 8, 9) and `speech/tests/test_nr6.py` (pytest, items 4, 6).
+
+## Items and the contract the tests pin (all values marked (A) await Grant)
+1. **nosniff + attachment.** `GET /api/v1/nodes/{id}/fs/file` (core/src/devices/registry.ts) and `GET /api/v1/pins/{id}/blob` (core/src/clips/clips.ts) send `X-Content-Type-Options: nosniff` and a `Content-Disposition` starting `attachment`, whatever mime the Agent named (tested with `text/html`, a text pin and an image pin).
+2. **Headscale 2 s timeout.** There is no HTTP Headscale client in core yet (TEST-CONTRACT NT04 left it out), so this item adds the smallest one. (A) `core/src/adapters/headscale.ts` exports `HEADSCALE_TIMEOUT_MS = 2000` and `httpHeadscale({ baseUrl, apiKey, timeoutMs? }): HeadscaleAdapter` with `expireNode(id)` = `POST /api/v1/node/{id}/expire` and `listNodes()` = `GET /api/v1/node`, both with `Authorization: Bearer <apiKey>`. A call that does not finish (headers or body) within the timeout rejects with an `Error` whose message names Headscale and says it timed out, and holds neither the key nor the base URL. Tested against a hanging fake server and a stalled body; the mapping of `listNodes` to `HeadscaleNode` is left to the Coder (not pinned here). Wiring into `main.ts` waits on ISSUES 43.
+3. **Heartbeat rate limit and prune.** (A) At most 1 heartbeat per device per 5 s (core clock) is accepted. An extra is not stored and the Agent gets the frame `{ type: "error", code: "rate_limited", status: 429 }` (the link is a WebSocket, so 429 rides in the frame; the link stays open). 5 s after the last accepted heartbeat the next one is accepted; the limit is per device. The 7-day `DELETE FROM device_reports` no longer runs on every heartbeat: (A) at most once per 10 min; the test seeds an 8-day-old row, sends accepted heartbeats 5 s and 10 s later (row stays), then one 2 h later (row gone).
+4. **Speech binds 127.0.0.1.** `python -m netting_speech` hands uvicorn a literal address: default `127.0.0.1`, and `--host localhost` is still accepted by `validate_host` (existing test) but uvicorn gets `127.0.0.1` (the resolver is never trusted). `127.x` and `::1` pass through unchanged.
+5. **`httpSpeech` abort and cap.** `httpSpeech(baseUrl, opts?)` with `opts.timeoutMs` (default `SPEECH_TIMEOUT_MS`, (A) 30 000) and `opts.maxResponseBytes` (default `SPEECH_MAX_RESPONSE_BYTES`, (A) 16 MiB), both exported from `core/src/adapters/speech.ts`. Every fetch (status, submit, job, voice create/answer/mode/end/state, audio) passes an `AbortSignal` that also covers the body read. A timeout rejects `speech service ... timed out`; a body over the cap (with or without `Content-Length`, JSON or audio) rejects `speech service ... too large`; neither message carries the URL.
+6. **`POST /tts` body cap.** (A) 16 KiB. A declared `Content-Length` over the cap is 413 (JSON error with `code`) before the body is read (0 bytes consumed); without it, or when it lies, the read stops at the cap (at most cap + 4 KiB consumed) and answers 413. A body of exactly 16 384 bytes is processed, 16 385 is 413. Existing 400 (bad JSON) and 413 (`text` over 2000 chars) answers are unchanged.
+7. **Voice `sessions` map pruned.** `createVoiceSessions(...)` returns `{ register, size(), sweep() }` (A: names). (A) A session with no `/answer` after 10 min is ended on the speech service (`voiceEnd`), marked ended and dropped from the in-memory map; an answered session is not touched by that rule; `sweep()` also runs on every `POST /voice/sessions`; a session is removed from the map when `/end` has finished (the SQLite row stays, so `GET` after a restart still works). Tested with a fake clock and a bare Fastify.
+8. **V6 retry count.** The contract (TEST-CONTRACT V6: "A store failure: at most 2 attempts per turn") is 2 attempts. `attemptWrite` in `core/src/voice/agent.ts` returns "down" after the first non-412 failure today. Align it: a non-412 failure is retried once in the same turn; a second failure is "down" (exactly 2 `store.write` calls, the answer stays pending, the reply says it could not save). The existing `<= 2` test stays green. Both modes.
+9. **`/setup/complete` marker order.** `createFirstRun().complete()` in `core/src/firstRun.ts` sets `done` before the marker write. Set it only after the write succeeded: a failed write answers 500, `GET /setup` stays 200, and the retry runs `onComplete` again, writes the marker and answers 200. A repeat after success is 200 and does not run `onComplete` again. (NR2 r2 nit 1.)
+
+## Not in this ticket
+Rest of the follow-up lists (replaced-socket frames, `PUT roots` scope, device pin size cap, secure_delete, V1 streamed download, TTS cancel, and so on).
+
+## Notes for the Coder
+- Existing tests advance the fake clock between heartbeats, so item 3 must use `deps.clock`, not wall time.
+- Item 7: `size()` counts the in-memory `sessions` map only.
+- Do not edit `core/test/nr6.test.ts` or `speech/tests/test_nr6.py`; ask Lydia if a contract line is wrong.

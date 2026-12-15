@@ -15,3 +15,42 @@ export interface HeadscaleAdapter {
 export function noopHeadscale(): HeadscaleAdapter {
   return { async expireNode() { /* no-op */ }, async listNodes() { return []; } };
 }
+
+/** NR6-2 (A): every Headscale API call (headers and body) must finish within this many ms. */
+export const HEADSCALE_TIMEOUT_MS = 2000;
+
+/**
+ * NR6-2: minimal HTTP client for the Headscale v0.2x API. Errors name Headscale but never the key or the base URL.
+ * Wiring into main.ts waits on ISSUES 43.
+ */
+export function httpHeadscale(opts: { baseUrl: string; apiKey: string; timeoutMs?: number }): HeadscaleAdapter {
+  const base = opts.baseUrl.replace(/\/+$/, "");
+  const timeoutMs = opts.timeoutMs ?? HEADSCALE_TIMEOUT_MS;
+  async function call(method: "GET" | "POST", path: string): Promise<unknown> {
+    const ctl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
+    try {
+      const res = await fetch(base + path, { method, headers: { authorization: `Bearer ${opts.apiKey}`, accept: "application/json" }, signal: ctl.signal });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`headscale: ${method} ${path.split("/").slice(0, 4).join("/")} failed (${res.status})`);
+      return text ? JSON.parse(text) : {};
+    } catch (e) {
+      if (timedOut) throw new Error(`headscale: request timed out after ${timeoutMs} ms`);
+      if (e instanceof Error && e.message.startsWith("headscale:")) throw e;
+      throw new Error("headscale: request failed");
+    } finally { clearTimeout(timer); }
+  }
+  return {
+    async expireNode(nodeId) { await call("POST", `/api/v1/node/${encodeURIComponent(nodeId)}/expire`); },
+    async listNodes() {
+      const body = (await call("GET", "/api/v1/node")) as { nodes?: Array<Record<string, any>> };
+      return (body.nodes ?? []).map((n) => ({
+        id: String(n.id ?? ""),
+        online: Boolean(n.online),
+        lastSeen: typeof n.lastSeen === "string" ? n.lastSeen : new Date(0).toISOString(),
+        tags: [...(n.forcedTags ?? []), ...(n.validTags ?? [])].map(String),
+      }));
+    },
+  };
+}

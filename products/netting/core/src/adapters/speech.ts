@@ -79,32 +79,63 @@ export function parseSpeechUrl(baseUrl: string): URL {
   return u;
 }
 
+/** NR6-5 (A): every speech-service call (headers and body) must finish within this many ms. */
+export const SPEECH_TIMEOUT_MS = 30_000;
+/** NR6-5 (A): largest response body core reads from the speech service (JSON or audio). */
+export const SPEECH_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+export interface HttpSpeechOptions { timeoutMs?: number; maxResponseBytes?: number }
+
 /** HTTP client for the speech service. Refuses any base URL that is not http(s) on loopback (no audio leaves the host). */
-export function httpSpeech(baseUrl: string): SpeechAdapter {
+export function httpSpeech(baseUrl: string, opts: HttpSpeechOptions = {}): SpeechAdapter {
   const u = parseSpeechUrl(baseUrl);
   const base = u.origin + u.pathname.replace(/\/+$/, "");
-  const url = base + "/status";
+  const timeoutMs = opts.timeoutMs ?? SPEECH_TIMEOUT_MS;
+  const maxBytes = opts.maxResponseBytes ?? SPEECH_MAX_RESPONSE_BYTES;
+
+  /** NR6-5: one fetch with an AbortSignal that also covers the body read, and a size cap. Errors never carry the URL. */
+  async function request(path: string, init: RequestInit): Promise<{ status: number; body: Buffer }> {
+    const ctl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
+    try {
+      const res = await fetch(base + path, { ...init, redirect: "error", signal: ctl.signal });
+      if (!res.ok) { await res.body?.cancel().catch(() => undefined); throw new Error(`speech service answered ${res.status}`); }
+      const len = Number(res.headers.get("content-length") ?? NaN);
+      if (Number.isFinite(len) && len > maxBytes) { await res.body?.cancel().catch(() => undefined); throw new Error("speech service response too large"); }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      if (res.body) {
+        const reader = res.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > maxBytes) { await reader.cancel().catch(() => undefined); throw new Error("speech service response too large"); }
+          chunks.push(Buffer.from(value));
+        }
+      }
+      return { status: res.status, body: Buffer.concat(chunks) };
+    } catch (e) {
+      if (timedOut) throw new Error(`speech service request timed out after ${timeoutMs} ms`);
+      if (e instanceof Error && e.message.startsWith("speech service")) throw e;
+      throw new Error("speech service request failed");
+    } finally { clearTimeout(timer); }
+  }
+  const json = (b: Buffer): unknown => JSON.parse(b.toString("utf8"));
+
   return {
-    async status() {
-      const res = await fetch(url, { method: "GET", redirect: "error" });
-      if (!res.ok) throw new Error(`speech service answered ${res.status}`);
-      return (await res.json()) as SpeechStatus;
-    },
+    async status() { return json((await request("/status", { method: "GET" })).body) as SpeechStatus; },
     async submit(a) {
       const q = new URLSearchParams({ name: a.name, ...(a.language ? { language: a.language } : {}) });
-      const res = await fetch(`${base}/jobs?${q}`, {
-        method: "POST", redirect: "error", headers: { "content-type": "application/octet-stream" }, body: new Uint8Array(a.bytes),
-      });
-      if (!res.ok) throw new Error(`speech service answered ${res.status}`);
-      const b = (await res.json()) as { id?: unknown };
+      const r = await request(`/jobs?${q}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: new Uint8Array(a.bytes) });
+      const b = json(r.body) as { id?: unknown };
       if (typeof b.id !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(b.id)) throw new Error("speech service gave no job id");
       return { id: b.id };
     },
     async job(id) {
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error("bad speech job id");
-      const res = await fetch(`${base}/jobs/${id}`, { method: "GET", redirect: "error" });
-      if (!res.ok) throw new Error(`speech service answered ${res.status}`);
-      return (await res.json()) as SpeechJobState;
+      return json((await request(`/jobs/${id}`, { method: "GET" })).body) as SpeechJobState;
     },
     // V4 r2 (A): core-to-speech wire format, loopback only: create { kind, path, mode }, answer { sdp } (TEST-CONTRACT V4 r2).
     async voiceCreate(a) {
@@ -121,19 +152,14 @@ export function httpSpeech(baseUrl: string): SpeechAdapter {
     async voiceMode(id, mode) { await voiceCall("POST", `/${sid(id)}/mode`, { mode }); },
     async voiceEnd(id) { await voiceCall("POST", `/${sid(id)}/end`, {}); },
     async voiceState(id) { return (await voiceCall("GET", `/${sid(id)}`)) as VoiceSessionState; },
-    async voiceAudio(id) {
-      const res = await fetch(`${base}/voice/sessions/${sid(id)}/audio`, { method: "GET", redirect: "error" });
-      if (!res.ok) throw new Error(`speech service answered ${res.status}`);
-      return Buffer.from(await res.arrayBuffer());
-    },
+    async voiceAudio(id) { return (await request(`/voice/sessions/${sid(id)}/audio`, { method: "GET" })).body; },
   };
 
   async function voiceCall(method: string, sub: string, body?: unknown): Promise<unknown> {
-    const res = await fetch(`${base}/voice/sessions${sub}`, {
-      method, redirect: "error",
+    const r = await request(`/voice/sessions${sub}`, {
+      method,
       ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
     });
-    if (!res.ok) throw new Error(`speech service answered ${res.status}`);
-    return res.status === 204 ? undefined : await res.json();
+    return r.status === 204 || r.body.length === 0 ? undefined : json(r.body);
   }
 }

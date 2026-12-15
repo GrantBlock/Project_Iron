@@ -15,6 +15,9 @@ def main(argv=None) -> int:
     except ValueError as e:
         print(f"netting_speech: refused: {e} (loopback only: 127.0.0.0/8, ::1, localhost)", file=sys.stderr)
         return 2
+    # NR6-4: hand uvicorn a literal address; "localhost" is never left to the system resolver.
+    if host.lower() == "localhost":
+        host = "127.0.0.1"
     import uvicorn
     from .app import create_app
     uvicorn.run(create_app(), host=host, port=args.port, log_level="warning", access_log=False)
