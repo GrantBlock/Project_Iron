@@ -24,3 +24,9 @@ Retrying a non-412 failure once (2 attempts) makes NR6-8 pass but breaks 5 exist
 Planner decision: contract wins (ISSUES row 64; Lydia updated `writes.test.ts` and `modes.test.ts`). `attemptWrite` (core/src/voice/agent.ts) now retries any store failure once (2 attempts) in the same turn; the last failure decides the result: 412 -> "conflict", anything else -> "down". No test edits.
 - `pnpm vitest run`: 1987 passed, 0 failed, 16 todo. NR6-8 4/4.
 - `pnpm -r run build`: green.
+
+## Retest (Lydia, Tester Team A, branch `nr6-rt`)
+- `pnpm vitest run` x2: 1987 passed, 16 todo, 0 failed, both runs (110 files passed, 1 skipped).
+- `pnpm -r run build`: green.
+- Speech pytest x2: 359 passed, both runs.
+- Verdict: PASS. Review r1 nits recorded in `TESTER-NOTES.md`, "Known follow-ups (Run 2)" (NR6-a to NR6-d).
