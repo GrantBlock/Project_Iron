@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 // T12: Excalidraw's fonts are served by the app itself (`window.EXCALIDRAW_ASSET_PATH` = "<app>/excalidraw-assets/"), never from a
 // CDN: the dev server serves them from the package, a build copies them into its output folder.
 const EXCALIDRAW_DIST = fileURLToPath(new URL("./node_modules/@excalidraw/excalidraw/dist/prod/", import.meta.url));
+const CDN_HOSTS = ["esm.sh", "unpkg.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com"];
 function excalidrawAssets(): Plugin {
   let cfg: ResolvedConfig;
   return {
@@ -29,11 +30,16 @@ function excalidrawAssets(): Plugin {
     // Excalidraw adds its CDN after the app's own path as a fallback for every font: a build points that fallback at the app too,
     // so no font request can ever leave the app (the desktop CSP would refuse it and log an error).
     transform(code, id) {
-      if (!id.includes("@excalidraw") || !code.includes('"ASSETS_FALLBACK_URL",`https://esm.sh/')) return null;
-      return { code: code.replace(/"ASSETS_FALLBACK_URL",`https:\/\/esm\.sh\/.*?\/dist\/prod\/`/g, '"ASSETS_FALLBACK_URL",new URL("excalidraw-assets/",document.baseURI).href'), map: null };
+      if (!id.includes("@excalidraw")) return null;
+      const out = code.replace(/"ASSETS_FALLBACK_URL",`https:\/\/esm\.sh\/.*?\/dist\/prod\/`/g, '"ASSETS_FALLBACK_URL",new URL("excalidraw-assets/",document.baseURI).href');
+      // Review r1 should-fix 1: a package whose code has another shape must not reopen a CDN silently; the build stops and names the host.
+      for (const host of CDN_HOSTS) {
+        if (out.includes(host)) throw new Error(`distill-excalidraw-assets: ${host} is still in ${id} after the rewrite; Excalidraw would load from that CDN. Update the rewrite in vite.config.ts.`);
+      }
+      return out === code ? null : { code: out, map: null };
     },
     closeBundle() {
-      if (cfg.command !== "build") return;
+      if (cfg?.command !== "build") return;
       cpSync(join(EXCALIDRAW_DIST, "fonts"), resolve(cfg.root, cfg.build.outDir, "excalidraw-assets", "fonts"), { recursive: true });
     },
   };

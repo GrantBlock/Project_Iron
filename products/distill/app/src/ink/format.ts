@@ -1,10 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T12: the pure helpers of an ink drawing (test/T12-CONTRACT.md "Names used by Vitest"): names and paths of an ink file and the
 // Obsidian Excalidraw plugin's `.excalidraw.md` layout, read (plain `json` or lz-string `compressed-json`) and written. No Excalidraw code here.
-import { compressToBase64, decompressFromBase64 } from "lz-string";
+import { compressToBase64 } from "lz-string";
+import { decompressBase64Bounded } from "./lzBounded";
 import { newId } from "../model/ids";
 
 export const INK_SUFFIX = ".excalidraw.md";
+
+// Review r1 must-fix 1: a hostile drawing is refused before it can hang the page. (A) [placeholder] values for Grant (ISSUES 81); the tests need them written as
+// plain number expressions (digits, `_` and `*`).
+/** The largest drawing file read (characters of its text; a UTF-8 file of that many bytes has at most that many). */
+export const INK_MAX_FILE_BYTES = 20 * 1024 * 1024;
+/**
+ * The largest drawing JSON a compressed block may decompress to (a plain block is bounded by the file cap). Kept low: the Vitest bomb test builds cap + 1 with
+ * lz-string's own compressor inside its 5 s timeout, which grows faster than linearly (2 M characters take about 3 s here). ISSUES 81.
+ */
+export const INK_MAX_JSON_CHARS = 2 * 1024 * 1024;
+/** The most elements in one drawing. */
+export const INK_MAX_ELEMENTS = 50_000;
+/** The most entries in a drawing's files map. */
+export const INK_MAX_FILES = 5_000;
 
 const ULID = "[0-9A-HJKMNP-TV-Z]{26}";
 const INK_NAME = new RegExp(`^ink-${ULID}\\.excalidraw\\.md$`);
@@ -55,6 +70,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 function asScene(v: unknown): InkScene | string {
   if (!isObj(v) || v.type !== "excalidraw") return "not an Excalidraw scene (type is not \"excalidraw\")";
   if (!Array.isArray(v.elements)) return "not an Excalidraw scene (elements is not a list)";
+  if (v.elements.length > INK_MAX_ELEMENTS) return `drawing has too many elements (${v.elements.length}; at most ${INK_MAX_ELEMENTS})`;
+  if (isObj(v.files) && Object.keys(v.files).length > INK_MAX_FILES) return `drawing has too many files (${Object.keys(v.files).length}; at most ${INK_MAX_FILES})`;
   for (const e of v.elements) {
     if (!isObj(e) || typeof e.id !== "string" || typeof e.type !== "string" || typeof e.x !== "number" || typeof e.y !== "number")
       return "not an Excalidraw scene (an element has no id, type or position)";
@@ -73,6 +90,8 @@ function asScene(v: unknown): InkScene | string {
 /** Reads the plugin's file; never throws. */
 export function parseInk(text: string): InkParse {
   try {
+    if (text.length > INK_MAX_FILE_BYTES || (text.length * 3 > INK_MAX_FILE_BYTES && new TextEncoder().encode(text).length > INK_MAX_FILE_BYTES))
+      return { ok: false, reason: `drawing file too large (over ${INK_MAX_FILE_BYTES} bytes)` };
     const t = text.replace(/\r\n?/g, "\n");
     const fm = /^\uFEFF?---\n([\s\S]*?)\n---(?:\n|$)/.exec(t);
     if (!fm || !/^excalidraw-plugin:\s*\S/m.test(fm[1]!)) return { ok: false, reason: "not an Excalidraw drawing (no excalidraw-plugin key in the front matter)" };
@@ -85,9 +104,10 @@ export function parseInk(text: string): InkParse {
     let json = block[2]!;
     if (compressed) {
       const data = json.replace(/\s+/g, "");
-      const dec = data ? decompressFromBase64(data) : null;
-      if (!dec) return { ok: false, reason: "broken compressed drawing data" };
-      json = dec;
+      const dec = decompressBase64Bounded(data, INK_MAX_JSON_CHARS);
+      if (!dec.ok) return { ok: false, reason: dec.tooLarge ? `drawing too large: its data decompresses past the size limit (${INK_MAX_JSON_CHARS} characters)` : "broken compressed drawing data" };
+      if (!dec.text) return { ok: false, reason: "broken compressed drawing data" };
+      json = dec.text;
     }
     let value: unknown;
     try { value = JSON.parse(json); } catch { return { ok: false, reason: compressed ? "broken compressed drawing data (not JSON)" : "broken JSON in the drawing" }; }
@@ -105,12 +125,45 @@ export function textElementsOf(scene: InkScene): { id: string; text: string }[] 
 
 const WARNING = "==⚠  Switch to EXCALIDRAW VIEW in the MORE OPTIONS menu of this document. ⚠== You can decompress Drawing data with the command palette: 'Decompress current Excalidraw file'. For more info check in plugin settings under 'Saving'";
 
-/** Deterministic; deleted elements dropped (A). A plain `json` block unless `compress`. */
-export function serializeInk(scene: InkScene, opts: { compress?: boolean } = {}): string {
+/**
+ * Deterministic; deleted elements dropped (A). A plain `json` block unless `compress`. Review r1 must-fix 2: with `base` (the file as it was read) the output is
+ * `base` byte for byte, line ends included, except the `## Text Elements` list and the Drawing block, which are written anew; without it (a new drawing), the template.
+ */
+export function serializeInk(scene: InkScene, opts: { compress?: boolean; base?: string } = {}): string {
   const kept: InkScene = { ...scene, elements: scene.elements.filter((e) => !e.isDeleted) };
-  // A text element's own text is kept on one line in the Text Elements list (the JSON block holds the real text).
-  const texts = textElementsOf(kept).map((t) => `${t.text.replace(/\r?\n/g, " ")} ^${t.id}\n\n`).join("");
   const json = JSON.stringify(kept, null, 2);
-  const body = opts.compress ? `\`\`\`compressed-json\n${compressToBase64(json)}\n\`\`\`` : `\`\`\`json\n${json}\n\`\`\``;
-  return `---\n\nexcalidraw-plugin: parsed\ntags: [excalidraw]\n\n---\n${WARNING}\n\n\n# Excalidraw Data\n\n## Text Elements\n${texts}%%\n## Drawing\n${body}\n%%`;
+  const block = (eol: string) =>
+    opts.compress ? `\`\`\`compressed-json${eol}${compressToBase64(json)}${eol}\`\`\`` : `\`\`\`json${eol}${json.replace(/\n/g, eol)}${eol}\`\`\``;
+  // A text element's own text is kept on one line in the Text Elements list (the JSON block holds the real text).
+  const texts = (eol: string) => textElementsOf(kept).map((t) => `${t.text.replace(/\r?\n/g, " ")} ^${t.id}${eol}${eol}`).join("");
+  if (opts.base !== undefined) {
+    const out = intoBase(opts.base, texts, block);
+    if (out !== null) return out;
+  }
+  return `---\n\nexcalidraw-plugin: parsed\ntags: [excalidraw]\n\n---\n${WARNING}\n\n\n# Excalidraw Data\n\n## Text Elements\n${texts("\n")}%%\n## Drawing\n${block("\n")}\n%%`;
+}
+
+/** The base file with its Text Elements list and Drawing block replaced; null when the base does not have the plugin's layout. */
+function intoBase(base: string, texts: (eol: string) => string, block: (eol: string) => string): string | null {
+  const eol = base.includes("\r\n") ? "\r\n" : "\n";
+  // The last `## Drawing` line and its fence.
+  const drawRe = /(^|\n)## Drawing\r?\n/g;
+  let draw = -1;
+  let drawEnd = -1;
+  for (let m = drawRe.exec(base); m; m = drawRe.exec(base)) {
+    draw = m.index + m[1]!.length;
+    drawEnd = m.index + m[0].length;
+  }
+  if (draw < 0) return null;
+  const fence = /^```(?:json|compressed-json)\r?\n[\s\S]*?\r?\n```/.exec(base.slice(drawEnd));
+  if (!fence) return null;
+  const fenceEnd = drawEnd + fence[0].length;
+  // The Text Elements list: the lines after its heading, up to the next `## ` or `%%` line, before the drawing.
+  const head = /(^|\n)## Text Elements\r?\n/.exec(base.slice(0, draw));
+  if (!head) return null;
+  const listStart = head.index + head[0].length;
+  const rest = base.slice(listStart, draw);
+  const stop = /(^|\n)(## |%%)/.exec(rest);
+  const listEnd = stop ? listStart + stop.index + stop[1]!.length : draw;
+  return base.slice(0, listStart) + texts(eol) + base.slice(listEnd, drawEnd) + block(eol) + base.slice(fenceEnd);
 }
