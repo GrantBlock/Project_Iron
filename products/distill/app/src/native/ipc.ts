@@ -84,12 +84,17 @@ const saveArg = z
   .strict();
 const libraryAddArg = z.object({ name: z.string().max(200), root: z.string().min(1).max(4096), scope: z.enum(["local", "shared"]) }).strict();
 
-/** T10: a path inside a `*.assets/` folder (a note's attachments, where `ai-notes.md` lives); "." and ".." never count. */
-const inAssets = (p: string): boolean => {
+/**
+ * T10 (review r1 should-fix 3): the one file an AI-origin write may touch without the note's consent: `ai-notes.md` directly inside a
+ * `*.assets/` folder (`<note>.assets/ai-notes.md`). "." and ".." and empty segments never count.
+ */
+const isAiNotesFile = (p: string): boolean => {
   const segs = p.split("/");
   if (p.includes("\\") || segs.some((s) => s === "." || s === ".." || s === "")) return false;
-  return segs.slice(0, -1).some((s) => /\.assets$/i.test(s));
+  return segs.length >= 2 && segs[segs.length - 1] === "ai-notes.md" && /.\.assets$/i.test(segs[segs.length - 2]!);
 };
+/** T10: anywhere below a `*.assets/` folder (never a note body). */
+const inAssetsFolder = (p: string): boolean => p.split("/").slice(0, -1).some((s) => /\.assets$/i.test(s));
 /** T10: the note's current front matter parses and says `ai: enabled` (a note that cannot be read counts as manual). */
 async function aiEnabled(store: Store, path: string): Promise<boolean> {
   try {
@@ -256,12 +261,13 @@ export function registerIpc(deps: IpcDeps): { closeAll(): void } {
   const originArg = z.object({ origin: z.literal("ai").optional() }).strict();
   handle("distill:store:create", z.union([z.tuple([lib, relPath, bytes]), z.tuple([lib, relPath, bytes, originArg])]), async ([l, p, b, o]) => {
     const store = await storeFor(l);
-    if (o?.origin === "ai" && !inAssets(p)) throw new StoreError("ai-manual", p);
+    if (o?.origin === "ai" && !isAiNotesFile(p)) throw new StoreError("ai-manual", p);
     return store.create(p, b);
   });
   handle("distill:store:write", z.tuple([lib, relPath, bytes, z.object({ baseRev: z.string().min(1).max(200), origin: z.literal("ai").optional() }).strict()]), async ([l, p, b, o]) => {
     const store = await storeFor(l);
-    if (o.origin === "ai" && !inAssets(p) && !(await aiEnabled(store, p))) throw new StoreError("ai-manual", p);
+    // A note body only when the note says `ai: enabled`; any other file (a picture in `.assets/`, a non-note) never.
+    if (o.origin === "ai" && !isAiNotesFile(p) && !(/\.md$/i.test(p) && !inAssetsFolder(p) && (await aiEnabled(store, p)))) throw new StoreError("ai-manual", p);
     return store.write(p, b, { baseRev: o.baseRev });
   });
   // A note's rename keeps it a note: the new name ends in .md (review r1 item 6); the store refuses folders, "..", etc.
