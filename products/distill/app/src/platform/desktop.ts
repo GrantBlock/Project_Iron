@@ -62,6 +62,8 @@ export interface DistillBridge {
   };
   /** T10: Electron's preload and the T10 browser fake; absent on the older fake bridges and the web build. */
   ai?: { status(): Promise<unknown>; run(req: AiRunRequest): Promise<unknown> };
+  /** T12: Electron's preload and the T12 browser fake declare `{ version: 1 }`; nothing else is on it. */
+  ink?: unknown;
 }
 
 declare global {
@@ -183,6 +185,16 @@ const aiOf = () => {
 const watchEvent = z.object({ type: z.enum(["create", "change", "delete"]), path: z.string() });
 
 export const desktop: Platform = {
+  ink: {
+    status: async () => {
+      try {
+        const i = typeof window !== "undefined" ? (window.distill as { ink?: unknown } | undefined)?.ink : undefined;
+        return { available: typeof i === "object" && i !== null && (i as { version?: unknown }).version === 1 };
+      } catch {
+        return { available: false };
+      }
+    },
+  },
   libraries: async (): Promise<LibraryView[]> => z.array(libraryView).parse(await bridge().libraries()),
   info: async () => {
     const i = await bridge().info();
