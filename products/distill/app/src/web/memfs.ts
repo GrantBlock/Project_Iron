@@ -35,7 +35,8 @@ export interface MemFs {
   fs: typeof import("node:fs");
   /** Resolves when every write so far is in IndexedDB. */
   flush(): Promise<void>;
-  close(): void;
+  /** Resolves when the pending writes are in and the database is closed. */
+  close(): Promise<void>;
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -241,8 +242,9 @@ export async function createMemFs(): Promise<MemFs> {
     fs: fs as unknown as typeof import("node:fs"),
     flush: () => chain,
     close() {
+      const done = chain.then(() => db?.close());
       closed = true;
-      void chain.then(() => db?.close());
+      return done;
     },
   };
 }

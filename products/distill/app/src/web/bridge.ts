@@ -31,7 +31,8 @@ export interface WebBridge {
   bridge: DistillBridge;
   /** The bridge object's own keys, sorted. */
   members: string[];
-  close(): void;
+  /** Resolves when IndexedDB is closed. */
+  close(): Promise<void>;
 }
 
 /**
@@ -228,7 +229,7 @@ export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
   return {
     bridge: bridge as unknown as DistillBridge,
     members: Object.keys(bridge).sort(),
-    close() {
+    async close() {
       if (destroyed) return;
       destroyed = true;
       net.close();
@@ -237,7 +238,7 @@ export async function createWebBridge(deps: WebBridgeDeps): Promise<WebBridge> {
       subs.clear();
       syncSubs.clear();
       ipc.closeAll();
-      mem.close();
+      await mem.close();
     },
   };
 }

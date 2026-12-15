@@ -24,11 +24,11 @@ export function mountDistill(element: HTMLElement, options: unknown): { unmount(
   // Excalidraw's fonts are served beside mount.js (test/T12-CONTRACT.md: no CDN).
   (window as Win).__distillAssetBase = new URL(/* @vite-ignore */ "./", import.meta.url).href;
   let gone = false;
-  let app: { flush(): Promise<boolean>; stop(): void } | null = null;
+  let app: { flush(): Promise<boolean>; stop(): Promise<void> } | null = null;
   const loading = import("./mountApp").then(async ({ mountApp }) => {
     if (gone) return;
     const m = await mountApp(element, o);
-    if (gone) m.stop();
+    if (gone) await m.stop();
     else app = m;
   });
   let done: Promise<void> | null = null;
@@ -41,7 +41,7 @@ export function mountDistill(element: HTMLElement, options: unknown): { unmount(
       app = null;
       // Every tab's text goes to the host before the app goes (review r1 must-fix 1).
       if (a) await a.flush().catch(() => false);
-      a?.stop();
+      await a?.stop();
       element.replaceChildren();
       delete (window as Win).__distillAssetBase;
     })().finally(() => {
@@ -64,6 +64,6 @@ export function clearDistillCache(): Promise<void> {
     const r = indexedDB.deleteDatabase(DB_NAME);
     r.onsuccess = () => resolve();
     r.onerror = () => reject(new Error("Distill's cache could not be cleared"));
-    r.onblocked = () => resolve();
+    // Blocked: another connection is still open; the delete goes on when it closes, and onsuccess follows.
   });
 }

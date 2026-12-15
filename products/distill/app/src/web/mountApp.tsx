@@ -8,13 +8,18 @@ import { onPageHidden } from "./pageHidden";
 import { createWebPlatform } from "./platform";
 import type { Prefs } from "../shell/prefs";
 
-export async function mountApp(element: HTMLElement, o: MountOptions): Promise<{ flush(): Promise<boolean>; stop(): void }> {
+export async function mountApp(element: HTMLElement, o: MountOptions): Promise<{ flush(): Promise<boolean>; stop(): Promise<void> }> {
   const getToken = o.host.getToken ? async () => String(await o.host.getToken!()) : async () => o.host.token!;
   const wp = await createWebPlatform({ host: o.host.url, getToken, libraries: o.libraries });
   const prefs: Prefs = { theme: o.theme, aura: (o.aura ?? "sage") as Prefs["aura"] };
   const onNavigate = o.onNavigate;
-  // The way back to Hoard: every tab is saved first, then the host page is told (it may unmount at once).
-  const navigate = onNavigate ? () => void wp.flush().finally(() => onNavigate({ to: "home" })) : undefined;
+  // The way back to Hoard: the save of every tab starts now and the host page is told at once; an unmount it calls waits for that save.
+  const navigate = onNavigate
+    ? () => {
+        void wp.flush();
+        onNavigate({ to: "home" });
+      }
+    : undefined;
   const stopApp = start(wp.platform, "web", { element, prefs, web: { mode: "mount", token: true, host: o.host.url, navigate, bridge: wp.members } });
   const offHidden = onPageHidden(() => void wp.flush());
   return {
@@ -22,7 +27,7 @@ export async function mountApp(element: HTMLElement, o: MountOptions): Promise<{
     stop() {
       offHidden();
       stopApp();
-      wp.close();
+      return wp.close();
     },
   };
 }

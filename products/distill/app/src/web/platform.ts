@@ -28,8 +28,8 @@ export interface WebPlatform {
    * everything is saved. Called when the page is hidden, on pagehide, before the way back to Hoard and before an unmount.
    */
   flush(): Promise<boolean>;
-  /** Stops every timer, aborts every request in flight and closes IndexedDB; nothing runs after it. */
-  close(): void;
+  /** Stops every timer, aborts every request in flight and closes IndexedDB (resolves when it is closed); nothing runs after it. */
+  close(): Promise<void>;
 }
 
 export async function createWebPlatform(deps: WebPlatformDeps): Promise<WebPlatform> {
