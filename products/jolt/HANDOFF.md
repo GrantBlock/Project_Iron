@@ -29,7 +29,7 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 
 - ~~Approve the board and set the models~~: done 2026-12-12 (above).
 - **Icons:** the flame set in `design/app-icons/Jolt/` (draft) is used as is (A); never redrawn unless Grant says so.
-- **Picker:** not redlined yet; Run 1 builds the first-pass layout unless you redline it first.
+- **Picker:** decided 2026-12-14: no separate picker window; host apps open the full Jolt app with Open in <host> (prototype screen 3). T8's Picker and Save picker windows need a decision on rework timing and the Save variant (SPEC Still OPEN).
 - **Scheduled task:** Jolt is item 3 in `docs/run-queue.md`; the run-queue scheduled task starts it.
 
 ## Run log
