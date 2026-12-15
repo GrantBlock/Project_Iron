@@ -125,7 +125,10 @@ export function createCore(opts: CoreOptions): Core {
     ...(opts.egressAllowlist ? { checkEndpoint: (kind: string, u: string) => assertAiEndpoint(kind, u, opts.egressAllowlist!) } : {}) });
   aiRouter.register(app, { testHook: opts.testHook === true });
   events.register(app);
-  const firstRun = createFirstRun({ enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath });
+  const firstRun = createFirstRun({
+    enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath,
+    hasAdmin: () => identity.hasAdmin(), onComplete: () => completeSetup(),
+  });
   firstRun.register(app);
   devices.register(app);
   const files = createFiles({
@@ -153,6 +156,14 @@ export function createCore(opts: CoreOptions): Core {
   createVoiceSessions({ speech, files, ai: aiRouter, clock, records: sessionStore.voice, db: getDb }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
+  /** NR2: speech token (needs an admin), then the setup marker. Also reached by POST /setup/complete (NR2 r2). */
+  async function completeSetup(): Promise<void> {
+    if (opts.speechTokenPath) {
+      if (!identity.hasAdmin()) throw new Error("setup needs an admin user before the speech token can be issued");
+      ensureSpeechToken(opts.speechTokenPath, () => identity.issueServiceDevice(SPEECH_DEVICE, ["ai"]));
+    }
+    await firstRun.complete();
+  }
 
   app.get("/api/v1/health", async () => ({
     ok: true as const,
@@ -179,13 +190,7 @@ export function createCore(opts: CoreOptions): Core {
     maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
     schedules: { seed: (i) => schedules.seed(i) },
     stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
-    async completeSetup() {
-      if (opts.speechTokenPath) {
-        if (!identity.hasAdmin()) throw new Error("setup needs an admin user before the speech token can be issued");
-        ensureSpeechToken(opts.speechTokenPath, () => identity.issueServiceDevice(SPEECH_DEVICE, ["ai"]));
-      }
-      await firstRun.complete();
-    },
+    completeSetup,
     async listen() {
       mkdirSync(opts.dataDir, { recursive: true });
       db = openDb(join(opts.dataDir, "netting.db"));

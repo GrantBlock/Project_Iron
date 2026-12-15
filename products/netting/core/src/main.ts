@@ -34,12 +34,10 @@ export function loadConfig(env: Record<string, string | undefined>): MainConfig 
   const speechUrl = env.NETTING_SPEECH_URL ?? DEFAULT_SPEECH_URL;
   parseSpeechUrl(speechUrl); // throws at load: not http(s), not loopback, or carries credentials
   const rawTokenPath = env.NETTING_SPEECH_TOKEN_PATH || DEFAULT_SPEECH_TOKEN_PATH;
-  let speechTokenPath: string;
-  if (isAbsolute(rawTokenPath)) speechTokenPath = rawTokenPath;
-  else {
-    if (rawTokenPath.split(/[\\/]+/).includes("..")) throw new Error("NETTING_SPEECH_TOKEN_PATH must not contain .. segments");
-    speechTokenPath = join(dataDir, rawTokenPath); // (A) relative = under the data dir (tests)
-  }
+  // NR2 r2: `..` segments are refused in absolute and relative paths alike; NUL is refused too.
+  if (rawTokenPath.includes("\0") || rawTokenPath.split(/[\\/]+/).includes("..")) throw new Error("NETTING_SPEECH_TOKEN_PATH must not contain .. segments");
+  // (A) relative = under the data dir (kept: the NR2 r1 test requires it).
+  const speechTokenPath = isAbsolute(rawTokenPath) ? rawTokenPath : join(dataDir, rawTokenPath);
   return { host, port, dataDir, testHook, allowedHosts, egressAllowlist, speechUrl, speechTokenPath };
 }
 

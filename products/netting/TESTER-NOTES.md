@@ -61,6 +61,7 @@ The cloud used fakes for Headscale, nvidia-smi, Windows Credential Manager, libs
 **Install and host (NT14, NT15)**
 - Host `.deb` lacks core/speech bundles and `--bind`/`--data-dir` flags (ISSUES 16, 29): NA1 precondition. `NETTING_TAILNET_IP` must exist before `--bind` is valid.
 - systemd hardening missing on core, speech and Radicale: `RestrictAddressFamilies`, `PrivateDevices`, `ProtectKernel*`, `SystemCallFilter`.
+- NR2 r2 (A): first-run ends through `POST /setup/complete` (loopback peers only, only with `--first-run`, needs an admin user, JSON body `{}`, idempotent; 409 without an admin). It calls `completeSetup()`: speech token, then `/var/lib/netting/setup-done`. Stopgap until the setup wizard exists; there is still no production route that creates the first admin user. Host check: `curl -sk -X POST -H 'content-type: application/json' -d '{}' https://127.0.0.1/setup/complete` then `ls -l /var/lib/netting/speech-ai.token` is `-rw------- netting` and `netting-speech` becomes active.
 - `tagOwners` uses an empty `group:admin` (ISSUES 16): confirm tags via preauth keys on the installed Headscale. Headscale key format (`privkey:<64 hex>`) is checked only against the doc, not the installed version (ISSUES 30).
 - GUIDE step 6 (key rotation) is wrong after setup: the unit is skipped by `ConditionPathExists=!/var/lib/netting/setup-done`; run `/usr/lib/netting/netting-headscale-key` as root instead.
 - fail2ban TLS-flood filter is untested and Draft; add the LAN subnet to `ignoreip` per the guide.
