@@ -38,3 +38,22 @@ Hrongar, 2026-12-15. ISSUES 63 lets the guide name `deb.nodesource.com` and `git
 - Step 8.2: `git clone https://github.com/grantblock/project_iron.git`, `cd project_iron/products/netting`; build command unchanged.
 - Step 12.2: no local reverse proxy in front of core while first-run is on (NR2 review r2 nit 2).
 - Tests unchanged. `pnpm vitest run`: 105 files passed, 1 skipped; 1891 passed, 16 todo. `pnpm -r run build`: green.
+
+## Retest
+
+Lydia (Tester, Team A), 2026-12-15, branch `netting/NR4-install-guide` at 92c351da (after review r2 and the Planner's fix).
+
+- `pnpm vitest run` x3: 105 files passed, 1 skipped; 1891 passed, 16 todo, every time. `pnpm -r run build`: green. No flake.
+- Review r2 must-fix resolved: Step 12 line 233 (`curl -s http://127.0.0.1:443/setup | grep -c 'Netting setup'`) and the Check on line 240 (`... http://127.0.0.1:443/setup` prints `404`) both use port 443. ISSUES rows 59-63 are consistent with the guide's references (60 fail2ban, 61 plain HTTP, 63 NodeSource).
+- Read end to end: every Check is concrete (a command with an expected output, or a visible state). Nits only: Step 5 Check `grep -c ... prints 0` exits 1 (harmless); Step 8 installs the Netting package before a tailnet address exists, which Step 10 acknowledges.
+- Host check on the Boxx not run (cloud container, no hardware). Ticks left open in `TESTER-NOTES.md`, "Run 2 NR4 host check".
+
+### Lines that change when NR2 (netting/run) is merged in (for the Planner; not edited)
+NR2: netting-speech starts only after first-run writes `/var/lib/netting/speech-ai.token` (`netting-speech.path`); new `POST /setup/complete`; core also binds loopback `127.0.0.1:3800`.
+- Line 212 (Step 10 body): "enables core, speech, Radicale and fail2ban; starts core, speech and Radicale" and "Core binds the tailnet address and 127.0.0.1 on 443 only". Speech is no longer started by the package; add the 127.0.0.1:3800 bind.
+- Line 219 (Step 10 Check): `systemctl is-active netting-core netting-speech radicale fail2ban` shows `active` four times. Wrong: netting-speech is not active before Step 12 (expect `inactive`; the `netting-speech.path` unit `active (waiting)`). Also the `ss -ltnp | grep :443` clause needs 127.0.0.1:3800 added.
+- Line 235 (Step 12.3): the AI service key step is what writes `speech-ai.token`; say that it starts speech, and where `/setup/complete` fits.
+- Line 233 and 240: check the `/setup` curl and the tunnel target still hold if setup moves to 3800.
+- Line 238: "When setup completes, core writes `setup-done`": confirm it is `POST /setup/complete` that writes it.
+- Line 228 (Step 11 Check): "the model download in Step 12 finishes": speech cannot download models before the token exists; confirm the order.
+- Line 264 (Step 14): `netting-speech` active seven times is right only after Step 12 wrote the token.

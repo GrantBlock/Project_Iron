@@ -149,3 +149,21 @@ Five files still ship as `[placeholder]` (ISSUES 43); the installer refuses them
 - [ ] `sha256sum` each file from the publisher: Parakeet TDT 0.6B v3 (`parakeet-tdt-0.6b-v3.nemo`), Kokoro-82M model, config and voices (the `MODELS` urls), and silero at commit 446da2ad: `curl -L https://github.com/snakers4/silero-vad/raw/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/silero_vad.onnx | sha256sum`. Cross-check the HF ones against the LFS `oid sha256` on the file's page.
 - [ ] Pin the five hashes in `speech/netting_speech/install.py` (lowercase 64 hex), then re-run the installer: all five download, verify and land as 0644 files under the models dir; a second run opens nothing (idempotent).
 - [ ] Flip one byte of one downloaded file (or pin one wrong hash) and re-run: `ChecksumError` naming that model, the old file untouched, no `.partial-*` left.
+
+## Run 2 NR4 host check (Boxx, follow `install/GUIDE.md` start to finish)
+Lydia, 2026-12-15, branch `netting/NR4-install-guide` at 92c351da. Cloud suite: `pnpm vitest run` x3 identical (105 files passed, 1 skipped; 1891 passed, 16 todo), `pnpm -r run build` green, no flake. This session is a cloud container (no NVMe disks, TPM, GPU, router, Cloudflare or Headscale), so no Check below was run on the Boxx. All stay unticked for Grant's install day. "Read" means checked by reading the guide against the code and the tests.
+- [ ] Step 1 Firmware: new version, TPM (PTT) on, Secure Boot on; cord pulled 10 s, host starts by itself. (Read: concrete.)
+- [ ] Step 2 Ubuntu: `lsb_release -d` is 24.04; `lsblk` shows 1G vfat `/boot/efi`, 2G ext4 `/boot`, crypt + `ubuntu-lv` holding `/`; the two NVMe have no mounts. (Read: concrete.)
+- [ ] Step 3 NVIDIA: `nvidia-smi` shows the A4000; `mokutil --sb-state` is `SecureBoot enabled`.
+- [ ] Step 4 clevis: `clevis luks list` shows `tpm2`; reboot reaches login without passphrase.
+- [ ] Step 5 RAID: `/proc/mdstat` `[2/2] [UU]`; `df -h /srv/netting` about 0.9 TB; after reboot `findmnt /srv/netting` shows `/dev/mapper/netting-data` with no prompt; `lsinitramfs ... | grep -c netting-data.key` prints 0. Watch: `grep -c` exits 1 on a 0 count, harmless here.
+- [ ] Step 6 Router: `ip -4 addr` shows `[lan-ip]`; two forwards only; UPnP off; WAN equals `[public-ip]`, not CGNAT.
+- [ ] Step 7 Cloudflare: `stat` is `600 root`; `ddclient -daemon=0` ends SUCCESS; `dig` A matches, AAAA empty, CAA has `letsencrypt.org`.
+- [ ] Step 8 Headscale: `node --version` v22+; `dpkg -l netting-host` `ii` at the built version; `headscale` active; `users list` shows admin; `https://[headscale-url]/health` shows `pass` with a valid certificate. (Order note: the Netting package is installed here, before the tailnet address exists; Step 10 re-runs it.)
+- [ ] Step 9 Join: `tailscale ip -4` in 100.64.0.0/10; `nodes list` shows `tag:host`.
+- [ ] Step 10 Package: `core.env`, five key files at 0600, `headscale-api.key` non-empty, `is-active netting-core netting-speech radicale fail2ban` four times `active`, both jails listed, `ss` as written. Differs after NR2: see report-to-Planner list in `reports/NR4-build.md` Retest (netting-speech will not be `active` here).
+- [ ] Step 11 Hashes: skipped or 5 `sha256sum` lines match the publishers.
+- [ ] Step 12 First-run: SSH tunnel, `http://localhost:8443/setup`; r2 must-fix resolved in the text (both `curl` lines use `127.0.0.1:443`); `setup-done` prints `done`; `curl ... :443/setup` prints `404`.
+- [ ] Step 13 Rotation: new key non-empty; old key expired; Services tab Headscale green.
+- [ ] Step 14 Reboot: no passphrase; `[UU]`; `nvidia-smi`; seven units `active`; jails listed; tailnet IP equals `core.env`; Services tab all green.
+Steps that will differ on the Boxx once NR2 is merged: Step 10 (netting-speech), Step 12 (core bind, `/setup/complete`, speech start), Step 14 only if speech was never started. Details in `reports/NR4-build.md` Retest.
