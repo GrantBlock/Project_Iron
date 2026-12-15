@@ -16,3 +16,9 @@ Branch `netting/NR4b-guide-nr2` (on `netting/run`). Source: Lydia's list in `rep
 ## Results
 - `pnpm vitest run`: 1962 passed, 16 todo, 0 failed. `pnpm -r run build`: OK.
 - Host checks open (Boxx): TESTER-NOTES "Run 2 NR2 host check" and "Run 2 NR4 host check".
+
+## Retest
+Lydia (Tester, Team A), 2026-12-15, branch `netting/NR4b-guide-nr2` at 5cdf5f2f. PASS.
+- `pnpm vitest run` x2: 109 files passed, 1 skipped; 1962 passed, 16 todo, 0 failed, both times. No flake.
+- Guide Steps 10-14 read against the NR2 list and the code: `netting-speech.service` `ConditionPathExists=/var/lib/netting/speech-ai.token`, `netting-speech.path` `PathExists`/`Unit=`; core 127.0.0.1:3800; `POST /setup/complete` (`firstRun.ts`: 409 `no_admin`, 200 `{"ok":true}`); reboot Check says speech is `active` only after Step 12. All match; every Check concrete.
+- TESTER-NOTES "Run 2 NR4 host check" updated for Steps 5, 10, 12, 14. Host checks on the Boxx not run (cloud container), still open.
