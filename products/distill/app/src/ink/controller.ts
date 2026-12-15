@@ -215,13 +215,17 @@ export class InkController {
   touch() {
     this.touched = true;
   }
+  /** The canvas applies the tool and the ink at once (a stroke right after a click must have them). */
+  applier: (() => void) | null = null;
   setTool(tool: InkTool) {
     this.tool = tool;
+    this.applier?.();
     this.emit();
   }
   setColor(hex: string) {
     this.color = hex;
     if (this.tool !== "pen") this.tool = "pen";
+    this.applier?.();
     this.emit();
   }
   /** Excalidraw's onChange. */

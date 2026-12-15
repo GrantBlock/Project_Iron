@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T12: the Excalidraw canvas inside the ink dialog. Loaded lazily (the first canvas pulls the bundle); its fonts come from the app.
 import "@excalidraw/excalidraw/index.css";
-import { Excalidraw, newElementWith } from "@excalidraw/excalidraw";
+import { Excalidraw, newElementWith, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import { useEffect, useMemo, useRef } from "react";
 import type { InkElement, InkScene } from "./format";
 import { HIGHLIGHT, HIGHLIGHTER_OPACITY, HIGHLIGHTER_WIDTH, PEN_WIDTH, type InkController, type InkTool } from "./controller";
@@ -34,8 +34,17 @@ export default function InkCanvas({ ink, scene, tool, color }: { ink: InkControl
   current.current = { tool, color };
 
   useEffect(() => {
-    if (api.current) applyTool(api.current, tool, color);
-  }, [tool, color]);
+    ink.applier = () => {
+      if (api.current) applyTool(api.current, ink.tool, ink.color);
+    };
+    return () => {
+      ink.applier = null;
+    };
+  }, [ink]);
+  // The pen's own pressures along the stroke being drawn (Excalidraw samples its moves once per frame, A).
+  type Sample = { x: number; y: number; p: number };
+  const penStroke = useRef<Sample[] | null>(null);
+  const lastPen = useRef<Sample[] | null>(null);
 
   // Pen input (A): a touch that comes while a pen is down never reaches Excalidraw (palm rejection); every pointer or key marks the user's
   // own change; a pointer capture Excalidraw asks for on a pointer the browser does not know is ignored, not thrown.
@@ -45,8 +54,15 @@ export default function InkCanvas({ ink, scene, tool, color }: { ink: InkControl
     const pens = new Set<number>();
     const onPointer = (e: PointerEvent) => {
       if (e.pointerType === "pen") {
-        if (e.type === "pointerdown") pens.add(e.pointerId);
-        else if (e.type === "pointerup" || e.type === "pointercancel") pens.delete(e.pointerId);
+        if (e.type === "pointerdown") {
+          pens.add(e.pointerId);
+          penStroke.current = [{ x: e.clientX, y: e.clientY, p: e.pressure }];
+        } else if (e.type === "pointermove" && pens.has(e.pointerId)) penStroke.current?.push({ x: e.clientX, y: e.clientY, p: e.pressure });
+        else if (e.type === "pointerup" || e.type === "pointercancel") {
+          pens.delete(e.pointerId);
+          lastPen.current = penStroke.current;
+          penStroke.current = null;
+        }
       } else if (e.pointerType === "touch" && pens.size > 0) {
         e.stopImmediatePropagation();
         e.preventDefault();
@@ -113,15 +129,32 @@ export default function InkCanvas({ ink, scene, tool, color }: { ink: InkControl
           onPointerUp={() => {
             // Excalidraw's widths are keys (thin, medium, bold): a new pen or highlighter stroke gets Distill's width and opacity (A).
             const x = api.current;
-            const { tool: t } = current.current;
+            const t = ink.tool;
+            const pressures = lastPen.current;
+            lastPen.current = null;
             if (!x || (t !== "pen" && t !== "highlighter")) return;
             setTimeout(() => {
               const all = x.getSceneElementsIncludingDeleted();
               const last = all[all.length - 1];
               if (!last || last.type !== "freedraw" || last.isDeleted || styled.current.has(last.id) || initialIds.has(last.id)) return;
               styled.current.add(last.id);
-              const want = t === "highlighter" ? { strokeWidth: HIGHLIGHTER_WIDTH, opacity: HIGHLIGHTER_OPACITY } : { strokeWidth: PEN_WIDTH, opacity: 100 };
-              if (last.strokeWidth === want.strokeWidth && last.opacity === want.opacity) return;
+              const want: Record<string, unknown> = t === "highlighter" ? { strokeWidth: HIGHLIGHTER_WIDTH, opacity: HIGHLIGHTER_OPACITY } : { strokeWidth: PEN_WIDTH, opacity: 100 };
+              const pts = Array.isArray(last.points) ? last.points.length : 0;
+              if (pressures && pressures.length > 1 && last.simulatePressure === false) {
+                if (pressures.length > pts) {
+                  // Excalidraw samples moves once per frame: a pen that sent more samples than it kept gets them all back (points and pressures, A).
+                  const st = x.getAppState() as never;
+                  const sc = pressures.map((q) => viewportCoordsToSceneCoords({ clientX: q.x, clientY: q.y }, st));
+                  const pts2 = sc.map((q) => [q.x - last.x, q.y - last.y] as [number, number]);
+                  const xs = pts2.map((q) => q[0]);
+                  const ys = pts2.map((q) => q[1]);
+                  want.points = pts2;
+                  want.pressures = pressures.map((q) => q.p);
+                  want.width = Math.max(...xs) - Math.min(...xs);
+                  want.height = Math.max(...ys) - Math.min(...ys);
+                } else want.pressures = Array.from({ length: pts }, (_, i) => pressures[Math.round((i * (pressures.length - 1)) / Math.max(1, pts - 1))]!.p);
+              }
+              if (last.strokeWidth === want.strokeWidth && last.opacity === want.opacity && !want.pressures) return;
               x.updateScene({ elements: all.map((e) => (e.id === last.id ? (newElementWith(e as never, want as never) as unknown as InkElement) : e)) });
             }, 0);
           }}
