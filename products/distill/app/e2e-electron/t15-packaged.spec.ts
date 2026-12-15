@@ -48,6 +48,14 @@ const shell = async (page: Page) => {
 const badge = (page: Page) => page.getByTestId("demo-badge");
 const noteRows = (page: Page) => page.getByTestId("note-row");
 
+/** Folder or file names of the fakes and the tests in an asar header (not the bare text "e2e", which Excalidraw's fonts and SHA-256 hex contain; ISSUES 108). */
+const FAKES_IN_HEADER = /"e2e(-electron)?"|"test"|fakes\.cjs|fake-netting|fake-ai|fake-transcribe/;
+
+test("the header pattern catches what it must: a header with \"e2e\", \"e2e-electron\", \"test\" or \"fakes.cjs\", and passes font names and hex", () => {
+  for (const bad of ['{"files":{"e2e":{"files":{}}}}', '{"e2e-electron":{}}', '{"test":{"files":{}}}', '{"dist-electron":{"files":{"fakes.cjs":{"size":1}}}}', '"fake-netting"']) expect(FAKES_IN_HEADER.test(bad), bad).toBe(true);
+  for (const ok of ['"Excalifont-e2e5.woff2"', '"integrity":{"hash":"ab12e2e9f"}', '"main.cjs"', '"latest"']) expect(FAKES_IN_HEADER.test(ok), ok).toBe(false);
+});
+
 test.describe("the normal package (release/linux-unpacked)", () => {
   test.skip(!existsSync(exeOf(NORMAL)), `release/linux-unpacked is not built: ${HOW}`);
 
@@ -108,7 +116,7 @@ test.describe("the normal package (release/linux-unpacked)", () => {
       const headerLen = bytes.readUInt32LE(12); // pickle: size, header size, json size, json length
       const header = bytes.subarray(16, 16 + headerLen).toString("utf8");
       expect(header).toContain("main.cjs");
-      expect(header).not.toMatch(/fakes\.cjs|fake-netting|fake-ai|fake-transcribe|"test"|e2e/);
+      expect(header).not.toMatch(FAKES_IN_HEADER);
       expect(header).not.toContain("distillDemo");
       const pkgOffset = JSON.parse(header).files["package.json"] as { offset: string; size: number };
       const body = bytes.subarray(16 + headerLen + Number(pkgOffset.offset), 16 + headerLen + Number(pkgOffset.offset) + pkgOffset.size).toString("utf8");
