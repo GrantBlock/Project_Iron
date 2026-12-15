@@ -33,10 +33,23 @@ describe("the Content-Security-Policy of the web page (review r1 should-fix 2; p
     expect(webCsp("https://netting.example:8443/v1/files?x=1")).not.toContain("/v1");
     for (const bad of ["javascript:alert(1)", "", "not a url", "ftp://x"]) expect(() => webCsp(bad), bad).toThrow();
   });
-  it("no wildcard, no data: or blob: in connect-src, no unsafe-eval anywhere", () => {
+  // A source that opens connect-src too far: a literal *, data:, blob:, or a bare scheme (https:, http:, ws:, wss:) as a whole source (an origin such as https://host:8443 is not one).
+  const LOOSE = /\*|data:|blob:|(^|\s)(https?|wss?):(\s|$)/;
+  it("no wildcard, no data: or blob: and no bare scheme in connect-src, no unsafe-eval anywhere (ISSUES 90)", () => {
     const csp = webCsp(`${HOST}/v1`);
     expect(csp).not.toMatch(/unsafe-eval/);
-    expect(directives(csp).get("connect-src")!.join(" ")).not.toMatch(/\\*|data:|blob:|https:|http:\\s|ws:/);
+    const connect = directives(csp).get("connect-src")!.join(" ");
+    expect(connect, "the host's own origin is a real source, not a bare scheme").toContain(HOST);
+    expect(connect).not.toMatch(LOOSE);
+  });
+  it("the check itself catches what it is for: each loose source, added to a policy, is found; a good policy is not", () => {
+    expect(LOOSE.test("'self' https://netting.example:8443")).toBe(false);
+    expect(LOOSE.test("'self' http://localhost:3000 wss://netting.example")).toBe(false);
+    for (const loose of ["*", "https:", "http:", "data:", "blob:", "ws:", "wss:"]) {
+      expect(LOOSE.test(`'self' https://netting.example:8443 ${loose}`), `${loose} at the end`).toBe(true);
+      expect(LOOSE.test(`${loose} 'self'`), `${loose} at the start`).toBe(true);
+    }
+    expect(LOOSE.test("'self' https://*.example.com")).toBe(true);
   });
   it("the static policy of the built page has the four closed directives and no connect-src (the host is not known yet; the run-time policy adds it)", () => {
     const d = directives(WEB_STATIC_CSP);
