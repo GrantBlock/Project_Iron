@@ -187,3 +187,20 @@ describe("start and job (T16-1)", () => {
     expect(all).not.toContain(T10_CLAUDE_KEY);
   });
 });
+
+describe("start accepts audio files only (review r1 should-fix 3)", () => {
+  it("a note, a text file, a transcript file or no extension is refused before any request; an audio file is accepted", async () => {
+    const b = boot();
+    host.seed(`${SHARED_ROOT}/Handbook.assets/voice.m4a`, new Uint8Array([1, 2, 3]));
+    host.clearTranscribeRequests();
+    for (const path of ["Handbook.md", "Handbook.assets/notes.txt", "Handbook.assets/audio-2026-12-15-0930.webm.transcript.md", "Handbook.assets/noext", "Handbook.assets/script.js", "Handbook.assets/photo.png"]) {
+      const r = await b.call(CH("start"), { library: SHARED.id, path });
+      expect(r.ok, path).toBe(false);
+      expect(r.error, path).toMatch(/^(invalid|bad-path)/);
+    }
+    expect(host.transcribeRequests().filter((r) => r.route === "/transcribe")).toEqual([]);
+    const good = await b.call(CH("start"), { library: SHARED.id, path: "Handbook.assets/voice.m4a" });
+    expect(good.ok).toBe(true);
+    expect(host.transcribeRequests().filter((r) => r.method === "POST")).toHaveLength(1);
+  });
+});
