@@ -2,7 +2,8 @@
 // The desktop implementation of the platform interface (T1): calls the preload bridge window.distill
 // (electron/preload.cjs). Replies are checked here before the app uses them.
 import { z } from "zod";
-import type { LibraryView, Platform, PlatformInfo, StoreEntry, StoreWatchEvent, StoreWriteResult, TrashItem } from "./types";
+import { settingsSchema } from "../settings/schema";
+import type { LibraryRecord, LibraryView, Platform, PlatformInfo, StoreEntry, StoreWatchEvent, StoreWriteResult, TrashItem } from "./types";
 import { conflictRequest, conflictResolution, resolveResult, syncSnapshot, type ConflictRequest, type ConflictResolution } from "../sync/types";
 import { askInAppWindow } from "./jolt";
 
@@ -37,6 +38,16 @@ export interface DistillBridge {
   jolt?: { resolveConflict(req: ConflictRequest): Promise<unknown> };
   /** T7: Electron's preload; absent on the browser tests' fake bridges (no cache: the index is built from the files). */
   searchCache?: { load(): Promise<unknown>; save(text: string): Promise<unknown> };
+  /** T14: Electron's preload and the T14 browser fake; absent on the other fake bridges and the web build. */
+  settings?: { load(): Promise<unknown>; save(input: { settings: unknown; claudeKey?: string | null }): Promise<unknown> };
+  /** T14: Settings › Libraries (T3 API). */
+  libraryAdmin?: {
+    list(): Promise<unknown>;
+    add(input: { name: string; root: string; scope: "local" | "shared" }): Promise<unknown>;
+    remove(id: string): Promise<unknown>;
+    rename(id: string, name: string): Promise<unknown>;
+    pick(): Promise<unknown>;
+  };
 }
 
 declare global {
@@ -72,6 +83,30 @@ const syncOf = () => {
   const s = bridge().sync;
   if (!s) throw new Error("Sync is not available in this window");
   return s;
+};
+// T14: settings replies are strict, so nothing the page receives can carry a key, even by mistake.
+const settingsLoad = z.object({ settings: settingsSchema, notice: z.string().nullable(), claudeKeySet: z.boolean() }).strict();
+const settingsError = z.object({ field: z.string(), message: z.string() }).strict();
+const saveResult = z.union([z.object({ ok: z.literal(true), settings: settingsSchema, claudeKeySet: z.boolean() }).strict(), z.object({ ok: z.literal(false), errors: z.array(settingsError) }).strict()]);
+const saveInput = z.object({ settings: z.unknown().refine((v) => v !== undefined && v !== null && typeof v === "object"), claudeKey: z.union([z.string(), z.null()]).optional() }).strict();
+const libraryRecord = z.object({ id: z.string().min(1), name: z.string().min(1), root: z.string().min(1), scope: z.enum(["local", "shared"]), isObsidianVault: z.boolean() }).strict();
+const libraryName = z.string().trim().min(1).max(80);
+const libraryAdd = z.object({ name: libraryName, root: z.string().min(1), scope: z.enum(["local", "shared"]) }).strict();
+const libraryId = z.string().min(1);
+const settingsOf = () => {
+  const s = typeof window !== "undefined" ? window.distill?.settings : undefined;
+  if (!s) throw new Error("Settings are not available in this window");
+  return s;
+};
+const adminOf = () => {
+  const a = typeof window !== "undefined" ? window.distill?.libraryAdmin : undefined;
+  if (!a) throw new Error("Library settings are not available in this window");
+  return a;
+};
+/** An error from the bridge, with the key (if any) cut out of its text. */
+const scrubbed = (e: unknown, key: string | null | undefined): Error => {
+  const m = e instanceof Error ? e.message : String(e);
+  return new Error(key ? m.split(key).join("[key]") : m);
 };
 const watchEvent = z.object({ type: z.enum(["create", "change", "delete"]), path: z.string() });
 
@@ -145,6 +180,45 @@ export const desktop: Platform = {
       const c = bridge().searchCache;
       if (c) await c.save(z.string().parse(text));
     },
+  },
+  settings: {
+    load: async () => {
+      const s = typeof window !== "undefined" ? window.distill?.settings : undefined;
+      if (!s) return null;
+      return settingsLoad.parse(await s.load()) as never;
+    },
+    save: async (input) => {
+      const checked = saveInput.parse(input);
+      const s = settingsOf();
+      const out: { settings: unknown; claudeKey?: string | null } = { settings: checked.settings };
+      if (checked.claudeKey !== undefined) out.claudeKey = checked.claudeKey;
+      let reply: unknown;
+      try {
+        reply = await s.save(out);
+      } catch (e) {
+        throw scrubbed(e, checked.claudeKey);
+      }
+      const r = saveResult.safeParse(reply);
+      if (!r.success) throw new Error("invalid: the settings reply was not the expected shape");
+      return r.data as never;
+    },
+  },
+  libraryAdmin: {
+    list: async (): Promise<LibraryRecord[]> => z.array(libraryRecord).parse(await adminOf().list()),
+    add: async (input) => {
+      const i = libraryAdd.parse(input);
+      return libraryRecord.parse(await adminOf().add(i));
+    },
+    remove: async (id) => {
+      const i = libraryId.parse(id);
+      await adminOf().remove(i);
+    },
+    rename: async (id, name) => {
+      const i = libraryId.parse(id);
+      const n = libraryName.parse(name);
+      return libraryRecord.parse(await adminOf().rename(i, n));
+    },
+    pick: async () => z.string().nullable().parse(await adminOf().pick()),
   },
   onFlushRequest: (flush) => {
     const b = bridge();

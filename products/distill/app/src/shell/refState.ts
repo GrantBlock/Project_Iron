@@ -3,6 +3,7 @@
 // reference harness. Every call returns a fresh plain object, so changing it changes nothing in the app.
 import type { AuraGround, Theme } from "./prefs";
 import type { SyncSnapshot } from "../sync/types";
+import type { SettingsState } from "../settings/controller";
 
 export type ColumnState = "expanded" | "collapsed";
 
@@ -29,6 +30,12 @@ export interface DistillState {
   sync: SyncSnapshot;
   /** T7: the Search panel and the index (src/search/service.ts), counts and the typed text only. */
   search: SearchState;
+  /** T14: the saved settings without `version` and without any secret (src/settings/controller.ts). */
+  settings: SettingsState;
+  /** T14: the bad-file notice of the settings load, until it is dismissed. */
+  settingsNotice: string | null;
+  /** T14: the status bar's items joined by " · " (src/shell/statusBar.ts). */
+  statusBar: string;
 }
 
 export interface SearchState {
@@ -53,6 +60,11 @@ export interface LibraryState {
   scope: "local" | "shared";
   isObsidianVault: boolean;
   reachable: boolean;
+  /**
+   * T14 round 2 (must-fix 2): a Shared library's host status, so a probe that answers late shows up ("offline" until then, then
+   * "online"). Only when a host is configured: absent for Local libraries and for "no-host", which keeps T3's shape (A, ISSUES 64).
+   */
+  status?: "online" | "offline" | "unauthorized";
 }
 
 /** The slate accent (SPEC O17, ISSUES 5); the same value as --distill-accent in shell.css. */
@@ -71,7 +83,17 @@ const copy = (s: DistillState): DistillState => ({
   index: { notes: s.index.notes, links: s.index.links, unresolved: s.index.unresolved, tags: { ...s.index.tags } },
   sync: { state: s.sync.state, queued: s.sync.queued, conflicts: s.sync.conflicts.map((c) => ({ ...c })) },
   search: { ...s.search, filters: { ...s.search.filters } },
+  settings: JSON.parse(JSON.stringify(s.settings)) as SettingsState,
 });
+/** T14: the settings, the notice and the status bar line are read live too (a save's result shows before React re-renders). */
+type ShellSource = () => Pick<DistillState, "settings" | "settingsNotice" | "statusBar">;
+let shellSource: ShellSource | null = null;
+export function setShellSource(fn: ShellSource): () => void {
+  shellSource = fn;
+  return () => {
+    if (shellSource === fn) shellSource = null;
+  };
+}
 let searchSource: (() => SearchState) | null = null;
 /** T7: the search state is read live (a keystroke's query and count show before React re-renders). */
 export function setSearchSource(fn: () => SearchState): () => void {
@@ -116,7 +138,8 @@ export function snapshot(): DistillState | null {
   const withTabs = live ? { ...current, tabs: live.tabs, activeTab: live.activeTab, lastSavedAt: live.lastSavedAt } : current;
   const withSidebar = sidebarSource ? { ...withTabs, sidebar: sidebarSource() } : withTabs;
   const withIndex = indexSource ? { ...withSidebar, index: indexSource() } : withSidebar;
-  return copy(searchSource ? { ...withIndex, search: searchSource() } : withIndex);
+  const withSearch = searchSource ? { ...withIndex, search: searchSource() } : withIndex;
+  return copy(shellSource ? { ...withSearch, ...shellSource() } : withSearch);
 }
 
 /** Put the hook on window: one own key, `state`, nothing that writes. */

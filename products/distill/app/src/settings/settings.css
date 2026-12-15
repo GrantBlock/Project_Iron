@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* T14: the Settings view (in the viewing area), the bad-file notice, the sync pill's dot and the status bar per the design
+   (StatusBar.dc.html: 26 px, 500 11px mono, .03em, 12 px ends, 16 px gaps; TabBar.dc.html: the pill). Tokens only. */
+:root {
+  --status-gap: var(--space-4); --status-track: .03em;
+  --pill-dot: 7px; --pill-gap: 6px; --pill-r: 12px; --pill-pad-x: 10px;
+  /* The design's Synced pill: a light slate ground with dark slate text (TabBar.dc.html values, as app tokens). */
+  --pill-synced-ground: #DDE8E6;
+  --pill-synced-ink: #2F4545;
+  /* The design's scope badge colour (#3F5858), a darker slate than the accent. */
+  --status-scope-ink: #3F5858;
+  --settings-w: 760px;
+}
+:root[data-app-theme="dark"] {
+  --status-scope-ink: #A9BDBD;
+  /* Review r1 should-fix 4 (A): the Synced pill's dark pair, a dark slate ground with light slate text (10:1), like the conflict tokens. */
+  --pill-synced-ground: #22302F;
+  --pill-synced-ink: #CFE3DF;
+}
+/* Review r1 should-fix 1 (A): in Aura the scope badge keeps a colour of its own (not the Aura ink of the other items) with at least 4.5:1
+   on every ground, following data-aura-theme on <html> as every Aura token does: a near-black slate on the light grounds (6.4:1 or
+   more), white on the four dark ones (4.9:1 or more), and plain black on Moss and Ash, where no slate tone reaches 4.5:1 (5.2:1, 5.6:1). */
+:root { --aura-scope-slate: #102020; --aura-scope-black: #000000; --aura-scope-light: #FFFFFF; --aura-scope-ink: var(--aura-scope-slate); }
+[data-aura-theme="slate"], [data-aura-theme="umber"], [data-aura-theme="cobalt"], [data-aura-theme="olive"] { --aura-scope-ink: var(--aura-scope-light); }
+[data-aura-theme="moss"], [data-aura-theme="ash"] { --aura-scope-ink: var(--aura-scope-black); }
+:root[data-app-theme="aura"] { --status-scope-ink: var(--aura-scope-ink); }
+
+/* ---------- Status bar ---------- */
+.app > .status { height: var(--status-h); gap: var(--status-gap); padding: 0 var(--space-3); font: var(--fw-medium) var(--fs-micro)/1 var(--font-mono); letter-spacing: var(--status-track); color: var(--t2); border-top: var(--space-px) solid var(--line-2); white-space: nowrap; overflow: hidden; }
+.app > .status > * { flex: none; }
+.app > .status > .grow { flex: 1; }
+.app > .status .statusbar-scope { font-weight: var(--fw-semibold); color: var(--status-scope-ink); }
+.app > .status .statusbar-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Sync pill ---------- */
+.view-top .pill { display: inline-flex; align-items: center; gap: var(--pill-gap); border: 0; border-radius: var(--pill-r); padding: var(--space-1) var(--pill-pad-x); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1.33; }
+.view-top .pill.online { background: var(--pill-synced-ground); color: var(--pill-synced-ink); }
+.pill-dot { flex: none; width: var(--pill-dot); height: var(--pill-dot); border-radius: var(--radius-pill); background: var(--distill-accent); }
+.pill.conflict .pill-dot { background: var(--conflict-ink, var(--danger)); }
+button.pill { cursor: pointer; }
+
+/* ---------- Settings view ---------- */
+.view-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.view-body[hidden] { display: none; }
+.settings-view { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+.settings-head, .settings-foot { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-6); border-bottom: var(--border-w) solid var(--line); }
+.settings-foot { border-bottom: 0; border-top: var(--border-w) solid var(--line); flex-wrap: wrap; }
+.settings-head h1 { margin: 0; font-size: var(--fs-h3); font-weight: var(--title-weight); letter-spacing: var(--title-track); }
+.settings-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-6) var(--space-10); scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
+.settings-section { max-width: var(--settings-w); margin: 0 auto var(--space-6); display: flex; flex-direction: column; gap: var(--space-2); }
+.settings-section h2 { margin: 0; font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-track); text-transform: var(--label-case); color: var(--t3); }
+.settings-section > .hint { margin: 0; }
+.settings-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.settings-field { display: flex; align-items: center; gap: var(--space-3); font-size: var(--fs-sm); color: var(--t2); }
+.settings-field > span:first-child { min-width: 140px; }
+.settings-choice { display: inline-flex; align-items: center; gap: var(--space-1-5); font-size: var(--fs-sm); color: var(--t2); margin-right: var(--space-3); }
+.settings-choice input { accent-color: var(--accent); }
+.settings-input { font: inherit; font-size: var(--fs-sm); color: var(--t1); background: var(--raised); border: var(--border-w) solid var(--line-2); border-radius: var(--r-ctl); padding: var(--space-1) var(--space-2); min-width: 0; }
+.settings-input.narrow { width: 80px; }
+.settings-input.grow { flex: 1; }
+.settings-field-error { color: var(--danger); font-size: var(--fs-xs); margin: 0; }
+.settings-error { flex-basis: 100%; color: var(--danger); font-size: var(--fs-sm); }
+.settings-error ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
+.settings-saved { color: var(--t2); font-size: var(--fs-sm); }
+.lib-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.lib-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-1-5) var(--space-2); border-radius: var(--r-ctl); background: var(--raised); border: var(--border-w) solid var(--line); font-size: var(--fs-sm); }
+.lib-name { font-weight: var(--fw-semibold); color: var(--t1); }
+.lib-scope { font-size: var(--fs-xs); color: var(--t3); }
+.lib-root { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.lib-remove-ask { flex-basis: 100%; display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); }
+.ctl.danger { color: var(--danger); }
+.settings-notice { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-sm); border-bottom: var(--border-w) solid var(--line); }
+.appearance-status { font-size: var(--fs-xs); color: var(--danger); }
+/* Review r1 must-fix 1: the read-only notice in the Settings view. */
+.settings-readonly { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-6); background: var(--warning-soft); color: var(--t1); font-size: var(--fs-sm); border-bottom: var(--border-w) solid var(--line); }

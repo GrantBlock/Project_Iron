@@ -45,6 +45,11 @@
 - **Grant checks on Windows:** `TESTER-NOTES.md` (T5 clipboard adapters, T6 `shatter.cmd` and installer marker, T7 webview, T8 UltraVNC and Credential Manager, T11 install/uninstall).
 - Known flakes: `runtime.test.ts` (T2), `t8-vnc.spec.ts:126` under full-suite load. T10 Electron tests add 100.64.0.2 to `lo` (need root; fine in the cloud box).
 
+## Grant's answers (2026-12-14, ElevenLabs voice Q&A call)
+
+- **Night 2 (A) decisions approved:** no auto-fill from `~/.claude.json` (ISSUES 10); a shortcut made on another PC asks before it opens anything (13/14); UltraVNC starts only with a Grant-provided `ultravnc.ini` path, and Run 2 S8 adds the Settings field for it (16); the host VNC bridge stays strict (18); saved-chat nodes must be mesh nodes (20); `publish: []` and the `app-builder-lib` patch (11).
+- **Run 2 (`RUN2.md`):** on hold; S5 in Run 2; D15 dropped.
+
 ## Next step
 
 Grant reviews the draft pull request `shatter/run` → `development` and the ISSUES rows marked for Grant. Run 2 (START.md): Frag, Collide as a tab type, improvement 3 (Live/Mark).

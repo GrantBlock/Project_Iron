@@ -73,6 +73,9 @@ function loadTagsOpen(): boolean {
   }
 }
 
+/** Review r1 should-fix 2 (A): the waits before a failed listing is asked again; the last one repeats. */
+export const LIST_RETRY_MS = [2000, 4000, 8000, 15000];
+
 export class Sidebar {
   version = 0;
   private listeners = new Set<() => void>();
@@ -101,7 +104,18 @@ export class Sidebar {
   private pressed: { library: string; path: string; x: number; y: number } | null = null;
   dropTarget: string | null = null;
 
-  constructor(private platform: Platform, private ws: Workspace) {
+  /**
+   * Review r1 should-fix 2: with `attachFirst` (the shell) nothing is listed until attach() runs from an effect, so an instance React
+   * renders and throws away (StrictMode's double render) never lists or keeps a retry timer. Without it (unit tests) it is live at once.
+   */
+  private live: boolean;
+
+  constructor(
+    private platform: Platform,
+    private ws: Workspace,
+    opts: { attachFirst?: boolean } = {},
+  ) {
+    this.live = !opts.attachFirst;
     const saved = loadMemory(storage());
     this.mem = saved ?? { expanded: [GROUP_LOCAL, GROUP_SHARED], recent: [], pinned: [], selected: null, seen: [], known: [] };
     this.expandedSet = new Set(this.mem.expanded);
@@ -129,6 +143,14 @@ export class Sidebar {
     return () => void this.listeners.delete(fn);
   };
   getVersion = () => this.version;
+  /**
+   * Review r1 should-fix 2: folders whose last listing failed (sidebar keys) and the retry that is due. Each is asked again by itself
+   * with backoff (LIST_RETRY_MS: 2 s, 4 s, 8 s, then every 15 s; never shorter than the wait before), so a share that is away or a disk
+   * that is back later lists again without a restart and never in a tight loop. What was listed stays (offline, A).
+   */
+  private failing = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> | undefined }>();
+  /** A subfolder that is gone (not-found): not asked again until the libraries change (its parent's listing no longer shows it). */
+  private gone = new Set<string>();
   private emit() {
     this.version++;
     for (const fn of this.listeners) fn();
@@ -290,6 +312,14 @@ export class Sidebar {
     const libs = this.ws.libraries;
     if (libs === this.lastLibs) return;
     this.lastLibs = libs;
+    this.gone.clear();
+    // A library that left the list takes its retries with it.
+    for (const [k, f] of this.failing) {
+      if (!libs.some((l) => l.id === splitSidebarKey(k).library)) {
+        clearTimeout(f.timer);
+        this.failing.delete(k);
+      }
+    }
     let changed = false;
     for (const l of libs) {
       if (!this.mem.known.includes(l.id)) {
@@ -307,8 +337,20 @@ export class Sidebar {
     this.ensure();
   }
 
+  /** The shell's effect: the instance on screen lists from now on; the cleanup stops its retries. */
+  attach(): () => void {
+    this.live = true;
+    this.ensure();
+    return () => {
+      this.live = false;
+      for (const f of this.failing.values()) clearTimeout(f.timer);
+      this.failing.clear();
+    };
+  }
+
   /** List every expanded folder that is visible and not listed yet. */
   private ensure() {
+    if (!this.live) return;
     for (const l of this.ws.libraries) {
       // T8: an offline Shared library with notes in this PC's cache is listed from the cache (the main process answers).
       const cachedOffline = l.scope === "shared" && l.status === "offline" && l.notes.length > 0;
@@ -316,6 +358,8 @@ export class Sidebar {
       const walk = (folder: string) => {
         const items = this.folders.get(sidebarKey(l.id, folder));
         if (!items) {
+          // A failing folder is asked again by its own timer, a gone one not at all.
+          if (this.failing.has(sidebarKey(l.id, folder)) || this.gone.has(sidebarKey(l.id, folder))) return;
           this.relist(l.id, folder);
           return;
         }
@@ -327,6 +371,7 @@ export class Sidebar {
 
   /** (Re)list one folder from the store. Errors keep what was listed (offline, A). */
   private relist(library: string, folder: string) {
+    if (!this.live) return;
     const key = sidebarKey(library, folder);
     if (this.loading.has(key)) {
       this.loading.set(key, true);
@@ -334,6 +379,7 @@ export class Sidebar {
     }
     this.loading.set(key, false);
     void (async () => {
+      let failed = false;
       try {
         const entries = await this.platform.store.list(library, folder);
         const items: TreeItem[] = entries
@@ -341,6 +387,11 @@ export class Sidebar {
           .sort(compareItems)
           .map((e) => ({ name: e.name, path: e.path, kind: e.kind === "dir" ? ("folder" as const) : ("note" as const), unsupported: !!e.unsupported }));
         this.folders.set(key, items);
+        const f = this.failing.get(key);
+        if (f) {
+          clearTimeout(f.timer);
+          this.failing.delete(key);
+        }
         if (folder === "" && !this.mem.seen.includes(library)) {
           // First listing of this library on this device: its top-level folders start open (A, ISSUES 37).
           this.mem.seen.push(library);
@@ -348,15 +399,48 @@ export class Sidebar {
           this.persist();
         }
       } catch (e) {
-        if (codeOf(e) === "not-found" && folder) this.folders.delete(key);
+        if (codeOf(e) === "not-found" && folder) {
+          this.folders.delete(key);
+          this.gone.add(key);
+        } else {
+          failed = true;
+          this.listFailed(library, folder);
+        }
       } finally {
         const again = this.loading.get(key);
         this.loading.delete(key);
-        if (again) this.relist(library, folder);
+        // After a failure the backoff's timer asks again, not a call that came in meanwhile (no tight loop).
+        if (again && !failed) this.relist(library, folder);
       }
       this.ensure();
       this.emit();
     })();
+  }
+
+  /** A listing failed: the next try comes after the backoff's next step (the wait only grows), by itself. */
+  private listFailed(library: string, folder: string) {
+    const key = sidebarKey(library, folder);
+    const f = this.failing.get(key) ?? { count: 0, timer: undefined };
+    clearTimeout(f.timer);
+    const wait = LIST_RETRY_MS[Math.min(f.count, LIST_RETRY_MS.length - 1)];
+    f.count++;
+    f.timer = setTimeout(() => {
+      f.timer = undefined;
+      const l = this.ws.libraries.find((x) => x.id === library);
+      // Gone, or not reachable now (its own status line says so): the retry ends; ensure() lists it when it is back.
+      if (!l || (!l.reachable && !(l.scope === "shared" && l.status === "offline" && l.notes.length > 0))) {
+        this.failing.delete(key);
+        this.emit();
+        return;
+      }
+      this.relist(library, folder);
+    }, wait);
+    this.failing.set(key, f);
+  }
+  /** Review r1 should-fix 2: the library has a folder whose listing is failing (the row says "Could not list <library>"). */
+  listError(library: string): boolean {
+    for (const k of this.failing.keys()) if (splitSidebarKey(k).library === library) return true;
+    return false;
   }
 
   /** Re-list the listed folders on the way to `path` (a file or folder that came, went or changed). */
@@ -443,6 +527,9 @@ export class Sidebar {
     const selLib = sel ? this.library(sel.library) : undefined;
     if (sel && selLib?.reachable) return { library: selLib.id, folder: isNotePath(sel.path) ? dirOf(sel.path) : sel.path };
     const libs = this.ws.libraries;
+    // T14: default scope Local sends it to the first reachable Local library, no notice (A).
+    const localFirst = this.ws.defaultScope === "local" ? libs.find((l) => l.scope === "local" && l.reachable) : undefined;
+    if (localFirst) return { library: localFirst.id, folder: "" };
     const shared = libs.find((l) => l.scope === "shared" && l.reachable);
     if (shared) return { library: shared.id, folder: "" };
     const local = libs.find((l) => l.scope === "local" && l.reachable);
@@ -459,7 +546,8 @@ export class Sidebar {
   // ---- New note ------------------------------------------------------------------------------------------------
   /**
    * Button, Ctrl+N, New tab: in the selected folder (or the selected note's folder) if its library can take a note;
-   * else the first reachable Shared library's root (O3); else the first Local library's root with a one-line notice (A).
+   * else the first reachable Shared library's root (O3); else the first Local library's root with a one-line notice (A). T14: with
+   * the default scope Local, the first reachable Local library's root, no notice (A).
    */
   newNote() {
     const sel = this.mem.selected ? splitSidebarKey(this.mem.selected) : null;
@@ -483,6 +571,12 @@ export class Sidebar {
       return;
     }
     const libs = this.ws.libraries;
+    // T14: default scope Local sends it to the first reachable Local library, no notice (A).
+    const localFirst = this.ws.defaultScope === "local" ? libs.find((l) => l.scope === "local" && l.reachable) : undefined;
+    if (localFirst) {
+      this.ws.newNote({ library: localFirst.id, folder: "" });
+      return;
+    }
     const shared = libs.find((l) => l.scope === "shared" && l.reachable);
     if (shared) {
       this.ws.newNote({ library: shared.id, folder: "" });

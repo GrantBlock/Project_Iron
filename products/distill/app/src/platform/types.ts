@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The one `platform` interface (T1): everything that touches disk, the Netting Agent or the OS goes through it.
 // desktop.ts calls the preload bridge window.distill; web.ts is a stub.
+import type { SaveInput, SaveResult, SettingsLoad } from "../settings/store";
 import type { ConflictRequest, ConflictResolution, ResolveResult, SyncSnapshot } from "../sync/types";
 
 export interface PlatformInfo {
@@ -75,6 +76,25 @@ export interface PlatformSearchCache {
   save(text: string): Promise<void>;
 }
 
+/** T14: per-device settings (test/T14-CONTRACT.md "Platform and bridge"). The page never reads a secret back. */
+export interface PlatformSettings {
+  /** null when the bridge has no `settings` member (web build, the browser tests' older fake bridges). */
+  load(): Promise<SettingsLoad | null>;
+  /** One Save: the whole settings, and the key only when it changes (a string sets it, null removes it, absent keeps it). */
+  save(input: SaveInput): Promise<SaveResult>;
+}
+/** T14: a library as `libraries.json` holds it (T3). */
+export interface LibraryRecord { id: string; name: string; root: string; scope: "local" | "shared"; isObsidianVault: boolean }
+/** T14: Settings › Libraries over the T3 API; each call is one change, outside One Save (A). */
+export interface PlatformLibraryAdmin {
+  list(): Promise<LibraryRecord[]>;
+  add(input: { name: string; root: string; scope: "local" | "shared" }): Promise<LibraryRecord>;
+  remove(id: string): Promise<void>;
+  rename(id: string, name: string): Promise<LibraryRecord>;
+  /** The OS folder dialog; null when closed with no choice. */
+  pick(): Promise<string | null>;
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -97,4 +117,8 @@ export interface Platform {
   jolt: PlatformJolt;
   /** T7. Web: both members reject "not available on web". */
   searchCache: PlatformSearchCache;
+  /** T14. Web: load() answers null, save() rejects "not available on web". */
+  settings: PlatformSettings;
+  /** T14. Web: every member rejects "not available on web". */
+  libraryAdmin: PlatformLibraryAdmin;
 }

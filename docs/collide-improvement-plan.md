@@ -77,6 +77,7 @@ For each improvement, one line in this format is enough:
 | # | Improvement | Why (what goes wrong today) | Grant's answer needed? |
 | --- | --- | --- | --- |
 | I-01 | [short title] | [the problem, from Grant's use] | [yes / no / which option] |
+| I-02 | Bug: a callout's note does not show when its number is moved before typing (Grant 2026-12-14) | Steps: place a numbered callout, drag its number (the badge) to a new spot, then start typing the note: the typed text does not show in the balloon. If the typing starts first and the balloon is moved afterwards, everything works. Which tabs (Snip, Markdown, PDF) not yet checked (A: all three share the markup engine, so check each). Next run: reproduce it with a failing test first (Playwright: place, drag the badge, type, expect the note text in the bubble and in `window.__collide.state()`), then fix | no (bug) |
 
 Grant can add rows here or in the session. Each row gets an ID and a track in the next revision of this file.
 
