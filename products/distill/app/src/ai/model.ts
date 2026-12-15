@@ -60,7 +60,8 @@ const lf = (s: string) => s.replace(/\r\n?/g, "\n");
 const cleanText = (s: string) => lf(s).replace(/\n+$/, "");
 const heading = (e: AiEntry) => `${actionLabel(e.action)} · ${SERVICE_LABEL[e.service]} · ${e.time}`;
 /** The original of a Distill selection as a JSON string; "-->" never ends the comment early. */
-const fromLine = (from: string) => `<!-- ai-from: ${JSON.stringify(lf(from)).replace(/-->/g, "--\\u003e")} -->`;
+// Review r2 must-fix: U+2028 / U+2029 are written as JSON escapes, so the line holds no separator but "\n" ever does.
+const fromLine = (from: string) => `<!-- ai-from: ${JSON.stringify(lf(from)).replace(/-->/g, "--\\u003e").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029")} -->`;
 
 /**
  * Review r1 should-fix 1: a text line that looks like the marker (in any spacing, or already escaped) gets one more leading "\\", so an
@@ -112,12 +113,15 @@ function parseChunk(chunk: string): AiEntry | null {
 
 /** Where each entry starts and ends in the file (a line that is exactly the marker starts one). */
 function segments(file: string): Segment[] {
+  // Review r2 must-fix: only "\n" (with an optional "\r") ends a line here; a regex's multiline ^ and $ would also break at U+2028 / U+2029.
   const starts: number[] = [];
-  const re = /^<!-- ai-note -->\r?$/gm;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(file))) {
-    starts.push(m.index);
-    if (m[0].length === 0) re.lastIndex++;
+  for (let at = 0; at <= file.length; ) {
+    const nl = file.indexOf("\n", at);
+    const end = nl < 0 ? file.length : nl;
+    const line = file.slice(at, end);
+    if (line === ENTRY_MARKER || line === `${ENTRY_MARKER}\r`) starts.push(at);
+    if (nl < 0) break;
+    at = nl + 1;
   }
   return starts.map((s, i) => {
     const end = i + 1 < starts.length ? starts[i + 1]! : file.length;
