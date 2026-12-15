@@ -62,8 +62,16 @@ const heading = (e: AiEntry) => `${actionLabel(e.action)} · ${SERVICE_LABEL[e.s
 /** The original of a Distill selection as a JSON string; "-->" never ends the comment early. */
 const fromLine = (from: string) => `<!-- ai-from: ${JSON.stringify(lf(from)).replace(/-->/g, "--\\u003e")} -->`;
 
+/**
+ * Review r1 should-fix 1: a text line that looks like the marker (in any spacing, or already escaped) gets one more leading "\\", so an
+ * answer can never start, forge or split an entry; `unescapeText` takes exactly one off again, so the text comes back as it was.
+ */
+const MARKERISH = /^\\*[ \t]*<!--[ \t]*ai-note[ \t]*-->/;
+const escapeText = (t: string) => t.split("\n").map((l) => (MARKERISH.test(l) ? `\\${l}` : l)).join("\n");
+const unescapeText = (t: string) => t.split("\n").map((l) => (l.startsWith("\\") && MARKERISH.test(l) ? l.slice(1) : l)).join("\n");
+
 export function formatEntry(e: AiEntry): string {
-  return `${ENTRY_MARKER}\n## ${heading(e)}\n${e.from !== undefined ? fromLine(e.from) + "\n" : ""}\n${cleanText(e.text)}\n`;
+  return `${ENTRY_MARKER}\n## ${heading(e)}\n${e.from !== undefined ? fromLine(e.from) + "\n" : ""}\n${escapeText(cleanText(e.text))}\n`;
 }
 
 /** Newest first: the new entry, a blank line, then the file as it was. */
@@ -96,7 +104,7 @@ function parseChunk(chunk: string): AiEntry | null {
     i++;
   }
   if ((lines[i] ?? "") === "") i++;
-  const text = lines.slice(i).join("\n").replace(/\n+$/, "");
+  const text = unescapeText(lines.slice(i).join("\n").replace(/\n+$/, ""));
   const e: AiEntry = { action, service, time: h[3]!.trim(), text };
   if (from !== undefined) e.from = from;
   return e;
