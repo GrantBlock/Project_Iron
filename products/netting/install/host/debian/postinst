@@ -65,7 +65,7 @@ case "$1" in
       echo "netting: no NVIDIA GPU found (nvidia-smi); speech runs on the CPU."
     fi
 
-    # Core binds the tailnet address, so the host joins its tailnet first (GUIDE step 6).
+    # Core binds the tailnet address, so the host joins its tailnet first (GUIDE Step 9).
     # core.env is written (or rewritten when the IP changed) only for an address in 100.64.0.0/10;
     # otherwise nothing is written and netting-core stays stopped (no fallback bind).
     E="$R/etc/netting/core.env"
@@ -86,7 +86,7 @@ case "$1" in
     else
       tip=""
       echo "netting: tailscale has no tailnet IPv4 address yet (tailscale ip -4); /etc/netting/core.env not written and netting-core not started." >&2
-      echo "netting: join the tailnet (GUIDE step 6), then run 'dpkg-reconfigure netting-host'." >&2
+      echo "netting: join the tailnet (GUIDE Step 9), then run 'dpkg-reconfigure netting-host'." >&2
     fi
 
     systemctl daemon-reload || true
