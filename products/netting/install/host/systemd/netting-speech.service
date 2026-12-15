@@ -6,6 +6,8 @@ Description=Netting speech
 Documentation=file:///usr/share/doc/netting-host
 Wants=network-online.target netting-core.service
 After=network-online.target netting-core.service
+# NR2 r1b: no token yet (setup not run) = skipped cleanly, not failed; netting-speech.path starts it once the token exists.
+ConditionPathExists=/var/lib/netting/speech-ai.token
 
 [Service]
 Type=simple

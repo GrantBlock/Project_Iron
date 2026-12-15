@@ -28,3 +28,12 @@ Branch `netting/NR2-speech-token` (on NR1). Ticket: `tickets/NR2.md`.
 
 ## Host checks (TESTER-NOTES)
 `systemctl` start order; `ss -ltn` shows 127.0.0.1:3800 only for the new bind; `ls -l /var/lib/netting/speech-ai.token` is `-rw------- netting`; `journalctl -u netting-core -u netting-speech` holds no token; revoke `speech` in Devices, next voice turn fails cleanly. Note: systemd fails a unit whose `LoadCredential=` source is missing, so netting-speech will not start (restart loop) until setup has written the token; check this on the host and decide if that is acceptable.
+
+## r1b: no restart loop before setup (Planner decision, Irileth, A)
+- `netting-speech.service`: `ConditionPathExists=/var/lib/netting/speech-ai.token`. No token yet = unit skipped (condition failed), not failed; no restart loop.
+- New `host/systemd/netting-speech.path` (`PathExists=` the same path, `Unit=netting-speech.service`, `WantedBy=multi-user.target`), shipped at `lib/systemd/system/` (HOST_FILES).
+- postinst: `systemctl enable netting-speech.path` after the service loop; `systemctl start netting-speech.path` after the speech restart (so the watch is live without a reboot). NR1 start order unchanged (core, speech, radicale).
+- prerm (A): stops and disables `netting-speech.path` with the other units on remove.
+- Tests: new `install/test/nr2-path.test.ts` (8): condition present and equal to the LoadCredential= source, path unit fields, shipped byte for byte 0644, enabled after daemon-reload, NR1 order, prerm. `units.test.ts` / `nr1.test.ts` not edited.
+- `pnpm vitest run`: 1900 passed, 3 failed (the same 3 conflicts above). `pnpm -r run build`: OK.
+- Host check: before setup, `systemctl status netting-speech` shows "start condition unmet", `netting-speech.path` active (waiting); after setup, speech becomes active without a manual start.
