@@ -3,7 +3,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "dist-web", "dist-web-t13", "dist-web-t16", "dist-electron", "release", "node_modules", "reference-out", "test-results", "test-results-electron", "playwright-report"] },
+  { ignores: ["dist", "dist-web", "dist-web-t13", "dist-web-t16", "dist-electron", "release", "release-demo", "node_modules", "reference-out", "test-results", "test-results-electron", "playwright-report"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
