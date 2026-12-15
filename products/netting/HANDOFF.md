@@ -274,3 +274,5 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 ## Grant's answer (2026-12-15, after Run 2)
 
 - **Build admin and TLS** before the Boxx install: NR8 (first admin user at first-run) and NR9 (core TLS from the Netting CA), added to `RUN2.md`; tickets `tickets/NR8.md`, `tickets/NR9.md`. They run at the next nightly wake (9:02 PM Central), before Shatter Run 2. The other For Grant questions are still open.
+- **Node.js:** require 22.13 or later from NodeSource (Grant 2026-12-15): already in the package and guide Step 8.1.
+- **Model hashes:** pinned on the Boxx on install day (Grant 2026-12-15): guide Step 11; the Planner pins them in `install.py` and the package is rebuilt.
