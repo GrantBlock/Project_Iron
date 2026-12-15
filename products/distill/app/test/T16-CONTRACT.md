@@ -105,3 +105,8 @@ Tests: `test/t16-r1-model.test.ts`, `test/t16-r1-store.test.ts`, `test/t16-ipc.t
 **Should-fix:** the job is polled with `pollDelayMs` (fewer than 30 `GET /jobs/<id>` for a 10 to 12 s job, host side and bridge side) and not at all for a note whose tab is closed; `player()` reads the audio file at most twice over a job's life and its redraws; `distill:transcribe:start` refuses a path that is not an audio file (`isAudioEmbed`) before any request; a frame with `allow="microphone 'none'"` is refused with the microphone message and `getUserMedia` is never called.
 
 **Not tested (A):** should-fix 5 (the module-level `audioEmbeds` set cleared on stop): not observable from outside; a size cap on a real recording (the fake device makes too few bytes; the duration cap runs on a fake clock and the size cap is tested as the pure `recordingLimit`); the upload deadline at its real length in a browser (Vitest on fake timers).
+
+## Review r2 (Planner check, Lydia)
+- **A kept, unsaved recording** is dropped only when it is saved (Retry) or the user discards it (`rec-discard`, A); starting or finishing a new recording must not drop it (Retry, `rec-download` stay available; two kept recordings are both saved by Retry, the controls are the coder's).
+- **A hidden page** (`visibilitychange` to hidden) ends and saves a recording only on a touch layout (`layoutFor(width)` phone or tablet, < 1100 px); on a desktop width it records on. `pagehide` ends and saves on every layout.
+- The `[1c]` tests (track ended, recorder error, recorder stopped by itself) require the recording to be saved as a file.

@@ -95,31 +95,37 @@ test.describe("the microphone is released (review r1 must-fix 1)", () => {
     expect(bodyOf(await text(f, SHARED_NOTE)).replace(`![[${name}]]`, "")).toBe(before);
   });
 
-  test("[1b] the page is hidden (visibilitychange to hidden): the tracks end, the recording is kept", async ({ page }) => {
-    const { f, r } = await boot(page);
+  test("[1b] DESKTOP: the page is hidden (switching windows, visibilitychange to hidden): the recording goes on, the tracks stay live; pagehide then ends it and keeps it (review r2 item 2)", async ({ page }) => {
+    const { f, r } = await boot(page); // the default viewport is 1280 wide: the desktop layout
     await startRecording(page);
     await r.hide();
+    await page.waitForTimeout(1200);
+    expect((await state(page)).audio.recording, "still recording on a desktop").toBe(true);
+    await expect(page.getByTestId("rec-bar")).toBeVisible();
+    expect(await r.states()).toEqual(["live"]);
+    expect(await audioFiles(f)).toEqual([]);
+    await r.pagehide();
     await released(page, r);
     await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000 }).toBe(1);
   });
 
-  test("[1c] a track ends (the headset is unplugged): no longer recording, no stuck bar, the tracks end, the recording is kept or a clear message is shown", async ({ page }) => {
+  test("[1c] a track ends (the headset is unplugged): no longer recording, no stuck bar, the tracks end, the recording is kept (saved as a file)", async ({ page }) => {
     const { f, r } = await boot(page);
     await startRecording(page);
     await r.endTrack();
     await released(page, r);
-    await expect.poll(async () => (await audioFiles(f)).length + (await page.getByTestId("rec-error").count()), { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000, message: "the recording is kept: a file in .assets" }).toBe(1);
   });
 
-  test("[1c] the recorder reports an error: the same", async ({ page }) => {
+  test("[1c] the recorder reports an error: the same, the recording is kept (saved as a file)", async ({ page }) => {
     const { f, r } = await boot(page);
     await startRecording(page);
     await r.recorderError();
     await released(page, r);
-    await expect.poll(async () => (await audioFiles(f)).length + (await page.getByTestId("rec-error").count()), { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000, message: "the recording is kept: a file in .assets" }).toBe(1);
   });
 
-  test("[1c] the recorder stopped by itself, then Stop is pressed: Stop does not hang (the bar goes), and the recording is kept or a message is shown", async ({ page }) => {
+  test("[1c] the recorder stopped by itself, then Stop is pressed: Stop does not hang (the bar goes), and the recording is kept (saved as a file)", async ({ page }) => {
     const { f, r } = await boot(page);
     await startRecording(page);
     await r.recorderStops();
@@ -127,7 +133,7 @@ test.describe("the microphone is released (review r1 must-fix 1)", () => {
     if (await page.getByTestId("rec-stop").count()) await page.getByTestId("rec-stop").click();
     await expect(page.getByTestId("rec-bar")).toHaveCount(0, { timeout: 5000 });
     await released(page, r);
-    await expect.poll(async () => (await audioFiles(f)).length + (await page.getByTestId("rec-error").count()), { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000, message: "the recording is kept: a file in .assets" }).toBe(1);
   });
 });
 
@@ -185,6 +191,74 @@ test.describe("a recording is never lost (review r1 must-fix 2)", () => {
     await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000 }).toBe(1);
     const name = (await audioFiles(f))[0]!.split("/").pop()!;
     await expect.poll(async () => bodyOf(await text(f, SHARED_NOTE)), { timeout: 10_000 }).toContain(`![[${name}]]`);
+  });
+});
+
+test.describe("a kept, unsaved recording survives (review r2 item 1)", () => {
+  test("a failed save, then another recording is made and saved: the first is still there to Retry, and Retry saves it too", async ({ page }) => {
+    const { f, r } = await boot(page);
+    await r.failCreates(1);
+    await startRecording(page);
+    await stop(page);
+    await expect(page.getByTestId("rec-retry")).toBeVisible();
+    expect(await audioFiles(f)).toEqual([]);
+    await startRecording(page, 1200); // a second recording while the first one waits
+    await stop(page);
+    await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000 }).toBe(1);
+    await expect(page.getByTestId("rec-retry"), "the first recording is not dropped by the new one").toBeVisible();
+    await page.getByTestId("rec-retry").click();
+    await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000 }).toBe(2);
+    const names = (await audioFiles(f)).map((x) => x.split("/").pop()!);
+    expect(new Set(names).size).toBe(2);
+    await expect.poll(async () => bodyOf(await text(f, SHARED_NOTE)), { timeout: 10_000 }).toContain(`![[${names[0]}]]`);
+    await expect.poll(async () => bodyOf(await text(f, SHARED_NOTE)), { timeout: 10_000 }).toContain(`![[${names[1]}]]`);
+    await expect(page.getByTestId("rec-retry")).toHaveCount(0);
+  });
+
+  test("two saves fail in a row (two recordings): neither is lost, whatever the controls: Retry until none is offered ends with two files", async ({ page }) => {
+    const { f, r } = await boot(page);
+    await r.failCreates(2);
+    await startRecording(page);
+    await stop(page);
+    await expect(page.getByTestId("rec-retry")).toBeVisible();
+    await startRecording(page, 1200);
+    await stop(page);
+    for (let i = 0; i < 4 && (await page.getByTestId("rec-retry").count()); i++) {
+      await page.getByTestId("rec-retry").first().click();
+      await page.waitForTimeout(500);
+    }
+    await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000 }).toBe(2);
+    await expect(page.getByTestId("rec-retry")).toHaveCount(0);
+  });
+
+  test("the download of the kept recording is still offered after a new recording starts", async ({ page }) => {
+    const { f, r } = await boot(page);
+    await r.failCreates(2);
+    await startRecording(page);
+    await stop(page);
+    await page.getByTestId("rec-retry").click();
+    await expect(page.getByTestId("rec-download")).toBeVisible();
+    await startRecording(page, 800);
+    await stop(page);
+    await expect.poll(async () => (await audioFiles(f)).length, { timeout: 10_000 }).toBe(1);
+    await expect(page.getByTestId("rec-download"), "the kept recording can still be downloaded").toBeVisible();
+    const size = await page.getByTestId("rec-download").evaluate(async (a) => (await (await fetch((a as HTMLAnchorElement).href)).blob()).size);
+    expect(size).toBeGreaterThan(1000);
+  });
+
+  test("rec-discard (A): the user can throw a kept recording away: Retry, Download and the message go, and nothing is written", async ({ page }) => {
+    const { f, r } = await boot(page);
+    await r.failCreates(1);
+    await startRecording(page);
+    await stop(page);
+    await expect(page.getByTestId("rec-retry")).toBeVisible();
+    await expect(page.getByTestId("rec-discard")).toBeVisible();
+    await page.getByTestId("rec-discard").click();
+    await expect(page.getByTestId("rec-retry")).toHaveCount(0);
+    await expect(page.getByTestId("rec-download")).toHaveCount(0);
+    await expect(page.getByTestId("rec-error")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await audioFiles(f)).toEqual([]);
   });
 });
 

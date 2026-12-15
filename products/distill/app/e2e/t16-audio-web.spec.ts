@@ -72,9 +72,15 @@ async function openDistill(page: Page, stub: HoardStub, mode: "frame" | "mount",
 }
 async function openNote(ui: Page | Frame) {
   await expect.poll(async () => (await state(ui)).web.token).toBe(true);
-  await byId(ui, "library-item", { library: PLANT }).first().tap();
-  await byId(ui, "note-item", { path: NOTE }).first().tap();
-  await expect(byId(ui, "pane-editor")).toBeVisible();
+  if ((await ui.evaluate(() => window.innerWidth)) < 640) {
+    await byId(ui, "library-item", { library: PLANT }).first().tap();
+    await byId(ui, "note-item", { path: NOTE }).first().tap();
+    await expect(byId(ui, "pane-editor")).toBeVisible();
+  } else {
+    // Tablet and desktop widths show the tree (T13).
+    await byId(ui, "tree-item", { library: PLANT, path: NOTE }).getByTestId("note-row").tap();
+    await expect(byId(ui, "editor")).toBeVisible();
+  }
 }
 const mic = (ui: Page | Frame) => byId(ui, "editor-toolbar").getByRole("button", { name: "Record audio", exact: true });
 const hostAudio = (host: FakeNetting) => host.list(ASSETS).filter((p) => AUDIO_NAME.test(p.split("/").pop()!));
@@ -241,5 +247,50 @@ test.describe("review r1 on the web build", () => {
     expect(hostAudio(host)).toEqual([]);
     expect(hostText(host, `${SHARED_ROOT}/${NOTE}`)).toBe(before);
     expect(host.writes().filter((w) => w.method === "PUT")).toEqual([]);
+  });
+});
+
+// Review r2 item 2 (Lydia): a hidden page ends a recording only on a touch layout (phone < 640, tablet < 1100, ISSUES 100); pagehide ends it on every layout.
+test.describe("a hidden page by layout (review r2 item 2)", () => {
+  for (const [name, width, height, ends] of [["phone", 390, 844, true], ["tablet", 820, 1180, true], ["desktop", 1280, 800, false]] as const) {
+    test(`[${name}, ${width} px] visibilitychange to hidden ${ends ? "ends the recording and saves it" : "keeps recording; pagehide then ends and saves it"}`, async ({ page, stub, host }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(installR1);
+      const ui = await openDistill(page, stub, "mount");
+      await openNote(ui);
+      await byId(ui, "editor").tap();
+      await page.keyboard.press("Control+End");
+      await mic(ui).scrollIntoViewIfNeeded();
+      await mic(ui).tap();
+      await expect(byId(ui, "rec-bar")).toBeVisible();
+      await page.waitForTimeout(1000);
+      await r1(page).hide();
+      if (ends) {
+        await expect(byId(ui, "rec-bar")).toHaveCount(0, { timeout: 5000 });
+      } else {
+        await page.waitForTimeout(1200);
+        await expect(byId(ui, "rec-bar")).toBeVisible();
+        expect(await r1(page).states()).toEqual(["live"]);
+        expect(hostAudio(host)).toEqual([]);
+        await r1(page).pagehide();
+        await expect(byId(ui, "rec-bar")).toHaveCount(0, { timeout: 5000 });
+      }
+      await expect.poll(async () => (await r1(page).states()).every((x) => x === "ended"), { timeout: 5000 }).toBe(true);
+      await expect.poll(() => hostAudio(host).length, { timeout: 15_000 }).toBe(1);
+    });
+  }
+  test("[phone] pagehide ends and saves too", async ({ page, stub, host }) => {
+    await page.addInitScript(installR1);
+    const ui = await openDistill(page, stub, "mount");
+    await openNote(ui);
+    await byId(ui, "editor").tap();
+    await page.keyboard.press("Control+End");
+    await mic(ui).scrollIntoViewIfNeeded();
+    await mic(ui).tap();
+    await expect(byId(ui, "rec-bar")).toBeVisible();
+    await page.waitForTimeout(1000);
+    await r1(page).pagehide();
+    await expect(byId(ui, "rec-bar")).toHaveCount(0, { timeout: 5000 });
+    await expect.poll(() => hostAudio(host).length, { timeout: 15_000 }).toBe(1);
   });
 });
