@@ -152,6 +152,21 @@ export interface PlatformInk {
   status(): Promise<{ available: boolean }>;
 }
 
+/** T16 (test/T16-CONTRACT.md "Platform and bridge"): the recorder is offered only where the bridge declares `audio`. */
+export interface PlatformAudio {
+  /** { available: true } only when `window.distill.audio` is { version: 1 }; never throws. */
+  status(): Promise<{ available: boolean }>;
+}
+export interface TranscribeJobInfo { id: string; state: "queued" | "running" | "done" | "failed"; path: string; transcriptPath?: string }
+/** T16: transcription through the Netting core only (never the direct Claude connection). */
+export interface PlatformTranscribe {
+  /** Never throws: no member, a rejection or a wrong shape = { host: false, model: null }. */
+  status(): Promise<{ host: boolean; model: string | null }>;
+  /** The library-relative path of the audio file; rejects without a host or a model ("unavailable: ..."). */
+  start(req: { library: string; path: string }): Promise<{ jobId: string }>;
+  job(jobId: string): Promise<TranscribeJobInfo>;
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -184,4 +199,8 @@ export interface Platform {
   ai: PlatformAi;
   /** T12. Web: { available: false }. */
   ink: PlatformInk;
+  /** T16. Web stub: { available: false }. */
+  audio: PlatformAudio;
+  /** T16. Web stub: status { host: false, model: null }, start and job reject "not available on web". */
+  transcribe: PlatformTranscribe;
 }
