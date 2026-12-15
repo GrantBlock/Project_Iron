@@ -44,7 +44,7 @@ export function InkDialog({ ink }: { ink: InkController }) {
       <div className="ink-dialog" role="dialog" aria-modal="true" aria-label="Draw with pen" data-testid="ink-dialog">
         <div className="ink-tools" role="toolbar" aria-label="Pen tools" data-testid="ink-tools">
           {TOOLS.map((t) => (
-            <button key={t.id} type="button" className="tool" data-testid={`ink-tool-${t.id}`} aria-pressed={ink.ready && ink.tool === t.id} title={t.label} aria-label={t.label} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(() => ink.setTool(t.id))}>
+            <button key={t.id} type="button" className="tool" data-testid={`ink-tool-${t.id}`} aria-pressed={ink.ready && ink.tool === t.id} disabled={!ink.ready} title={t.label} aria-label={t.label} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(() => ink.setTool(t.id))}>
               {t.glyph}
             </button>
           ))}

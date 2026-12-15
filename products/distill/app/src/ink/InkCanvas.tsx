@@ -133,6 +133,7 @@ export default function InkCanvas({ ink, scene, tool, color }: { ink: InkControl
             const pressures = lastPen.current;
             lastPen.current = null;
             if (!x || (t !== "pen" && t !== "highlighter")) return;
+            setTimeout(() => ink.strokeDone(), 30);
             setTimeout(() => {
               const all = x.getSceneElementsIncludingDeleted();
               const last = all[all.length - 1];
