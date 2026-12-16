@@ -14,7 +14,12 @@ async function call(channel, ...args) {
   return reply.value;
 }
 
-contextBridge.exposeInMainWorld("jolt", {
+// R2-7: the main process adds this argument to the main window only, and only while it runs the fakes (DEMO_CONTROL_ARG
+// in src/native/bridge.ts); then window.jolt.demo is the "Netting offline" switch's control. Otherwise there is no `demo`.
+const DEMO_CONTROL_ARG = "--jolt-demo-control";
+const demoControl = Array.isArray(process.argv) && process.argv.includes(DEMO_CONTROL_ARG);
+
+const jolt = {
   settings: {
     get: () => call("jolt:settings-get"),
     save: (settings) => call("jolt:settings-save", settings),
@@ -140,4 +145,13 @@ contextBridge.exposeInMainWorld("jolt", {
       return () => ipcRenderer.removeListener("jolt:requests-changed", listener);
     },
   },
-});
+};
+
+if (demoControl) {
+  jolt.demo = {
+    coreOnline: () => call("jolt:demo-core-online"),
+    setCoreOnline: (online) => call("jolt:demo-set-core-online", online),
+  };
+}
+
+contextBridge.exposeInMainWorld("jolt", jolt);

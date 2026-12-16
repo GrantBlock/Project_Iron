@@ -62,6 +62,9 @@ export const INVOKE_CHANNELS = {
   "agent.newEnrolCode": "jolt:agent-enrol-new",
   "agent.denylist": "jolt:agent-denylist",
   "agent.saveDenylist": "jolt:agent-denylist-save",
+  // R2-7: the "Netting offline" demo switch (src/native/demo.ts createDemoControl; only while the fakes run, main window).
+  "demo.coreOnline": "jolt:demo-core-online",
+  "demo.setCoreOnline": "jolt:demo-set-core-online",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -156,7 +159,17 @@ export interface JoltBridge {
   keyfile: {
     report(entry: KeyfileLogEntry): Promise<true>;
   };
+  /** R2-7: the "Netting offline" demo switch: present only in the main window while the main process runs the fakes
+   *  (unpackaged JOLT_FAKES=1, or the packaged demo flavour started with its switch); undefined otherwise. */
+  demo?: {
+    coreOnline(): Promise<boolean>;
+    setCoreOnline(online: boolean): Promise<boolean>;
+  };
 }
 
-/** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
+/** R2-7: the main-process argument (webPreferences.additionalArguments, main window only, fakes running) that makes the
+ *  preload expose `window.jolt.demo`. */
+export const DEMO_CONTROL_ARG = "--jolt-demo-control";
+
+/** The top-level keys of `window.jolt` always present (R2-7's optional `demo` is not one), sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
 export const BRIDGE_KEYS = ["agent", "clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"] as const;
