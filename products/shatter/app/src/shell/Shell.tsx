@@ -39,6 +39,10 @@ import { NewVncDialog, OpenPortDialog, type ScannedNode } from "./OpenPort";
 import { isLoopbackNode, parseChatRef, sortChats, type SavedChat } from "../native/savedChat";
 import { checkChatInput, loadChatsBackend, newChatId, type ChatInput, type ChatsBackend } from "./savedChats";
 import { SaveChatDialog, SavedChatsRegion, type ChatNote } from "./SavedChats";
+import { buildUrl, loadBuildsBackend, type BuildsBackend } from "./builds";
+import { BuildsPanel } from "./BuildsPanel";
+import type { BuildApp, BuildsStatus } from "../native/bridge";
+import { BUILDS_NONE, type RefBuilds } from "./refState";
 import { FragSidebarParts, fragStale, useFragAdapter } from "../frag/FragAdapter";
 
 /** T8: a VNC view's status before its first frame. */
@@ -56,6 +60,9 @@ const isPhone = () => {
     return false;
   }
 };
+
+/** S13: the session a build opens in when no session is in front (A). */
+export const DEMOS_SESSION = "Project Iron demos";
 
 const SETTINGS_TAB = { id: "settings", key: "settings", kind: "settings", title: "Settings", dirty: false } as const;
 const MODE_NAME = { host: "Shatter host", connected: "Connected PC" } as const;
@@ -151,6 +158,11 @@ export function Shell() {
   const [chatsBy, setChatsBy] = useState<Record<string, SavedChat[]>>({});
   const [chatDialog, setChatDialog] = useState(false);
   const [chatNote, setChatNote] = useState<ChatNote | null>(null);
+  // S13: this PC's demo launcher (desktop: main's client; dev browser with ?fake: the in-page fake), its last answer
+  // for the hook, and the Open that waits for the "Project Iron demos" session.
+  const [buildsBackend, setBuildsBackend] = useState<BuildsBackend | null>(null);
+  const [builds, setBuilds] = useState<RefBuilds>(BUILDS_NONE);
+  const demosPending = useRef<Promise<Session> | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -188,6 +200,23 @@ export function Shell() {
       live = false;
       stop();
       loaded?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    let loaded: BuildsBackend | null = null;
+    loadBuildsBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b?.close?.();
+        b?.activate?.();
+        setBuildsBackend(b);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      loaded?.close?.();
     };
   }, []);
 
@@ -652,6 +681,7 @@ export function Shell() {
     portConnections: frontId ? (portConns[frontId] ?? []) : [],
     openPort: { open: portDialog === "open-port", scanning: scanning.length ? scanning[scanning.length - 1] : null, scanned },
     savedChats: frontChats,
+    builds,
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -905,6 +935,37 @@ export function Shell() {
     if (isPhone()) setPanels((p) => ({ ...p, left: false }));
   };
 
+  // S13: Open a running build: T7's web view (View only) of http://localhost:<port><path> in the session in front;
+  // with no session in front (empty area or Settings), in the session "Project Iron demos", created once and reused.
+  const onBuildsStatus = useCallback((st: BuildsStatus) => setBuilds({ online: st.online, apps: st.apps.map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) }), []);
+  const openBuild = async (app: BuildApp) => {
+    const url = buildUrl(app);
+    if (!isWebUrl(url)) return fail(new Error(`${app.name} has no web address Shatter can show.`));
+    let s: Session | null = frontSession;
+    if (!s) {
+      s = sessionList.find((x) => x.name === DEMOS_SESSION) ?? null;
+      if (!s) {
+        try {
+          // Two quick clicks share one create.
+          demosPending.current ??= backend.create({ name: DEMOS_SESSION });
+          const created = await demosPending.current;
+          setSessionList((l) => applyEvent(l, { type: "session-created", session: created }));
+          s = created;
+        } catch (e) {
+          return fail(e);
+        } finally {
+          demosPending.current = null;
+        }
+      }
+      openSession(s);
+    }
+    const sessionId = s.id;
+    const shortcut: Shortcut = { id: `build-${app.name}`, label: app.name, type: "web", target: url, opensIn: "viewing-area" };
+    setViews((v) => ({ ...v, [sessionId]: { kind: "web", shortcutId: shortcut.id, url, shortcut, conn: true } }));
+    setControl(false);
+    setStalled(false);
+  };
+
   const newSession = async () => {
     try {
       const s = await backend.create({ name: defaultName(sessionList) });
@@ -1039,6 +1100,7 @@ export function Shell() {
                 note={chatNote}
               />
             }
+            builds={<BuildsPanel backend={buildsBackend} onOpen={(a) => void openBuild(a)} onStatus={onBuildsStatus} />}
           />
         )}
         <main className={`view${front?.kind !== "settings" && frontSession && frontView ? " hasweb" : ""}`}>
