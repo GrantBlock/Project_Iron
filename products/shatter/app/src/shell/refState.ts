@@ -47,7 +47,16 @@ export interface ShellSnapshot {
   openPort?: RefOpenPort;
   /** T10: the active session's saved chats in list order (pinned first, then newest first). */
   savedChats?: readonly RefSavedChat[];
+  /** S13: the Project Iron builds section's last launcher answer. */
+  builds?: RefBuilds;
 }
+
+/** S13 (reference/HOOK.md, "Fields added in S13"). */
+export interface RefBuilds {
+  online: boolean;
+  apps: { name: string; status: string; running: boolean; web: boolean }[];
+}
+export const BUILDS_NONE: RefBuilds = { online: false, apps: [] };
 
 /** T10 (reference/HOOK.md, "Fields added in T10"). */
 export interface RefSavedChat {
@@ -178,6 +187,8 @@ export interface RefStateV1 {
   openPort: RefOpenPort;
   /** T10 */
   savedChats: RefSavedChat[];
+  /** S13 */
+  builds: RefBuilds;
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -209,6 +220,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     portConnections: (s.portConnections ?? []).map((c) => ({ node: c.node, port: c.port, kind: c.kind, target: c.target })),
     openPort: { open: s.openPort?.open ?? false, scanning: s.openPort?.scanning ?? null, scanned: (s.openPort?.scanned ?? OPEN_PORT_NONE.scanned).map((x) => ({ node: x.node, ports: [...x.ports] })) },
     savedChats: (s.savedChats ?? []).map((c) => ({ id: c.id, label: c.label, kind: c.kind, node: c.node, port: c.port, chatRef: c.chatRef, pinned: c.pinned })),
+    builds: { online: s.builds?.online ?? false, apps: (s.builds?.apps ?? []).map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) },
   };
 }
 

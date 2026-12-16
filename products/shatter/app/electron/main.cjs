@@ -465,9 +465,13 @@ app.whenReady().then(() => {
     if (fakeChatHelper) return chatLog;
     return process.platform === "win32" && isThisPc(node) ? localChat : null;
   };
+  // S13: the Project Iron builds section: launcher calls only (Shatter never runs a process for it). The base is
+  // http://127.0.0.1:4400; SHATTER_IRON_DEMO_URL (a loopback http URL) is read only under SHATTER_E2E=1.
+  const builds = native.createBuildsService({ fetch: (...a) => globalThis.fetch(...a), env: testHook ? process.env : {} });
   native.registerBridge({
     ipcMain,
     chatHelper,
+    builds,
     vnc: vncService,
     ports: portsService,
     isTrusted: isAppUrl,
@@ -512,7 +516,7 @@ app.whenReady().then(() => {
   });
   tray = created.tray;
   if (testHook) {
-    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, openedPaths, confirmPrompts });
+    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, openedPaths, confirmPrompts, buildsBase: builds.base });
   }
 });
 

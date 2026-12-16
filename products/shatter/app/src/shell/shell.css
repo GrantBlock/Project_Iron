@@ -369,3 +369,23 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .chattarget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t3); }
 .srow.chatrow .rename { flex: 1; min-width: 0; }
 .chatnote { overflow-wrap: anywhere; }
+
+/* S13: Project Iron builds (left panel). The dot repeats the state word: green running, amber building / starting,
+   red stopped / failed. */
+.buildsec { display: grid; min-width: 0; border-bottom: var(--border-w) solid var(--line); padding-bottom: 4px; }
+.buildsec h2 { margin: 0; }
+.builds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.buildrow { display: grid; gap: 4px; min-width: 0; padding: 4px 8px; border-radius: var(--r-ctl); color: var(--t1); }
+.buildrow:hover { background: var(--hover); }
+.buildhead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.builddot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--danger); }
+.builddot[data-tone="green"] { background: var(--ok); }
+.builddot[data-tone="amber"] { background: var(--warn); }
+.buildname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.buildmeta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t3); }
+.buildstate { flex: none; margin-left: auto; }
+.buildbtns { display: flex; flex-wrap: wrap; gap: 4px; }
+.buildnote { overflow-wrap: anywhere; }
+.buildout { margin: 0; max-height: 120px; overflow: auto; padding: 6px 8px; border-radius: var(--r-ctl); background: var(--sunk); color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.buildoff code { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.builderr { color: var(--danger); overflow-wrap: anywhere; }

@@ -148,4 +148,10 @@ contextBridge.exposeInMainWorld("shatter", {
     save: (sessionId, list) => call("shatter:chats-save", sessionId, list),
     showChat: (sessionId, chatId) => call("shatter:chats-open", sessionId, chatId),
   },
+  // S13: this PC's Project Iron demo launcher, through main (names only; main builds every URL).
+  builds: {
+    status: () => call("shatter:builds-status"),
+    start: (name) => call("shatter:builds-start", name),
+    stop: (name) => call("shatter:builds-stop", name),
+  },
 });

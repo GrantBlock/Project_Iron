@@ -17,6 +17,7 @@ import type { ScanResult } from "./ports/scanner";
 import type { PortTarget } from "./ports/service";
 import type { SavedChat } from "./savedChat";
 import type { ChatOpenResult } from "./helper/chat";
+import type { BuildsStatus } from "./builds/service";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -33,6 +34,7 @@ export type { ScanResult } from "./ports/scanner";
 export type { PortTarget } from "./ports/service";
 export type { SavedChat } from "./savedChat";
 export type { ChatOpenResult } from "./helper/chat";
+export type { BuildApp, BuildsStatus } from "./builds/service";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -92,6 +94,9 @@ export const INVOKE_CHANNELS = {
   "chats.list": "shatter:chats-list",
   "chats.save": "shatter:chats-save",
   "chats.open": "shatter:chats-open",
+  "builds.status": "shatter:builds-status",
+  "builds.start": "shatter:builds-start",
+  "builds.stop": "shatter:builds-stop",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -244,7 +249,16 @@ export interface ShatterBridge {
      *  saved-chats.json and checks its chatRef again. Never rejects for a missing or failing helper (R9). */
     showChat(sessionId: string, chatId: string): Promise<ChatOpenResult>;
   };
+  /** S13: this PC's Project Iron demo launcher (main calls http://127.0.0.1:4400; the page sends app names only).
+   *  Shatter never runs a process itself: Start and Stop are launcher calls. */
+  builds: {
+    /** The launcher's apps; never rejects (offline: { online: false, apps: [] }). */
+    status(): Promise<BuildsStatus>;
+    /** A name of the last status answer only; rejects with the launcher's message, or "not running". */
+    start(name: string): Promise<{ name: string; status: string }>;
+    stop(name: string): Promise<{ name: string; status: string }>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["chats", "clipboard", "clips", "collide", "dialog", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
+export const BRIDGE_KEYS = ["builds", "chats", "clipboard", "clips", "collide", "dialog", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
