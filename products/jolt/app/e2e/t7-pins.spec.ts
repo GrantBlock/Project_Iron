@@ -447,7 +447,7 @@ test("offline (J2): Pinned and other PCs' clips grey out and keep their last-kno
     }
     await expect(prow.getByTestId("clip-text")).toHaveText("pinned before the outage");
     await expect(prow.getByTestId("clip-label")).toHaveText("keep");
-    await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 1");
+    await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 1 · offline");
     await expect(peerRow(page, "peer-clip-1")).toBeVisible();
     // not greyed: this PC's own clips
     expect(await opacityOf(clipRow(page, own.id))).toBe(1);
