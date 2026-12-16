@@ -1,5 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseAnnotations } from "../../../../collide/app/src/io/markupStore";
+import { annotationsJson } from "../../tests/fixtures/collide/make";
 import { collideThreadKey, fileKind, isInsideFolder, saveTarget } from "./files";
 
 // S2 acceptance (Lydia, written before the code): the pure file rules shared by the page and main. Contract: ../../../tickets/S2-CONTRACT.md section 2.
@@ -75,5 +77,16 @@ describe("S2 isInsideFolder: the one containment rule main uses (text first; sym
     expect(isInsideFolder(posix, "/save/s1", "a.collide")).toBe(false);
     expect(isInsideFolder(posix, "/save/s1", "")).toBe(false);
     expect(isInsideFolder(win, "C:\\save\\s1", "a.collide")).toBe(false);
+  });
+});
+
+describe("S2 snip annotations: Collide's own parser reads what Shatter hands it (Planner S2 answer 1)", () => {
+  it("the fixture annotations.json parses with Collide's parseAnnotations (imported read only) into the snip's shapes", () => {
+    expect(parseAnnotations(annotationsJson(1)).shapes).toHaveLength(1);
+    expect(parseAnnotations(annotationsJson(3)).shapes).toHaveLength(3);
+    expect(parseAnnotations(annotationsJson(0)).shapes).toHaveLength(0);
+  });
+  it("a text Collide cannot parse throws Collide's MarkupError (the page shows its cause-and-fix text in the toast)", () => {
+    expect(() => parseAnnotations("{ not json")).toThrow(/Could not open markup|JSON|annotations/i);
   });
 });

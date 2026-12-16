@@ -68,6 +68,12 @@ export function snipPackage(o: { title?: string; shapes?: number } = {}): SnipPa
 }
 export const SNIP_PNG = () => makePng(SNIP_W, SNIP_H);
 
+/** The text of a markup folder's `annotations.json` with `shapes` rectangles (default 1): the same document a snip package holds.
+ *  It must parse with Collide's own `parseAnnotations` (src/collide/files.test.ts checks that). */
+export function annotationsJson(shapes = 1): string {
+  return JSON.stringify(snipPackage({ shapes }).doc);
+}
+
 /** A Markdown package (`file` is the .md name inside). */
 export function markdownPackage(o: { title?: string; file?: string; text?: string } = {}): MarkdownPackage {
   const file = o.file ?? "notes.md";

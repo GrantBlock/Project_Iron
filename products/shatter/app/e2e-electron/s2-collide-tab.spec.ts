@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { b64, collideBytes, markdownPackage, readBack, SNIP_PNG, snipPackage } from "../tests/fixtures/collide/make";
+import { annotationsJson, b64, collideBytes, markdownPackage, readBack, SNIP_PNG, snipPackage } from "../tests/fixtures/collide/make";
 import { launch } from "./launch";
 
 // S2 acceptance (Lydia, written before the code): Collide as a tab type in the real Electron app
@@ -125,7 +125,7 @@ test("s2 a Markdown clip saves as Markdown and a PNG snip saves as a .collide be
       name: "snip-one",
       files: [
         { name: "source.png", data: b64(png) },
-        { name: "annotations.json", data: b64(new TextEncoder().encode('{"version":1,"source":{"kind":"image","width":400,"height":300},"shapes":[]}')) },
+        { name: "annotations.json", data: b64(new TextEncoder().encode(annotationsJson(1))) }, // one callout already on the snip (Planner S2 answer 1)
         { name: "export.png", data: b64(png) },
       ],
     });
@@ -142,19 +142,20 @@ test("s2 a Markdown clip saves as Markdown and a PNG snip saves as a .collide be
 
     await clipRow(page, "snip-one").getByRole("button", { name: "Open in Collide", exact: true }).click();
     await expect.poll(async () => (await front(page)).format).toBe("png");
+    expect((await front(page)).shapes).toBe(1); // the snip's existing annotation shows (annotations.json applied through Collide's parseAnnotations)
     await drawRectangle(page);
-    await expect.poll(async () => (await front(page)).shapes).toBe(1);
+    await expect.poll(async () => (await front(page)).shapes).toBe(2);
     await save(page).click();
     await expect.poll(async () => (await front(page)).dirty).toBe(false);
     const c = await front(page);
     expect(c).toMatchObject({ name: "source.collide", format: "collide" });
-    expect(readBack(new Uint8Array(readFileSync(c.file)))).toMatchObject({ kind: "snip", shapes: 1 });
+    expect(readBack(new Uint8Array(readFileSync(c.file)))).toMatchObject({ kind: "snip", shapes: 2 });
     const pngPath = c.file.replace(/source\.collide$/, "source.png");
     expect(Buffer.from(readFileSync(pngPath)).equals(Buffer.from(png))).toBe(true); // the PNG did not change
     // opening the snip clip again opens what was saved
     await clipRow(page, "readme-one").getByRole("button", { name: "Open in Collide", exact: true }).click();
     await clipRow(page, "snip-one").getByRole("button", { name: "Open in Collide", exact: true }).click();
-    await expect.poll(async () => (await front(page)).shapes).toBe(1);
+    await expect.poll(async () => (await front(page)).shapes).toBe(2);
   } finally {
     await t.close();
   }

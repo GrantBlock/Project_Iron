@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { b64, collideBytes, fromB64, markdownPackage, readBack, SNIP_PNG, snipPackage } from "../tests/fixtures/collide/make";
+import { annotationsJson, b64, collideBytes, fromB64, markdownPackage, readBack, SNIP_PNG, snipPackage } from "../tests/fixtures/collide/make";
 
 // S2 acceptance (Lydia, written before the app): Collide as a tab type, in the browser build (`pnpm e2e`, `?fake`, Collide's own memory
 // store behind the tab). Desktop 1440 × 900 and one phone run 390 × 844. Real files and the path checks are in
@@ -70,6 +70,12 @@ const mdClip = (id: string, name: string, text: string): Item => ({ clipId: id, 
 const pngClip = (id: string, name: string): Item => ({
   clipId: id, clipName: name, type: "snip",
   files: [{ name: "source.png", bytes: SNIP_PNG() }, { name: "annotations.json", bytes: new TextEncoder().encode('{"version":1,"source":{"kind":"image","width":400,"height":300},"shapes":[]}') }],
+});
+
+/** A snip clip whose markup folder has `shapes` annotations (default 1) in annotations.json; `json` overrides the text. */
+const pngAnnotatedClip = (id: string, name: string, shapes = 1, json?: string): Item => ({
+  clipId: id, clipName: name, type: "snip",
+  files: [{ name: "source.png", bytes: SNIP_PNG() }, { name: "annotations.json", bytes: new TextEncoder().encode(json ?? annotationsJson(shapes)) }],
 });
 
 const openIn = async (page: Page, clipName: string) => {
@@ -218,6 +224,24 @@ test.describe("S2 Collide tab (desktop 1440 × 900)", () => {
     await openIn(page, "notes-two");
     await openIn(page, "snip-one");
     expect(await front(page)).toMatchObject({ file: "fake/p1/source.collide", format: "collide", shapes: 1 });
+  });
+
+  test("a snip clip with one annotation opens with that shape (annotations.json applied through Collide's parseAnnotations); Save keeps it", async ({ page }) => {
+    await open(page);
+    const s = await newSession(page);
+    await addClip(page, s.id, pngAnnotatedClip("a1", "snip-annotated", 1));
+    await openIn(page, "snip-annotated");
+    expect(await front(page)).toMatchObject({ name: "source.png", file: "fake/a1/source.png", format: "png", shapes: 1, dirty: false });
+    await drawRectangle(page);
+    await expect.poll(async () => (await front(page)).shapes).toBe(2);
+    await save(page).click();
+    await expect.poll(async () => (await front(page)).dirty).toBe(false);
+    expect(readBack((await fileBytes(page, "fake/a1/source.collide"))!)).toMatchObject({ kind: "snip", shapes: 2 });
+    // an annotations.json that Collide cannot parse: Collide's own error text in the toast, no Collide view, no crash
+    await addClip(page, s.id, pngAnnotatedClip("a2", "snip-broken", 1, "{ not json"));
+    await clipRow(page, "snip-broken").getByRole("button", { name: "Open in Collide", exact: true }).click();
+    await expect(page.getByRole("alert").or(page.getByRole("status")).filter({ hasText: /Could not open/i })).toBeVisible();
+    expect((await state(page)).viewer.collide?.file).not.toBe("fake/a2/source.png");
   });
 
   test("a file dropped on the viewing area opens in a Collide tab (a .collide here); Save writes it back", async ({ page }) => {

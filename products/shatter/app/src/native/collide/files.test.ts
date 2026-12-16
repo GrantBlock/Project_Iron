@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { b64, collideBytes, markdownPackage, readBack, SNIP_PNG, snipPackage } from "../../../tests/fixtures/collide/make";
+import { annotationsJson, b64, collideBytes, markdownPackage, readBack, SNIP_PNG, snipPackage } from "../../../tests/fixtures/collide/make";
 import { createCollideTabFiles, type CollideTabFiles } from "./files";
 
 // S2 acceptance (Lydia, written before the code): main-side Collide files (open and save with path checks), real temp folders.
@@ -71,6 +71,39 @@ describe("S2 main: open", () => {
     const o = files.open({ sessionId: SID, clipId: "s1" });
     expect(o).toMatchObject({ name: "source.png", format: "png", file: path.join(clipDir("s1"), "source.png") });
     expect(Buffer.from(o.bytes).equals(Buffer.from(png))).toBe(true);
+  });
+
+  it("a snip clip's open result carries the text of its annotations.json (for the page to apply with Collide's parseAnnotations); none for other formats", () => {
+    const json = annotationsJson(1);
+    addClip("s2", "snip", [
+      { name: "source.png", bytes: SNIP_PNG() },
+      { name: "annotations.json", bytes: new TextEncoder().encode(json) },
+    ]);
+    const o = files.open({ sessionId: SID, clipId: "s2" });
+    expect(o).toMatchObject({ format: "png", name: "source.png" });
+    expect(o.annotations).toBe(json); // the file's text as stored; main does not parse it
+    // the same result when the PNG is opened by file (a markup folder in a Collide save folder)
+    const folder = path.join(collide, "2026-12-16_board");
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, "source.png"), SNIP_PNG());
+    fs.writeFileSync(path.join(folder, "annotations.json"), json);
+    expect(files.open({ sessionId: SID, file: path.join(folder, "source.png") }).annotations).toBe(json);
+    // a snip folder without annotations.json: no field; a .collide or Markdown: no field
+    addClip("s3", "snip", [{ name: "source.png", bytes: SNIP_PNG() }]);
+    expect(files.open({ sessionId: SID, clipId: "s3" }).annotations).toBeUndefined();
+    addClip("c9", "file", [{ name: "b.collide", bytes: collideBytes(snipPackage()) }]);
+    expect(files.open({ sessionId: SID, clipId: "c9" }).annotations).toBeUndefined();
+  });
+
+  it("when the saved .collide wins over the PNG, the stale annotations.json is not sent (the package holds the shapes)", () => {
+    addClip("s4", "snip", [
+      { name: "source.png", bytes: SNIP_PNG() },
+      { name: "annotations.json", bytes: new TextEncoder().encode(annotationsJson(1)) },
+    ]);
+    files.save({ sessionId: SID, file: path.join(clipDir("s4"), "source.png") }, collideBytes(snipPackage({ shapes: 2, title: "source" })));
+    const again = files.open({ sessionId: SID, clipId: "s4" });
+    expect(again).toMatchObject({ format: "collide", name: "source.collide" });
+    expect(again.annotations).toBeUndefined();
   });
 
   it("opens a file by path inside the session folder and inside a Collide save folder", () => {
