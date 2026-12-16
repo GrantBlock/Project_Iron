@@ -99,13 +99,6 @@ contextBridge.exposeInMainWorld("jolt", {
       return () => ipcRenderer.removeListener("jolt:pins-changed", listener);
     },
   },
-  // T8: a picker window's own request (the main process binds it to this window: no request id crosses from the page).
-  picker: {
-    request: () => call("jolt:picker-call", "request", []),
-    devices: () => call("jolt:picker-call", "devices", []),
-    answer: (result) => call("jolt:picker-call", "answer", [result]),
-    save: (target) => call("jolt:picker-call", "save", [target]),
-  },
   // T4: This PC through the main process's Agent client (paths below the Local root only; the main process checks them).
   local: {
     call: (op, args) => call("jolt:local-call", op, args),
@@ -130,9 +123,10 @@ contextBridge.exposeInMainWorld("jolt", {
       ipcRenderer.on("jolt:hostapps-open", listener);
       return () => ipcRenderer.removeListener("jolt:hostapps-open", listener);
     },
-    // R2-2: their pick requests: the open picks, and Open in <Host> (references only) or cancel (null).
+    // R2-2/R2-3: their pick and save requests: the open ones, and Open in <Host> (references only), Save here ({name, loc})
+    // or cancel (null). The main process checks and looks up everything.
     requests: () => call("jolt:requests-list"),
-    answerRequest: (requestId, refs) => call("jolt:requests-answer", requestId, refs),
+    answerRequest: (requestId, answer) => call("jolt:requests-answer", requestId, answer),
     onRequestsChanged: (cb) => {
       if (typeof cb !== "function") throw new TypeError("onRequestsChanged needs a function.");
       const listener = () => cb();

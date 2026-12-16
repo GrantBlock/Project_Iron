@@ -7,7 +7,7 @@
 // The read-only test hook window.__jolt.state() (refState.ts, reference/HOOK.md).
 // T2: the Netting status pill in the status bar (connected / connecting / unreachable, netting.ts) and the unreachable
 // state of SPEC J2: Shared and Other devices greyed and marked offline, the location suffix "offline"; This PC stays usable.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, JoltMark } from "../ds";
 import { AURA_GROUNDS, THEME_BUTTONS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
 import { CONNECTING, type NettingSource, type NettingState } from "./netting";
@@ -25,6 +25,7 @@ import type { RequestSource } from "../picker/requests";
 import { RequestBar } from "../picker/RequestBar";
 import { useRequests } from "../picker/useRequests";
 import type { Item } from "../contract";
+import { SAVE_FOLDER } from "../clipboard/saveName";
 import { SettingsView } from "../settings/Settings";
 import type { SettingsSource } from "../settings/source";
 import { AddressBar, ArchiveNote, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
@@ -87,9 +88,26 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
     const side = sideOf(i.path);
     return (side === "shared" || side === "pc") && !archiveOpen(i) && !/\.(jolt|zip)\//i.test(i.path);
   }, [sideOf, archiveOpen]);
-  const requests = useRequests(requestSource, x, sendable);
+  // R2-3: where Save here would write (the folder on screen) and whether it may.
+  const shownPath = x.shownPath;
+  const shownSide = x.shownSide;
+  const archiveShown = x.archive !== null || /\.(jolt|zip)(\/|$)/i.test(shownPath);
+  const saveWhere = useMemo(() => ({ loc: shownPath, side: shownSide, archive: archiveShown, connected: netting === "connected" }), [shownPath, shownSide, archiveShown, netting]);
+  const sharedApi = x.api;
+  const ensureInbox = useCallback(async () => {
+    try {
+      await sharedApi.list(SAVE_FOLDER);
+      return true;
+    } catch {
+      await sharedApi.mkdir(SAVE_FOLDER);
+      return true;
+    }
+  }, [sharedApi]);
+  const requests = useRequests(requestSource, x, sendable, saveWhere, ensureInbox);
   tabClosed.current = requests.tabClosed;
   const req = requests.view;
+  // A save tab has no Open in <Host> and dims nothing (R2-3): only a pick's view reaches the files, Open and the clips.
+  const pickReq = req && !req.save ? req : null;
   const refreshDevices = x.refreshDevices;
   const c = useClipboard({ source: clipSource, pins: pinSource, devices: x.otherDevices, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
   const tabs: readonly FolderTab[] = x.tabs;
@@ -205,7 +223,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
         {settingsOpen && <SettingsView source={settingsSource} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
         <div className="explore" hidden={settingsOpen}>
           <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
-            <OpenView x={x} req={req} />
+            <OpenView x={x} req={pickReq} />
           </Pane>
           <Sidebar x={x} />
           <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
@@ -216,11 +234,11 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
                 {x.staleText}
               </p>
             )}
-            <FileList x={x} req={req} />
+            <FileList x={x} req={pickReq} />
           </section>
         </div>
         <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)} actions={<ClipboardHeaderActions c={c} />}>
-          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={req ? { host: req.host, action: req.clipAction } : null} />
+          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={pickReq ? { host: pickReq.host, action: pickReq.clipAction } : null} />
         </Pane>
       </div>
 
