@@ -3,7 +3,7 @@
 Electron (Node main process) + React 18 + TypeScript (strict) + Vite. Package manager: pnpm. Run all commands from this folder. Scaffolded in T1 from the Collide shell (`../../collide/app`); the spec is `../SPEC.md`, the tasks `../tickets/`.
 
 ## Commands
-- `pnpm install` — install deps (downloads Electron; no other system packages)
+- `pnpm install` — install deps (downloads Electron; no other system packages). Shatter also compiles part of Collide's source (`@collide` → `products/collide/app/src`), which needs Collide's packages: `pnpm setup` installs both, and `pnpm build` runs `scripts/shared-deps.mjs` first, which installs Collide's packages from its lockfile only when they are missing (build fix, Grant 2026-12-16).
 - `pnpm dev` — Vite dev server on :1420 (browser)
 - `pnpm electron:dev` — Electron window on the Vite dev server (needs a display; as root on Linux add `--no-sandbox`)
 - `pnpm build` — typecheck + production build to `dist/`, then `pnpm build:electron`
