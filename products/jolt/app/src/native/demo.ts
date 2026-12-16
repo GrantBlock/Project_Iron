@@ -37,3 +37,17 @@ export function demoStartUrl(startUrl: string): string {
 export function joltDemoOf(pkg: unknown): unknown {
   return pkg !== null && typeof pkg === "object" ? (pkg as { joltDemo?: unknown }).joltDemo : undefined;
 }
+
+/**
+ * T12 (ISSUES 26): the user-data folder name. "Jolt Demo" for the packaged demo flavour (`joltDemo` exactly `true`),
+ * whether or not it was launched with the switch, so the demo never reads or writes the real app's settings, cache or
+ * tokens; "Jolt" otherwise (also unpackaged). `argv` and `env` are taken for symmetry with `demoEnabled` and ignored.
+ */
+export function userDataName(o: {
+  packaged: boolean;
+  joltDemo: unknown;
+  argv: readonly string[];
+  env: Record<string, string | undefined>;
+}): "Jolt Demo" | "Jolt" {
+  return o.packaged === true && o.joltDemo === true ? "Jolt Demo" : "Jolt";
+}

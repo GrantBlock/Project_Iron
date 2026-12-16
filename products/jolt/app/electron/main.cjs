@@ -2,7 +2,7 @@
 // Jolt — Electron main process (T1, the Collide shell's main process renamed and cut down to the shell).
 // Opens the shell in a native-frame window with a locked-down page (contextIsolation on, sandbox on, no Node in the
 // page), serves the Vite build from its own jolt:// origin, exposes `window.jolt` (electron/preload.cjs), keeps
-// settings.json in the user-data folder (%APPDATA%/Jolt/, from productName) and shows the tray icon.
+// settings.json in the user-data folder (%APPDATA%/Jolt/, the demo flavour %APPDATA%/Jolt Demo/; T12) and shows the tray icon.
 // This file only creates windows and passes Electron's modules on: the logic lives in src/native/ (TypeScript,
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
@@ -51,6 +51,11 @@ function readJoltDemo() {
   }
 }
 const demo = native.demoEnabled(app.isPackaged, readJoltDemo(), process.argv, process.env);
+// T12 (ISSUES 26): the packaged demo flavour keeps its own user-data folder (%APPDATA%/Jolt Demo/), with or without the
+// switch, so it never touches the real app's settings, cache or tokens (%APPDATA%/Jolt/). Set before anything reads it.
+const userDataFolder = native.userDataName({ packaged: app.isPackaged, joltDemo: readJoltDemo(), argv: process.argv, env: process.env });
+// An explicit --user-data-dir (Chromium switch; the Electron tests use it) still wins.
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", path.join(app.getPath("appData"), userDataFolder));
 const useFakes = useFakesDev || demo;
 // T3, tests and dev only: JOLT_AGENT_URL=<loopback http> joins another Agent (a second Jolt instance on the first one's
 // fakes); with it set no fakes start. A packaged app never reads it.
