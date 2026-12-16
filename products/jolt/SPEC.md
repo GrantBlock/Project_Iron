@@ -114,7 +114,7 @@ Jolt uses the Collide shell, with a header, a left sidebar, a viewing area and a
 - A blocked clip shows only a stub with its reason, never its content. **Decided (J7):** the stub row is kept ("Blocked: looks like a key", time, PC, app); it can only be deleted.
 - **Decided (J4):** other PCs' unpinned clips are listed with their source PC and fetched with **Pull**; the content is not copied until Pull.
 
-### 4. Picker (opened by host apps)
+### 4. Picker (opened by host apps) (superseded by Grant 2026-12-14: no separate picker window; host apps open the full Jolt app, which offers Open in <host>. See README "Open from another app" and prototype screen 3.)
 
 ```
 ┌ Jolt — choose for Frag: Add photo ─────────────────────────────────┐
@@ -378,5 +378,6 @@ Draft shapes. They are versioned `/v1`, JSON, checked with zod, and the Run 1 fa
 ## Still OPEN (do not block Run 1)
 
 - **J-F3:** default export format per content type (renderers stubbed).
-- **Picker layout:** not redlined yet; Run 1 builds the first-pass layout (screen 4).
+- **Picker (decided 2026-12-14):** host apps open the full Jolt app, which offers Open in <host>; the clipboard is the only part of Jolt embedded in other apps.
+- **OPEN (picker follow-up):** (1) T8 already built the separate Picker and Save picker windows: rework them into the full-app flow in Run 1 or the next run? (2) The Save variant ("Save to Jolt", used by Collide save snip and Shatter pin) is not covered by the decision: full app with a Save here bar, or keep a Save window?
 - **Netting OPEN 3 and 5:** how the .jolt Update / Merge choice fits the three-button conflict window, and where `@netting/jolt-format` lives. Run 1 uses the (A) lines above.
