@@ -207,7 +207,6 @@ export function FoldersCard({ folders, onSave, onChooseFolder }: { folders: Coll
   );
 }
 
-/** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
 export const PORT_ERROR = "The port must be a whole number from 1 to 65535.";
 /** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved.
  *  S1: headscaleUrl goes through checkHeadscaleUrl (trimmed; a bad one is refused with the check's error). */
@@ -361,11 +360,11 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
           )}
           <label className="field">
             <span className="hint">Headscale server</span>
-            <input type="text" aria-label="Headscale server" value={headscaleUrl} placeholder="[headscale-url]" spellCheck={false} autoComplete="off" aria-invalid={!!hsError} onChange={(e) => setHeadscaleUrl(e.target.value)} />
-            <span className="hint">{HEADSCALE_HINT}</span>
+            <input type="text" aria-label="Headscale server" value={headscaleUrl} placeholder="[headscale-url]" spellCheck={false} autoComplete="off" aria-invalid={!!hsError} aria-describedby={hsError ? "headscale-hint headscale-error" : "headscale-hint"} onChange={(e) => setHeadscaleUrl(e.target.value)} />
+            <span className="hint" id="headscale-hint">{HEADSCALE_HINT}</span>
           </label>
           {hsError && (
-            <span className="hint" role="alert">
+            <span className="hint" role="alert" id="headscale-error">
               {hsError}
             </span>
           )}
