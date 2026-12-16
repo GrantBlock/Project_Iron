@@ -73,7 +73,8 @@ const server = http.createServer((req, res) => {
   // A directory asked for without its trailing slash: redirect, so the page's relative URLs resolve inside it.
   const asked = resolveFile(urlPath);
   if (asked && path.basename(asked) === 'index.html' && !urlPath.endsWith('/') && !urlPath.endsWith('.html')) {
-    res.writeHead(301, { location: urlPath + '/' }).end();
+    // never `//host/`: a path starting with two slashes would be a protocol-relative redirect to another site
+    res.writeHead(301, { location: '/' + urlPath.replace(/^[/\\]+/, '') + '/' }).end();
     return;
   }
   if (asked) { sendFile(req, res, asked); return; }

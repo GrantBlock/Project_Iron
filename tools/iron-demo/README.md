@@ -5,6 +5,8 @@ A small local service that starts, stops and reports the Project Iron demo apps 
 - Node 20+ built-ins only: nothing to install for the launcher itself.
 - Listens on `127.0.0.1` only (never `0.0.0.0` or `::`); calls from other PCs are out of scope in Run 2 (A).
 - Runs **only** the argv arrays written in `apps.json`. Request bodies, query strings and headers are never read for commands.
+- Refuses other sites (403): the `Host` header must be `127.0.0.1:<port>` or `localhost:<port>` (stops DNS rebinding), and a request with an `Origin` header is refused unless it is `http://127.0.0.1:<port>` or `http://localhost:<port>` (stops any web page in a browser on the PC from POSTing start/stop). Command-line tools (curl, PowerShell) send no Origin and pass.
+- Apps get only these environment variables of the launcher: `PATH`, `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP`, `TMP`, `PNPM_HOME`, `LANG`, plus `SystemDrive` and `windir` (A). `IRON_DEMO_*`, `NODE_OPTIONS` and anything else stay with the launcher.
 
 ## Run it
 
@@ -18,7 +20,9 @@ node tools/iron-demo/launcher.mjs          # from any folder; listens on http://
 | `IRON_DEMO_APPS` | `tools/iron-demo/apps.json` | another apps file (the tests use this) |
 | `IRON_DEMO_START_TIMEOUT_MS` | `180000` | how long `serve` may take to answer on its port before the app is `failed` (A) |
 
-Stop it with Ctrl+C (or SIGTERM): every app it started is stopped with it (whole process tree).
+Stop it with Ctrl+C (or SIGTERM): every app it started is stopped with it (whole process tree). A hard kill (Task Manager "End task", `kill -9`) cannot clean up: apps it started stay up, so stop the apps first (`POST /apps/{name}/stop`).
+
+Only one launcher runs per port: a second one started while the first is up logs `cannot listen on 127.0.0.1:4400: EADDRINUSE` and exits (code 1); the first keeps running.
 
 **First time on a PC:** each app needs its dependencies once: `pnpm install --frozen-lockfile` in `products/hoard/app`, `products/frag/app`, `products/distill/app`, `products/burst/app` and `products/jolt/app`, plus `products/jolt/format` and `products/jolt/client` (Jolt's app imports both by relative path). `node_modules` is git-ignored.
 
@@ -41,9 +45,13 @@ App = `{ name, folder, port, path, node, web, note, version, branch, running, st
 - `output`: for `failed`, the last 40 lines of build/serve output (with a `[iron-demo]` line saying why); otherwise `""`.
 - `version`: `version` of `<folder>/package.json`, else `null`. `branch`: the git branch of this checkout (same for every app).
 
-Errors are `{ "error": "..." }`: unknown app (exact, case-sensitive name, no decoding tricks) `404`; unknown path `404`; wrong method `405`; start on a `web: false` row or on a row that fails the checks below `409`; unreadable apps file `500`.
+Errors are `{ "error": "..." }`: foreign `Host` or `Origin` `403`; unknown app (exact, case-sensitive name, no decoding tricks) `404`; unknown path `404`; wrong method `405`; start on a `web: false` row or on a row that fails the checks below (bad argv, `path` not starting with `/`, `node` not a string, folder outside the repository after resolving symlinks) `409`; unreadable apps file `500`.
 
 Start = the row's `build` (if any) to the end, then `serve`, kept running. A build that exits non-zero makes the app `failed` and `serve` never runs. If the port already answers before `serve` starts, the app is `failed` ("port already in use") rather than reporting someone else's server as running. A serve that exits by itself is `failed` with its output.
+
+**Stopping and process trees.** On Linux/macOS every build and serve runs in its own process group, and the launcher keeps the group id after the top process has gone: if `pnpm` exits but the `node` it started still holds the port, stop (or the failure clean-up) still kills the group (SIGTERM, SIGKILL after 3 s). A child a successful build leaves behind is killed before `serve` starts. A start that arrives while a stop is still killing processes waits for it to finish before checking the port.
+
+**Windows limit.** Windows has no process groups here: stop runs `taskkill /T /F /PID <pid>`, which finds the children only while the top process (`cmd.exe` running `pnpm.cmd`, or `node`) is still alive. If the top process has already exited, its children can no longer be found from it, and the launcher does not pass a dead PID to `taskkill` (Windows may already have given that number to another program). In practice `cmd.exe` waits for `pnpm`, which waits for its child, so the tree is whole while an app runs; an app that daemonises itself would need to be stopped by hand (`netstat -ano | findstr :<port>`, then `taskkill /F /PID <pid>`).
 
 ## `apps.json`
 
@@ -80,7 +88,7 @@ Each app's own run owns its row. To add one: append an object to `apps.json` wit
 
 ## `static.mjs`
 
-For apps that are plain folders (Distill's `dist-web/`, the Netting desktop): `node static.mjs <root> --port <n> [--spa]`. Binds `127.0.0.1`; `<root>` is relative to the row's folder; a directory serves its `index.html` (a directory asked without its trailing `/` is redirected); `--spa` answers a missing path without a file extension with `index.html`; nothing outside `<root>` is served; GET and HEAD only.
+For apps that are plain folders (Distill's `dist-web/`, the Netting desktop): `node static.mjs <root> --port <n> [--spa]`. Binds `127.0.0.1`; `<root>` is relative to the row's folder; a directory serves its `index.html` (a directory asked without its trailing `/` is redirected to `/<path>/`, leading slashes collapsed, so never to another host); `--spa` answers a missing path without a file extension with `index.html`; nothing outside `<root>` is served; GET and HEAD only.
 
 ## Start with Windows, no window (A)
 
@@ -91,11 +99,11 @@ For apps that are plain folders (Distill's `dist-web/`, the Netting desktop): `n
 3. Move the shortcut into it.
 4. Sign out and in (or double-click the shortcut): no window appears; `http://127.0.0.1:4400/status` answers in a browser.
 
-To stop it: Task Manager, Details, end the `node.exe` whose command line ends in `launcher.mjs` (add the Command line column), then end any app's `node.exe` left on its port (`netstat -ano | findstr :4318` gives the PID); or stop each app through `POST /apps/{name}/stop` first. To remove the start-up: delete the shortcut from the Startup folder.
+To stop it, stop the apps first (a hard kill of the launcher leaves them running): `POST /apps/{name}/stop` for each running app, then Task Manager, Details, end the `node.exe` whose command line ends in `launcher.mjs` (add the Command line column). If an app was left running, end its `node.exe` by the PID `netstat -ano | findstr :<port>` shows. To remove the start-up: delete the shortcut from the Startup folder.
 
 ## Tests
 
 ```sh
-node --test "tools/iron-demo/test/*.test.mjs"                               # Lydia's acceptance tests
+node --test "tools/iron-demo/test/*.test.mjs"                               # Lydia's acceptance tests + review-r1.test.mjs (Coder's)
 IRON_DEMO_REAL=1 node --test tools/iron-demo/test/hoard.integration.test.mjs # real Hoard on 4318 (needs its pnpm install)
 ```
