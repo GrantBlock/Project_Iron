@@ -275,6 +275,19 @@ describe("client against the fake Agent", () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it("R2-2: pick sends `start` (a Shared path or <pc>:/…) and `multiple` when given, and neither by default", async () => {
+    const r = recorder();
+    const client = createJoltClient({ baseUrl: agent.url, fetch: r.fetch, ...fast });
+    await client.register("frag");
+    await client.pick({ ...PICK, requestId: "req-start-1", start: "/Snips", multiple: true });
+    expect(r.calls[1]!.body).toMatchObject({ requestId: "req-start-1", start: "/Snips", multiple: true, mode: "pick" });
+    await client.pick({ ...PICK, requestId: "req-start-2", start: "pc-1:/Documents" });
+    expect(r.calls[2]!.body).toMatchObject({ start: "pc-1:/Documents", multiple: false });
+    await client.pick({ ...PICK, requestId: "req-start-3" });
+    expect(Object.keys(r.calls[3]!.body as object)).not.toContain("start");
+    expect((r.calls[3]!.body as { multiple: boolean }).multiple).toBe(false);
+  });
+
   it("pick without a registered app name and without hostApp is a JoltError and sends nothing", async () => {
     const r = recorder();
     const client = createJoltClient({ baseUrl: agent.url, token: "t".repeat(24), fetch: r.fetch, ...fast });
@@ -646,5 +659,12 @@ describe("purity", () => {
     for (const w of ["createJoltClient", "register", "pick", "save", "put", "list", "subscribe", "pin", "unpin", "open", "JoltUnauthorized", "JoltUnavailable", "JoltForbidden", "JoltProtocolError", "localPath"]) {
       expect(text, w).toContain(w);
     }
+  });
+
+  it("R2-2: README.md documents `start`, `multiple` and that pick resolves when the user presses Open in <Host> in Jolt", () => {
+    const text = readFileSync(join(clientDir, "README.md"), "utf8");
+    expect(text).toContain("`start`");
+    expect(text).toContain("`multiple`");
+    expect(text).toMatch(/Open in/);
   });
 });
