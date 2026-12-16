@@ -33,7 +33,7 @@ function BuildRow({ app, busy, onStart, onStop, onOpen }: { app: BuildApp; busy:
   return (
     <li className="buildrow" data-app={app.name}>
       <span className="buildhead">
-        <span className="builddot" data-testid="build-dot" data-state={state} data-tone={tone} title={state} aria-hidden="true" />
+        <span className="builddot" data-testid="build-dot" data-state={state} data-tone={tone} aria-hidden="true" />
         <span className="buildname">{app.name}</span>
         {meta && <span className="buildmeta mono">{meta}</span>}
         <span className="buildstate label">{state}</span>
@@ -73,6 +73,8 @@ export function BuildsPanel({ backend, onOpen, pollMs = 2000, onStatus }: Builds
   // Only the latest answer counts (a slow poll never overwrites a newer one).
   const seq = useRef(0);
   const live = useRef(true);
+  // Review r1: a poll tick is skipped while a refresh is still waiting (a slow launcher never piles calls up).
+  const inFlight = useRef(0);
   const report = useRef(onStatus);
   report.current = onStatus;
 
@@ -80,10 +82,13 @@ export function BuildsPanel({ backend, onOpen, pollMs = 2000, onStatus }: Builds
     if (!backend) return;
     const n = ++seq.current;
     let s: BuildsStatus;
+    inFlight.current += 1;
     try {
       s = await backend.status();
     } catch {
       s = OFFLINE;
+    } finally {
+      inFlight.current -= 1;
     }
     if (!live.current || n !== seq.current) return;
     const next = s && s.online && Array.isArray(s.apps) ? { online: true, apps: s.apps } : OFFLINE;
@@ -103,7 +108,9 @@ export function BuildsPanel({ backend, onOpen, pollMs = 2000, onStatus }: Builds
       };
     }
     void refresh();
-    const t = setInterval(() => void refresh(), pollMs);
+    const t = setInterval(() => {
+      if (inFlight.current === 0) void refresh();
+    }, pollMs);
     return () => {
       live.current = false;
       clearInterval(t);
@@ -114,14 +121,16 @@ export function BuildsPanel({ backend, onOpen, pollMs = 2000, onStatus }: Builds
     if (!backend) return;
     setBusy(name);
     setError(null);
+    // The row's buttons stay disabled until the status after the call has arrived (no double Start).
     try {
       await run(backend);
+      await refresh();
     } catch (e) {
       if (live.current) setError(message(e));
+      await refresh();
     } finally {
       if (live.current) setBusy(null);
     }
-    await refresh();
   };
 
   const online = status.online;
