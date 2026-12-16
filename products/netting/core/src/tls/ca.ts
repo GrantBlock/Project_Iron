@@ -82,7 +82,7 @@ export function createTlsManager(o: TlsOptions & { dataDir: string; clock: Clock
     const notAfter = Math.min(notBefore + LEAF_DAYS * DAY, Date.parse(root!.cert.validTo));
     const cert = issueCertificate({
       subjectCn: o.hostName, subjectKey: privateKey, issuerCn: ROOT_CN, issuerKey: caKey!, notBefore, notAfter, ca: false,
-      dnsNames: [o.hostName], ips: [...new Set([...(o.tailnetIp ? [o.tailnetIp] : []), "127.0.0.1"])],
+      dnsNames: [...new Set([o.hostName, "localhost"])], ips: [...new Set([...(o.tailnetIp ? [o.tailnetIp] : []), "127.0.0.1"])],
     });
     leaf = { key: privateKey.export({ type: "pkcs8", format: "pem" }).toString(), cert, notAfter };
     log(`netting CA: host certificate issued for ${o.hostName}, valid until ${new Date(notAfter).toISOString()}`);

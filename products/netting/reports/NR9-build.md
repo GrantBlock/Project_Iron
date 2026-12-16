@@ -24,3 +24,8 @@ Branch `netting/NR9-core-tls` (NR8 `netting/NR8-first-admin` merged in; no confl
 - The leaf has no `DNS:localhost`, so `https://localhost:8443/setup` through the SSH tunnel warns even after the PC trusts the CA. Add `localhost` to the SANs? Draft (not yet approved by Grant).
 - Sockets reach Fastify through `emit("connection")`, so Node's `headersTimeout`/`requestTimeout` checks (which only run on a listening server) do not apply to the 443 binds. This was already the case for the extra NR1 binds. Add an idle/headers timeout on the bind servers? Draft (not yet approved by Grant).
 - (A) choices to confirm: root CN `Netting private CA`; root file `<dataDir>/tls/ca.crt`; leaf key P-256; hourly renewal timer; 1 h notBefore backdate.
+
+## r1b
+- `core/src/tls/ca.ts`: leaf SANs now include `DNS:localhost` alongside the host name (ISSUES 70). No test edits.
+- `pnpm vitest run`: 2135 passed, 16 todo, 0 failed.
+- `pnpm -r run build`: all packages pass.
