@@ -13,13 +13,8 @@ export default defineConfig({
   },
   server: { fs: { allow: ["../../.."] } },
   test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.{ts,tsx}"],
     css: false,
-    // S2 (ISSUES row for Lydia): src/collide/pinned.test.ts reads Collide's package.json through `new URL(..., import.meta.url)`,
-    // which the browser (jsdom) transform rewrites to an http URL; it runs in Node, as the other file-reading tests do with
-    // their `@vitest-environment node` line. Every other test file is unchanged (jsdom unless it says otherwise).
-    projects: [
-      { extends: true, test: { name: "app", environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"], exclude: ["**/node_modules/**", "src/collide/pinned.test.ts"] } },
-      { extends: true, test: { name: "pin", environment: "node", include: ["src/collide/pinned.test.ts"] } },
-    ],
   },
 });
