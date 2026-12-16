@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("settings.json", () => {
   it("defaults: Shatter host on port 3600", () => {
-    expect(DEFAULT_SETTINGS).toEqual({ mode: "host", port: 3600, host: "", saveLocation: "" });
+    expect(DEFAULT_SETTINGS).toEqual({ mode: "host", port: 3600, host: "", saveLocation: "", headscaleUrl: "" });
   });
 
   it("a missing file is written with the defaults", () => {
@@ -32,8 +32,8 @@ describe("settings.json", () => {
   it("save checks the value and writes it; get reads it back", () => {
     const dir = temp();
     const store = createSettings({ fs, path, userData: () => dir });
-    expect(store.save({ mode: "connected", port: "3611", host: " [host-pc] ", extra: "dropped" })).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "" });
-    expect(store.get()).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "" });
+    expect(store.save({ mode: "connected", port: "3611", host: " [host-pc] ", extra: "dropped" })).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "", headscaleUrl: "" });
+    expect(store.get()).toEqual({ mode: "connected", port: 3611, host: "[host-pc]", saveLocation: "", headscaleUrl: "" });
     expect(() => store.save("not settings")).toThrow(/could not save/);
   });
 
@@ -47,7 +47,7 @@ describe("settings.json", () => {
 
   it("a bad field falls back on its own", () => {
     expect(readSettings({ mode: "server", port: 99999, host: 3 })).toEqual(DEFAULT_SETTINGS);
-    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3600, host: "", saveLocation: "" });
+    expect(readSettings({ mode: "connected" })).toEqual({ mode: "connected", port: 3600, host: "", saveLocation: "", headscaleUrl: "" });
     expect(readSettings([1, 2])).toEqual(DEFAULT_SETTINGS);
     expect([validPort(3600), validPort("80"), validPort(0), validPort(1.5), validPort("x")]).toEqual([3600, 80, null, null, null]);
   });

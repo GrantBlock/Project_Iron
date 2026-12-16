@@ -14,12 +14,16 @@
 // Commands (the ones Shatter uses):
 //   status --json   prints a `tailscale status --json`-shaped object (BackendState, Self, Peer keyed by node key,
 //                   TailscaleIPs, HostName, DNSName, Online, OS); exit 0. Peer is null unless backend is "Running".
-//   up              backend → "Running" (via "Starting" when upDelayMs > 0); exit 0. Any extra argument → exit 2.
+//   up              backend → "Running" (via "Starting" when upDelayMs > 0); exit 0. Any extra argument → exit 2, except
+//                   S1: exactly `--login-server <url>` (two items, url non-empty) is accepted.
+// S1: when env SHATTER_FAKE_TAILSCALE_LOG is set, every call appends its argv as one JSON array per line to that file
+// (before anything else, so refused calls are recorded too).
 //   down            backend → "Stopped"; exit 0.
 // Anything else, or no state file → exit 2 with a message on stderr.
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
 const file = process.env.SHATTER_FAKE_TAILSCALE_STATE;
+if (process.env.SHATTER_FAKE_TAILSCALE_LOG) appendFileSync(process.env.SHATTER_FAKE_TAILSCALE_LOG, `${JSON.stringify(process.argv.slice(2))}\n`);
 const fail = (msg, code = 2) => {
   process.stderr.write(`fake-tailscale: ${msg}\n`);
   process.exit(code);
@@ -66,7 +70,7 @@ function status() {
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === "status" && rest.length === 1 && rest[0] === "--json") {
   status();
-} else if (cmd === "up" && rest.length === 0) {
+} else if (cmd === "up" && (rest.length === 0 || (rest.length === 2 && rest[0] === "--login-server" && rest[1]))) {
   const delay = Number(state.upDelayMs ?? 0);
   if (delay > 0) {
     state.backend = "Starting";

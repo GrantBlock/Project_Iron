@@ -8,7 +8,7 @@ import type { CollideOpened, CollideRef } from "./collide/files";
 import type { FragSettings } from "../frag/settings";
 import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
-import type { ShatterSettings } from "./settings";
+import type { SettingsInput, ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
 import type { NewSummary, Summary } from "./summary";
 import type { UnsortedRow } from "./handoff/service";
@@ -131,7 +131,7 @@ export interface ShatterBridge {
     /** settings.json in the user-data folder (%APPDATA%/Shatter/), with the defaults for anything missing. */
     get(): Promise<ShatterSettings>;
     /** Checks and writes settings.json, then applies it (host server, save location, connection); resolves with what was saved. */
-    save(settings: ShatterSettings): Promise<ShatterSettings>;
+    save(settings: SettingsInput): Promise<ShatterSettings>;
   };
   /** T2: the sessions of the Shatter host: in process on the host, over HTTP on a Connected PC. */
   sessions: {

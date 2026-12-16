@@ -315,6 +315,8 @@ app.whenReady().then(() => {
     },
     hostConfig: { fs, path, userData: () => app.getPath("userData") },
     applyBind: () => runtime.apply(),
+    // S1: the Headscale server from Settings, read on every Connect (`up --login-server <url>`; empty = plain `up`).
+    headscaleUrl: () => settings.get().headscaleUrl,
     onError: (e) => process.emitWarning(`Shatter: the host bind address did not follow the mesh VPN (${e instanceof Error ? e.message : String(e)})`),
   });
   vpn.start();
