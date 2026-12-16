@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 //
 // What the app must provide:
 //   - package.json: name "jolt", productName "Jolt", version "0.1.0" (A), build.appId "com.blockconcepts.jolt",
-//     build.productName "Jolt", build.win.icon "electron/icons/icon.ico", no build.publish (nor win.publish),
+//     build.productName "Jolt", build.win.icon "electron/icons/app.ico" (was icon.ico; ISSUES 35), no build.publish (nor win.publish),
 //     installer artifactName "Jolt-Setup-${version}.exe", nothing named Collide;
 //   - electron/icons/icon.png, icon.ico, favicon.svg: byte-identical to design/app-icons/Jolt/white-on-flame/
 //     favicon-512.png, favicon.ico, favicon.svg (repo root);
@@ -64,7 +64,7 @@ describe("T1 package.json", () => {
 
   it("uses the Jolt icon for Windows and has no update feed", () => {
     const p = pkg();
-    expect(p.build?.win?.icon).toBe("electron/icons/icon.ico");
+    expect(p.build?.win?.icon).toBe("electron/icons/app.ico"); // build fix 2026-12-16 (ISSUES 35): the exe icon needs a 256 px image
     expect(p.build).toBeDefined();
     expect(Object.prototype.hasOwnProperty.call(p.build, "publish")).toBe(false);
     expect(p.build?.win && Object.prototype.hasOwnProperty.call(p.build.win, "publish")).toBe(false);
@@ -79,7 +79,7 @@ describe("T1 package.json", () => {
     for (const i of installers) {
       if ("shortcutName" in i) expect(i.shortcutName).toBe("Jolt");
       if ("uninstallDisplayName" in i) expect(i.uninstallDisplayName).toBe("Jolt");
-      if ("installerIcon" in i) expect(i.installerIcon).toBe("electron/icons/icon.ico");
+      if ("installerIcon" in i) expect(i.installerIcon).toBe("electron/icons/app.ico");
     }
     expect(pkgText()).not.toMatch(/collide/i);
   });

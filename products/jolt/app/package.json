@@ -22,7 +22,7 @@
     "electron:dev": "node scripts/electron-dev.mjs",
     "dist": "pnpm build && electron-builder --win nsis portable --x64",
     "dist:offline": "pnpm build && electron-builder --win nsis --x64 -c.nsis.artifactName=Jolt-Setup-${version}-offline.exe",
-    "dist:offline:demo": "pnpm build && electron-builder --win nsis --x64 --config electron-builder.demo.cjs",
+    "dist:offline:demo": "pnpm build && electron-builder --win nsis portable --x64 --config electron-builder.demo.cjs",
     "dist:linux-dir": "pnpm build && electron-builder --linux dir"
   },
   "dependencies": {
@@ -43,6 +43,7 @@
     "electron-builder": "^25.1.8",
     "eslint": "^10.15.0",
     "jsdom": "^31.0.1",
+    "resedit": "2.0.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",
     "vite": "^8.3.8",
@@ -78,8 +79,8 @@
           ]
         }
       ],
-      "icon": "electron/icons/icon.ico",
-      "signAndEditExecutable": true
+      "icon": "electron/icons/app.ico",
+      "signAndEditExecutable": false
     },
     "portable": {
       "artifactName": "Jolt-${version}-portable.exe"
@@ -97,10 +98,11 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Jolt",
       "uninstallDisplayName": "Jolt",
-      "installerIcon": "electron/icons/icon.ico",
-      "uninstallerIcon": "electron/icons/icon.ico",
+      "installerIcon": "electron/icons/app.ico",
+      "uninstallerIcon": "electron/icons/app.ico",
       "deleteAppDataOnUninstall": false,
       "artifactName": "Jolt-Setup-${version}.exe"
-    }
+    },
+    "afterPack": "scripts/after-pack.cjs"
   }
 }
