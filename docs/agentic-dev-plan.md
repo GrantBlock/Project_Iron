@@ -204,6 +204,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-13: Jolt Run 1: Grant accepts every (A) decision and every Planner-accepted test edit listed in `products/jolt/HANDOFF.md` "Stop note" (ISSUES rows 1–27 as built); Windows checks (`products/jolt/TESTER-NOTES.md`) to be done by Grant this week. Still open: demo installer user-data folder (ISSUES 26) and whether to merge the other unmerged `claude/*` branches (ISSUES 1).
 - [stated] 2026-12-10: Designer dependencies `server-only` 0.0.1 and `three` 0.187.0 (with `@types/three` 0.187.0) are approved (Grant).
 - [stated] 2026-12-10: The Designer chat editor uses Opus 5.5 only; no server-side fallback to another model (Grant).
+- [stated] 2026-12-14: Jolt has no separate picker window: host apps (Collide, Frag, Shatter) open the full Jolt app, which offers "Open in <host>" for the selection; the clipboard is the only part of Jolt embedded in other apps. Prototype screen 3 confirmed by Grant 2026-12-15.
 
 ## Roles
 
