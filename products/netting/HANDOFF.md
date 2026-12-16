@@ -277,3 +277,7 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 - **Build admin and TLS** before the Boxx install: NR8 (first admin user at first-run) and NR9 (core TLS from the Netting CA), added to `RUN2.md`; tickets `tickets/NR8.md`, `tickets/NR9.md`. They run at the next nightly wake (9:02 PM Central), before Shatter Run 2. The other For Grant questions are still open.
 - **Node.js:** require 22.13 or later from NodeSource (Grant 2026-12-15): already in the package and guide Step 8.1.
 - **Model hashes:** pinned on the Boxx on install day (Grant 2026-12-15): guide Step 11; the Planner pins them in `install.py` and the package is rebuilt.
+
+## Run 2b (NR8–NR10, `RUN2.md` "Added 2026-12-15")
+
+- **Started 2026-12-16 07:02Z (Wednesday 1:02 AM Central)** by Irileth (Planner), from the run queue (Shatter Run 2 done; Netting NR8–NR10 next, then Jolt Run 2). Merged `origin/development` (PR #22 merged), `origin/claude/epic-ride-cccqra` (decision-log conflict: both sides kept) and `origin/claude/wizardly-mccarthy-8aivw6` into `netting/run`. New draft PR for NR8–NR10. No new task after 8:30 AM Central, close-out by 9:00 AM.
