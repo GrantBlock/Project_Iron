@@ -3,7 +3,7 @@
 Electron (Node main process) + React 18 + TypeScript (strict) + Vite. Package manager: pnpm. Run all commands from this folder. Scaffolded in T1 from the Collide shell (`../../collide/app`), the same way as Frag's T1 (`../../frag/app/CLAUDE.md`); the brief is `../SPEC.md` ("Run brief"), the layout `../README.md` ("Prototype layout") and `../design/prototype/index.html`, the tasks `../tickets/`, the run `../PLAN.md` and `../ISSUES.md`.
 
 ## Commands
-- `pnpm install` — install deps (downloads Electron; no other system packages)
+- `pnpm install` — install deps (downloads Electron; no other system packages). `pnpm build` and `pnpm test` first install `../format` and `../client` packages when missing (`scripts/shared-deps.mjs`); `pnpm setup` installs all three
 - `pnpm dev` — Vite dev server on :1420 (browser)
 - `pnpm electron:dev` — Electron window on the Vite dev server (`JOLT_DEV_URL`; needs a display; as root on Linux add `--no-sandbox`)
 - `pnpm build` — typecheck + production build to `dist/`, then `pnpm build:electron`
