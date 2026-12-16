@@ -53,3 +53,16 @@ Run (from `products/shatter/app`): `pnpm install && pnpm test && pnpm lint && pn
 - Control switch: red frame; typing and clicking reach the PC; **Send keys** opens the secure screen on the remote PC.
 - Windows Credential Manager (Control Panel, Credential Manager, Windows Credentials) holds one `Shatter VNC` entry; the password is in no file under `%APPDATA%/Shatter/` or the save location.
 - Settings, Remote viewing: **VNC ports** and **Control rule** are empty with their placeholders until Grant fills them in.
+
+## Run 2
+
+### S12 Demo launcher (`tools/iron-demo/`, Windows by hand on `[pc-1]`)
+- First time: `pnpm install --frozen-lockfile` in `products/hoard/app`, `products/frag/app`, `products/distill/app`, `products/burst/app`, `products/jolt/app`, `products/jolt/format`, `products/jolt/client`.
+- In a terminal at the repo root: `node tools/iron-demo/launcher.mjs` prints `iron-demo launcher on http://127.0.0.1:4400`. `http://127.0.0.1:4400/status` in a browser lists hoard, frag, distill, jolt, burst, netting-desktop, all `stopped`, with `branch` = the checked-out branch.
+- `netstat -ano | findstr :4400` shows `127.0.0.1:4400 ... LISTENING` only (no `0.0.0.0:4400`, no `[::]:4400`).
+- In PowerShell: `Invoke-RestMethod -Method Post http://127.0.0.1:4400/apps/hoard/start`, then `/status` goes `building` → `starting` → `running` within 60 s and `http://127.0.0.1:4318/hoard/` shows Hoard. No console window opens for the build or the app (pnpm.cmd runs hidden).
+- `Invoke-RestMethod -Method Post http://127.0.0.1:4400/apps/hoard/stop`: within a few seconds `netstat -ano | findstr :4318` shows nothing LISTENING and Task Manager has no `node.exe` left from Hoard (`taskkill /T /F` killed the tree).
+- Repeat start/stop for frag (4401), distill (4402), jolt (4403), burst (4404), netting-desktop (4405); each page opens at `http://127.0.0.1:<port>/`.
+- `Invoke-RestMethod -Method Post http://127.0.0.1:4400/apps/ghost/start` fails with 404; `.../apps/hoard/restart` fails with 404.
+- Ctrl+C in the launcher's terminal with an app running: the app's port is freed too.
+- Start with Windows (A): shortcut to `tools\iron-demo\start-hidden.vbs` in `shell:startup` (README "Start with Windows"). After sign-in no window appears, `http://127.0.0.1:4400/status` answers, and `tools\iron-demo\launcher.log` has the start line.
