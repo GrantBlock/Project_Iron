@@ -95,7 +95,7 @@ for (const mode of ["first", "reopening"] as const) {
       await expect(pinnedRow(page, added.id as string)).toBeVisible({ timeout: LIMIT });
       await expect(pinnedRow(page, added.id as string).getByTestId("clip-label")).toHaveText("late pin");
       await expect(pinnedRow(page, earlier.id as string)).toHaveCount(0, { timeout: LIMIT });
-      await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · 1");
+      await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 1");
     });
 
     test("a clip deleted, a pin added and a peer clip added while the stream is held all show within 2 s after it opens", async ({ page }) => {

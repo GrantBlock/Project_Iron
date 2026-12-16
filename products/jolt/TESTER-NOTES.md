@@ -175,3 +175,42 @@ Windows checks for Grant (build on the Windows PC: `pnpm install`, then the comm
 | T9b "create-only" tests, `--repeat-each 10` (both tests that match) | 20 of 20 passed |
 
 Flake fix (ISSUES 27, Resolved): `e2e/t9b-jolt.spec.ts` "Update, my version is newer ... create-only": `readCoreJolt` threw a 404 inside `expect.poll` while the path was absent between Trash and the create-only write, and `expect.poll` does not retry a throwing callback. The poll now catches the error and returns an empty list until the file is back (marked `// UPDATED T10`); no assertion was weakened. No servers left running.
+
+## Run 2 final retest (Lydia, branch jolt/R2-8-final on jolt/run2 at 4a15cf23, 2026-12-16)
+
+Tasks (all on `jolt/run2`; suites below are the whole-branch result):
+- R2-1 reference harness on prototype v2: `pnpm ref` 120 passed, only the 2 known prototype fails (ISSUES 5 default theme, ISSUES 13 pinned marker), same reasons.
+- R2-2 Open from another app: request tab at the start folder, orange bar, dimmed files, Open in <host>, Cancel; no picker window; unit, e2e, Electron and reference specs pass.
+- R2-3 Save to Jolt: full app with a Save here bar; the Save picker window is gone; passes (ISSUES 32 typecheck conflict: `pnpm build` and lint are clean).
+- R2-4 (T12) demo installer: own `Jolt Demo` app id and user-data folder; passes (ISSUES 28 test conflict no longer failing).
+- R2-5 Clipboard sections: Pinned, This PC with Clear, Other PCs, offline suffix; passes (ISSUES 33 line no longer failing).
+- R2-6 conflict window per prototype v2: title, line, This PC and other-PC columns, button order; passes; the ISSUES 29 t9b Escape test passed in both full runs.
+- R2-7 Netting offline switch (demo only): passes; the switch is absent without the demo.
+
+| Suite | Result |
+| --- | --- |
+| `format` `pnpm test` / `tsc --noEmit -p .` | 6 files, 123 tests passed / clean |
+| `clip-filter` `pnpm test` | 6 files, 385 passed |
+| `client` `pnpm test` / `tsc --noEmit -p .` | 1 file, 35 passed / clean |
+| `app` `pnpm test` | 58 files, 818 passed |
+| `app` `pnpm lint` / `pnpm build` | clean / passed |
+| `app` `pnpm e2e --trace off`, run 1 | 260 passed, 1 failed, 23 did not run (stopped after the failure; see below) |
+| `app` `pnpm e2e --trace off`, run 2 | 284 passed, 0 failed |
+| `app` `pnpm ref --trace off` | 120 passed, 2 failed: exactly ISSUES 5 and 13 on the prototype |
+| `app` `xvfb-run -a pnpm e2e:electron` | 58 passed |
+
+Reference host: `test/reference-host/host.ts` has no standalone command; it is a module the e2e and Electron specs drive against the fakes, so it ran in those suites (all pass).
+
+Flakes:
+- New, run 1 only: `e2e/t4-this-pc.spec.ts:313` "within one side, drag moves ... with or without Shift", line 328 `existsSync(pc.abs/p2.txt)` was still true right after `dest/p2.txt` appeared (the check runs between the copy and the removal of the original). Alone, 8 of 8 passed with one worker; with parallel `--repeat-each 8` it failed 1 of 8. Test timing or a move that is not atomic; not changed (suspect for ISSUES 22 style races).
+- Not reproduced: ISSUES 29 t9b Escape (passed in both full runs), t2-status:87 (25 of 25 with one worker). `--repeat-each` with several workers fails t2-status because the e2e fakes use fixed ports 17810-17812; use `--workers 1`.
+
+Windows checks for Grant (Run 2; build on the Windows PC):
+  - [ ] Install the normal installer and the demo installer side by side: separate `Jolt` and `Jolt Demo` folders (program and user data), separate Desktop and Start-menu shortcut names, and separate taskbar groups (two icons when both run).
+  - [ ] In the demo, the Netting offline switch turns the demo core offline and back; the status pill, Pinned and Other PCs headers follow; the normal build shows no switch.
+  - [ ] Open from another app via the reference host (`pick`): Jolt opens or focuses and adds a new tab at the start folder; the bar is orange; files that do not match are dimmed; Open in <host> works in the bar and in the Open foot; Cancel and the close (X) answer the host with a cancel.
+  - [ ] A clean clip sent to a host (pick from Clipboard) arrives; a masked or stub clip cannot be picked.
+  - [ ] Save to Jolt via the reference host (`save`): Save here puts the file into Shared and into a This PC folder; it is refused on Other devices and inside a `.jolt`.
+  - [ ] Clipboard sections: Pinned, This PC, Other PCs counts and order; Clear asks first, empties this PC only and keeps pins; Pull from another PC works.
+  - [ ] Conflict window wording for a plain file and for a `.jolt` (title "<name> changed on two PCs", This PC column first, button order, Escape cancels).
+  - [ ] Still open from Run 1: the T10 checks above (`pnpm dist:offline`, `pnpm dist:offline:demo`, `pnpm dist` and the portable exe, normal app on the real Agent at 127.0.0.1:3800, demo Copy to the Windows clipboard).

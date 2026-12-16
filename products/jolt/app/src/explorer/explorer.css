@@ -129,7 +129,11 @@
 .field.mono { font-family: var(--font-mono); font-size: var(--fs-xs); }
 .csides { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .cside { padding: var(--space-3); border-radius: var(--r-card); background: var(--bg); }
-.cside .ctitle { display: block; margin-bottom: var(--space-2); font-size: var(--fs-sm); }
+.cline { margin: 0; color: var(--t3); font-size: var(--fs-sm); }
+.cside .chead { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); font-size: var(--fs-xs); color: var(--t3); }
+.cside .chead b { color: var(--t1); }
+.cside .cdev { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
+.modal .mfoot .cnote { flex: 1; margin-right: auto; }
 .cside dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--fs-xs); }
 .cside dt { color: var(--t4); }
 .cside dd { margin: 0; overflow-wrap: anywhere; }

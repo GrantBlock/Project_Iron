@@ -38,17 +38,8 @@ export const callLog = async (base: string): Promise<{ app: string; action: stri
 /** The picker page address of the browser build. */
 export const pickerPath = (agentUrl: string, requestId: string): string => `/?agent=${encodeURIComponent(agentUrl)}&picker=${encodeURIComponent(requestId)}`;
 
-// ---- the Picker's DOM (test/T8-CONTRACT.md section 4) ----
+// ---- the retired Picker window: only its test id is kept, to check that it never exists (R2-3) ----
 export const picker = (p: Page): Locator => p.getByTestId("picker");
-export const pickerTitle = (p: Page): Locator => p.getByTestId("picker-title");
-export const tabs = (p: Page): Locator => p.getByTestId("picker-sources").getByRole("button");
-export const tab = (p: Page, name: string): Locator => p.getByTestId("picker-sources").getByRole("button", { name, exact: true });
-export const cards = (p: Page): Locator => p.getByTestId("picker-card");
-export const cardNamed = (p: Page, name: string): Locator => cards(p).filter({ has: p.getByTestId("picker-card-name").getByText(name, { exact: true }) });
-export const selectBtn = (p: Page): Locator => p.getByTestId("picker-select");
-export const cancelBtn = (p: Page): Locator => p.getByTestId("picker-cancel");
-export const tabNames = async (p: Page): Promise<string[]> => (await tabs(p).allTextContents()).map((t) => t.trim());
-export const cardNames = async (p: Page): Promise<string[]> => (await p.getByTestId("picker-card-name").allTextContents()).map((t) => t.trim());
 
 let clickProbes = 0;
 /** Counts the user's real clicks in the page from now on (isTrusted mouse clicks, a double-click counts as two). The count lives in this
@@ -68,4 +59,53 @@ export async function countClicks(p: Page): Promise<{ count: () => number }> {
 /** Wait until the host call settles (or fail after `ms`). */
 export async function settled<T>(result: Promise<T>, ms = 8000): Promise<T> {
   return await Promise.race([result, new Promise<never>((_, no) => setTimeout(() => no(new Error(`the host call did not settle within ${ms} ms`)), ms))]);
+}
+
+// ---- R2-2 (Lydia): the request tab of the full app (test/R2-2-CONTRACT.md). The old picker-* helpers above stay for the Save picker until R2-3. ----
+export interface RequestState {
+  id: string;
+  host: string;
+  mode: string;
+  accepts: string[];
+}
+export interface R2State {
+  activePath: string;
+  selection: string[];
+  tabs: { id: unknown; title: string; path: string; request?: string | null }[];
+  activeTab: number;
+  request: RequestState | null;
+}
+export const r2state = (p: Page): Promise<R2State> => p.evaluate(() => (window as unknown as { __jolt: { state(): R2State } }).__jolt.state());
+export const reqBar = (p: Page): Locator => p.getByTestId("req-bar");
+export const reqOpen = (p: Page): Locator => p.getByTestId("req-open");
+export const reqCancel = (p: Page): Locator => p.getByTestId("req-cancel");
+export const reqSelection = (p: Page): Locator => p.getByTestId("req-selection");
+export const reqAccepts = (p: Page): Locator => p.getByTestId("req-accepts");
+export const openInHost = (p: Page): Locator => p.getByTestId("open-in-host");
+export const clipOpenIn = (p: Page): Locator => p.getByTestId("clip-action-open-in-host");
+export const tabEls = (p: Page): Locator => p.getByTestId("titlebar").getByRole("tab");
+export const tabOf = (p: Page, requestId: string): Locator => p.locator(`[role="tab"][data-request-id="${requestId}"]`);
+/** File rows (list view) of the folder on screen. */
+export const fileRows = (p: Page): Locator => p.getByTestId("col-files").locator("tbody tr");
+export const rowOf = (p: Page, name: string): Locator =>
+  fileRows(p).filter({ has: p.locator("td:first-child").filter({ hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`) }) });
+
+/** Wait until the request is the one in front. */
+export async function expectRequestTab(p: Page, requestId: string): Promise<void> {
+  await expect.poll(async () => (await r2state(p)).request?.id, { timeout: 10_000 }).toBe(requestId);
+}
+/** The host call is still waiting after `ms` (nothing was sent). */
+export async function stillWaiting(result: Promise<unknown>, ms = 600): Promise<boolean> {
+  return (await Promise.race([result.then(() => false, () => false), new Promise<boolean>((ok) => setTimeout(() => ok(true), ms))]));
+}
+
+// ---- R2-3 (Lydia): the Save here bar of the full app (test/R2-3-CONTRACT.md section 3). The picker-window helpers above are only
+// used by the "no picker page or window" checks; no picker window exists for any mode. ----
+export const reqSave = (p: Page): Locator => p.getByTestId("req-save");
+export const reqName = (p: Page): Locator => p.getByTestId("req-name");
+export const reqReason = (p: Page): Locator => p.getByTestId("req-reason");
+/** Wait until the save tab is in front and its bar is in save mode. */
+export async function expectSaveTab(p: Page, requestId: string): Promise<void> {
+  await expectRequestTab(p, requestId);
+  await expect(reqBar(p)).toHaveAttribute("data-mode", "save");
 }

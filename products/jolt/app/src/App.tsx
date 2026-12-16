@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useState } from "react";
 import type { ExplorerSource } from "./explorer/source";
-import { browserExplorerSource, defaultClipSource, defaultHostApps, defaultNettingSource, defaultPinSource, defaultSettingsSource } from "./shell/netting";
+import { browserExplorerSource, defaultClipSource, defaultHostApps, defaultNettingSource, defaultPinSource, defaultRequestSource, defaultSettingsSource } from "./shell/netting";
 import { Shell } from "./shell/Shell";
 
 export interface AppProps {
@@ -22,5 +22,7 @@ export function App({ explorer }: AppProps = {}) {
   const [hostApps] = useState(() => defaultHostApps());
   // T9: Settings: settings.json through the bridge, or localStorage and the browser build's Agent.
   const [settings] = useState(() => defaultSettingsSource());
-  return <Shell netting={netting} explorer={source} clipboard={clips} pins={pins} hostApps={hostApps} settings={settings} />;
+  // R2-2: host apps' pick requests (a request tab each).
+  const [requests] = useState(() => defaultRequestSource());
+  return <Shell netting={netting} explorer={source} clipboard={clips} pins={pins} hostApps={hostApps} settings={settings} requests={requests} />;
 }

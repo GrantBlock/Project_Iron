@@ -104,11 +104,14 @@ export const JoltQueuedRequestSchema = z.object({
   multiple: z.boolean(),
   sessionRef: z.string().optional(),
   saveAs: z.object({ name: z.string().min(1), mime: z.string(), blobRef: z.string() }).optional(),
+  /** R2-2: the request tab's start folder, as the host sent it. */
+  start: z.string().optional(),
 });
 export type JoltQueuedRequest = z.infer<typeof JoltQueuedRequestSchema>;
 export const JoltRequestsResponseSchema = z.object({ requests: z.array(JoltQueuedRequestSchema) });
-/** T8: where the Save picker writes (POST /v1/jolt/requests/:id/save). */
-export const JoltSaveTargetSchema = z.object({ name: z.string(), scope: ScopeSchema });
+/** T8: where a save is written (POST /v1/jolt/requests/:id/save). R2-3: `folder` = the folder on screen at Save here (a Shared
+ *  path, or for Local an absolute OS path inside the Local root); absent: Shared `/Inbox`, Local `<root>/Jolt` (T8). */
+export const JoltSaveTargetSchema = z.object({ name: z.string(), scope: ScopeSchema, folder: z.string().optional() });
 export const JoltSaveResultSchema = PickResultSchema;
 /** T8: a pending registration (GET /v1/apps/registrations). */
 export const JoltRegistrationSchema = z.object({ id: z.string().min(1), app: SourceAppSchema, grants: z.array(GrantSchema).optional() });

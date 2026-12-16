@@ -54,11 +54,11 @@ const lastWrite = (app: ElectronApplication) => app.evaluate(() => (globalThis a
 const ipcLog = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __joltMain: Main }).__joltMain.clipboardIpcLog());
 const agentList = async (agent: string) => ((await (await fetch(`${agent}/v1/clips`)).json()) as { clips: { id: string }[] }).clips;
 
-test("a capture shows within 1 s, newest first, under Recent", async () => {
+test("a capture shows within 1 s, newest first, under This PC", async () => {
   const { app, page, close } = await start();
   try {
     await expect(clipRows(page)).toHaveCount(0);
-    await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · 0");
+    await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 0");
     const first = mkClip({ ageMin: 2, content: "first capture" });
     await capture(app, first);
     await expect(clipRow(page, first.id)).toBeVisible({ timeout: 1000 });

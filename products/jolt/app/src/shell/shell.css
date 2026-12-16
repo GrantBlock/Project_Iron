@@ -28,7 +28,7 @@
   --row-h: 30px; --tool-h: 32px; --tool-w: 32px; --seg-h: 26px; --pin: 22px; --tree-indent: 18px; --chev-w: 14px;
   --tile-min: 150px; --tile-thumb: 96px; --menu-w: 200px; --modal-w: 420px; --modal-wide-w: 760px; --cell-max: 280px;
   /* T6: the Clipboard column, from the prototype (thumbnail 84 px high, the sync switch 34 x 20 px with a 14 px knob). */
-  --clip-thumb-h: 84px; --switch-w: 34px; --switch-h: 20px; --switch-knob: 14px; --switch-inset: 3px;
+  --clip-thumb-h: 84px; --clip-stub-h: 18px; --clip-stub-band: 6px; --clip-clear-h: 22px; --switch-w: 34px; --switch-h: 20px; --switch-knob: 14px; --switch-inset: 3px;
   --diff-max-h: 260px; --toast-bottom: 44px; --z-menu: 40; --z-modal: 60; --z-toast: 80;
   --scrim: color-mix(in srgb, var(--ink-950) 38%, transparent);
   /* Scroll bars follow the theme (Collide, Grant 2026-11-15): thin, transparent track, pill thumb at 24 % of the text colour, 42 % on hover. */
@@ -38,6 +38,9 @@
   --t-offline: color-mix(in srgb, var(--t4) 60%, transparent);
   /* T4: greyed sidebar sections and offline device rows (J2). */
   --opacity-offline: .7; --opacity-offline-row: .55;
+  /* R2-2: the request bar (the prototype's .req: the accent tint), its host badge colours, and dimmed files (.na, .38). */
+  --req-bg: color-mix(in srgb, var(--jolt-accent) 30%, var(--bg)); --req-badge: 24px; --opacity-dim: .38;
+  --host-collide: #2F6FB3; --host-shatter: #6B6A2E; --host-frag: #5B3A29; --host-other: var(--jolt-accent);
   color-scheme: light;
 }
 /* Collide Dark = the Collide design system as written. */
@@ -161,6 +164,9 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 /* Status bar: text only. */
 .statusbar { height: var(--status-h); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-3); flex: none; border-top: var(--border-w) solid var(--line); background: var(--bg); color: var(--t3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; }
 .statusbar .net { font-family: var(--font-mono); color: var(--t4); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* R2-7: the "Netting offline" demo switch (demo runs only), beside the pill. */
+.statusbar .offt { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--t3); cursor: pointer; }
+.statusbar .offt input { margin: 0; accent-color: var(--accent); }
 /* T2: the Netting status pill. */
 .statusbar .pill { flex: none; padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--sunk); color: var(--t3); font-size: var(--fs-xs); }
 .statusbar .pill[data-state="connected"] { background: var(--accent-soft); color: var(--t1); }

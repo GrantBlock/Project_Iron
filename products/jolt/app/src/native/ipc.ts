@@ -17,10 +17,11 @@ import type { HostAppsSource } from "../picker/hostApps";
 import { runLocalCall, type LocalApi } from "../explorer/local";
 import type { KeyfileLog } from "./keyfileLog";
 import type { PinsMain } from "./pins";
+import type { CoreControl } from "../shell/offlineSwitch";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
-  /** T8: the sending webContents (a picker window is told apart by its id). */
+  /** The sending webContents (not used for any check since R2-3: there is no picker window). */
   sender?: { id: number } | null;
 }
 
@@ -48,8 +49,8 @@ export interface BridgeDeps {
   conflict: { answer(id: unknown, choice: unknown): Promise<string | undefined> };
   /** T6: the clip history (clipboard.ts createClipboardMain). */
   clipboard: Pick<ClipboardMain, "list" | "content" | "write" | "delete" | "clear">;
-  /** T8: the picker windows (picker.ts createPickerHost). A picker window may use jolt:picker-call only. */
-  picker?: Pick<PickerHost, "call" | "isPickerSender">;
+  /** R2-2/R2-3: host apps' requests (picker.ts createPickerHost; no window for any mode). */
+  picker?: Pick<PickerHost, "requests" | "answerPick" | "answerSave">;
   /** T8: host apps' registrations (src/picker/hostApps.ts over the main process's Agent address). */
   hostApps?: Pick<HostAppsSource, "registrations" | "decide">;
   /** T4: This PC through the Agent (src/explorer/local.ts createHttpLocalApi on the main process's Agent address). */
@@ -58,13 +59,13 @@ export interface BridgeDeps {
   keyfile?: Pick<KeyfileLog, "report">;
   /** T7: pins and other PCs' clips (pins.ts createPinsMain). */
   pins?: PinsMain;
+  /** R2-7: the "Netting offline" demo switch's control; only while the fakes run (main.cjs). Without it both channels refuse. */
+  demo?: CoreControl;
   /** T6, JOLT_E2E only: called with every reply of a jolt:clipboard-* channel, exactly as it crosses. */
   ipcLog?: (channel: string, value: unknown) => void;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Jolt's desktop features. Restart Jolt.";
-/** T8: what a picker window gets for any channel but its own. */
-export const PICKER_ONLY = "A picker window can only answer its own request.";
 
 /** The text the page gets for a failure: the error's own cause-and-fix message. */
 export function errorText(e: unknown): string {
@@ -75,8 +76,7 @@ export function errorText(e: unknown): string {
 export function registerBridge(deps: BridgeDeps): string[] {
   const trusted = (event: IpcEventLike) => deps.isTrusted(event?.senderFrame?.url ?? "");
   const registered: string[] = [];
-  const pickerSender = (event: IpcEventLike) => !!deps.picker?.isPickerSender(event?.sender?.id);
-  const handle = (method: InvokeMethod, run: (...args: unknown[]) => unknown, opts: { picker?: boolean; sender?: (event: IpcEventLike) => unknown } = {}) => {
+  const handle = (method: InvokeMethod, run: (...args: unknown[]) => unknown) => {
     registered.push(INVOKE_CHANNELS[method]);
     deps.ipcMain.handle(INVOKE_CHANNELS[method], async (event, ...args): Promise<IpcReply> => {
       const reply = await answer(event, args);
@@ -85,10 +85,8 @@ export function registerBridge(deps: BridgeDeps): string[] {
     });
     async function answer(event: IpcEventLike, args: unknown[]): Promise<IpcReply> {
       if (!trusted(event)) return { ok: false, error: UNTRUSTED_SENDER };
-      // T8: a picker window reaches its own request and nothing else; only a picker window reaches jolt:picker-call.
-      if (pickerSender(event) !== !!opts.picker) return { ok: false, error: opts.picker ? UNTRUSTED_SENDER : PICKER_ONLY };
       try {
-        return { ok: true, value: await (opts.sender ? run(opts.sender(event), ...args) : run(...args)) };
+        return { ok: true, value: await run(...args) };
       } catch (e) {
         return { ok: false, error: errorText(e) };
       }
@@ -117,15 +115,14 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("clipboard.write", (p) => deps.clipboard.write(p));
   handle("clipboard.delete", (id) => deps.clipboard.delete(id));
   handle("clipboard.clear", () => deps.clipboard.clear());
-  // T8: picker.ts checks the method and every argument; the request is the sending window's own.
-  handle(
-    "picker.call",
-    (senderId, method, args) => {
-      if (!deps.picker) throw new Error("Jolt's picker is not running.");
-      return deps.picker.call(senderId as number | undefined, method, Array.isArray(args) ? args : []);
-    },
-    { picker: true, sender: (event) => event?.sender?.id },
-  );
+  // R2-2/R2-3: the main window's request tabs; picker.ts checks the id, the references or the name and place, and looks
+  // everything up itself. null or an array: answerPick (null cancels either mode); an object: Save here (answerSave).
+  handle("requests.list", () => deps.picker?.requests() ?? []);
+  handle("requests.answer", (id, answer) => {
+    if (!deps.picker) throw new Error("Jolt's requests are not running.");
+    if (answer !== null && typeof answer === "object" && !Array.isArray(answer)) return deps.picker.answerSave(id, answer);
+    return deps.picker.answerPick(id, answer);
+  });
   handle("hostApps.registrations", () => {
     if (!deps.hostApps) throw new Error("Jolt cannot reach the Agent's registrations.");
     return deps.hostApps.registrations();
@@ -165,6 +162,22 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("agent.newEnrolCode", () => agent().newEnrolCode());
   handle("agent.denylist", () => agent().denylist());
   handle("agent.saveDenylist", (list) => agent().saveDenylist(list));
+  handle("agent.clipLimits", () => {
+    const a = agent();
+    if (!a.clipLimits) throw new Error("Jolt cannot read the Agent's clip limits.");
+    return a.clipLimits();
+  });
+  // R2-7: the demo switch; Jolt's own main page only (the trusted-frame check above; R2-3: no picker window exists any more),
+  // and only while the fakes run.
+  const demo = (): CoreControl => {
+    if (!deps.demo) throw new Error("The Netting offline switch exists only in Jolt's demo runs.");
+    return deps.demo;
+  };
+  handle("demo.coreOnline", () => demo().online());
+  handle("demo.setCoreOnline", (online) => {
+    if (typeof online !== "boolean") throw new Error("setCoreOnline needs true or false.");
+    return demo().setOnline(online);
+  });
   return registered;
 }
 
@@ -277,4 +290,11 @@ export function forwardHostApps(
     a();
     b();
   };
+}
+
+/** R2-2: the open pick requests changed: the main window reads them again (Jolt's own page only). */
+export function sendRequestsChanged(target: () => WebContentsLike | null, isTrusted: (url: string) => boolean): void {
+  const wc = target();
+  if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return;
+  wc.send(EVENT_CHANNELS["requests.changed"]);
 }

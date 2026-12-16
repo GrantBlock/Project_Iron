@@ -456,9 +456,9 @@ test.describe("T9 settings, browser (desktop 1440 x 900)", () => {
       expect(((await jolt(page)) as { theme: string }).theme).toBe("aura");
     });
 
-    test("About shows the version 0.1.0, AGPL-3.0-only for the app and Apache-2.0 for the client kit", async ({ page }) => {
+    test("About shows the version 0.2.0, AGPL-3.0-only for the app and Apache-2.0 for the client kit", async ({ page }) => {
       await openApp(page);
-      await expect(field(page, "settings-version")).toContainText("0.1.0");
+      await expect(field(page, "settings-version")).toContainText("0.2.0");
       await expect(field(page, "settings-licence-app")).toContainText("AGPL-3.0-only");
       await expect(field(page, "settings-licence-kit")).toContainText("Apache-2.0");
       await expect(card(page, "about")).toContainText("Jolt");

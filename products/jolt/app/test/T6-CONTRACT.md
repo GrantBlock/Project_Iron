@@ -1,4 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
+> R2-5 renames the visible section names and moves Clear (see `R2-5-CONTRACT.md`): `Pinned · on Netting · N`, `This PC · N` (`data-section` stays `recent`), `Other PCs · N`, new empty texts, Clear in This PC's header, select name `Filter by PC`. Everything else here is unchanged.
 # T6 contract the tests demand (Lydia)
 
 The Coder (Hrongar) implements exactly this; the tests are the definition of done and are never edited by the Coder. Anything marked (A) is a choice the tests made where the SPEC, the ticket and the prototype are silent. Sources: `../../tickets/T6.md`, `../../README.md` "Prototype layout" (Clipboard column), `../../SPEC.md` screen 3 "Clipboard history panel", "Data model" Clip, "Security" (masked/blocked), J2, J5, J7; the prototype `../../design/prototype/index.html` (`clipHtml()`, read only); the filter `../../clip-filter/test/CONTRACT.md` (the Agent applies it; Jolt only displays results); the style of `T3-CONTRACT.md`.

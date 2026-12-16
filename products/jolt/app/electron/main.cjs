@@ -2,7 +2,7 @@
 // Jolt — Electron main process (T1, the Collide shell's main process renamed and cut down to the shell).
 // Opens the shell in a native-frame window with a locked-down page (contextIsolation on, sandbox on, no Node in the
 // page), serves the Vite build from its own jolt:// origin, exposes `window.jolt` (electron/preload.cjs), keeps
-// settings.json in the user-data folder (%APPDATA%/Jolt/, from productName) and shows the tray icon.
+// settings.json in the user-data folder (%APPDATA%/Jolt/, the demo flavour %APPDATA%/Jolt Demo/; T12) and shows the tray icon.
 // This file only creates windows and passes Electron's modules on: the logic lives in src/native/ (TypeScript,
 // unit-tested), bundled to dist-electron/native.cjs by `pnpm build:electron`.
 "use strict";
@@ -22,6 +22,7 @@ function loadNative() {
 const native = loadNative();
 
 const APP_ID = "com.blockconcepts.jolt";
+const APP_ID_DEMO = "com.blockconcepts.jolt.demo"; // electron-builder.demo.cjs appId
 const SCHEME = native.SCHEME;
 const APP_URL = `${SCHEME}://app/`;
 const DIST = path.join(__dirname, "..", "dist");
@@ -51,6 +52,16 @@ function readJoltDemo() {
   }
 }
 const demo = native.demoEnabled(app.isPackaged, readJoltDemo(), process.argv, process.env);
+// T12 (ISSUES 26): the packaged demo flavour keeps its own user-data folder (%APPDATA%/Jolt Demo/), with or without the
+// switch, so it never touches the real app's settings, cache or tokens (%APPDATA%/Jolt/). Set before anything reads it.
+const userDataFolder = native.userDataName({ packaged: app.isPackaged, joltDemo: readJoltDemo(), argv: process.argv, env: process.env });
+// Only packaged: dev and unpackaged runs keep Electron's default folder. An explicit --user-data-dir (Chromium switch)
+// wins only unpackaged or with the JOLT_E2E test hook, so a packaged demo can never be pointed at the real Jolt folder.
+const userDataDirGiven = (!app.isPackaged || testHook) && app.commandLine.hasSwitch("user-data-dir");
+if (app.isPackaged && !userDataDirGiven) app.setPath("userData", path.join(app.getPath("appData"), userDataFolder));
+// T12, Planner (A): the demo flavour (packaged and joltDemo, as userDataName) has its own Windows AppUserModelId, so it
+// does not group with the real app on the taskbar.
+const demoFlavour = app.isPackaged && readJoltDemo() === true;
 const useFakes = useFakesDev || demo;
 // T3, tests and dev only: JOLT_AGENT_URL=<loopback http> joins another Agent (a second Jolt instance on the first one's
 // fakes); with it set no fakes start. A packaged app never reads it.
@@ -85,12 +96,15 @@ let fakes = null;
 let pickers = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
-// The same locked-down page for every window (the main one and each picker): no Node, isolated, sandboxed.
-const webPreferences = () => ({
+// The locked-down page of the main window: no Node, isolated, sandboxed (there is no other window since R2-3).
+// R2-7: `extra` = the main window's additionalArguments (DEMO_CONTROL_ARG only while the fakes run: the preload then
+// exposes window.jolt.demo, the "Netting offline" switch).
+const webPreferences = (extra = []) => ({
   preload: path.join(__dirname, "preload.cjs"),
   contextIsolation: true,
   sandbox: true,
   nodeIntegration: false,
+  ...(extra.length ? { additionalArguments: extra } : {}),
 });
 
 function createMainWindow() {
@@ -104,7 +118,7 @@ function createMainWindow() {
     autoHideMenuBar: true,
     show: false,
     icon: windowIcon,
-    webPreferences: webPreferences(),
+    webPreferences: webPreferences(fakes ? [native.DEMO_CONTROL_ARG] : []),
   });
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => {
@@ -133,7 +147,7 @@ app.on("web-contents-created", (_event, contents) => {
   });
 });
 
-if (process.platform === "win32") app.setAppUserModelId(APP_ID);
+if (process.platform === "win32") app.setAppUserModelId(demoFlavour ? APP_ID_DEMO : APP_ID);
 
 app.whenReady().then(async () => {
   protocol.handle(SCHEME, serveDist);
@@ -210,30 +224,16 @@ app.whenReady().then(async () => {
   });
   const clipLog = [];
   const ipcLog = testHook ? (channel, value) => clipLog.push(Object.freeze({ channel, json: JSON.stringify(value) })) : undefined;
-  // T8: one separate always-on-top window per host request (src/native/picker.ts); the approval prompt and `open` go to the
-  // main window.
+  // R2-2/R2-3: no picker window for any mode: a pick or save request shows the main window and its page opens a request
+  // tab; Open in <Host> sends references and Save here a name and a location, which picker.ts checks and looks up again in
+  // this process's own listings. The approval prompt and `open` go to the main window too.
   pickers = native.createPickerHost({
     fetch: agentFetch,
     agentUrl,
     events: agentClient,
-    openWindow: (req, title, onClosed) => {
-      const win = new BrowserWindow({ ...native.pickerWindowOptions(title), icon: windowIcon, webPreferences: webPreferences() });
-      // The window keeps the picker's title (the page sets the same text).
-      win.on("page-title-updated", (event) => event.preventDefault());
-      win.once("ready-to-show", () => {
-        win.show();
-        win.focus();
-      });
-      const senderId = win.webContents.id;
-      win.on("closed", onClosed);
-      void win.loadURL(native.pickerUrl(startUrl, req.requestId));
-      return {
-        senderId,
-        close: () => {
-          if (!win.isDestroyed()) win.close();
-        },
-      };
-    },
+    resolve: { listShared: (p) => shared.list(p), local, clips: () => clips.list() },
+    onRequest: () => showMain(),
+    onRequestsChanged: () => native.sendRequestsChanged(contents, isAppUrl),
   });
   const hostApps = native.httpHostApps(agentFetch, agentUrl, agentClient);
   // T9: Settings: settings.json (checked in the main process), a changed address moves every Agent caller, the saved clip
@@ -247,7 +247,10 @@ app.whenReady().then(async () => {
       localApi = native.createHttpLocalApi(agentFetch, agentUrl);
     },
   });
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings: settingsMain, agent: settingsMain.agent, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, pins: pinsMain, ipcLog });
+  // R2-7: the "Netting offline" demo switch, only while the fakes run (unpackaged JOLT_FAKES=1 or the packaged demo flavour
+  // with its switch): the fake Agent's demo-only route. Without fakes the channels refuse and the preload exposes nothing.
+  const demoControl = fakes ? native.createDemoControl({ fetch: (url, init) => globalThis.fetch(url, init), fakeAgentUrl: fakes.agent.url }) : undefined;
+  native.registerBridge({ demo: demoControl, ipcMain, isTrusted: isAppUrl, settings: settingsMain, agent: settingsMain.agent, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, pins: pinsMain, ipcLog });
   native.forwardHostApps(hostApps, contents, isAppUrl, () => {
     if (main && !main.isDestroyed()) showMain();
   });
@@ -259,7 +262,7 @@ app.whenReady().then(async () => {
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
-  // After the main window, so a request already waiting at start opens its picker in front of it.
+  // After the main window, so a request already waiting at start finds it (its page reads the open requests when it loads).
   pickers.start();
   const created = native.createTray({
     createTray: (icon) => new Tray(icon),

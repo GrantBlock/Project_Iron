@@ -12,24 +12,15 @@ import "./clipboard/clipboard.css";
 import { applyTheme, loadPrefs } from "./shell/prefs";
 import { bridgeSource } from "./explorer/source";
 import "./picker/picker.css";
-import { PickerPage } from "./picker/Picker";
-import { defaultPickerApi } from "./shell/netting";
 
 // The theme goes on <html> before the first paint, so the window does not flash another theme.
 const prefs = loadPrefs();
 applyTheme(prefs.theme, prefs.aura);
 
-// T8: `?picker=<requestId>` is a Picker page (Electron: its own always-on-top window; browser build: the page alone). It
-// renders only the Picker and asks the main process for nothing else.
-const pickerId = new URLSearchParams(window.location.search).get("picker");
-if (pickerId) {
-  const api = defaultPickerApi(pickerId);
-  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <React.StrictMode>
-      <PickerPage api={api} />
-    </React.StrictMode>,
-  );
-} else {
+// R2-3: there is no picker page for any mode (test/R2-3-CONTRACT.md): `?picker=` is ignored, the page is the main app.
+startApp();
+
+function startApp() {
   void bridgeSource().then(
     (explorer) => render(explorer),
     () => render(null),

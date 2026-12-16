@@ -78,15 +78,31 @@ describe("build flavours", () => {
   });
 
   it("dist:offline:demo keeps the fakes, marks the package as the demo build and names its installer -offline-demo", () => {
-    expect(pkg.scripts["dist:offline:demo"]).toBe("pnpm build && electron-builder --win nsis --x64 --config electron-builder.demo.cjs");
+    expect(pkg.scripts["dist:offline:demo"]).toBe("pnpm build && electron-builder --win nsis portable --x64 --config electron-builder.demo.cjs");
     expect(demoConfig.files).not.toContain("!dist-electron/fakes.cjs");
     expect(demoConfig.files).toEqual(pkg.build.files.filter((f) => f !== "!dist-electron/fakes.cjs"));
     expect(demoConfig.extraMetadata).toEqual({ joltDemo: true });
     expect(demoConfig.nsis.artifactName).toBe("Jolt-Setup-${version}-offline-demo.exe");
     expect(Object.prototype.hasOwnProperty.call(demoConfig, "publish")).toBe(false);
-    const without = (b: Record<string, unknown>) => Object.fromEntries(Object.entries(b).filter(([k]) => !["files", "nsis", "extraMetadata"].includes(k)));
+    const without = (b: Record<string, unknown>) => Object.fromEntries(Object.entries(b).filter(([k]) => !["appId", "productName", "files", "nsis", "portable", "extraFiles", "afterAllArtifactBuild", "extraMetadata"].includes(k)));
     expect(without(demoConfig)).toEqual(without(pkg.build));
     expect({ ...demoConfig.nsis, artifactName: pkg.build.nsis.artifactName }).toEqual(pkg.build.nsis);
+  });
+
+  it("build fix (Grant 2026-12-16): the demo also builds a portable Jolt-Demo-<version>-portable.exe", () => {
+    expect((demoConfig.portable as Record<string, unknown>).artifactName).toBe("Jolt-Demo-${version}-portable.exe");
+    expect((pkg.build.portable as Record<string, unknown>).artifactName).toBe("Jolt-${version}-portable.exe");
+  });
+
+  it("build fix (Grant 2026-12-16): 'Jolt Demo.cmd' starts the demo with --jolt-demo, installed and beside the portable exe", () => {
+    const cmd = readFileSync(new URL("../../build/Jolt Demo.cmd", import.meta.url), "utf8");
+    expect(cmd).toContain(`"%~dp0Jolt Demo.exe" ${DEMO_FLAG}`);
+    expect(cmd).toContain(`"%~dp0Jolt-Demo-*-portable.exe"`);
+    expect(cmd).toContain(`"%%~ff" ${DEMO_FLAG}`);
+    expect(cmd).toMatch(/\r\n/); // Windows line endings
+    expect(demoConfig.extraFiles).toEqual([{ from: "build", to: ".", filter: ["Jolt Demo.cmd"] }]);
+    expect(typeof demoConfig.afterAllArtifactBuild).toBe("function");
+    expect(pkg.build.extraFiles).toBeUndefined();
   });
 
   it("main.cjs reads joltDemo only packaged and gates the fakes on demoEnabled", () => {

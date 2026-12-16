@@ -85,3 +85,38 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 ## Next step
 
 Grant: review the draft pull request `jolt/run` → `development`, answer the (A) list above, try the Windows checks. Next queue item: Distill Run 1 (`docs/run-queue.md`, item 4a).
+
+# Jolt — Run 2 (`jolt/run2`)
+
+- **Start (UTC):** 2026-12-16 07:47Z (Wednesday 1:47 AM Central) · Planner (Irileth), Jolt Run 2 from the run queue (Grant 2026-12-15, "Approve Jolt Run 2") · **Stop starting new tasks:** 8:30 AM Central (14:30Z); finish by 9:00 AM; the board may continue on later nights. After this run the queue pauses until Mon 2026-12-21 9:00 PM Central.
+- **Branch:** `jolt/run2` from `origin/development` + `origin/claude/epic-ride-cccqra` (prototype v2, picker decision) + `origin/claude/wizardly-mccarthy-8aivw6` (run-queue approval). Task branches `jolt/R2-<n>-<slug>`.
+- **Board, checks and order:** `RUN2.md` (R2-1 … R2-8).
+
+## Run 2 stop note (2026-12-16 10:55Z, 4:55 AM Central, Planner)
+
+- **Board complete:** R2-1 … R2-8 are squash-merged into `jolt/run2`, with every Must (R2-1, R2-2, R2-3, R2-4, R2-8) and every Should (R2-5, R2-6, R2-7). Each task had tests first (Lydia, Sonnet), a build (Hrongar, Opus 5.5), a review (Farengar, Sonnet; 1 round each) and a retest. No usage limit was hit. Results and run log: `RUN2.md`.
+- **Rules kept:** no real Claude Code CLI calls, no Windows builds, nothing merged into `development` or `main`, no force-pushes, no branches deleted, work inside `products/jolt/`.
+- **What changed for Grant:**
+  - **Open from another app (R2-2):** a host's `pick` opens a new tab in the full Jolt app at its start folder (new optional `PickRequest.start`), with the orange bar, dimmed files and **Open in <host>** in the bar and at the foot of Open; Cancel or the tab's ✕ returns `cancelled`. A clean clip can be sent from This PC's clipboard rows.
+  - **Save to Jolt (R2-3):** a host's `save` opens a tab (default Shared `/Inbox`) with a **Save here** bar and a name field; it saves into the folder on screen (Shared or This PC). The separate Picker and Save picker windows are gone.
+  - **Demo installer (R2-4, T12):** "Jolt Demo" appId, productName, user-data folder and taskbar id.
+  - **Clipboard (R2-5), conflict window (R2-6), Netting offline switch (R2-7, demo only):** as prototype v2.
+- **Final suites (Lydia):** format 123, clip-filter 385, client 35 (tsc clean), app Vitest 818, lint and build clean, browser e2e 284/284 (second full run; the first stopped at one flake, ISSUES 34), `pnpm ref` 120 + the 2 known prototype failures (ISSUES 5, 13), Electron e2e 58.
+- **Test edits accepted by the Planner (Grant, please confirm; none weakens a check):** R2-1 reference specs accept v2 wording and select the first clean row (filter allowance prototype-only); T8 picker specs moved to the full-app flow (T13, Grant-approved); T10 demo-config test excludes `appId`/`productName` (ISSUES 28); R2-3 typed casts and sorted names (ISSUES 32); T7 offline header expects `· offline` (ISSUES 33).
+
+## For Grant (local testing of Jolt; the queue pauses until Mon 2026-12-21 9:00 PM Central)
+
+Checklist: `TESTER-NOTES.md`, "Run 2". Decisions:
+
+1. **Open in <host> and sources (ISSUES 30):** a file outside the request's sources (e.g. a Shared file for a host that asked only for clipboard/recent) keeps Open in enabled and is refused with an alert when sent. (A) keep, or disable the button?
+2. **R2-2 (A) choices (ISSUES 30):** answers cross as references and Jolt re-reads the file; files on other PCs or inside `.jolt`/`.zip` can't be sent; clip Open in only on This PC rows (not pinned); a `start` that can't be listed opens the Shared root; `multiple` sends the first item's `localPath`.
+3. **R2-3 (A) choices (ISSUES 32, R2-3-CONTRACT section 7):** `/Inbox` created when missing; save refused inside `.jolt`/`.zip`, on Other devices, offline, for unsafe or >255-character names; a failed save keeps the bar.
+4. **Demo installer (ISSUES 28 (1)):** shortcuts and the Apps entry still read "Jolt"; change to "Jolt Demo"?
+5. **Clipboard (ISSUES 33, R2-5):** keep the extra App filter beside All PCs, or drop it? Approve the toast "Cleared this PC's clip history · pins kept" (copied from the prototype)?
+6. **Conflict window (R2-6):** the window no longer shows the folder path (v2 shows only the name); and the plain-file window keeps Cancel first (the prototype has none). OK?
+7. **Offline switch (R2-7):** shown only in the demo build and on fakes (A). OK?
+8. Still open from Run 1: other unmerged `claude/*` branches (ISSUES 1); prototype theme vs Aura Lichen and the History pin marker (ISSUES 5, 13; still differ in v2).
+
+## Run 2 next step
+
+Draft pull request #28 `jolt/run2` → `development`; sprint summary on issue #2 (2026-12-16). Grant: review PR #28 and the For Grant list, then test Jolt locally (`TESTER-NOTES.md` "Run 2"). The run queue starts nothing until Mon 2026-12-21 9:00 PM Central.

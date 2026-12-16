@@ -14,3 +14,16 @@
 | T9b .jolt and .zip as folders, add to a session, Update / Merge | Done 2026-12-13 | Done (12:52Z): format 123 tests, tsc clean; app Vitest 731, e2e 238, Electron 48, ref 98 + 2 known prototype fails, client 32, lint/build clean; `@netting/jolt-format` (Apache-2.0: read/write, manifest schema, addEntries, mergeJolt, export stub, zip-slip/bomb/name guards, writer limits), .jolt/.zip open as folders (generic read-only), Add photos / Add snip into app sessions, Update / Merge (replaced version kept in Trash, create-only write); review 2 rounds; ISSUES 25. **Open:** one unexplained flake in the T9b 'Update, mine newer' e2e (1 in 3 full runs, passes alone 20/20; TESTER-NOTES T9b) |
 | T10 Test build | Done 2026-12-13 | Done (13:31Z): final suites (Lydia) format 123 / tsc clean, client 32, app Vitest 741, e2e 238 (twice, no failures), Electron 48, ref 98 + 2 known prototype fails, lint/build clean; `pnpm dist`, `dist:offline` and `dist:offline:demo` (packaged fakes only in the demo build and only with `--jolt-demo`, 'Demo data' badge); Linux unpacked build starts (normal and demo), output not kept; T9b flake fixed in the test (ISSUES 27); review passed (code only). **No Windows build** (Grant's check, TESTER-NOTES T10); ISSUES 26 |
 | T11 Handoff | Done 2026-12-13 | Done (13:31Z): stop note, PROGRESS, ISSUES 1–27, TESTER-NOTES; one draft pull request jolt/run → development; morning report on issue #2 |
+
+## Run 2 (`jolt/run2`, 2026-12-16)
+
+| Task | State | Notes |
+|---|---|---|
+| R2-1 Reference harness on prototype v2 | Done 2026-12-16 | Shim maps v2 clipboard sections; filter spec allowance prototype-only (review r1) |
+| R2-2 Open from another app | Done 2026-12-16 | Request tab at start folder, orange bar, dimmed files, Open in <host> (bar + Open foot), Cancel/✕; T8 specs moved to the full-app flow (T13); review r1: sources enforced for files, failed cancel keeps the request; ISSUES 30 |
+| R2-3 Save to Jolt with a Save here bar | Done 2026-12-16 | Save tab (default Shared `/Inbox`), name field, Save here into the folder on screen; picker window removed entirely; review PASS + hardening; ISSUES 32 |
+| R2-4 Demo user-data folder (T12) | Done 2026-12-16 | "Jolt Demo" appId, productName and user-data folder; demo AppUserModelId (A); ISSUES 28 |
+| R2-5 Clipboard sections | Done 2026-12-16 | Pinned · on Netting / This PC (Clear) / Other PCs, offline suffix, All PCs, striped stubs, limits footnote; ISSUES 33 |
+| R2-6 Conflict window | Done 2026-12-16 | v2 title, line, PC · time columns, button order; ISSUES 29 (pre-existing t9b flake) |
+| R2-7 Netting offline switch | Done 2026-12-16 | Demo builds and fakes only; `net-status` text in every build |
+| R2-8 Handoff | Done 2026-12-16 | HANDOFF stop note, ISSUES, TESTER-NOTES, draft PR, sprint summary |

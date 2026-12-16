@@ -14,7 +14,12 @@ async function call(channel, ...args) {
   return reply.value;
 }
 
-contextBridge.exposeInMainWorld("jolt", {
+// R2-7: the main process adds this argument to the main window only, and only while it runs the fakes (DEMO_CONTROL_ARG
+// in src/native/bridge.ts); then window.jolt.demo is the "Netting offline" switch's control. Otherwise there is no `demo`.
+const DEMO_CONTROL_ARG = "--jolt-demo-control";
+const demoControl = Array.isArray(process.argv) && process.argv.includes(DEMO_CONTROL_ARG);
+
+const jolt = {
   settings: {
     get: () => call("jolt:settings-get"),
     save: (settings) => call("jolt:settings-save", settings),
@@ -26,6 +31,7 @@ contextBridge.exposeInMainWorld("jolt", {
     newEnrolCode: () => call("jolt:agent-enrol-new"),
     denylist: () => call("jolt:agent-denylist"),
     saveDenylist: (list) => call("jolt:agent-denylist-save", list),
+    clipLimits: () => call("jolt:agent-clip-limits"),
   },
   // T2: the Netting state of the main process's Agent client: exactly { state, coreReachable }.
   netting: {
@@ -99,14 +105,6 @@ contextBridge.exposeInMainWorld("jolt", {
       return () => ipcRenderer.removeListener("jolt:pins-changed", listener);
     },
   },
-  // T8: a picker window's own request (the main process binds it to this window: no request id crosses from the page).
-  picker: {
-    request: () => call("jolt:picker-call", "request", []),
-    devices: () => call("jolt:picker-call", "devices", []),
-    list: (source) => call("jolt:picker-call", "list", [source]),
-    answer: (result) => call("jolt:picker-call", "answer", [result]),
-    save: (target) => call("jolt:picker-call", "save", [target]),
-  },
   // T4: This PC through the main process's Agent client (paths below the Local root only; the main process checks them).
   local: {
     call: (op, args) => call("jolt:local-call", op, args),
@@ -131,5 +129,24 @@ contextBridge.exposeInMainWorld("jolt", {
       ipcRenderer.on("jolt:hostapps-open", listener);
       return () => ipcRenderer.removeListener("jolt:hostapps-open", listener);
     },
+    // R2-2/R2-3: their pick and save requests: the open ones, and Open in <Host> (references only), Save here ({name, loc})
+    // or cancel (null). The main process checks and looks up everything.
+    requests: () => call("jolt:requests-list"),
+    answerRequest: (requestId, answer) => call("jolt:requests-answer", requestId, answer),
+    onRequestsChanged: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onRequestsChanged needs a function.");
+      const listener = () => cb();
+      ipcRenderer.on("jolt:requests-changed", listener);
+      return () => ipcRenderer.removeListener("jolt:requests-changed", listener);
+    },
   },
-});
+};
+
+if (demoControl) {
+  jolt.demo = {
+    coreOnline: () => call("jolt:demo-core-online"),
+    setCoreOnline: (online) => call("jolt:demo-set-core-online", online),
+  };
+}
+
+contextBridge.exposeInMainWorld("jolt", jolt);

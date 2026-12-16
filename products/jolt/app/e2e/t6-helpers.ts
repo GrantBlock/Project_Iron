@@ -111,7 +111,7 @@ export const clipRow = (page: Page, id: string): Locator => panel(page).locator(
 export const rowIds = (page: Page): Promise<string[]> => clipRows(page).evaluateAll((els) => els.map((e) => e.getAttribute("data-clip-id") ?? ""));
 export const sectionHeader = (page: Page, which: "pinned" | "recent"): Locator => panel(page).locator(`[data-testid="clip-section"][data-section="${which}"]`);
 export const typeButton = (page: Page, name: "All" | "Text" | "Images" | "Code"): Locator => panel(page).getByTestId("clip-filters").getByRole("button", { name, exact: true });
-export const deviceFilter = (page: Page): Locator => panel(page).getByRole("combobox", { name: "Device", exact: true });
+export const deviceFilter = (page: Page): Locator => panel(page).getByRole("combobox", { name: "Filter by PC", exact: true });
 export const appFilter = (page: Page): Locator => panel(page).getByRole("combobox", { name: "App", exact: true });
 export const syncSwitch = (page: Page): Locator => panel(page).getByRole("button", { name: "Sync clipboard across devices", exact: true });
 export const clearButton = (page: Page): Locator => panel(page).getByRole("button", { name: "Clear", exact: true });

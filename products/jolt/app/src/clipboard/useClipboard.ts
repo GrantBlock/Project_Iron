@@ -439,10 +439,12 @@ export function useClipboard({ source, pins: pinSource, devices = NO_DEVICES, ap
     try {
       await source.clear();
       setClips(new Map());
+      // R2-5: this PC's history only; pins and other PCs' clips stay (the prototype's toast).
+      say("Cleared this PC's clip history · pins kept");
     } catch (e) {
       warn(`Clear failed: ${textOf(e)}`);
     }
-  }, [source, warn]);
+  }, [source, say, warn]);
 
   // T6: the switch only says what it would do; its effect on the other PCs comes with T7 (A). It sends nothing.
   const toggleSync = useCallback(() => {

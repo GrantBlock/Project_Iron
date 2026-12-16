@@ -12,6 +12,8 @@ import type { Locator, Page } from "@playwright/test";
 const marker = (row: Locator): Locator => row.getByTestId("clip-pin-marker");
 const count = async (page: Page, which: "pinned" | "recent"): Promise<number> => Number(((await section(page, which).textContent()) ?? "").match(/·\s*(\d+)/)?.[1]);
 const recentRows = (page: Page): Locator => rows(page).and(page.locator("[data-section='recent']"));
+// v2's This PC also holds a blocked stub (Delete only): the clip to pin is the first clean one
+const cleanRecentRows = (page: Page): Locator => recentRows(page).and(page.locator("[data-status='clean']"));
 const pinnedRows = (page: Page): Locator => rows(page).and(page.locator("[data-section='pinned']"));
 const rowById = (page: Page, id: string): Locator => panel(page).locator(`[data-testid="clip-row"][data-clip-id="${id}"]`);
 
@@ -37,7 +39,7 @@ test("Pin on a selected recent clip moves it into Pinned with the marker; its bu
   await openClips();
   const pinnedBefore = await count(page, "pinned");
   const recentBefore = await count(page, "recent");
-  const id = (await recentRows(page).first().getAttribute("data-clip-id"))!;
+  const id = (await cleanRecentRows(page).first().getAttribute("data-clip-id"))!;
   const row = await select(page, id);
   await expect(row.getByRole("button", { name: "Pin", exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Pin", exact: true }).click();
@@ -46,7 +48,7 @@ test("Pin on a selected recent clip moves it into Pinned with the marker; its bu
   await expect(marker(rowById(page, id))).toBeVisible();
   expect(await count(page, "pinned")).toBe(pinnedBefore + 1);
   expect(await count(page, "recent")).toBe(recentBefore - 1);
-  await expect(section(page, "pinned")).toHaveText(new RegExp(`^Pinned · ${pinnedBefore + 1}$`));
+  await expect(section(page, "pinned")).toHaveText(new RegExp(`^Pinned · on Netting · ${pinnedBefore + 1}$`));
   expect((await stateT6(page)).clips.count).toBe(pinnedBefore + recentBefore);
   // it is shown once, and its place is under the Pinned header and above Recent's
   await expect(rowById(page, id)).toHaveCount(1);
@@ -61,7 +63,7 @@ test("Pin on a selected recent clip moves it into Pinned with the marker; its bu
 
 test("Unpin on a pinned clip sends it back to Recent and removes the marker", async ({ page, openClips }) => {
   await openClips();
-  const id = (await recentRows(page).first().getAttribute("data-clip-id"))!;
+  const id = (await cleanRecentRows(page).first().getAttribute("data-clip-id"))!;
   await (await select(page, id)).getByRole("button", { name: "Pin", exact: true }).click();
   await expect(rowById(page, id)).toHaveAttribute("data-section", "pinned");
   const pinnedBefore = await count(page, "pinned");
@@ -78,7 +80,7 @@ test("Unpin on a pinned clip sends it back to Recent and removes the marker", as
 
 test("a pinned clip stays pinned when the type filter hides and shows it again, and the filters keep Pinned above Recent", async ({ page, openClips }) => {
   await openClips();
-  const id = (await recentRows(page).first().getAttribute("data-clip-id"))!;
+  const id = (await cleanRecentRows(page).first().getAttribute("data-clip-id"))!;
   const row = await select(page, id);
   await row.getByRole("button", { name: "Pin", exact: true }).click();
   await expect(rowById(page, id)).toHaveAttribute("data-section", "pinned");
