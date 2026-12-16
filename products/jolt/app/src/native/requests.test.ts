@@ -114,7 +114,7 @@ describe("the browser build's request source (R2-3: save requests too)", () => {
   it("lists pick and save requests; answerSave writes into the folder; Save here for This PC resolves the OS path in the page", async () => {
     const client = createAgentClient({ fetch: ((u, i) => fetch(u, i)) as FetchLike, agentUrl: agent.url });
     const f = ((u: string, i?: RequestInit) => fetch(u, i)) as unknown as FetchFn;
-    const source = httpRequestSource(((u, i) => fetch(u, i as RequestInit)) as never, agent.url, client, { shared: createHttpApi(f, agent.url), local: createHttpLocalApi(f, agent.url) });
+    const source = httpRequestSource(((u: string, i?: unknown) => fetch(u, i as RequestInit)) as never, agent.url, client, { shared: createHttpApi(f, agent.url), local: createHttpLocalApi(f, agent.url) });
     const token = (await json("POST", "/v1/apps/register", { app: "collide" })).json.token as string;
     const requestId = `req-s-${Math.random().toString(36).slice(2)}`;
     const result = json("POST", "/v1/jolt/save", { requestId, hostApp: "collide", purpose: "Save snip", mode: "save", accept: [], sources: [], multiple: false, saveAs: { name: "s.png", mime: "image/png", blobRef: "inline" }, contentBase64: "iVBORw0KGgo=" }, token);

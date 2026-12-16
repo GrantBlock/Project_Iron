@@ -785,7 +785,7 @@ test("a double press on Save here sends one answer: one file, no ' (2)', no page
   await reqSave(page).dblclick().catch(() => undefined);
   expect((await settled(run.result)).status).toBe("ok");
   await page.waitForTimeout(500);
-  expect(await core.names(folder)).toEqual(["once.png", "sub"]);
+  expect([...(await core.names(folder))].sort()).toEqual(["once.png", "sub"]);
   expect(errors).toEqual([]);
   expect((await callLog(AGENT_URL)).filter((e) => e.action === "save")).toHaveLength(1);
 });
