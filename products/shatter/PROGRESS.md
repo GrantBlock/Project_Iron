@@ -31,4 +31,4 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 
 | S9 | Grant's Shatter feedback | Must | No approved rows yet: nothing to build tonight (RUN2.md: each row needs Grant's approval) |
 | S2 | Collide as a tab type | Must | Done 2026-12-16 (06:15Z), squash-merged from `shatter/S2-collide-tab`; Vitest 849, e2e 154, Electron 48, ref 8; review approved + hardening round; report `reports/S2.md` |
-| S1 | Headscale server address in Settings | Must | In progress |
+| S1 | Headscale server address in Settings | Must | Done 2026-12-16 (06:43Z), squash-merged from `shatter/S1-headscale-url`; Vitest 896, e2e 154, Electron 51, ref 8; review approved, 2 nits fixed by Planner; report `reports/S1.md` |
