@@ -103,7 +103,6 @@ contextBridge.exposeInMainWorld("jolt", {
   picker: {
     request: () => call("jolt:picker-call", "request", []),
     devices: () => call("jolt:picker-call", "devices", []),
-    list: (source) => call("jolt:picker-call", "list", [source]),
     answer: (result) => call("jolt:picker-call", "answer", [result]),
     save: (target) => call("jolt:picker-call", "save", [target]),
   },
@@ -130,6 +129,15 @@ contextBridge.exposeInMainWorld("jolt", {
       const listener = (_event, item) => cb(item);
       ipcRenderer.on("jolt:hostapps-open", listener);
       return () => ipcRenderer.removeListener("jolt:hostapps-open", listener);
+    },
+    // R2-2: their pick requests: the open picks, and Open in <Host> (references only) or cancel (null).
+    requests: () => call("jolt:requests-list"),
+    answerRequest: (requestId, refs) => call("jolt:requests-answer", requestId, refs),
+    onRequestsChanged: (cb) => {
+      if (typeof cb !== "function") throw new TypeError("onRequestsChanged needs a function.");
+      const listener = () => cb();
+      ipcRenderer.on("jolt:requests-changed", listener);
+      return () => ipcRenderer.removeListener("jolt:requests-changed", listener);
     },
   },
 });

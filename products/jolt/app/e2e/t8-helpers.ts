@@ -69,3 +69,41 @@ export async function countClicks(p: Page): Promise<{ count: () => number }> {
 export async function settled<T>(result: Promise<T>, ms = 8000): Promise<T> {
   return await Promise.race([result, new Promise<never>((_, no) => setTimeout(() => no(new Error(`the host call did not settle within ${ms} ms`)), ms))]);
 }
+
+// ---- R2-2 (Lydia): the request tab of the full app (test/R2-2-CONTRACT.md). The old picker-* helpers above stay for the Save picker until R2-3. ----
+export interface RequestState {
+  id: string;
+  host: string;
+  mode: string;
+  accepts: string[];
+}
+export interface R2State {
+  activePath: string;
+  selection: string[];
+  tabs: { id: unknown; title: string; path: string; request?: string | null }[];
+  activeTab: number;
+  request: RequestState | null;
+}
+export const r2state = (p: Page): Promise<R2State> => p.evaluate(() => (window as unknown as { __jolt: { state(): R2State } }).__jolt.state());
+export const reqBar = (p: Page): Locator => p.getByTestId("req-bar");
+export const reqOpen = (p: Page): Locator => p.getByTestId("req-open");
+export const reqCancel = (p: Page): Locator => p.getByTestId("req-cancel");
+export const reqSelection = (p: Page): Locator => p.getByTestId("req-selection");
+export const reqAccepts = (p: Page): Locator => p.getByTestId("req-accepts");
+export const openInHost = (p: Page): Locator => p.getByTestId("open-in-host");
+export const clipOpenIn = (p: Page): Locator => p.getByTestId("clip-action-open-in-host");
+export const tabEls = (p: Page): Locator => p.getByTestId("titlebar").getByRole("tab");
+export const tabOf = (p: Page, requestId: string): Locator => p.locator(`[role="tab"][data-request-id="${requestId}"]`);
+/** File rows (list view) of the folder on screen. */
+export const fileRows = (p: Page): Locator => p.getByTestId("col-files").locator("tbody tr");
+export const rowOf = (p: Page, name: string): Locator =>
+  fileRows(p).filter({ has: p.locator("td:first-child").filter({ hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`) }) });
+
+/** Wait until the request is the one in front. */
+export async function expectRequestTab(p: Page, requestId: string): Promise<void> {
+  await expect.poll(async () => (await r2state(p)).request?.id, { timeout: 10_000 }).toBe(requestId);
+}
+/** The host call is still waiting after `ms` (nothing was sent). */
+export async function stillWaiting(result: Promise<unknown>, ms = 600): Promise<boolean> {
+  return (await Promise.race([result.then(() => false, () => false), new Promise<boolean>((ok) => setTimeout(() => ok(true), ms))]));
+}

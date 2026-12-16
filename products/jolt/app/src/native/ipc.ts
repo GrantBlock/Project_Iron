@@ -49,7 +49,7 @@ export interface BridgeDeps {
   /** T6: the clip history (clipboard.ts createClipboardMain). */
   clipboard: Pick<ClipboardMain, "list" | "content" | "write" | "delete" | "clear">;
   /** T8: the picker windows (picker.ts createPickerHost). A picker window may use jolt:picker-call only. */
-  picker?: Pick<PickerHost, "call" | "isPickerSender">;
+  picker?: Pick<PickerHost, "call" | "isPickerSender"> & Partial<Pick<PickerHost, "requests" | "answerPick">>;
   /** T8: host apps' registrations (src/picker/hostApps.ts over the main process's Agent address). */
   hostApps?: Pick<HostAppsSource, "registrations" | "decide">;
   /** T4: This PC through the Agent (src/explorer/local.ts createHttpLocalApi on the main process's Agent address). */
@@ -126,6 +126,12 @@ export function registerBridge(deps: BridgeDeps): string[] {
     },
     { picker: true, sender: (event) => event?.sender?.id },
   );
+  // R2-2: the main window's request tabs; picker.ts checks the id and the references and looks the choice up itself.
+  handle("requests.list", () => deps.picker?.requests?.() ?? []);
+  handle("requests.answer", (id, refs) => {
+    if (!deps.picker?.answerPick) throw new Error("Jolt's requests are not running.");
+    return deps.picker.answerPick(id, refs);
+  });
   handle("hostApps.registrations", () => {
     if (!deps.hostApps) throw new Error("Jolt cannot reach the Agent's registrations.");
     return deps.hostApps.registrations();
@@ -277,4 +283,11 @@ export function forwardHostApps(
     a();
     b();
   };
+}
+
+/** R2-2: the open pick requests changed: the main window reads them again (Jolt's own page only). */
+export function sendRequestsChanged(target: () => WebContentsLike | null, isTrusted: (url: string) => boolean): void {
+  const wc = target();
+  if (!wc || wc.isDestroyed() || !isTrusted(wc.getURL())) return;
+  wc.send(EVENT_CHANNELS["requests.changed"]);
 }

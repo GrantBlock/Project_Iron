@@ -93,3 +93,18 @@ export function sourcesOf(req: Pick<JoltQueuedRequest, "sources">): PickSource[]
   const list = req.sources.length ? req.sources : (["recent", "clipboard", "local", "shared"] as PickSource[]);
   return [...new Set(list)];
 }
+
+// ---- R2-2: the request bar of the main window (test/R2-2-CONTRACT.md section 4) ----
+
+/** `Accepts: <globs joined by ", ">`, or `any file` for an empty list or one holding `*\/*` (A). */
+export function acceptsText(accept: readonly string[]): string {
+  const list = accept.map((g) => g.trim()).filter(Boolean);
+  return list.length === 0 || list.some((g) => g === "*/*" || g === "*") ? "any file" : list.join(", ");
+}
+/** The bar's line about what is selected. */
+export function requestSelectionText(host: string, selected: readonly { name: string; ok: boolean }[]): string {
+  if (selected.length === 0) return "Nothing selected";
+  const bad = selected.some((s) => !s.ok);
+  const head = selected.length === 1 ? selected[0]!.name : `${selected.length} selected`;
+  return bad ? `${head} · ${host} can't open this type` : head;
+}

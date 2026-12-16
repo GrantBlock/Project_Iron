@@ -221,12 +221,16 @@ app.whenReady().then(async () => {
   });
   const clipLog = [];
   const ipcLog = testHook ? (channel, value) => clipLog.push(Object.freeze({ channel, json: JSON.stringify(value) })) : undefined;
-  // T8: one separate always-on-top window per host request (src/native/picker.ts); the approval prompt and `open` go to the
-  // main window.
+  // T8: one separate always-on-top window per Save request (src/native/picker.ts, until R2-3); the approval prompt and `open`
+  // go to the main window. R2-2: a pick request has no window: the main window is shown and its page opens a request tab;
+  // Open in <Host> sends references, which picker.ts looks up again in this process's own listings.
   pickers = native.createPickerHost({
     fetch: agentFetch,
     agentUrl,
     events: agentClient,
+    resolve: { listShared: (p) => shared.list(p), local, clips: () => clips.list() },
+    onPickRequest: () => showMain(),
+    onRequestsChanged: () => native.sendRequestsChanged(contents, isAppUrl),
     openWindow: (req, title, onClosed) => {
       const win = new BrowserWindow({ ...native.pickerWindowOptions(title), icon: windowIcon, webPreferences: webPreferences() });
       // The window keeps the picker's title (the page sets the same text).
@@ -270,7 +274,7 @@ app.whenReady().then(async () => {
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
-  // After the main window, so a request already waiting at start opens its picker in front of it.
+  // After the main window, so a request already waiting at start finds it (its page reads the open picks when it loads).
   pickers.start();
   const created = native.createTray({
     createTray: (icon) => new Tray(icon),

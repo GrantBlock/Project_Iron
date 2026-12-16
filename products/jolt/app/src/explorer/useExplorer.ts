@@ -98,6 +98,8 @@ export interface TabInfo {
   id: string;
   title: string;
   path: string;
+  /** R2-2: the pick request this tab answers (null: an ordinary tab). */
+  request: string | null;
   back: string[];
   forward: string[];
 }
@@ -124,7 +126,14 @@ const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const MAX_PREVIEW_TEXT = 2 * 1024 * 1024;
 const MAX_PREVIEW_IMAGE = 20 * 1024 * 1024;
 
-export function useExplorer(source: ExplorerSource | undefined, netting: NettingNow) {
+export interface ExplorerOptions {
+  /** R2-2: the user pressed a request tab's ✕: the caller cancels the request and closes the tab (closeRequestTab). */
+  onRequestTabClosed?: (requestId: string) => void;
+}
+
+export function useExplorer(source: ExplorerSource | undefined, netting: NettingNow, opts: ExplorerOptions = {}) {
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
   const offline = netting === "unreachable";
   const offlineRef = useRef(offline);
   offlineRef.current = offline;
@@ -133,7 +142,10 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
 
   // ---- tabs and navigation ----
   const tabSeq = useRef(1);
-  const [tabs, setTabs] = useState<{ ids: string[]; t: Tabs<string> }>(() => ({ ids: ["tab-1"], t: createTabs(ROOT) }));
+  // R2-2: `req[i]` is the pick request tab i answers (null for an ordinary tab).
+  const [tabs, setTabs] = useState<{ ids: string[]; req: (string | null)[]; t: Tabs<string> }>(() => ({ ids: ["tab-1"], req: [null], t: createTabs(ROOT) }));
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const nav = activeNav(tabs.t);
   const current = nav.current;
   const currentRef = useRef(current);
@@ -545,7 +557,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     if (!isLocation(path)) return;
     setTabs((s) => {
       const t = navigateActive(s.t, path);
-      return t === s.t ? s : { ids: s.ids, t };
+      return t === s.t ? s : { ...s, t };
     });
     // An archive and its folders add nothing to History or Frequent (A, T9b).
     if (path !== currentRef.current && !isRoot(path) && !locate(archives.current, path)) setMemory((m) => recordOpen(m, toActive(path)));
@@ -563,8 +575,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     },
     [go, load],
   );
-  const back = useCallback(() => setTabs((s) => ({ ids: s.ids, t: backActive(s.t) })), []);
-  const forward = useCallback(() => setTabs((s) => ({ ids: s.ids, t: forwardActive(s.t) })), []);
+  const back = useCallback(() => setTabs((s) => ({ ...s, t: backActive(s.t) })), []);
+  const forward = useCallback(() => setTabs((s) => ({ ...s, t: forwardActive(s.t) })), []);
   const up = useCallback(() => {
     if (!isRoot(currentRef.current)) go(parentOf(currentRef.current));
   }, [go]);
@@ -573,15 +585,67 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     void refreshDevices();
   }, [load, refreshDevices]);
   const newTab = useCallback(() => {
-    setTabs((s) => ({ ids: [...s.ids, `tab-${++tabSeq.current}`], t: openTab(s.t, ROOT) }));
+    setTabs((s) => ({ ids: [...s.ids, `tab-${++tabSeq.current}`], req: [...s.req, null], t: openTab(s.t, ROOT) }));
     setQuery("");
   }, []);
-  const pickTab = useCallback((i: number) => setTabs((s) => ({ ids: s.ids, t: selectTab(s.t, i) })), []);
-  const closeTabAt = useCallback((i: number) => {
+  const pickTab = useCallback((i: number) => setTabs((s) => ({ ...s, t: selectTab(s.t, i) })), []);
+  /** Closes the tab with this id (none: nothing). */
+  const dropTab = useCallback((id: string) => {
     setTabs((s) => {
-      if (i < 0 || i >= s.ids.length) return s;
-      if (s.ids.length === 1) return { ids: [`tab-${++tabSeq.current}`], t: closeTab(s.t, i, ROOT) };
-      return { ids: s.ids.filter((_, j) => j !== i), t: closeTab(s.t, i, ROOT) };
+      const i = s.ids.indexOf(id);
+      if (i < 0) return s;
+      if (s.ids.length === 1) return { ids: [`tab-${++tabSeq.current}`], req: [null], t: closeTab(s.t, i, ROOT) };
+      return { ids: s.ids.filter((_, j) => j !== i), req: s.req.filter((_, j) => j !== i), t: closeTab(s.t, i, ROOT) };
+    });
+  }, []);
+  const closeTabAt = useCallback(
+    (i: number) => {
+      const s = tabsRef.current;
+      const id = s.ids[i];
+      if (id === undefined) return;
+      const request = s.req[i] ?? null;
+      // R2-2: a request tab's ✕ cancels its request; the caller closes the tab (review r1: a cancel that fails keeps the
+      // request and brings its tab back; a ✕ during Open in waits for it).
+      const onClosed = optsRef.current.onRequestTabClosed;
+      if (request && onClosed) {
+        onClosed(request);
+        return;
+      }
+      dropTab(id);
+    },
+    [dropTab],
+  );
+  /** R2-2: a new tab in front for the pick request `requestId`, at `start` when it can be listed, else at the Shared root.
+   *  One tab per request: nothing happens when it has one, or when `wanted()` says the request is gone meanwhile. */
+  const openRequestTab = useCallback(
+    async (requestId: string, start: string | undefined, wanted: () => boolean = () => true) => {
+      if (tabsRef.current.req.includes(requestId)) return;
+      let at = ROOT;
+      const loc = start && start !== ROOT ? start.replace(/(.)\/+$/, "$1") : undefined;
+      if (loc && isLocation(loc) && !isRoot(loc) && !locate(archives.current, loc)) {
+        const items = await load(loc);
+        if (items) at = loc;
+      }
+      if (!wanted()) return;
+      setTabs((s) => (s.req.includes(requestId) ? s : { ids: [...s.ids, `tab-${++tabSeq.current}`], req: [...s.req, requestId], t: openTab(s.t, at) }));
+      setQuery("");
+    },
+    [load],
+  );
+  /** R2-2: the request's tab closes (answered, cancelled or closed by the host); nothing is sent. */
+  const closeRequestTab = useCallback(
+    (requestId: string) => {
+      const s = tabsRef.current;
+      const i = s.req.indexOf(requestId);
+      if (i >= 0) dropTab(s.ids[i]!);
+    },
+    [dropTab],
+  );
+  /** R2-2: brings the request's tab to the front. */
+  const showRequestTab = useCallback((requestId: string) => {
+    setTabs((s) => {
+      const i = s.req.indexOf(requestId);
+      return i < 0 ? s : { ...s, t: selectTab(s.t, i) };
     });
   }, []);
 
@@ -1511,6 +1575,7 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
 
   const tabInfo: TabInfo[] = tabs.t.tabs.map((n, i) => ({
     id: tabs.ids[i]!,
+    request: tabs.req[i] ?? null,
     title: n.current === ROOT ? "Shared" : nameOf(n.current),
     path: toActive(n.current),
     back: n.back.map(toActive),
@@ -1571,6 +1636,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     offline,
     tabs: tabInfo,
     activeTab: tabs.t.active,
+    /** R2-2: the pick request of the tab in front (null: an ordinary tab). */
+    activeRequest: tabs.req[tabs.t.active] ?? null,
     shownPath: shown.path,
     activePath: toActive(shown.path),
     shownSide,
@@ -1635,6 +1702,9 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
     newTab,
     pickTab,
     closeTab: closeTabAt,
+    openRequestTab,
+    closeRequestTab,
+    showRequestTab,
     clickItem,
     togglePin: togglePinKey,
     openKey: openKeyPath,

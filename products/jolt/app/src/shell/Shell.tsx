@@ -21,6 +21,10 @@ import type { PinSource } from "../clipboard/pinSource";
 import { useClipboard } from "../clipboard/useClipboard";
 import type { HostAppsSource } from "../picker/hostApps";
 import { ApprovalPrompt, useApprovals } from "../picker/Approval";
+import type { RequestSource } from "../picker/requests";
+import { RequestBar } from "../picker/RequestBar";
+import { useRequests } from "../picker/useRequests";
+import type { Item } from "../contract";
 import { SettingsView } from "../settings/Settings";
 import type { SettingsSource } from "../settings/source";
 import { AddressBar, ArchiveNote, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
@@ -61,9 +65,11 @@ export interface ShellProps {
   hostApps?: HostAppsSource;
   /** T9: where Settings reads and saves (App passes the bridge or localStorage + the browser build's Agent). */
   settings?: SettingsSource;
+  /** R2-2: host apps' pick requests (a request tab each). */
+  requests?: RequestSource;
 }
 
-export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps, settings: settingsSource }: ShellProps = {}) {
+export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps, settings: settingsSource, requests: requestSource }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
@@ -72,7 +78,18 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const netting = useNetting(nettingSource).state;
-  const x = useExplorer(explorerSource, netting);
+  // R2-2: a request tab closed with its ✕ cancels its request (useRequests below).
+  const tabClosed = useRef<(id: string) => void>(() => undefined);
+  const x = useExplorer(explorerSource, netting, { onRequestTabClosed: (id) => tabClosed.current(id) });
+  const sideOf = x.sideOf;
+  const archiveOpen = x.opensAsArchive;
+  const sendable = useCallback((i: Item) => {
+    const side = sideOf(i.path);
+    return (side === "shared" || side === "pc") && !archiveOpen(i) && !/\.(jolt|zip)\//i.test(i.path);
+  }, [sideOf, archiveOpen]);
+  const requests = useRequests(requestSource, x, sendable);
+  tabClosed.current = requests.tabClosed;
+  const req = requests.view;
   const refreshDevices = x.refreshDevices;
   const c = useClipboard({ source: clipSource, pins: pinSource, devices: x.otherDevices, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
   const tabs: readonly FolderTab[] = x.tabs;
@@ -142,6 +159,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
     },
     clips: { count: c.count, filter: c.filters.type },
     pins: c.pinsState,
+    request: req ? { id: req.req.requestId, host: req.req.hostApp, mode: req.req.mode, accepts: [...req.req.accept] } : null,
   };
   useEffect(() => installHook(() => ({ ...snap.current!, accent: computedAccent() })), []);
 
@@ -180,13 +198,14 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       </header>
 
       {!settingsOpen && <AddressBar x={x} />}
+      {!settingsOpen && req && <RequestBar r={req} selected={x.selectedItems} />}
 
       <div className="cols">
         {/* T9: Settings takes the place of Open, the sidebar and the files (kept mounted, hidden); Clipboard stays. */}
         {settingsOpen && <SettingsView source={settingsSource} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
         <div className="explore" hidden={settingsOpen}>
           <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
-            <OpenView x={x} />
+            <OpenView x={x} req={req} />
           </Pane>
           <Sidebar x={x} />
           <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
@@ -197,11 +216,11 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
                 {x.staleText}
               </p>
             )}
-            <FileList x={x} />
+            <FileList x={x} req={req} />
           </section>
         </div>
         <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)} actions={<ClipboardHeaderActions c={c} />}>
-          <ClipboardPanel c={c} devices={syncDevices(x.names)} />
+          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={req ? { host: req.host, action: req.clipAction } : null} />
         </Pane>
       </div>
 

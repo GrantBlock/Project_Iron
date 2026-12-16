@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # T8 contract the tests demand (Lydia)
+> **R2-2 (Jolt Run 2):** section 4 (the Picker window) no longer applies to pick requests; see `R2-2-CONTRACT.md`. The Save picker stays until R2-3.
+
 
 The Coder implements exactly this; the tests are the definition of done and are never edited by the Coder. (A) marks a choice the tests made where the SPEC and the prototype are silent. The Picker is not redlined (SPEC: first-pass layout), so the reference spec checks only what the prototype shows.
 

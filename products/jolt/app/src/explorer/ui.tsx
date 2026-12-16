@@ -12,6 +12,13 @@ import { dateText, itemFrom, sizeText, typeLabel, type SortKey } from "./format"
 import { ROOT, SCHEME, ancestors, fromActive, isRoot, nameOf, pcOf, toActive } from "./paths";
 import type { ConflictChoice, ConflictSide } from "./resolve";
 import type { Explorer, SectionKey } from "./useExplorer";
+import type { RequestView } from "../picker/useRequests";
+
+/** R2-2: `data-accepted` of a file in a request tab (folders and ordinary tabs: none). */
+const acceptedAttr = (r: RequestView | null | undefined, it: Item): { "data-accepted"?: "true" | "false" } => {
+  const ok = r?.accepted(it);
+  return ok === undefined ? {} : { "data-accepted": ok ? "true" : "false" };
+};
 
 // ---------------------------------------------------------------------------------------------------------------- tabs
 
@@ -24,6 +31,7 @@ export function FolderTabs({ x }: { x: Explorer }) {
           className="ftab"
           role="tab"
           data-testid="folder-tab"
+          {...(t.request ? { "data-request-id": t.request } : {})}
           aria-selected={i === x.activeTab}
           title={t.path}
           tabIndex={i === x.activeTab ? 0 : -1}
@@ -517,7 +525,7 @@ function ItemIcon({ item }: { item: Item }) {
   return <Icon name={name} size={16} className={item.kind === "folder" ? "ifolder" : "ifile"} />;
 }
 
-export function FileList({ x }: { x: Explorer }) {
+export function FileList({ x, req }: { x: Explorer; req?: RequestView | null }) {
   const sel = new Set(x.selection);
   const onHead = (key: SortKey) => x.setSort(x.sort.key === key ? { key, dir: x.sort.dir === 1 ? -1 : 1 } : { key, dir: 1 });
   if (x.view === "grid") {
@@ -525,7 +533,7 @@ export function FileList({ x }: { x: Explorer }) {
       <div className="list" data-view="grid">
         <div className="grid">
           {x.rows.map((it) => (
-            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} data-format={it.format} data-mime={it.mime} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
+            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} data-format={it.format} data-mime={it.mime} {...acceptedAttr(req, it)} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
               <span className="th">
                 <ItemIcon item={it} />
               </span>
@@ -559,6 +567,7 @@ export function FileList({ x }: { x: Explorer }) {
               data-kind={it.kind}
               data-format={it.format}
               data-mime={it.mime}
+              {...acceptedAttr(req, it)}
               {...dragProps(x, it)}
               {...(it.kind === "folder" ? dropProps(x, it.path) : {})}
               // T4 (A, ISSUES 21): a folder opens from a click on its name (or a double-click anywhere on the row); a click on its
@@ -618,7 +627,7 @@ export function ArchiveNote({ x }: { x: Explorer }) {
 /** Run 1: the editor is not hooked up yet (ticket T3 item 5, A): "<editor> hookup comes in <editor>'s next run". */
 const EDITOR_HOOKUP = `${APP_LABELS[EDITOR_APP]} hookup comes in ${APP_LABELS[EDITOR_APP]}'s next run`;
 
-export function OpenView({ x }: { x: Explorer }) {
+export function OpenView({ x, req }: { x: Explorer; req?: RequestView | null }) {
   const o = x.open;
   if (!o) {
     return (
@@ -649,9 +658,16 @@ export function OpenView({ x }: { x: Explorer }) {
         )}
       </div>
       <div className="lsf">
-        <button type="button" className="btn primary" onClick={() => x.say(EDITOR_HOOKUP)}>
-          Open in Collide to edit
-        </button>
+        {req ? (
+          // R2-2: in a request tab, Open in <Host> replaces the editor button.
+          <button type="button" className="btn primary" data-testid="open-in-host" disabled={!req.canSend} onClick={req.send}>
+            {`Open in ${req.host}`}
+          </button>
+        ) : (
+          <button type="button" className="btn primary" onClick={() => x.say(EDITOR_HOOKUP)}>
+            Open in Collide to edit
+          </button>
+        )}
       </div>
     </div>
   );

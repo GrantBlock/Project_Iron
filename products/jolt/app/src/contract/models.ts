@@ -123,6 +123,8 @@ export const PickRequestSchema = z.object({
   multiple: z.boolean(),
   sessionRef: z.string().optional(),
   saveAs: z.object({ name: z.string().min(1), mime: z.string(), blobRef: z.string() }).optional(),
+  /** R2-2 (A): where the request tab opens: a Shared path (`/Snips`) or a This PC location (`pc-1:/Documents`); absent: the Shared root. */
+  start: z.string().optional(),
 });
 export type PickRequest = z.infer<typeof PickRequestSchema>;
 

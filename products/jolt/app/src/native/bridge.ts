@@ -6,6 +6,7 @@ import type { ClipboardBridge } from "../clipboard/source";
 import type { PinsBridge } from "../clipboard/pinSource";
 import type { PickerBridge } from "../picker/api";
 import type { HostAppsBridge } from "../picker/hostApps";
+import type { RequestsBridge } from "../picker/requests";
 import type { SharedOp, SharedReply } from "../explorer/api";
 import type { LocalOp, LocalReply } from "../explorer/local";
 import type { KeyfileLogEntry } from "./keyfileLog";
@@ -42,6 +43,9 @@ export const INVOKE_CHANNELS = {
   "picker.call": "jolt:picker-call",
   "hostApps.registrations": "jolt:hostapps-list",
   "hostApps.decide": "jolt:hostapps-decide",
+  // R2-2: the main window's pick requests (src/native/picker.ts requests / answerPick; main window only).
+  "requests.list": "jolt:requests-list",
+  "requests.answer": "jolt:requests-answer",
   // T4: This PC through the Agent (src/explorer/local.ts, every argument checked), and the key-file log (src/native/keyfileLog.ts).
   "local.call": "jolt:local-call",
   "keyfile.report": "jolt:keyfile-report",
@@ -72,6 +76,8 @@ export const EVENT_CHANNELS = {
   // T8: a registration came or went; a host app asked to show an item (main window only).
   "hostApps.changed": "jolt:hostapps-changed",
   "hostApps.open": "jolt:hostapps-open",
+  // R2-2: the open pick requests changed (main window only).
+  "requests.changed": "jolt:requests-changed",
   // T7: pin.added, pin.removed, peer.clips.changed, and {type:"reopen"} when the main process's event stream (re)opened.
   "pins.changed": "jolt:pins-changed",
 } as const;
@@ -139,8 +145,9 @@ export interface JoltBridge {
   pins: PinsBridge;
   /** T8: a picker window's request (bound to the window by the main process; any other window is refused). */
   picker: PickerBridge;
-  /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). */
-  hostApps: HostAppsBridge;
+  /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). R2-2: their pick requests
+   *  (the request tabs and Open in <Host>). */
+  hostApps: HostAppsBridge & RequestsBridge;
   /** T4: This PC through the main process's Agent client: paths below the Local root only (src/explorer/local.ts). */
   local: {
     call(op: LocalOp, args: unknown[]): Promise<LocalReply>;

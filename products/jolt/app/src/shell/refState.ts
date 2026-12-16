@@ -17,6 +17,16 @@ export interface FolderTab {
   /** T3: that tab's history as activePath-style strings, oldest first in back, the nearest last in both. */
   back?: string[];
   forward?: string[];
+  /** R2-2: the pick request this tab answers (null: none). */
+  request?: string | null;
+}
+
+/** R2-2: the request of the tab in front (test/R2-2-CONTRACT.md section 3). */
+export interface RequestSnapshot {
+  id: string;
+  host: string;
+  mode: "pick" | "save";
+  accepts: string[];
 }
 
 /** T3: the explorer's part of the snapshot (test/T3-CONTRACT.md section 2). */
@@ -50,6 +60,8 @@ export interface ShellSnapshot {
   clips?: ClipsSnapshot;
   /** T7: the Pinned and Other PCs rows (absent: none). */
   pins?: PinsSnapshot;
+  /** R2-2: the request of the tab in front (absent: none). */
+  request?: RequestSnapshot | null;
 }
 
 /** T7: `pins` of the hook (test/T7-CONTRACT.md section 2): ids and flags only, never content, labels or previews. */
@@ -79,6 +91,8 @@ export interface RefStateV1 extends ExplorerSnapshot {
   clips: ClipsSnapshot;
   /** T7: exactly { pinned, peers }. */
   pins: PinsSnapshot;
+  /** R2-2: the request of the tab in front, or null (absent only when the shell gives none, e.g. unit tests of T1). */
+  request?: RequestSnapshot | null;
 }
 
 /** A CSS colour value as #RRGGBB upper case when it is a hex colour; an empty value is ACCENT (no stylesheet, e.g. the unit
@@ -100,7 +114,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     aura: s.aura,
     accent: hexColour(s.accent),
     columns: { open: s.openCollapsed ? "collapsed" : "expanded", clipboard: s.clipboardCollapsed ? "collapsed" : "expanded" },
-    tabs: s.tabs.map((t) => ({ id: t.id, title: t.title, path: t.path, ...(t.back ? { back: [...t.back] } : {}), ...(t.forward ? { forward: [...t.forward] } : {}) })),
+    tabs: s.tabs.map((t) => ({ id: t.id, title: t.title, path: t.path, ...(t.back ? { back: [...t.back] } : {}), ...(t.forward ? { forward: [...t.forward] } : {}), ...(t.request ? { request: t.request } : {}) })),
     activeTab: s.activeTab,
     netting: s.netting,
     activePath: e?.activePath ?? "netting://shared/",
@@ -115,6 +129,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
       pinned: [...(s.pins?.pinned ?? [])],
       peers: (s.pins?.peers ?? []).map((p) => ({ clipId: p.clipId, deviceId: p.deviceId, pulled: p.pulled })),
     },
+    ...(s.request !== undefined ? { request: s.request ? { id: s.request.id, host: s.request.host, mode: s.request.mode, accepts: [...s.request.accepts] } : null } : {}),
   };
 }
 
