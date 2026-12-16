@@ -47,6 +47,7 @@ async function newSession(page: Page) {
   await expect.poll(async () => (await state(page)).sessions.length).toBe(before + 1);
 }
 async function startAndWait(page: Page, name: string) {
+  await showLeft(page);
   await btn(page, "Start", name).click();
   await expect(dot(page, name)).toHaveAttribute("data-state", "running", { timeout: 8000 });
 }
