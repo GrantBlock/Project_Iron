@@ -457,6 +457,14 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     if (segs.some((s) => s === "." || s === "..")) throw badRequest("folder may not contain . or .. segments.");
     return segs;
   };
+  /** R2-3: a Save here folder: `/` or `/a/b`; an empty, `.` or `..` segment, a backslash or a relative path is 400 bad_path. */
+  const saveSegments = (folder: string): string[] => {
+    if (folder === "/") return [];
+    const segs = folder.split("/").slice(1);
+    if (!folder.startsWith("/") || folder.includes("\\") || segs.some((x) => x === "" || x === "." || x === ".."))
+      throw new HttpError(400, "bad_path", "folder must be an absolute Shared path without empty, . or .. segments.");
+    return segs;
+  };
   // Omitted grants mean none (Planner, T8 r1): only what the user approved by name may be written without UI.
   const sharedGranted = (reg: Registered, segs: string[]) =>
     (reg.grants ?? []).some((g) => {
@@ -653,10 +661,18 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       const name = plainName(target.name);
       let item: Item;
       if (target.scope === "shared") {
-        await mkdirs([SAVE_FOLDER.slice(1)]);
-        item = await writeSharedNew(SAVE_FOLDER, name, w.content);
+        // R2-3: Save here names the folder on screen (A: created when missing; grants do not apply, the user chose it).
+        const segs = target.folder === undefined ? [SAVE_FOLDER.slice(1)] : saveSegments(target.folder);
+        await mkdirs(segs);
+        item = await writeSharedNew(segs.length ? `/${segs.join("/")}` : "/", name, w.content);
       } else {
-        item = writeLocalNew(join(localRoot, "Jolt"), name, w.content);
+        let dir = join(localRoot, "Jolt");
+        if (target.folder !== undefined) {
+          // R2-3: an absolute folder inside the Local root (the root too), not a link, not protected: else 403 (400 relative).
+          dir = localPath(target.folder);
+          if (!allowed(dir)) throw forbidden(`${dir} is outside the Local roots.`);
+        }
+        item = writeLocalNew(dir, name, w.content);
       }
       item = { ...item, sourceApp: w.view.hostApp, ...(w.view.sessionRef !== undefined ? { sessionRef: w.view.sessionRef } : {}) };
       remember(item);

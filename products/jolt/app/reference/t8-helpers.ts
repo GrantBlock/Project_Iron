@@ -37,7 +37,28 @@ export interface Started {
   result: Promise<{ status: number; json: Record<string, any> }> | null; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-export const test = base.extend<{ openRequest: (host?: HostKey) => Promise<Started> }>({
+export const test = base.extend<{ openRequest: (host?: HostKey) => Promise<Started>; openSave: (name?: string, start?: string) => Promise<Started> }>({
+  // R2-3 (app only: prototype v2 has no Save bar): a save request of Collide through the harness Agent, the app shows its Save here tab.
+  openSave: async ({ page, target, targetUrl }, use) => {
+    await use(async (name = "snip.png", start?: string) => {
+      if (target === "prototype") throw new Error("prototype v2 has no Save bar");
+      await json("PUT", "/v1/jolt/test/mode", { jolt: "live", registration: "auto" });
+      await json("POST", "/v1/jolt/test/reset", {});
+      await page.goto(targetUrl);
+      await page.waitForFunction(() => typeof (window as unknown as { __jolt?: { state?: unknown } }).__jolt?.state === "function");
+      await expect(page.getByTestId("netting-pill")).toHaveAttribute("data-state", "connected", { timeout: 10_000 });
+      const token = (await json("POST", "/v1/apps/register", { app: "collide", grants: [{ scope: "shared", folder: "/T8" }] })).json.token as string;
+      const requestId = `ref-save-${Date.now().toString(36)}`;
+      const result = fetch(`${AGENT}/v1/jolt/save`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ requestId, hostApp: "collide", purpose: "Save snip", mode: "save", accept: [], sources: [], multiple: false, saveAs: { name, mime: "image/png", blobRef: "inline" }, contentBase64: "iVBORw0KGgo=", ...(start ? { start } : {}) }),
+      }).then(async (r) => ({ status: r.status, json: (await r.json().catch(() => ({}))) as Record<string, any> })); // eslint-disable-line @typescript-eslint/no-explicit-any
+      result.catch(() => undefined);
+      await page.getByTestId("req-bar").waitFor({ state: "visible", timeout: 10_000 });
+      return { host: "collide", result };
+    });
+  },
   openRequest: async ({ page, target, targetUrl }, use) => {
     await use(async (host: HostKey = "frag") => {
       const ui = HOST_UI[host];
@@ -86,3 +107,6 @@ export async function openFolders(page: Page, ...names: string[]): Promise<void>
 }
 export const stateR = (page: Page): Promise<{ tabs: unknown[]; activeTab: number; activePath: string; selection: string[]; request: { id: string; host: string; mode: string; accepts: string[] } | null }> =>
   page.evaluate(() => (window as unknown as { __jolt: { state(): never } }).__jolt.state());
+export const reqSave = (page: Page): Locator => page.getByTestId("req-save");
+export const reqName = (page: Page): Locator => page.getByTestId("req-name");
+export const reqReason = (page: Page): Locator => page.getByTestId("req-reason");

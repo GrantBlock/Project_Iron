@@ -1,42 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// T8 (Hrongar): the Picker's pure rules.
+// T8 (Hrongar), trimmed in R2-3 (Lydia; Grant-approved, tickets/T13.md, ISSUES 29): the request flow's pure rules only. The Picker
+// page's own model (window titles, cards, card meta, selection line, pins as cards, ok results) goes with the picker window; the save
+// name rule is `safeFileName` (src/clipboard/saveName.test.ts) and the request bar texts are in requests.test.ts.
 import { describe, expect, it } from "vitest";
-import type { Clip, Item, PinnedClip } from "../contract";
-import { accepts, cardMeta, clipEntry, clipMime, itemEntry, mimeMatches, okResult, pickerTitle, pinEntry, saveNameOk, selectionText, sourcesOf } from "./model";
+import { accepts, cancelledResult, clipMime, hostLabel, mimeMatches, sourcesOf } from "./model";
+import { safeFileName } from "../clipboard/saveName";
+import * as model from "./model";
 
-const NOW = Date.parse("2026-12-13T10:00:00.000Z");
-const item: Item = {
-  id: "i-1",
-  scope: "shared",
-  name: "shot.png",
-  kind: "file",
-  mime: "image/png",
-  size: 4,
-  sha256: "",
-  path: "/T8/shot.png",
-  sourceDevice: "dev-1",
-  sourceApp: "frag",
-  createdAt: "2026-12-13T09:58:00.000Z",
-  modifiedAt: "2026-12-13T09:58:00.000Z",
-  trashed: false,
-  tags: [],
-  format: "plain",
-};
-const clip = (over: Partial<Clip> = {}): Clip =>
-  ({ id: "c-1", deviceId: "dev-2", sourceApp: "other-app", capturedAt: "2026-12-13T09:00:00.000Z", type: "text", content: "synthetic", preview: "synthetic", size: 9, sha256: "", filter: { status: "clean" }, ...over }) as Clip;
-
-describe("picker model", () => {
-  it("a long purpose is cut so the host's name stays in view", () => {
-    const t = pickerTitle({ hostApp: "frag", purpose: "x".repeat(200), mode: "pick" });
-    expect(t.startsWith("Jolt — choose for Frag: ")).toBe(true);
-    expect(Array.from(t.slice("Jolt — choose for Frag: ".length))).toHaveLength(80);
-  });
-
-  it("titles name the host by its label and the purpose; save says save", () => {
-    expect(pickerTitle({ hostApp: "frag", purpose: "Add photo", mode: "pick" })).toBe("Jolt — choose for Frag: Add photo");
-    expect(pickerTitle({ hostApp: "shatter", purpose: "Pin", mode: "save" })).toBe("Jolt — save for Shatter: Pin");
-  });
-
+describe("request model", () => {
   it("accept globs: */*, type/*, exact; empty takes everything", () => {
     expect(mimeMatches("*/*", "text/plain")).toBe(true);
     expect(mimeMatches("image/*", "image/png")).toBe(true);
@@ -55,34 +26,22 @@ describe("picker model", () => {
     expect(clipMime("file")).toBe("application/octet-stream");
   });
 
-  it("a masked or blocked clip never becomes an entry", () => {
-    expect(clipEntry(clip({ filter: { status: "masked", reason: "secret-pattern" }, content: undefined }))).toBeNull();
-    expect(clipEntry(clip({ filter: { status: "blocked", reason: "os-private" }, content: undefined }))).toBeNull();
-    expect(clipEntry(clip())).toMatchObject({ kind: "clip", scope: "clip", mime: "text/plain", name: "synthetic" });
-  });
-
-  it("card meta and the selection line read like the prototype's", () => {
-    const names = new Map([["dev-1", "pc-1"]]);
-    const e = itemEntry(item);
-    expect(cardMeta(e, names, NOW)).toBe("pc-1 · frag · 2 min");
-    expect(selectionText(e, names)).toBe("shot.png · Shared · from pc-1");
-    expect(selectionText(null, names)).toBe("Nothing selected");
-    expect(selectionText(clipEntry(clip()), names)).toBe("synthetic · Clipboard · from dev-2");
-  });
-
-  it("a pin is a clip entry named by its label", () => {
-    const pin: PinnedClip = { id: "p-1", clipId: "c-1", type: "text", content: "x", sourceDevice: "dev-1", sourceApp: "jolt", capturedAt: item.createdAt, pinnedBy: "dev-1", pinnedAt: item.createdAt, label: "keep" };
-    expect(pinEntry(pin)).toMatchObject({ kind: "clip", id: "p-1", name: "keep", at: item.createdAt });
-  });
-
-  it("save names: not empty, no slash or backslash, not . or ..", () => {
-    for (const bad of ["", "  ", "a/b", "a\\b", ".", "..", "con.txt", "NUL", "com1.log", "x.txt:s", "name.", "name ", "a\u0000b", "a*b", "a\u202eb.txt"]) expect(saveNameOk(bad), bad).toBe(false);
-    for (const good of ["snip (2).png", "console.txt", "com10.txt", "a.b.txt", "Résumé.md"]) expect(saveNameOk(good), good).toBe(true);
-  });
-
-  it("the result carries one entry; sources keep the host's order without repeats", () => {
-    expect(okResult("r-1", itemEntry(item))).toEqual({ requestId: "r-1", status: "ok", items: [{ kind: "item", item }] });
+  it("the host's name, a cancelled answer, the sources in the host's order without repeats", () => {
+    expect(hostLabel("frag")).toBe("Frag");
+    expect(hostLabel("collide")).toBe("Collide");
+    expect(hostLabel("shatter")).toBe("Shatter");
+    expect(cancelledResult("r-1")).toEqual({ requestId: "r-1", status: "cancelled" });
     expect(sourcesOf({ sources: ["shared", "recent", "shared"] })).toEqual(["shared", "recent"]);
     expect(sourcesOf({ sources: [] })).toEqual(["recent", "clipboard", "local", "shared"]);
+  });
+
+  it("no window titles any more (R2-3): the picker window is gone for every mode", () => {
+    expect(model).not.toHaveProperty("pickerTitle");
+    expect(model).not.toHaveProperty("saveNameOk");
+  });
+
+  it("save names are checked by safeFileName: not empty, no slash or backslash, not . or .., no device names", () => {
+    for (const bad of ["", "  ", "a/b", "a\\b", ".", "..", "con.txt", "NUL", "com1.log", "x.txt:s", "name.", "name ", "a\u0000b", "a*b", "a\u202eb.txt"]) expect(safeFileName(bad), bad).toBe(false);
+    for (const good of ["snip (2).png", "console.txt", "com10.txt", "a.b.txt", "Résumé.md"]) expect(safeFileName(good), good).toBe(true);
   });
 });

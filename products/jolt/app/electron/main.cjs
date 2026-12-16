@@ -96,9 +96,9 @@ let fakes = null;
 let pickers = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
-// The same locked-down page for every window (the main one and each picker): no Node, isolated, sandboxed.
+// The locked-down page of the main window: no Node, isolated, sandboxed (there is no other window since R2-3).
 // R2-7: `extra` = the main window's additionalArguments (DEMO_CONTROL_ARG only while the fakes run: the preload then
-// exposes window.jolt.demo, the "Netting offline" switch); a picker window never gets it.
+// exposes window.jolt.demo, the "Netting offline" switch).
 const webPreferences = (extra = []) => ({
   preload: path.join(__dirname, "preload.cjs"),
   contextIsolation: true,
@@ -224,34 +224,16 @@ app.whenReady().then(async () => {
   });
   const clipLog = [];
   const ipcLog = testHook ? (channel, value) => clipLog.push(Object.freeze({ channel, json: JSON.stringify(value) })) : undefined;
-  // T8: one separate always-on-top window per Save request (src/native/picker.ts, until R2-3); the approval prompt and `open`
-  // go to the main window. R2-2: a pick request has no window: the main window is shown and its page opens a request tab;
-  // Open in <Host> sends references, which picker.ts looks up again in this process's own listings.
+  // R2-2/R2-3: no picker window for any mode: a pick or save request shows the main window and its page opens a request
+  // tab; Open in <Host> sends references and Save here a name and a location, which picker.ts checks and looks up again in
+  // this process's own listings. The approval prompt and `open` go to the main window too.
   pickers = native.createPickerHost({
     fetch: agentFetch,
     agentUrl,
     events: agentClient,
     resolve: { listShared: (p) => shared.list(p), local, clips: () => clips.list() },
-    onPickRequest: () => showMain(),
+    onRequest: () => showMain(),
     onRequestsChanged: () => native.sendRequestsChanged(contents, isAppUrl),
-    openWindow: (req, title, onClosed) => {
-      const win = new BrowserWindow({ ...native.pickerWindowOptions(title), icon: windowIcon, webPreferences: webPreferences() });
-      // The window keeps the picker's title (the page sets the same text).
-      win.on("page-title-updated", (event) => event.preventDefault());
-      win.once("ready-to-show", () => {
-        win.show();
-        win.focus();
-      });
-      const senderId = win.webContents.id;
-      win.on("closed", onClosed);
-      void win.loadURL(native.pickerUrl(startUrl, req.requestId));
-      return {
-        senderId,
-        close: () => {
-          if (!win.isDestroyed()) win.close();
-        },
-      };
-    },
   });
   const hostApps = native.httpHostApps(agentFetch, agentUrl, agentClient);
   // T9: Settings: settings.json (checked in the main process), a changed address moves every Agent caller, the saved clip
@@ -280,7 +262,7 @@ app.whenReady().then(async () => {
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
-  // After the main window, so a request already waiting at start finds it (its page reads the open picks when it loads).
+  // After the main window, so a request already waiting at start finds it (its page reads the open requests when it loads).
   pickers.start();
   const created = native.createTray({
     createTray: (icon) => new Tray(icon),

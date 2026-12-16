@@ -247,29 +247,39 @@ describe("main process: createPinsMain (window.jolt.pins)", () => {
   });
 });
 
-describe("picker host queue reads (ISSUES 22)", () => {
-  const req = (id: string): JoltQueuedRequest => ({ requestId: id, hostApp: "shatter", app: "shatter", purpose: "p", mode: "pick", accept: ["*/*"], sources: ["clipboard"], multiple: false });
-  it("forgets finished request ids after ENDED_KEEP_MS (review r1 nit 1)", async () => {
-    let queue: JoltQueuedRequest[] = [req("e1")];
+describe("request host queue reads (ISSUES 22; R2-3: no window for any mode)", () => {
+  const req = (id: string, mode: "pick" | "save" = "pick"): JoltQueuedRequest =>
+    mode === "save"
+      ? { requestId: id, hostApp: "collide", app: "collide", purpose: "p", mode, accept: [], sources: [], multiple: false, saveAs: { name: "a.png", mime: "image/png", blobRef: "inline" } }
+      : { requestId: id, hostApp: "shatter", app: "shatter", purpose: "p", mode, accept: ["*/*"], sources: ["clipboard"], multiple: false };
+  it("forgets finished request ids after ENDED_KEEP_MS (review r1 nit 1); a request the Agent no longer lists is finished, of either mode", async () => {
+    let queue: JoltQueuedRequest[] = [req("e1"), req("e2", "save")];
     const f = (async () => ({ ok: true, status: 200, json: async () => ({ requests: queue }), arrayBuffer: async () => new ArrayBuffer(0) })) as never;
-    let closeCb: () => void = () => undefined;
     let now = Date.now();
     const realNow = Date.now;
     Date.now = () => now;
+    const shown: string[] = [];
     const host = createPickerHost({
       fetch: f,
       agentUrl: "http://127.0.0.1:1",
       events: { onJoltEvent: () => () => undefined, onStreamOpen: () => () => undefined },
-      openWindow: (_r, _t, onClosed) => ((closeCb = onClosed), { senderId: 1, close: () => closeCb() }),
-      closeDelayMs: 0,
+      onRequest: (r) => void shown.push(r.requestId),
     });
     try {
       await host.sync();
-      expect(host.open()).toEqual(["e1"]);
-      closeCb(); // the user closed it: cancelled, never shown again
+      expect(host.open().sort()).toEqual(["e1", "e2"]);
+      expect(shown.sort()).toEqual(["e1", "e2"]);
+      expect(host.requests().map((r) => r.mode).sort()).toEqual(["pick", "save"]);
+      queue = [];
+      await host.sync();
       await host.sync();
       expect(host.open()).toEqual([]);
-      expect(host.ended()).toBe(1);
+      expect(host.ended()).toBe(2);
+      // a stale read that still lists them never shows them again
+      queue = [req("e1"), req("e2", "save")];
+      await host.sync();
+      expect(host.open()).toEqual([]);
+      expect(shown).toHaveLength(2);
       queue = [];
       now += ENDED_KEEP_MS + 1;
       await host.sync();
@@ -280,8 +290,7 @@ describe("picker host queue reads (ISSUES 22)", () => {
     }
   });
 
-
-  it("an older, slower read of the queue never closes a window opened since; a failed read is tried again", async () => {
+  it("an older, slower read of the queue never finishes a request opened since; a failed read is tried again", async () => {
     const answers: { requests: JoltQueuedRequest[] | null; delay: number }[] = [];
     const f = (async () => {
       const a = answers.shift() ?? { requests: [], delay: 0 };
@@ -289,30 +298,26 @@ describe("picker host queue reads (ISSUES 22)", () => {
       if (a.requests === null) throw new Error("no answer");
       return { ok: true, status: 200, json: async () => ({ requests: a.requests }), arrayBuffer: async () => new ArrayBuffer(0) };
     }) as never;
-    const closed: string[] = [];
-    const opened: string[] = [];
-    let id = 0;
+    const shown: string[] = [];
     let onOpen: () => void = () => undefined;
     const host = createPickerHost({
       fetch: f,
       agentUrl: "http://127.0.0.1:1",
       events: { onJoltEvent: () => () => undefined, onStreamOpen: (cb) => ((onOpen = cb), () => undefined) },
-      openWindow: (r) => (opened.push(r.requestId), { senderId: ++id, close: () => void closed.push(r.requestId) }),
-      closeDelayMs: 0,
+      onRequest: (r) => void shown.push(r.requestId),
     });
-    // start: a read that fails (tried again), then the retry lists nothing
     answers.push({ requests: null, delay: 0 }, { requests: [], delay: 0 });
     host.start();
     try {
       await until(() => answers.length === 0);
-      // a slow read (started first, lists nothing) and a quick one (lists the new request)
-      answers.push({ requests: [], delay: 200 }, { requests: [req("r1")], delay: 0 });
+      answers.push({ requests: [], delay: 200 }, { requests: [req("r1", "save")], delay: 0 });
       onOpen();
       onOpen();
-      await until(() => opened.includes("r1"));
+      await until(() => shown.includes("r1"));
       await new Promise((r) => setTimeout(r, 300));
-      expect(closed).toEqual([]);
       expect(host.open()).toEqual(["r1"]);
+      expect(host.requests().map((r) => r.requestId)).toEqual(["r1"]);
+      expect(host.ended()).toBe(0);
     } finally {
       host.stop();
     }

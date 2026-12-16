@@ -4,7 +4,6 @@
 
 import type { ClipboardBridge } from "../clipboard/source";
 import type { PinsBridge } from "../clipboard/pinSource";
-import type { PickerBridge } from "../picker/api";
 import type { HostAppsBridge } from "../picker/hostApps";
 import type { RequestsBridge } from "../picker/requests";
 import type { SharedOp, SharedReply } from "../explorer/api";
@@ -39,11 +38,10 @@ export const INVOKE_CHANNELS = {
   "clipboard.write": "jolt:clipboard-write",
   "clipboard.delete": "jolt:clipboard-delete",
   "clipboard.clear": "jolt:clipboard-clear",
-  // T8: a picker window's own request (src/native/picker.ts; only from a picker window), and the main window's approvals.
-  "picker.call": "jolt:picker-call",
+  // T8: the main window's approvals.
   "hostApps.registrations": "jolt:hostapps-list",
   "hostApps.decide": "jolt:hostapps-decide",
-  // R2-2: the main window's pick requests (src/native/picker.ts requests / answerPick; main window only).
+  // R2-2/R2-3: the main window's pick and save requests (src/native/picker.ts requests / answerPick / answerSave; main window only).
   "requests.list": "jolt:requests-list",
   "requests.answer": "jolt:requests-answer",
   // T4: This PC through the Agent (src/explorer/local.ts, every argument checked), and the key-file log (src/native/keyfileLog.ts).
@@ -146,10 +144,8 @@ export interface JoltBridge {
   clipboard: ClipboardBridge;
   /** T7: pins and other PCs' clips through the main process (peer clips arrive without content until Pull). */
   pins: PinsBridge;
-  /** T8: a picker window's request (bound to the window by the main process; any other window is refused). */
-  picker: PickerBridge;
-  /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). R2-2: their pick requests
-   *  (the request tabs and Open in <Host>). */
+  /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). R2-2/R2-3: their pick and save requests
+   *  (the request tabs, Open in <Host> and Save here). */
   hostApps: HostAppsBridge & RequestsBridge;
   /** T4: This PC through the main process's Agent client: paths below the Local root only (src/explorer/local.ts). */
   local: {
@@ -172,4 +168,4 @@ export interface JoltBridge {
 export const DEMO_CONTROL_ARG = "--jolt-demo-control";
 
 /** The top-level keys of `window.jolt` always present (R2-7's optional `demo` is not one), sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["agent", "clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"] as const;
+export const BRIDGE_KEYS = ["agent", "clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "pins", "settings", "shared"] as const;

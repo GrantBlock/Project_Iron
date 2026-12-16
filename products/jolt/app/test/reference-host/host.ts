@@ -42,7 +42,7 @@ export function createReferenceHost(app: HostApp, opts: { agentUrl: string; gran
     app,
     label: spec.label,
     client,
-    /** The title of the Save picker window (a pick has no window any more, R2-2). */
+    /** The old picker window title (no picker window exists for any mode since R2-3). */
     title: (purpose: string = spec.purpose, verb: "choose" | "save" = "choose") => `Jolt — ${verb} for ${spec.label}: ${purpose}`,
     /** Register with the Agent (waits for the user's approval in Jolt when the Agent asks for it). */
     register: () => client.register(app, opts.grants === undefined ? undefined : { grants: opts.grants }),
@@ -64,7 +64,7 @@ export function createReferenceHost(app: HostApp, opts: { agentUrl: string; gran
     /** Starts a save without waiting. */
     startSave(file: { name: string; mime: string; bytes: Uint8Array | string }, over: PickOverrides = {}): { requestId: string; result: Promise<PickResult> } {
       const requestId = over.requestId ?? newId(app);
-      const result = client.save({ requestId, purpose: over.purpose ?? spec.savePurpose, accept: [], sources: [], saveAs: { name: file.name, mime: file.mime } }, file.bytes);
+      const result = client.save({ requestId, purpose: over.purpose ?? spec.savePurpose, accept: [], sources: [], saveAs: { name: file.name, mime: file.mime }, ...(over.sessionRef !== undefined ? { sessionRef: over.sessionRef } : {}), ...(over.start !== undefined ? { start: over.start } : {}) }, file.bytes);
       result.catch(() => undefined);
       return { requestId, result };
     },

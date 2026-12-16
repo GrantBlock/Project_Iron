@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { PROJECTS_DIR, expect, files, openFolders, openInHost, reqBar, reqCancel, reqOpen, reqSelection, stateR, test } from "../t8-helpers";
+import { PROJECTS_DIR, expect, files, openFolders, openInHost, reqBar, reqCancel, reqName, reqOpen, reqReason, reqSave, reqSelection, stateR, test } from "../t8-helpers";
 
 // Screen 3 "Open from another app" (R2-2, Lydia; replaces the T8 picker-window spec): on prototype v2 and on the app. A host app opens
 // the full Jolt app in a new tab; an orange bar names the host and what it accepts; files it can't take are dimmed; Open in <Host>
@@ -178,4 +178,64 @@ test("without a request there is no bar, no Open in <Host> and no dimming", asyn
   await files(page).locator("tbody tr").first().locator("td").first().click();
   await expect(openInHost(page)).toHaveCount(0);
   await expect(files(page).locator("[data-accepted]")).toHaveCount(0);
+});
+
+// ---- R2-3: Save to Jolt with a Save here bar (test/R2-3-CONTRACT.md). App only: prototype v2 has no Save bar (its only request bar is
+// "Opened from <Host>"), so these tests skip on the prototype; the e2e and Electron specs hold the full set. ----
+
+const NO_SAVE_BAR = "prototype v2 has no Save bar (R2-3 contract: the save spec is app-only)";
+
+test("a Save request opens a tab in front at Shared /Inbox with the bar: Save from <Host>, the name, Save here, Cancel (app only)", async ({ page, target, openSave }) => {
+  test.skip(target === "prototype", NO_SAVE_BAR);
+  await openSave("ref-snip.png");
+  const st = await stateR(page);
+  expect(st.request).toMatchObject({ host: "collide", mode: "save" });
+  expect(st.activeTab).toBe(st.tabs.length - 1);
+  expect(st.activePath).toBe("netting://shared/Inbox");
+  await expect(reqBar(page)).toContainText("Save from Collide");
+  await expect(reqBar(page)).not.toContainText("Opened from");
+  await expect(reqName(page)).toHaveValue("ref-snip.png");
+  await expect(reqSave(page)).toHaveText("Save here");
+  await expect(reqSave(page)).toBeEnabled();
+  await expect(reqCancel(page)).toHaveText("Cancel");
+  await expect(reqOpen(page)).toHaveCount(0);
+  await expect(openInHost(page)).toHaveCount(0);
+  const b = (await reqBar(page).boundingBox())!;
+  expect(b.y + b.height).toBeLessThanOrEqual((await files(page).boundingBox())!.y + 1);
+  await reqCancel(page).click();
+  await expect(reqBar(page)).toHaveCount(0);
+});
+
+test("Save here writes the host's content into the folder on screen, closes the tab and answers with the new Item; Cancel answers cancelled (app only)", async ({ page, target, openSave }) => {
+  test.skip(target === "prototype", NO_SAVE_BAR);
+  const started = await openSave("ref-save.png");
+  const tabs = (await stateR(page)).tabs.length;
+  const name = `ref-${Date.now().toString(36)}.png`;
+  await reqName(page).fill(name);
+  await reqSave(page).click();
+  const res = await started.result!;
+  expect(res.status).toBe(200);
+  expect(res.json.status).toBe("ok");
+  expect(res.json.items[0].item).toMatchObject({ scope: "shared", name, path: `/Inbox/${name}`, sourceApp: "collide" });
+  await expect(reqBar(page)).toHaveCount(0);
+  expect((await stateR(page)).request).toBeNull();
+  expect((await stateR(page)).tabs.length).toBe(tabs - 1);
+  const second = await openSave("ref-cancel.png");
+  await reqCancel(page).click();
+  expect((await second.result!).json.status).toBe("cancelled");
+});
+
+test("Save here is disabled with a reason for an unsafe name (app only)", async ({ page, target, openSave }) => {
+  test.skip(target === "prototype", NO_SAVE_BAR);
+  const started = await openSave("ok.png");
+  for (const nm of ["", "a/b.png", "con.txt"]) {
+    await reqName(page).fill(nm);
+    await expect(reqSave(page)).toBeDisabled();
+    await expect(reqReason(page)).toHaveText(/name/i);
+  }
+  await reqName(page).fill("fine.png");
+  await expect(reqSave(page)).toBeEnabled();
+  await expect(reqReason(page)).toHaveCount(0);
+  await reqCancel(page).click();
+  expect((await started.result!).json.status).toBe("cancelled");
 });

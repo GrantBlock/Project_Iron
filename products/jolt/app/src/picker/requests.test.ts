@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Clip, Item, JoltQueuedRequest } from "../contract";
 import { acceptsText, requestSelectionText } from "./model";
-import { checkRefs, resolvePick, type ResolveDeps } from "./requests";
+import { checkRefs, resolvePick, resolveSave, type ResolveDeps } from "./requests";
 
 const T = "2026-12-01T10:00:00.000Z";
 const item = (path: string, mime: string, over: Partial<Item> = {}): Item =>
@@ -80,5 +80,55 @@ describe("resolvePick", () => {
   it("checkRefs takes only references", () => {
     expect(checkRefs([{ kind: "item", loc: "/a.png", id: "x" }])).toEqual([{ kind: "item", loc: "/a.png", id: "x" }]);
     for (const bad of [[], null, [{ kind: "item", loc: "../x", id: "x" }], [{ kind: "item", item: {} }], [{ kind: "clip" }]]) expect(() => checkRefs(bad)).toThrow();
+  });
+});
+
+// ---- R2-3: Save here (test/R2-3-CONTRACT.md section 5) ----
+const saveReq = (over: Partial<JoltQueuedRequest> = {}): JoltQueuedRequest => ({
+  requestId: "s1", hostApp: "collide", app: "collide", purpose: "Save snip", mode: "save", accept: [], sources: [], multiple: false, saveAs: { name: "snip.png", mime: "image/png", blobRef: "inline" }, ...over,
+});
+const FOLDERS = new Set(["/", "/Snips", "/Snips/Notes", "/Archive.jolt", "/Archive.jolt/content", "/pack.ZIP"]);
+const saveDeps = (over: Partial<ResolveDeps> = {}): ResolveDeps =>
+  deps({
+    listShared: async (p) => {
+      if (!FOLDERS.has(p)) throw new Error("not there");
+      return [];
+    },
+    local: {
+      info: async () => ({ pc: "pc-1", deviceId: "dev-1", root: "/home/u/Local" }),
+      list: async (rel) => {
+        if (rel !== "/" && rel !== "/Documents" && rel !== "/Documents/Reports") throw new Error("not there");
+        return [];
+      },
+    },
+    ...over,
+  });
+
+describe("resolveSave", () => {
+  it("a Shared folder: the checked name, scope shared and the folder", async () => {
+    expect(await resolveSave(saveReq(), { name: "a b.png", loc: "/Snips/Notes" }, saveDeps())).toEqual({ name: "a b.png", scope: "shared", folder: "/Snips/Notes" });
+    expect(await resolveSave(saveReq(), { name: "x.png", loc: "/" }, saveDeps())).toEqual({ name: "x.png", scope: "shared", folder: "/" });
+  });
+  it("a This PC folder: the OS path comes from the Local root, never from the page", async () => {
+    expect(await resolveSave(saveReq(), { name: "x.png", loc: "pc-1:/Documents/Reports" }, saveDeps())).toEqual({ name: "x.png", scope: "local", folder: "/home/u/Local/Documents/Reports" });
+    expect(await resolveSave(saveReq(), { name: "x.png", loc: "pc-1:/" }, saveDeps())).toEqual({ name: "x.png", scope: "local", folder: "/home/u/Local" });
+  });
+  it("an unsafe name is refused, never rewritten", async () => {
+    for (const name of ["", " ", ".", "..", "a/b", "a\\b", "con.txt", "NUL", "com1.log", "x.txt:s", "name.", "name ", "a\u0000b", "a*b", "a\u202eb.txt", 5, null]) {
+      await expect(resolveSave(saveReq(), { name: name as never, loc: "/Snips" }, saveDeps()), String(name)).rejects.toThrow();
+    }
+    for (const name of ["snip (2).png", "console.txt", "com10.txt", "a.b.txt", "Résumé.md"]) await expect(resolveSave(saveReq(), { name, loc: "/Snips" }, saveDeps())).resolves.toMatchObject({ name });
+  });
+  it("refuses another PC, an archive, `..`, an OS path, a bad location, a folder that cannot be listed", async () => {
+    const bad = ["pc-2:/Documents", "pc-1:/../x", "/Snips/../x", "/Snips/./x", "/home/u/Local/Documents", "C:\\Users\\x", "", "Snips", "pc-1:/Nope", "/Missing", "/Archive.jolt", "/Archive.jolt/content", "/pack.ZIP", "/a\0b"];
+    for (const loc of bad) await expect(resolveSave(saveReq(), { name: "x.png", loc }, saveDeps()), loc).rejects.toThrow();
+    await expect(resolveSave(saveReq(), { name: "x.png", loc: 5 as never }, saveDeps())).rejects.toThrow();
+  });
+  it("only a save request, and This PC only with the Local API", async () => {
+    await expect(resolveSave(req(), { name: "x.png", loc: "/Snips" }, saveDeps())).rejects.toThrow();
+    await expect(resolveSave(saveReq(), { name: "x.png", loc: "pc-1:/Documents" }, saveDeps({ local: undefined }))).rejects.toThrow();
+  });
+  it("resolvePick still refuses a save request", async () => {
+    await expect(resolvePick(saveReq(), [{ kind: "item", loc: "/Snips/a.png", id: "id-/Snips/a.png" }], deps())).rejects.toThrow();
   });
 });

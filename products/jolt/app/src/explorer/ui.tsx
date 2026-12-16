@@ -65,10 +65,13 @@ export function FolderTabs({ x }: { x: Explorer }) {
 
 // --------------------------------------------------------------------------------------------------------- address bar
 
+/** The address bar's title of a location (R2-3: also the save bar's `Saving into <title>`). */
+export const addressTitle = (path: string): string => (path === ROOT ? "Shared · Netting" : nameOf(path));
+
 export function AddressBar({ x }: { x: Explorer }) {
   const path = x.shownPath;
   const parts = ancestors(path);
-  const title = path === ROOT ? "Shared · Netting" : nameOf(path);
+  const title = addressTitle(path);
   const shared = x.shownSide === "shared";
   const rootText = shared ? SCHEME : x.rootPath;
   return (

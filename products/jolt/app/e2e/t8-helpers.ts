@@ -38,17 +38,8 @@ export const callLog = async (base: string): Promise<{ app: string; action: stri
 /** The picker page address of the browser build. */
 export const pickerPath = (agentUrl: string, requestId: string): string => `/?agent=${encodeURIComponent(agentUrl)}&picker=${encodeURIComponent(requestId)}`;
 
-// ---- the Picker's DOM (test/T8-CONTRACT.md section 4) ----
+// ---- the retired Picker window: only its test id is kept, to check that it never exists (R2-3) ----
 export const picker = (p: Page): Locator => p.getByTestId("picker");
-export const pickerTitle = (p: Page): Locator => p.getByTestId("picker-title");
-export const tabs = (p: Page): Locator => p.getByTestId("picker-sources").getByRole("button");
-export const tab = (p: Page, name: string): Locator => p.getByTestId("picker-sources").getByRole("button", { name, exact: true });
-export const cards = (p: Page): Locator => p.getByTestId("picker-card");
-export const cardNamed = (p: Page, name: string): Locator => cards(p).filter({ has: p.getByTestId("picker-card-name").getByText(name, { exact: true }) });
-export const selectBtn = (p: Page): Locator => p.getByTestId("picker-select");
-export const cancelBtn = (p: Page): Locator => p.getByTestId("picker-cancel");
-export const tabNames = async (p: Page): Promise<string[]> => (await tabs(p).allTextContents()).map((t) => t.trim());
-export const cardNames = async (p: Page): Promise<string[]> => (await p.getByTestId("picker-card-name").allTextContents()).map((t) => t.trim());
 
 let clickProbes = 0;
 /** Counts the user's real clicks in the page from now on (isTrusted mouse clicks, a double-click counts as two). The count lives in this
@@ -106,4 +97,15 @@ export async function expectRequestTab(p: Page, requestId: string): Promise<void
 /** The host call is still waiting after `ms` (nothing was sent). */
 export async function stillWaiting(result: Promise<unknown>, ms = 600): Promise<boolean> {
   return (await Promise.race([result.then(() => false, () => false), new Promise<boolean>((ok) => setTimeout(() => ok(true), ms))]));
+}
+
+// ---- R2-3 (Lydia): the Save here bar of the full app (test/R2-3-CONTRACT.md section 3). The picker-window helpers above are only
+// used by the "no picker page or window" checks; no picker window exists for any mode. ----
+export const reqSave = (p: Page): Locator => p.getByTestId("req-save");
+export const reqName = (p: Page): Locator => p.getByTestId("req-name");
+export const reqReason = (p: Page): Locator => p.getByTestId("req-reason");
+/** Wait until the save tab is in front and its bar is in save mode. */
+export async function expectSaveTab(p: Page, requestId: string): Promise<void> {
+  await expectRequestTab(p, requestId);
+  await expect(reqBar(p)).toHaveAttribute("data-mode", "save");
 }

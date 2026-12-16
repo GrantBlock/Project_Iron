@@ -317,6 +317,18 @@ describe("client against the fake Agent", () => {
     expect((r.calls[2]!.body as { contentBase64: string }).contentBase64).toBe(Buffer.from("# synthetic é", "utf8").toString("base64"));
   });
 
+  it("R2-3: save sends `start` (a Shared path or <pc>:/…) when given and not by default", async () => {
+    const r = recorder();
+    const client = createJoltClient({ baseUrl: agent.url, fetch: r.fetch, ...fast });
+    await client.register("collide");
+    await client.save({ purpose: "Save snip", saveAs: { name: "a.png", mime: "image/png" }, requestId: "req-save-s1", start: "/Snips" }, PNG);
+    expect(r.calls[1]!.body).toMatchObject({ requestId: "req-save-s1", mode: "save", start: "/Snips" });
+    await client.save({ purpose: "Save snip", saveAs: { name: "a.png", mime: "image/png" }, requestId: "req-save-s2", start: "pc-1:/Documents" }, PNG);
+    expect(r.calls[2]!.body).toMatchObject({ start: "pc-1:/Documents" });
+    await client.save({ purpose: "Save snip", saveAs: { name: "a.png", mime: "image/png" }, requestId: "req-save-s3" }, PNG);
+    expect(Object.keys(r.calls[3]!.body as object)).not.toContain("start");
+  });
+
   it("save without saveAs or without content is a JoltError and sends nothing", async () => {
     const r = recorder();
     const client = createJoltClient({ baseUrl: agent.url, token: "t".repeat(24), app: "collide", fetch: r.fetch, ...fast });
