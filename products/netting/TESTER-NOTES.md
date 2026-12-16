@@ -201,3 +201,17 @@ From Farengar's NR6 review r1 (PASS, nits only, not blocking):
 - (NR6-b) Heartbeat: `lastBeat` entries are never removed when a device is revoked; a core clock that steps backwards rate-limits that device until it catches up.
 - (NR6-c) Voice sessions: answered sessions the client never ends with `/end` stay in memory forever; a session with unwritten PendingWrites after `/end` stays too while the store is down (per V6 r2 B1). Worth an ISSUES row.
 - (NR6-d) `/setup/complete`: two concurrent first calls can both run `onComplete` (token issued twice). The marker `wx` flag keeps the marker safe.
+
+## Run 2b NR8 host check (Lydia, retest on `netting/NR8-first-admin` r1b)
+Cloud retest: `pnpm vitest run` x2 = 2108 passed, 16 todo, 0 failed each; `pnpm -r run build` OK (all packages Done). Host checks open (Grant, on the Boxx, no Boxx in this container):
+- [ ] After install, open `/setup` through the SSH tunnel (`http://localhost:8443/setup`); the page shows the name input.
+- [ ] Create the admin; the pairing code is shown once.
+- [ ] Pair the PC with that code (the admin device appears).
+- [ ] "New code" gives a fresh code; the old code no longer pairs, the new one does.
+- [ ] Finish writes `setup-done` (prints `done`) and the speech token (`sudo ls -l /var/lib/netting/speech-ai.token` `-rw-------` `netting netting`).
+- [ ] `netting-speech` becomes `active` within seconds without a manual start.
+- [ ] `/setup`, `/setup/setup.js`, `/setup/admin`, `/setup/admin/code` then answer 404 (`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:443/setup`).
+- [ ] `journalctl -u netting-core` holds no pairing code (grep for the code you were shown).
+
+### Known follow-ups (Run 2b)
+- (NR8-a) Until Finish, any local process on the host can reissue an admin code (Farengar note). `POST /setup/admin/code` is Draft (not yet approved by Grant); approve or drop in the PR.
