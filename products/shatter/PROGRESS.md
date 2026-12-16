@@ -17,3 +17,13 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | T9 | Open port + New VNC session | If usage remains | Done 2026-12-12 (night 2), squash-merged from `shatter/T9-open-port` (0af5073) |
 | T10 | Saved chat list | If usage remains | Done 2026-12-12 (night 2), squash-merged from `shatter/T10-saved-chats` (6352e8b) |
 | T11 | Test build (offline installer) | Must | Done 2026-12-12 (night 2), squash-merged from `shatter/T11-test-build`; build artifacts only (no upload target) |
+
+## Run 2 (`shatter/run2`, 2026-12-16)
+
+| ID | Task | Level | Status |
+| --- | --- | --- | --- |
+| S12 | Demo launcher + `tools/iron-demo/apps.json` | Must | Done 2026-12-16 (04:5xZ), squash-merged from `shatter/S12-iron-demo`; tests 36/36 with the real Hoard check; review 1 round (2 must-fix + 6 nits fixed); report `reports/S12.md` |
+| S13 | Builds panel | Must | In progress |
+| S14 | Device frame | Must | Ticket written |
+| S16 | Frag on demo tabs | Must | Ticket written |
+
