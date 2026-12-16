@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // T1 acceptance (Lydia, written before the app): package, icons and the mark component (`pnpm test`).
 //
 // What the app must provide:
-//   - package.json: name "shatter", productName "Shatter", version "0.1.0" (A), build.appId "com.blockconcepts.shatter",
+//   - package.json: name "shatter", productName "Shatter", version "0.2.0" (Grant 2026-12-16), build.appId "com.blockconcepts.shatter",
 //     build.productName "Shatter", build.win.icon "electron/icons/icon.ico", no build.publish, installer
 //     "Shatter-Setup-${version}.exe", shortcut and uninstall names "Shatter", nothing named Collide;
 //   - electron/icons/icon.png, icon.ico, favicon.svg: byte-identical copies of ../design/icons/ ones;
@@ -41,7 +41,7 @@ describe("T1 package.json", () => {
     const p = pkg();
     expect(p.name).toBe("shatter");
     expect(p.productName).toBe("Shatter");
-    expect(p.version).toBe("0.1.0");
+    expect(p.version).toBe("0.2.0");
     expect(p.build?.appId).toBe("com.blockconcepts.shatter");
     expect(p.build?.productName).toBe("Shatter");
   });
