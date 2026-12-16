@@ -101,6 +101,8 @@ function newCode(): EnrolCode {
   return { code: `${c.slice(0, 4)}-${c.slice(4)}`, expiresAt: new Date(Date.now() + ENROL_CODE_MS).toISOString() };
 }
 const RESUBSCRIBE_MS = 1000;
+/** R2-7: the body of PUT /v1/test/core-online. */
+const CoreOnlineSchema = z.object({ online: z.boolean() }).strict();
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -158,7 +160,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
 
   /** One request to core on a fresh connection (no keep-alive, so a stopped core never leaves a dead socket behind). */
   const coreRequest = (method: string, path: string, headers: Record<string, string>, body?: Buffer, timeoutMs?: number) =>
-    new Promise<{ status: number; headers: IncomingMessage["headers"]; body: Buffer }>((ok, fail) => {
+    coreHeld ? Promise.reject(new Error("core held offline (R2-7 demo switch)")) : new Promise<{ status: number; headers: IncomingMessage["headers"]; body: Buffer }>((ok, fail) => {
       const req = request({ host: core.hostname, port: core.port, method, path, headers, agent: false }, (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
@@ -178,6 +180,11 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     }
   };
 
+  // R2-7 (demo only, the real Agent has no such switch): `PUT /v1/test/core-online {online:false}` holds the core
+  // unreachable for this Agent: every core request fails at once (status coreReachable false, the relay 502
+  // core_unreachable), the core subscription is dropped (core.status false); `{online:true}` lets go and subscribes again.
+  let coreHeld = false;
+
   // The Agent listens to core's /v1/events: fs.changed -> item.changed; a drop or a reconnect -> core.status.
   let subscribed: boolean | null = null;
   let sub: ClientRequest | null = null;
@@ -189,7 +196,7 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     events.emit({ type: "core.status", coreReachable: up });
   };
   const subscribe = () => {
-    if (!running || sub) return;
+    if (!running || sub || coreHeld) return;
     const req = request({ host: core.hostname, port: core.port, path: "/v1/events", headers: { accept: "text/event-stream" }, agent: false }, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
@@ -230,6 +237,18 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     req.on("error", lost);
     req.on("close", lost);
     req.end();
+  };
+  const setCoreOnline = (online: boolean) => {
+    if (online === !coreHeld) return;
+    coreHeld = !online;
+    if (coreHeld) {
+      if (retry) clearTimeout(retry);
+      retry = null;
+      const s = sub;
+      sub = null;
+      s?.destroy();
+      setSubscribed(false);
+    } else subscribe();
   };
   const unsubscribe = () => {
     running = false;
@@ -977,6 +996,13 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
     .add("GET", "/v1/jolt/test/mode", () => jolt.mode())
     .add("PUT", "/v1/jolt/test/mode", (ctx) => jolt.setMode(ctx))
     .add("POST", "/v1/jolt/test/reset", () => jolt.reset())
+    // R2-7: the "Netting offline" demo switch's control (test/R2-7-CONTRACT.md section 3); the real Agent never has it.
+    .add("GET", "/v1/test/core-online", () => ({ online: !coreHeld }))
+    .add("PUT", "/v1/test/core-online", async (ctx) => {
+      const body = await readJson(ctx, CoreOnlineSchema);
+      setCoreOnline(body.online);
+      return { online: !coreHeld };
+    })
     .add("GET", "/v1/settings/filter", () => filter)
     .add("PUT", "/v1/settings/filter", async (ctx) => {
       filter = await readJson(ctx, FilterSettingsSchema);

@@ -7,10 +7,13 @@
 // The read-only test hook window.__jolt.state() (refState.ts, reference/HOOK.md).
 // T2: the Netting status pill in the status bar (connected / connecting / unreachable, netting.ts) and the unreachable
 // state of SPEC J2: Shared and Other devices greyed and marked offline, the location suffix "offline"; This PC stays usable.
+// R2-7: the status bar's Netting text `net-status` (offlineSwitch.ts netStatusText) and, in demo runs only, the "Netting
+// offline" switch beside the pill (test/R2-7-CONTRACT.md).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, JoltMark } from "../ds";
 import { AURA_GROUNDS, THEME_BUTTONS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
-import { CONNECTING, type NettingSource, type NettingState } from "./netting";
+import { CONNECTING, defaultCoreControl, type NettingSource, type NettingState } from "./netting";
+import { netStatusText, type CoreControl } from "./offlineSwitch";
 import { showDemoBadge } from "./demo";
 import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from "./refState";
 import type { ExplorerSource } from "../explorer/source";
@@ -68,9 +71,68 @@ export interface ShellProps {
   settings?: SettingsSource;
   /** R2-2: host apps' pick requests (a request tab each). */
   requests?: RequestSource;
+  /** R2-7: the "Netting offline" demo switch's control: undefined = detect (netting.ts defaultCoreControl), null = never,
+   *  an object = show the switch with it. */
+  coreControl?: CoreControl | null;
 }
 
-export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps, settings: settingsSource, requests: requestSource }: ShellProps = {}) {
+/** R2-7: the demo control to use (detected once when `given` is undefined) and whether the core is held offline now
+ *  (null until known). The state is read from the control on load, never stored. */
+function useOfflineSwitch(given: CoreControl | null | undefined) {
+  const [control, setControl] = useState<CoreControl | null>(given ?? null);
+  const [held, setHeld] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (given !== undefined) {
+      setControl(given);
+      return;
+    }
+    let live = true;
+    defaultCoreControl().then(
+      (c) => live && setControl(c),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [given]);
+  useEffect(() => {
+    setHeld(null);
+    if (!control) return;
+    let live = true;
+    control.online().then(
+      (on) => live && setHeld(!on),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [control]);
+  const set = useCallback(
+    async (offline: boolean) => {
+      if (!control) return;
+      setBusy(true);
+      // Shown at once (a checkbox must change on click), then set to what the control answers.
+      setHeld(offline);
+      try {
+        setHeld(!(await control.setOnline(!offline)));
+      } catch {
+        // The switch shows the real state: read it again (unchanged if that fails too).
+        try {
+          setHeld(!(await control.online()));
+        } catch {
+          /* keep the last known state */
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [control],
+  );
+  return { shown: !!control, held: held === true, busy, set };
+}
+
+export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps, settings: settingsSource, requests: requestSource, coreControl }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
@@ -79,6 +141,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const netting = useNetting(nettingSource).state;
+  const offSwitch = useOfflineSwitch(coreControl);
   // R2-2: a request tab closed with its ✕ cancels its request (useRequests below).
   const tabClosed = useRef<(id: string) => void>(() => undefined);
   const x = useExplorer(explorerSource, netting, { onRequestTabClosed: (id) => tabClosed.current(id) });
@@ -245,10 +308,15 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       <footer className="statusbar" data-testid="statusbar">
         <StatusText x={x} />
         <span className="grow" />
-        <span className="net">
-          Netting host [netting-host] · tailnet [tailnet]
-          {x.offlineDevices.length > 0 && ` · ${x.offlineDevices.join(", ")} offline`}
+        <span className="net" data-testid="net-status">
+          {netStatusText(netting, x.offlineDevices)}
         </span>
+        {offSwitch.shown && (
+          <label className="offt" title="Demo only: hold the made-up Netting core unreachable">
+            <input type="checkbox" data-testid="netting-offline-switch" checked={offSwitch.held} disabled={offSwitch.busy} onChange={(e) => void offSwitch.set(e.currentTarget.checked)} />
+            Netting offline
+          </label>
+        )}
         <span className="pill" data-testid="netting-pill" data-state={netting} role="status" aria-label={`Netting ${netting}`}>
           {netting}
         </span>
