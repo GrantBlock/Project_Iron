@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// R2-2 (test/R2-2-CONTRACT.md): with `onPickRequest` (electron/main.cjs always passes it) a pick request gets no window: the
+// main window is shown and its page opens a request tab; it reads the open picks with `requests()` and answers with
+// `answerPick(id, refs)`: references only (a Shared / This PC location and id, or a clip id), which this module looks up again
+// in its own listings (src/picker/requests.ts resolvePick: accepted types only, never a masked or blocked clip, clips only with
+// the clipboard source, one item unless `multiple`) and sends its own copy of, once. Save requests keep their window until
+// R2-3. Without `onPickRequest` a pick still opens the T8 window below (the Coder's T8 unit tests; main.cjs never does).
 // T8: the main process's side of the Picker (test/T8-CONTRACT.md section 4). It learns of host requests from the Agent
 // (GET /v1/jolt/requests at start and whenever the event stream opens, jolt.pick.requested / jolt.pick.closed) and opens one
 // separate always-on-top window per request (electron/main.cjs makes the BrowserWindow). Each window's page reaches the
@@ -10,6 +16,7 @@
 import { JoltRequestsResponseSchema, JoltSaveTargetSchema, PickResultSchema, type JoltQueuedRequest, type PickResult } from "../contract";
 import { createHttpPickerApi, type PickerApi, type PickerFetch } from "../picker/api";
 import { accepts, cancelledResult, okResult, pickerTitle, sourcesOf, type PickerEntry, type PickSource } from "../picker/model";
+import { checkRefs, resolvePick, type ResolveDeps } from "../picker/requests";
 import type { JoltEvent } from "./agentClient";
 
 export interface PickerWindow {
@@ -26,6 +33,12 @@ export interface PickerHostDeps {
   openWindow(req: JoltQueuedRequest, title: string, onClosed: () => void): PickerWindow;
   /** How long an answered picker window stays (default CLOSE_DELAY_MS). */
   closeDelayMs?: number;
+  /** R2-2: where a pick's answer is looked up again (the main process's own Shared, This PC and clip listings). */
+  resolve?: ResolveDeps;
+  /** R2-2: a new pick request (no window): show the main window. */
+  onPickRequest?(req: JoltQueuedRequest): void;
+  /** R2-2: the open picks changed (the main page reads `requests()` again). */
+  onRequestsChanged?(): void;
 }
 
 /** An answered picker window closes after this short pause (A, review r1: 0 lets a window close between the keydown and
@@ -49,6 +62,8 @@ interface Session {
   done: boolean;
   /** The cards this module listed for the window, by kind and id. */
   offered: Map<string, PickerEntry>;
+  /** R2-2: a pick's answer is on its way (a second press sends nothing). */
+  sending: boolean;
 }
 
 const SOURCES = new Set<string>(["recent", "clipboard", "local", "shared"]);
@@ -61,6 +76,10 @@ export interface PickerHost {
   call(senderId: number | undefined, method: unknown, args: unknown[]): Promise<unknown>;
   /** True for the webContents of a picker window (they may use window.jolt.picker only). */
   isPickerSender(senderId: number | undefined): boolean;
+  /** R2-2: the open pick requests without a window (the main page's request tabs). */
+  requests(): JoltQueuedRequest[];
+  /** R2-2: Open in <Host> (`refs`, checked and looked up again here) or cancel (null) for an open pick. */
+  answerPick(requestId: unknown, refs: unknown): Promise<void>;
   /** Reads the Agent's queue now and opens a window for any request that has none. */
   sync(): Promise<void>;
   /** The open requests (tests). */
@@ -85,7 +104,12 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
     if (!s || s.done) return;
     s.done = true;
     const win = s.win;
-    if (!win) return;
+    if (!win) {
+      // R2-2: a pick without a window is gone at once; the page closes its tab.
+      forget(id);
+      deps.onRequestsChanged?.();
+      return;
+    }
     if (closeDelayMs <= 0) win.close();
     else setTimeout(() => win.close(), closeDelayMs);
   };
@@ -102,8 +126,13 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
 
   const show = (req: JoltQueuedRequest) => {
     if (sessions.has(req.requestId) || ended.has(req.requestId)) return;
-    const s: Session = { req, win: null, api: createHttpPickerApi(deps.fetch, deps.agentUrl, req.requestId), done: false, offered: new Map() };
+    const s: Session = { req, win: null, api: createHttpPickerApi(deps.fetch, deps.agentUrl, req.requestId), done: false, offered: new Map(), sending: false };
     sessions.set(req.requestId, s);
+    if (req.mode === "pick" && deps.onPickRequest) {
+      deps.onPickRequest(req);
+      deps.onRequestsChanged?.();
+      return;
+    }
     s.win = deps.openWindow(req, pickerTitle(req), () => {
       // Closed before an answer: the host gets {status: "cancelled"}.
       if (!s.done) {
@@ -113,6 +142,25 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
       forget(req.requestId);
     });
     bySender.set(s.win.senderId, req.requestId);
+  };
+
+  const answerPick = async (requestId: unknown, refs: unknown): Promise<void> => {
+    const s = typeof requestId === "string" ? sessions.get(requestId) : undefined;
+    if (!s || s.win || s.req.mode !== "pick" || s.done) throw new Error("This request is no longer open.");
+    if (s.sending) return;
+    s.sending = true;
+    try {
+      let result: PickResult;
+      if (refs === null) result = cancelledResult(s.req.requestId);
+      else {
+        if (!deps.resolve) throw new Error("Jolt cannot look up what was chosen.");
+        result = await resolvePick(s.req, checkRefs(refs), deps.resolve);
+      }
+      await s.api.answer(result);
+      finish(s.req.requestId);
+    } finally {
+      s.sending = false;
+    }
   };
 
   // ISSUES 22: syncs can overlap (start, every stream (re)open, every jolt.pick.requested, the safety poll). Only the newest
@@ -231,6 +279,8 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
       return run(s, method as PickerMethod, Array.isArray(args) ? args : []);
     },
     isPickerSender: (senderId) => senderId !== undefined && bySender.has(senderId),
+    requests: () => [...sessions.values()].filter((s) => !s.win && s.req.mode === "pick" && !s.done).map((s) => s.req),
+    answerPick,
     sync,
     open: () => [...sessions.keys()],
     ended: () => ended.size,

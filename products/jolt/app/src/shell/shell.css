@@ -38,6 +38,9 @@
   --t-offline: color-mix(in srgb, var(--t4) 60%, transparent);
   /* T4: greyed sidebar sections and offline device rows (J2). */
   --opacity-offline: .7; --opacity-offline-row: .55;
+  /* R2-2: the request bar (the prototype's .req: the accent tint), its host badge colours, and dimmed files (.na, .38). */
+  --req-bg: color-mix(in srgb, var(--jolt-accent) 30%, var(--bg)); --req-badge: 24px; --opacity-dim: .38;
+  --host-collide: #2F6FB3; --host-shatter: #6B6A2E; --host-frag: #5B3A29; --host-other: var(--jolt-accent);
   color-scheme: light;
 }
 /* Collide Dark = the Collide design system as written. */

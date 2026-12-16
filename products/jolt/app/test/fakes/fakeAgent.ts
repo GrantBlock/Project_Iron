@@ -615,6 +615,8 @@ export async function start(opts: FakeAgentOptions): Promise<FakeAgent> {
       if (result.requestId !== id) throw badRequest("requestId is not this request's.");
       if (!queue.has(id)) throw notFound(`No open request has the id ${id}.`);
       if (result.status === "ok" && w.view.mode === "save") throw badRequest("A save is answered with POST /v1/jolt/requests/:id/save.");
+      // R2-2: several items only for a `multiple` request (localPath = the first item's copy, A).
+      if (result.status === "ok" && (result.items?.length ?? 0) > 1 && !w.view.multiple) throw badRequest("This request takes one item.");
       let out: PickResult = result;
       if (result.status === "ok" && result.localPath === undefined && result.items?.[0]) {
         const lp = await localPathOf(result.items[0]);
