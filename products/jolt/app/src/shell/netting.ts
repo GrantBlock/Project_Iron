@@ -13,6 +13,7 @@ import { createHttpLocalApi } from "../explorer/local";
 import { readLocalMemory, writeLocalMemory, type ExplorerSource } from "../explorer/source";
 import { bridgeHostApps, httpHostApps, type HostAppsBridge, type HostAppsSource } from "../picker/hostApps";
 import { bridgePickerApi, createHttpPickerApi, type PickerApi, type PickerBridge } from "../picker/api";
+import { bridgeRequestSource, httpRequestSource, type RequestSource, type RequestsBridge } from "../picker/requests";
 import { bridgeSettingsSource, browserSettingsSource, keepLimitsPushed, readStoredSettings, type SettingsSource } from "../settings/source";
 import type { SettingsFetch } from "../settings/agentApi";
 import type { JoltBridge } from "../native/bridge";
@@ -115,6 +116,16 @@ export function defaultHostApps(win: Window = window): HostAppsSource {
   if (bridge) return bridgeHostApps(bridge);
   const { client, url } = browserAgent(win);
   return httpHostApps((u, init) => win.fetch(u, init), url, client);
+}
+
+/** R2-2: host apps' pick requests for the main window: window.jolt.hostApps in Electron (the main process answers from its
+ *  own listings), else the browser build's Agent. */
+export function defaultRequestSource(win: Window = window): RequestSource {
+  const bridge = (win as unknown as { jolt?: { hostApps?: Partial<RequestsBridge> } }).jolt?.hostApps;
+  if (bridge?.requests && bridge.answerRequest && bridge.onRequestsChanged) return bridgeRequestSource(bridge as RequestsBridge);
+  const { client, url } = browserAgent(win);
+  const f = ((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as FetchFn;
+  return httpRequestSource((u, init) => win.fetch(u, init), url, client, { shared: createHttpApi(f, url), local: createHttpLocalApi(f, url) });
 }
 
 /** T8: the Picker page's source: window.jolt.picker in Electron (bound to its window's request by the main process), else

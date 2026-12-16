@@ -2,14 +2,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { AGENT_URL, APP_PATH, agentClips, core, uniq } from "./fakes-control";
-import { PNG_BYTES, agentCall, callLog, cancelBtn, cardNamed, cardNames, cards, countClicks, liveMode, pickerPath, picker, pickerTitle, selectBtn, settled, stubMode, tab, tabNames } from "./t8-helpers";
+import {
+  PNG_BYTES, agentCall, callLog, clipOpenIn, countClicks, expectRequestTab, liveMode, openInHost, pickerPath, picker, pickerTitle, r2state, reqAccepts, reqBar, reqCancel, reqOpen, reqSelection, rowOf,
+  selectBtn, settled, stillWaiting, stubMode, tabOf,
+} from "./t8-helpers";
 import { mkClip, maskedStub, blockedStub, seed } from "./t6-helpers";
 import { createReferenceHost } from "../test/reference-host/host";
 import { JoltForbidden, JoltUnauthorized } from "../../client/src/index";
 
-// T8 acceptance (Lydia, written before the app): the Picker and Save picker as a page of the browser build (`/?agent=…&picker=<id>`),
-// the approval prompt in the main page. Contract: test/T8-CONTRACT.md. The same flows in the Electron window are in
-// e2e-electron/t8-picker.spec.ts. Browser build only: the page talks to the fake Agent on :17811; the hosts run in this Node process.
+// R2-2 acceptance (Lydia, written before the app; Grant-approved change, tickets/T13.md, not a weakening): a pick request opens a
+// new folder tab in the main window with an orange bar and Open in <Host>; there is no picker window. Contract: test/R2-2-CONTRACT.md
+// (the Save picker, the approval prompt, grants and put are still T8's until R2-3). Browser build; the hosts run in this Node process
+// through the client kit and talk to the fake Agent on :17811.
 
 const GRANTS = [{ scope: "shared" as const, folder: "/T8" }];
 const host = (app: "collide" | "shatter" | "frag", grants = GRANTS) => createReferenceHost(app, { agentUrl: AGENT_URL, grants });
@@ -21,164 +25,441 @@ test.afterAll(async () => {
   await stubMode(AGENT_URL);
 });
 
+async function openMain(page: Page): Promise<void> {
+  await page.goto(APP_PATH);
+  await page.waitForFunction(() => typeof (window as unknown as { __jolt?: { state?: unknown } }).__jolt?.state === "function");
+  await expect(page.getByTestId("netting-pill")).toHaveAttribute("data-state", "connected", { timeout: 10_000 });
+}
 async function openPicker(page: Page, requestId: string): Promise<void> {
   await page.goto(pickerPath(AGENT_URL, requestId));
   await expect(picker(page)).toBeVisible();
 }
-
-test("the title names the host and the purpose; tabs are exactly the allowed sources; only accepted types are shown", async ({ page }) => {
+/** A Shared folder with one image, one note and one subfolder. */
+async function mixedFolder(frag: ReturnType<typeof host>) {
   const dir = uniq("t8");
+  const folder = `/T8/${dir}`;
+  const png = await frag.client.put({ blob: PNG_BYTES, name: `${dir}.png`, scope: "shared", folder });
+  const png2 = await frag.client.put({ blob: PNG_BYTES, name: `${dir}-b.png`, scope: "shared", folder });
+  const md = await frag.client.put({ blob: "# note", name: `${dir}.md`, scope: "shared", folder });
+  await core.mkdirp(`${folder}/sub`);
+  return { dir, folder, png, png2, md };
+}
+
+test("a pick request opens a new tab in the main window, in front, with the orange bar; no picker page or window", async ({ page, context }) => {
+  await openMain(page);
   const frag = host("frag");
   await frag.register();
-  const png = `${dir}.png`;
-  const md = `${dir}.md`;
-  await frag.client.put({ blob: PNG_BYTES, name: png, scope: "shared", folder: `/T8/${dir}` });
-  await frag.client.put({ blob: "# note", name: md, scope: "shared", folder: `/T8/${dir}` });
+  const before = (await r2state(page)).tabs.length;
+  expect((await r2state(page)).request).toBeNull();
+  await expect(reqBar(page)).toHaveCount(0);
   const run = frag.addPhoto();
-  await openPicker(page, run.requestId);
-  await expect(pickerTitle(page)).toHaveText("Jolt — choose for Frag: Add photo");
-  await expect(page).toHaveTitle("Jolt — choose for Frag: Add photo");
-  await expect(picker(page)).toHaveAttribute("role", "dialog");
-  expect(await tabNames(page)).toEqual(["Recent", "Clipboard", "Local", "Shared"]);
-  await expect(tab(page, "Recent")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("picker-accepts")).toContainText("image/*");
-  // accept: image/* shows the picture and not the note
-  await expect(cardNamed(page, png)).toBeVisible();
-  await expect(cardNamed(page, md)).toHaveCount(0);
-  await expect(cardNamed(page, png).getByTestId("picker-card-meta")).toHaveText(/^pc-1 · frag · .+$/);
-  await page.keyboard.press("Escape");
-  await settled(run.result);
-
-  // sources limits the tabs
-  const run2 = frag.addPhoto({ sources: ["clipboard", "shared"] });
-  await openPicker(page, run2.requestId);
-  expect(await tabNames(page)).toEqual(["Clipboard", "Shared"]);
-  await expect(tab(page, "Clipboard")).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await settled(run2.result);
+  await expectRequestTab(page, run.requestId);
+  const st = await r2state(page);
+  expect(st.tabs).toHaveLength(before + 1);
+  expect(st.activeTab).toBe(before);
+  expect(st.request).toEqual({ id: run.requestId, host: "frag", mode: "pick", accepts: ["image/*"] });
+  expect(st.activePath).toBe("netting://shared/");
+  expect(st.tabs[before]!.request).toBe(run.requestId);
+  await expect(tabOf(page, run.requestId)).toHaveCount(1);
+  await expect(reqBar(page)).toBeVisible();
+  await expect(reqBar(page)).toContainText("Opened from Frag");
+  await expect(reqBar(page)).toHaveAttribute("data-request-id", run.requestId);
+  await expect(reqAccepts(page)).toHaveText("Accepts: image/* · select one, then Open in Frag");
+  await expect(reqSelection(page)).toHaveText("Nothing selected");
+  await expect(reqOpen(page)).toHaveText("Open in Frag");
+  await expect(reqOpen(page)).toBeDisabled();
+  await expect(reqCancel(page)).toHaveText("Cancel");
+  // the bar sits above the columns
+  const bar = (await reqBar(page).boundingBox())!;
+  expect(bar.y + bar.height).toBeLessThanOrEqual((await page.getByTestId("col-files").boundingBox())!.y + 1);
+  expect(bar.y + bar.height).toBeLessThanOrEqual((await page.getByTestId("col-open").boundingBox())!.y + 1);
+  // no second page, no picker dialog, and the old picker URL for a pick request is the normal app
+  expect(context.pages()).toHaveLength(1);
+  await expect(picker(page)).toHaveCount(0);
+  const other = await context.newPage();
+  await other.goto(pickerPath(AGENT_URL, run.requestId));
+  await expect(other.getByTestId("titlebar")).toBeVisible();
+  await expect(other.getByTestId("picker")).toHaveCount(0);
+  await expect(other.getByTestId("picker-done")).toHaveCount(0);
+  await expect(other.getByTestId("picker-gone")).toHaveCount(0);
+  await other.close();
+  await reqCancel(page).click();
+  expect(await settled(run.result)).toEqual({ requestId: run.requestId, status: "cancelled" });
 });
 
-test("a Shared file comes back in 2 clicks (item + Select) with a readable localPath; the call is logged without content", async ({ page }) => {
-  const dir = uniq("t8");
+test("the bar names what each host accepts; Collide lists its globs, Shatter says any file", async ({ page }) => {
+  await openMain(page);
+  const collide = host("collide");
+  const shatter = host("shatter");
+  await collide.register();
+  await shatter.register();
+  const a = collide.openFromJolt();
+  await expectRequestTab(page, a.requestId);
+  await expect(reqAccepts(page)).toHaveText("Accepts: text/markdown, image/png · select one, then Open in Collide");
+  await expect(reqBar(page)).toContainText("Opened from Collide");
+  const b = shatter.openFile();
+  await expectRequestTab(page, b.requestId);
+  await expect(reqAccepts(page)).toHaveText("Accepts: any file · select one, then Open in Shatter");
+  await expect(reqBar(page)).toContainText("Opened from Shatter");
+  await reqCancel(page).click();
+  await expectRequestTab(page, a.requestId);
+  await reqCancel(page).click();
+  await settled(a.result);
+  await settled(b.result);
+});
+
+test("PickRequest.start opens the tab at a Shared path or a This PC folder; no start is the Shared root", async ({ page }) => {
+  await openMain(page);
   const frag = host("frag");
   await frag.register();
-  const name = `${dir}.png`;
-  const item = await frag.client.put({ blob: PNG_BYTES, name, scope: "shared", folder: `/T8/${dir}` });
+  const dir = uniq("t8");
+  await core.mkdirp(`/T8/${dir}`);
+  const a = frag.addPhoto({ start: `/T8/${dir}` });
+  await expectRequestTab(page, a.requestId);
+  await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/T8/${dir}`);
+  const b = frag.addPhoto({ start: "pc-1:/Documents" });
+  await expectRequestTab(page, b.requestId);
+  await expect.poll(async () => (await r2state(page)).activePath).toBe("pc-1:/Documents");
+  const c = frag.addPhoto();
+  await expectRequestTab(page, c.requestId);
+  await expect.poll(async () => (await r2state(page)).activePath).toBe("netting://shared/");
+  const d = frag.addPhoto({ start: "/T8/no-such-folder-" + dir });
+  await expectRequestTab(page, d.requestId);
+  await expect.poll(async () => (await r2state(page)).activePath).toBe("netting://shared/");
+  for (const r of [a, b, c, d]) await agentCall(AGENT_URL, "POST", `/v1/jolt/requests/${r.requestId}/result`, { requestId: r.requestId, status: "cancelled" });
+});
+
+test("a request already in the queue when Jolt opens gets its tab", async ({ page }) => {
+  const frag = host("frag");
+  await frag.register();
   const run = frag.addPhoto();
-  await openPicker(page, run.requestId);
-  await expect(selectBtn(page)).toBeDisabled();
-  await expect(page.getByTestId("picker-selection")).toHaveText("Nothing selected");
-  const clicks_page = await countClicks(page);
-  await cardNamed(page, name).click();
-  await expect(cardNamed(page, name)).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByTestId("picker-selection")).toHaveText(`${name} · Shared · from pc-1`);
-  await expect(selectBtn(page)).toBeEnabled();
-  await selectBtn(page).click();
-  expect(clicks_page.count()).toBe(2);
+  await expect.poll(async () => ((await agentCall(AGENT_URL, "GET", "/v1/jolt/requests")).json.requests as unknown[]).length).toBe(1);
+  await openMain(page);
+  await expectRequestTab(page, run.requestId);
+  await expect(reqBar(page)).toContainText("Opened from Frag");
+  await reqCancel(page).click();
+  await settled(run.result);
+});
+
+test("files the host does not accept are dimmed but selectable, folders never; Open in stays disabled for them (list and grid)", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const f = await mixedFolder(frag);
+  const run = frag.addPhoto({ start: f.folder });
+  await expectRequestTab(page, run.requestId);
+  await expect(rowOf(page, f.md.name)).toHaveAttribute("data-accepted", "false");
+  await expect(rowOf(page, f.png.name)).toHaveAttribute("data-accepted", "true");
+  await expect(rowOf(page, "sub")).not.toHaveAttribute("data-accepted", "false");
+  expect(await rowOf(page, f.md.name).evaluate((el) => Number(getComputedStyle(el.querySelector("td")!).opacity))).toBeLessThan(0.6);
+  expect(await rowOf(page, f.png.name).evaluate((el) => Number(getComputedStyle(el.querySelector("td")!).opacity))).toBe(1);
+  // dimmed but selectable
+  await rowOf(page, f.md.name).locator("td").first().click();
+  await expect(rowOf(page, f.md.name)).toHaveAttribute("aria-selected", "true");
+  await expect(reqSelection(page)).toHaveText(`${f.md.name} · Frag can't open this type`);
+  await expect(reqOpen(page)).toBeDisabled();
+  await expect(openInHost(page)).toBeDisabled();
+  await reqOpen(page).dispatchEvent("click");
+  expect(await stillWaiting(run.result)).toBe(true);
+  // grid view
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  const tiles = page.getByTestId("grid-item");
+  await expect(tiles.filter({ hasText: f.md.name })).toHaveAttribute("data-accepted", "false");
+  await expect(tiles.filter({ hasText: f.png.name })).toHaveAttribute("data-accepted", "true");
+  await expect(tiles.filter({ hasText: "sub" })).not.toHaveAttribute("data-accepted", "false");
+  // a folder still opens in the request tab and the request stays
+  await tiles.filter({ hasText: "sub" }).click();
+  await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/${f.folder.slice(1)}/sub`);
+  expect((await r2state(page)).request?.id).toBe(run.requestId);
+  await reqCancel(page).click();
+  await settled(run.result);
+});
+
+test("an accepted file: 2 clicks (select, Open in Frag) return item + readable localPath, close the tab and log it", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const f = await mixedFolder(frag);
+  const tabsBefore = (await r2state(page)).tabs.length;
+  const run = frag.addPhoto({ start: f.folder });
+  await expectRequestTab(page, run.requestId);
+  const clicks = await countClicks(page);
+  await rowOf(page, f.png.name).locator("td").first().click();
+  await expect(reqSelection(page)).toHaveText(f.png.name);
+  await expect(reqOpen(page)).toBeEnabled();
+  // the Open pane: Open in Frag replaces "Open in Collide to edit"
+  await expect(openInHost(page)).toHaveText("Open in Frag");
+  await expect(openInHost(page)).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Open in Collide to edit" })).toHaveCount(0);
+  await reqOpen(page).click();
+  expect(clicks.count()).toBe(2);
   const res = await settled(run.result);
   expect(res.status).toBe("ok");
   expect(res.requestId).toBe(run.requestId);
   expect(res.items).toHaveLength(1);
-  expect(res.items![0]).toMatchObject({ kind: "item", item: { id: item.id, name, scope: "shared", path: item.path } });
+  expect(res.items![0]).toMatchObject({ kind: "item", item: { id: f.png.id, name: f.png.name, scope: "shared", path: f.png.path } });
   expect(existsSync(res.localPath!)).toBe(true);
   expect(new Uint8Array(readFileSync(res.localPath!))).toEqual(PNG_BYTES);
-  await expect(page.getByTestId("picker-done")).toHaveAttribute("data-status", "ok");
-  await expect(picker(page)).toHaveCount(0);
-  const entry = (await callLog(AGENT_URL)).find((e) => e.action === "pick");
-  expect(entry).toMatchObject({ app: "frag", itemId: item.id, outcome: "ok" });
+  await expect(reqBar(page)).toHaveCount(0);
+  expect((await r2state(page)).tabs).toHaveLength(tabsBefore);
+  expect((await r2state(page)).request).toBeNull();
+  expect((await callLog(AGENT_URL)).find((e) => e.action === "pick")).toMatchObject({ app: "frag", itemId: f.png.id, outcome: "ok" });
+  // back in a plain tab: no Open in Frag anywhere, the editor button is back
+  await expect(openInHost(page)).toHaveCount(0);
 });
 
-test("Enter selects the chosen item; a double-click selects at once", async ({ page }) => {
-  const dir = uniq("t8");
+test("the foot button of Open answers too; a double press sends one answer and no page error", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openMain(page);
   const frag = host("frag");
   await frag.register();
-  const a = await frag.client.put({ blob: PNG_BYTES, name: `${dir}-a.png`, scope: "shared", folder: `/T8/${dir}` });
-  const run = frag.addPhoto();
-  await openPicker(page, run.requestId);
-  await page.keyboard.press("Enter"); // nothing chosen: nothing happens
-  await expect(picker(page)).toBeVisible();
-  await cardNamed(page, a.name).click();
-  await page.keyboard.press("Enter");
-  expect(((await settled(run.result)).items![0] as { item: { id: string } }).item.id).toBe(a.id);
-
-  const run2 = frag.addPhoto();
-  await openPicker(page, run2.requestId);
-  await cardNamed(page, a.name).dblclick();
-  expect(((await settled(run2.result)).items![0] as { item: { id: string } }).item.id).toBe(a.id);
+  const f = await mixedFolder(frag);
+  const run = frag.addPhoto({ start: f.folder });
+  await expectRequestTab(page, run.requestId);
+  await rowOf(page, f.png2.name).locator("td").first().click();
+  await expect(openInHost(page)).toBeEnabled();
+  await openInHost(page).dblclick();
+  const res = await settled(run.result);
+  expect(res.items![0]).toMatchObject({ kind: "item", item: { id: f.png2.id } });
+  expect((await callLog(AGENT_URL)).filter((e) => e.action === "pick")).toHaveLength(1);
+  await expect(reqBar(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
-test("a clip comes back in 2 clicks; a masked or blocked clip never appears and is never returned", async ({ page }) => {
+test("outside a request there is no Open in anywhere; Open in Collide to edit is back", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const f = await mixedFolder(frag);
+  const run = frag.addPhoto({ start: f.folder });
+  await expectRequestTab(page, run.requestId);
+  // another tab of the same window has no request: no bar, no Open in, no dimming
+  await page.getByRole("button", { name: "New tab" }).click();
+  expect((await r2state(page)).request).toBeNull();
+  await expect(reqBar(page)).toHaveCount(0);
+  await expect(page.locator('[data-accepted]')).toHaveCount(0);
+  await tabOf(page, run.requestId).click();
+  await expect(reqBar(page)).toBeVisible();
+  await expect(page.locator('tr[data-accepted="false"]')).toHaveCount(1);
+  await reqCancel(page).click();
+  await settled(run.result);
+  // a plain tab: select the note, the editor button is there, Open in <Host> is not
+  await page.goto(APP_PATH);
+  await expect(page.getByTestId("netting-pill")).toHaveAttribute("data-state", "connected", { timeout: 10_000 });
+  await expect(reqBar(page)).toHaveCount(0);
+  await expect(openInHost(page)).toHaveCount(0);
+  expect((await r2state(page)).request).toBeNull();
+});
+
+test("Cancel and the tab's ✕ both answer cancelled and close the tab", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const base = (await r2state(page)).tabs.length;
+  const a = frag.addPhoto();
+  await expectRequestTab(page, a.requestId);
+  await reqCancel(page).click();
+  expect(await settled(a.result)).toEqual({ requestId: a.requestId, status: "cancelled" });
+  await expect(tabOf(page, a.requestId)).toHaveCount(0);
+  expect((await r2state(page)).tabs).toHaveLength(base);
+  await expect(reqBar(page)).toHaveCount(0);
+  const b = frag.addPhoto();
+  await expectRequestTab(page, b.requestId);
+  await tabOf(page, b.requestId).getByRole("button", { name: "Close tab" }).click();
+  expect(await settled(b.result)).toEqual({ requestId: b.requestId, status: "cancelled" });
+  expect((await r2state(page)).tabs).toHaveLength(base);
+  expect((await r2state(page)).request).toBeNull();
+  expect(((await agentCall(AGENT_URL, "GET", "/v1/jolt/requests")).json.requests as unknown[])).toEqual([]);
+});
+
+test("a request closed by the host (jolt.pick.closed) closes its tab", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const base = (await r2state(page)).tabs.length;
+  const run = frag.addPhoto();
+  await expectRequestTab(page, run.requestId);
+  await agentCall(AGENT_URL, "POST", "/v1/jolt/test/reset", {});
+  await expect(tabOf(page, run.requestId)).toHaveCount(0);
+  await expect.poll(async () => (await r2state(page)).tabs.length).toBe(base);
+  await expect(reqBar(page)).toHaveCount(0);
+  expect((await settled(run.result)).status).toBe("cancelled");
+});
+
+test("several requests: one tab and bar each; switching tabs switches the bar; answering one leaves the other", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  const collide = host("collide");
+  await frag.register();
+  await collide.register();
+  const f = await mixedFolder(frag);
+  const a = frag.addPhoto({ start: f.folder });
+  await expectRequestTab(page, a.requestId);
+  const b = collide.openFromJolt({ start: f.folder });
+  await expectRequestTab(page, b.requestId);
+  await expect(page.locator("[role=tab][data-request-id]")).toHaveCount(2);
+  await expect(reqBar(page)).toContainText("Opened from Collide");
+  await expect(reqBar(page)).toHaveAttribute("data-request-id", b.requestId);
+  expect((await r2state(page)).request).toMatchObject({ id: b.requestId, host: "collide" });
+  // Collide accepts markdown and PNG: the note is accepted here, dimmed for Frag
+  await expect(rowOf(page, f.md.name)).toHaveAttribute("data-accepted", "true");
+  await tabOf(page, a.requestId).click();
+  await expect(reqBar(page)).toContainText("Opened from Frag");
+  expect((await r2state(page)).request).toMatchObject({ id: a.requestId, host: "frag" });
+  await expect(rowOf(page, f.md.name)).toHaveAttribute("data-accepted", "false");
+  await rowOf(page, f.png.name).locator("td").first().click();
+  await reqOpen(page).click();
+  expect((await settled(a.result)).items![0]).toMatchObject({ item: { id: f.png.id } });
+  await expect(tabOf(page, a.requestId)).toHaveCount(0);
+  await expect(tabOf(page, b.requestId)).toHaveCount(1);
+  expect(await stillWaiting(b.result)).toBe(true);
+  await expectRequestTab(page, b.requestId);
+  await reqCancel(page).click();
+  expect((await settled(b.result)).status).toBe("cancelled");
+});
+
+test("multiple: Open in is enabled only when every selected file is accepted; all selected come back", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const f = await mixedFolder(frag);
+  const run = frag.addPhoto({ start: f.folder, multiple: true });
+  await expectRequestTab(page, run.requestId);
+  await rowOf(page, f.png.name).locator("td").first().click();
+  await rowOf(page, f.md.name).locator("td").first().click({ modifiers: ["Control"] });
+  await expect(reqSelection(page)).toContainText("Frag can't open this type");
+  await expect(reqOpen(page)).toBeDisabled();
+  await rowOf(page, f.md.name).locator("td").first().click({ modifiers: ["Control"] });
+  await rowOf(page, f.png2.name).locator("td").first().click({ modifiers: ["Control"] });
+  await expect(reqOpen(page)).toBeEnabled();
+  await reqOpen(page).click();
+  const res = await settled(run.result);
+  expect(res.status).toBe("ok");
+  expect(res.items!.map((i) => (i as { item: { id: string } }).item.id).sort()).toEqual([f.png.id, f.png2.id].sort());
+});
+
+test("a folder cannot be sent: Open in stays disabled with a folder selected", async ({ page }) => {
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const f = await mixedFolder(frag);
+  const run = frag.addPhoto({ start: f.folder });
+  await expectRequestTab(page, run.requestId);
+  await rowOf(page, "sub").locator("td").first().click({ modifiers: ["Control"] });
+  await expect(reqOpen(page)).toBeDisabled();
+  await reqOpen(page).dispatchEvent("click");
+  expect(await stillWaiting(run.result)).toBe(true);
+  await reqCancel(page).click();
+  await settled(run.result);
+});
+
+test("clips: a clean accepted clip in the Clipboard column gets Open in <Host>; a stub, a type the host refuses, a request without the clipboard source never do", async ({ page }) => {
   await agentClips.clear();
+  await openMain(page);
+  const shatter = host("shatter");
+  const frag = host("frag");
+  const collide = host("collide");
+  for (const h of [shatter, frag, collide]) await h.register();
+  const text = mkClip({ content: `${uniq("clip")} synthetic text`, ageMin: 1 });
+  const img = mkClip({ type: "image", ageMin: 2 });
+  const md = mkClip({ type: "markdown", content: "# synthetic", ageMin: 3 });
+  const masked = maskedStub({ ageMin: 4 });
+  const blocked = blockedStub("os-private", { ageMin: 5 });
+  await seed(text, img, md, masked, blocked);
+  const clip = (id: string) => page.locator(`[data-testid="clip-row"][data-clip-id="${id}"]`);
+  // no request: never
+  await clip(text.id).click();
+  await expect(clipOpenIn(page)).toHaveCount(0);
+  // Shatter: any file, clipboard source
+  const s = shatter.openFile();
+  await expectRequestTab(page, s.requestId);
+  await clip(masked.id).click();
+  await expect(page.getByTestId("clip-action-delete")).toBeVisible();
+  await expect(clipOpenIn(page)).toHaveCount(0);
+  await clip(blocked.id).click();
+  await expect(clipOpenIn(page)).toHaveCount(0);
+  await clip(text.id).click();
+  await expect(clipOpenIn(page)).toHaveText("Open in Shatter");
+  await expect(clipOpenIn(page)).toBeEnabled();
+  await clipOpenIn(page).click();
+  const res = await settled(s.result);
+  expect(res.items![0]).toMatchObject({ kind: "clip", clip: { id: text.id, content: text.content } });
+  expect(JSON.stringify(res)).not.toMatch(new RegExp(`${masked.id}|${blocked.id}`));
+  expect(res.localPath).toBeUndefined();
+  await expect(reqBar(page)).toHaveCount(0);
+  // Frag: images only; the text and markdown clips are not accepted, the image is
+  const g = frag.addPhoto();
+  await expectRequestTab(page, g.requestId);
+  await clip(text.id).click();
+  await expect(clipOpenIn(page)).toHaveCount(0);
+  await clip(md.id).click();
+  await expect(clipOpenIn(page)).toHaveCount(0);
+  await clip(img.id).click();
+  await expect(clipOpenIn(page)).toHaveText("Open in Frag");
+  await clipOpenIn(page).click();
+  const res2 = await settled(g.result);
+  expect(res2.items![0]).toMatchObject({ kind: "clip", clip: { id: img.id } });
+  expect(new Uint8Array(readFileSync(res2.localPath!))).toEqual(PNG_BYTES);
+  // Collide: accepts markdown but its sources do not list the clipboard
+  const c = collide.openFromJolt();
+  await expectRequestTab(page, c.requestId);
+  await clip(md.id).click();
+  await expect(clipOpenIn(page)).toHaveCount(0);
+  await reqCancel(page).click();
+  await settled(c.result);
+  await agentClips.clear();
+});
+
+test("a masked stub can never be returned: the Agent refuses it and the request stays open", async ({ page }) => {
+  await agentClips.clear();
+  await openMain(page);
   const shatter = host("shatter");
   await shatter.register();
-  const text = mkClip({ content: `${uniq("clip")} synthetic text`, ageMin: 1 });
-  const masked = maskedStub({ ageMin: 2 });
-  const blocked = blockedStub("os-private", { ageMin: 3 });
-  await seed(text, masked, blocked);
+  const masked = maskedStub({ ageMin: 1 });
+  await seed(masked);
   const run = shatter.openFile();
-  await openPicker(page, run.requestId);
-  await expect(tab(page, "Clipboard")).toHaveAttribute("aria-pressed", "true");
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page).first()).toHaveAttribute("data-item-id", text.id);
-  await expect(cards(page).first()).toHaveAttribute("data-scope", "clip");
-  expect(await page.content()).not.toContain(masked.id);
-  expect(await page.content()).not.toContain(blocked.id);
-  const clicks_page = await countClicks(page);
-  await cards(page).first().click();
-  await selectBtn(page).click();
-  expect(clicks_page.count()).toBe(2);
-  const res = await settled(run.result);
-  expect(res.items![0]).toMatchObject({ kind: "clip", clip: { id: text.id, content: text.content } });
-  expect(JSON.stringify(res)).not.toContain(masked.id);
-  expect(res.localPath).toBeUndefined();
+  await expectRequestTab(page, run.requestId);
+  const forged = await agentCall(AGENT_URL, "POST", `/v1/jolt/requests/${run.requestId}/result`, { requestId: run.requestId, status: "ok", items: [{ kind: "clip", clip: masked }] });
+  expect(forged.status).toBe(403);
+  expect(forged.json.error?.code ?? forged.json.code).toBe("clip_refused");
+  expect(await stillWaiting(run.result)).toBe(true);
+  await expect(reqBar(page)).toBeVisible();
+  await reqCancel(page).click();
+  await settled(run.result);
   await agentClips.clear();
 });
 
-test("an image clip: accept image/* shows it, a text clip is hidden; localPath holds the PNG", async ({ page }) => {
-  await agentClips.clear();
-  const frag = host("frag");
-  await frag.register();
-  const img = mkClip({ type: "image", ageMin: 1 });
-  const txt = mkClip({ content: "synthetic text", ageMin: 2 });
-  await seed(img, txt);
-  const run = frag.addPhoto({ sources: ["clipboard"] });
-  await openPicker(page, run.requestId);
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page).first()).toHaveAttribute("data-item-id", img.id);
-  await cards(page).first().click();
-  await selectBtn(page).click();
-  const res = await settled(run.result);
-  expect(res.items![0]).toMatchObject({ kind: "clip", clip: { id: img.id } });
-  expect(new Uint8Array(readFileSync(res.localPath!))).toEqual(PNG_BYTES);
-  await agentClips.clear();
-});
-
-test("Esc and Cancel return {status:'cancelled'}; a request nobody holds any more says so", async ({ page }) => {
-  const frag = host("frag");
-  await frag.register();
-  const a = frag.addPhoto();
-  await openPicker(page, a.requestId);
-  await page.keyboard.press("Escape");
-  expect(await settled(a.result)).toEqual({ requestId: a.requestId, status: "cancelled" });
-  await expect(page.getByTestId("picker-done")).toHaveAttribute("data-status", "cancelled");
-  const b = frag.addPhoto();
-  await openPicker(page, b.requestId);
-  await cancelBtn(page).click();
-  expect(await settled(b.result)).toEqual({ requestId: b.requestId, status: "cancelled" });
-  await page.goto(pickerPath(AGENT_URL, "no-such-request"));
-  await expect(page.getByTestId("picker-gone")).toBeVisible();
-});
-
-test("an unregistered app is 401 and nothing is queued; a registered one is accepted", async () => {
+test("an unregistered app is 401 and nothing is queued or opened; a registered one gets a tab", async ({ page }) => {
+  await openMain(page);
+  const base = (await r2state(page)).tabs.length;
   const stranger = createReferenceHost("frag", { agentUrl: AGENT_URL });
   await expect(stranger.startPick().result).rejects.toBeInstanceOf(JoltUnauthorized);
   expect((await agentCall(AGENT_URL, "GET", "/v1/jolt/requests")).json.requests).toEqual([]);
+  await page.waitForTimeout(500);
+  expect((await r2state(page)).tabs).toHaveLength(base);
   await stranger.register();
   const run = stranger.startPick();
-  await expect.poll(async () => (await agentCall(AGENT_URL, "GET", "/v1/jolt/requests")).json.requests.length).toBe(1);
-  await agentCall(AGENT_URL, "POST", "/v1/jolt/test/reset", {});
+  await expectRequestTab(page, run.requestId);
+  await reqCancel(page).click();
   expect((await settled(run.result)).status).toBe("cancelled");
 });
+
+test("phone viewport: the bar fits 390 px with Open in and Cancel in reach, no sideways scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMain(page);
+  const frag = host("frag");
+  await frag.register();
+  const run = frag.addPhoto();
+  await expectRequestTab(page, run.requestId);
+  await expect(reqOpen(page)).toBeVisible();
+  await expect(reqCancel(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await reqCancel(page).click();
+  await settled(run.result);
+});
+
+// ---- Save picker (T8, unchanged until R2-3 retires it) and what T8 kept: approval prompt, grants ----
 
 test("registration needs approval in the main window: Allow issues the token, Deny refuses", async ({ page }) => {
   await liveMode(AGENT_URL, "prompt");
@@ -209,6 +490,7 @@ test("registration needs approval in the main window: Allow issues the token, De
   await expect(prompt).toHaveCount(0);
 });
 
+
 test("Save picker: name field, Local / Shared destination, Save writes to Shared and returns the Item", async ({ page }) => {
   const collide = host("collide");
   await collide.register();
@@ -232,6 +514,7 @@ test("Save picker: name field, Local / Shared destination, Save writes to Shared
   expect(item).toMatchObject({ scope: "shared", name, path: `/Inbox/${name}`, sourceApp: "collide", size: PNG_BYTES.length });
   expect(await core.bytes(`/Inbox/${name}`)).toEqual(PNG_BYTES);
 });
+
 
 test("Save picker: choose Local, rename, press Enter in the name field; Esc cancels", async ({ page }) => {
   const collide = host("collide");
@@ -258,6 +541,7 @@ test("Save picker: choose Local, rename, press Enter in the name field; Esc canc
   expect((await settled(run2.result)).status).toBe("cancelled");
 });
 
+
 test("put to a folder the app was not granted is refused and writes nothing", async () => {
   const frag = host("frag");
   await frag.register();
@@ -269,19 +553,3 @@ test("put to a folder the app was not granted is refused and writes nothing", as
   await expect(frag.client.put({ blob: "x", name: "a.txt", scope: "local" })).rejects.toBeInstanceOf(JoltForbidden);
 });
 
-test("phone viewport: the picker fits 390 px with Select and Cancel in reach, no sideways scroll", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const dir = uniq("t8");
-  const frag = host("frag");
-  await frag.register();
-  const it = await frag.client.put({ blob: PNG_BYTES, name: `${dir}.png`, scope: "shared", folder: `/T8/${dir}` });
-  const run = frag.addPhoto();
-  await openPicker(page, run.requestId);
-  await expect(selectBtn(page)).toBeVisible();
-  await expect(cancelBtn(page)).toBeVisible();
-  await cardNamed(page, it.name).click();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await cancelBtn(page).click();
-  await settled(run.result);
-  expect(await cardNames(page)).toEqual([]);
-});

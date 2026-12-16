@@ -19,17 +19,26 @@ import { defaultPickerApi } from "./shell/netting";
 const prefs = loadPrefs();
 applyTheme(prefs.theme, prefs.aura);
 
-// T8: `?picker=<requestId>` is a Picker page (Electron: its own always-on-top window; browser build: the page alone). It
-// renders only the Picker and asks the main process for nothing else.
+// T8: `?picker=<requestId>` of a Save request is the Save picker page (Electron: its own always-on-top window; browser build:
+// the page alone), until R2-3. R2-2: a pick request has no picker page: any other `?picker=` is the normal main app.
 const pickerId = new URLSearchParams(window.location.search).get("picker");
 if (pickerId) {
   const api = defaultPickerApi(pickerId);
+  api.request().then(
+    (req) => (req?.mode === "save" ? renderPicker(api) : startApp()),
+    () => startApp(),
+  );
+} else startApp();
+
+function renderPicker(api: ReturnType<typeof defaultPickerApi>) {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <PickerPage api={api} />
     </React.StrictMode>,
   );
-} else {
+}
+
+function startApp() {
   void bridgeSource().then(
     (explorer) => render(explorer),
     () => render(null),

@@ -34,7 +34,13 @@ export function ClipboardHeaderActions({ c }: { c: Clipboard }) {
   );
 }
 
-export function ClipboardPanel({ c, devices }: { c: Clipboard; devices: string }) {
+/** R2-2: Open in <Host> for a clip while a request tab is in front (null: not offered for that clip). */
+export interface ClipOpenIn {
+  host: string;
+  action(clip: Clip): (() => void) | null;
+}
+
+export function ClipboardPanel({ c, devices, openIn }: { c: Clipboard; devices: string; openIn?: ClipOpenIn | null }) {
   return (
     <div className="clips">
       <div className="csync">
@@ -75,7 +81,7 @@ export function ClipboardPanel({ c, devices }: { c: Clipboard; devices: string }
       <div className="ph" data-testid="clip-section" data-section="recent">{`Recent · ${c.recent.length}`}</div>
       {c.recent.length === 0 && <p className="hint cempty">Nothing recent.</p>}
       {c.recent.map((clip) => (
-        <ClipRow key={clip.id} c={c} clip={clip} section="recent" />
+        <ClipRow key={clip.id} c={c} clip={clip} section="recent" openIn={openIn} />
       ))}
       <div className="ph" data-testid="clip-section" data-section="peers">{`Other PCs · ${c.peers.length}`}</div>
       {c.peers.length === 0 && <p className="hint cempty">No clips on other PCs.</p>}
@@ -100,8 +106,10 @@ function Meta({ c, clip, testId }: { c: Clipboard; clip: Clip; testId: string })
   );
 }
 
-function ClipRow({ c, clip, section, pin }: { c: Clipboard; clip: Clip; section: "pinned" | "recent"; pin?: PinnedClip }) {
+function ClipRow({ c, clip, section, pin, openIn }: { c: Clipboard; clip: Clip; section: "pinned" | "recent"; pin?: PinnedClip; openIn?: ClipOpenIn | null }) {
   const stub = isStub(clip);
+  // R2-2: a clean clip of a type the request takes, and only from This PC's history (A: not a pinned row).
+  const sendClip = !stub && !pin && openIn ? openIn.action(clip) : null;
   const selected = c.isSelected(clip.id, section);
   const kind = clipKind(clip);
   const image = clip.type === "image" || clip.type === "snip";
@@ -186,6 +194,11 @@ function ClipRow({ c, clip, section, pin }: { c: Clipboard; clip: Clip; section:
         <span className="cia">
           {!stub && (
             <>
+              {sendClip && openIn && (
+                <button type="button" className="btn sm primary" data-testid="clip-action-open-in-host" onClick={sendClip}>
+                  {`Open in ${openIn.host}`}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn sm primary"

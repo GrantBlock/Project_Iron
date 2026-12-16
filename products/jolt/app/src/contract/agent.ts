@@ -104,6 +104,8 @@ export const JoltQueuedRequestSchema = z.object({
   multiple: z.boolean(),
   sessionRef: z.string().optional(),
   saveAs: z.object({ name: z.string().min(1), mime: z.string(), blobRef: z.string() }).optional(),
+  /** R2-2: the request tab's start folder, as the host sent it. */
+  start: z.string().optional(),
 });
 export type JoltQueuedRequest = z.infer<typeof JoltQueuedRequestSchema>;
 export const JoltRequestsResponseSchema = z.object({ requests: z.array(JoltQueuedRequestSchema) });
