@@ -660,7 +660,7 @@ export function OpenView({ x }: { x: Explorer }) {
 // ------------------------------------------------------------------------------------------------------------- dialogs
 
 /** A modal box: role="dialog", aria-modal, Escape = onCancel. */
-export function Modal({ label, onCancel, children, className }: { label: string; onCancel: () => void; children: ReactNode; className?: string }) {
+export function Modal({ label, onCancel, children, className, describedBy }: { label: string; onCancel: () => void; children: ReactNode; className?: string; describedBy?: string }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -674,7 +674,7 @@ export function Modal({ label, onCancel, children, className }: { label: string;
   }, [onCancel]);
   return (
     <div className="modalback">
-      <div className={`modal${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={label} ref={box}>
+      <div className={`modal${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={label} aria-describedby={describedBy} ref={box}>
         {children}
       </div>
     </div>
@@ -788,10 +788,16 @@ export function TrashDialog({ x }: { x: Explorer }) {
   );
 }
 
-function Side({ which, side, title }: { which: "mine" | "theirs"; side: ConflictSide; title: string }) {
+/** R2-6: a version column, headed "This PC · <pc> · <time>" (mine) or "<pc> · <time>" (theirs) as prototype v2. */
+function Side({ which, side }: { which: "mine" | "theirs"; side: ConflictSide }) {
+  const pc = (side.from.split(" · ")[0] ?? "").trim();
+  const when = dateText(side.modifiedAt);
   return (
     <div className="cside" data-testid={`conflict-${which}`}>
-      <b className="ctitle">{title}</b>
+      <div className="chead" data-field="head" data-pc={pc}>
+        <i className="cdev" aria-hidden="true" />
+        <b>{which === "mine" ? `This PC · ${pc}` : pc}</b> · {when}
+      </div>
       <dl>
         <dt>Name</dt>
         <dd data-field="name">{side.name}</dd>
@@ -801,7 +807,7 @@ function Side({ which, side, title }: { which: "mine" | "theirs"; side: Conflict
         </dd>
         <dt>Modified</dt>
         <dd data-field="modified" data-iso={side.modifiedAt}>
-          {dateText(side.modifiedAt)}
+          {when}
         </dd>
         <dt>From</dt>
         <dd data-field="from">{side.from}</dd>
@@ -810,26 +816,45 @@ function Side({ which, side, title }: { which: "mine" | "theirs"; side: Conflict
   );
 }
 
+const CONFLICT_LINE = "Both versions were saved since this PC last synced. Choose how to keep them.";
+const CONFLICT_NOTE = {
+  plain: "Overwrite sends the other version to Trash.",
+  jolt: "Update keeps the replaced version in history. Merge combines the file lists; a file changed on both is kept twice as name (pc-2).ext.",
+} as const;
+
+/** T3 / T9b conflict window, laid out as prototype v2 (R2-6, test/R2-6-CONTRACT.md): title, line, two columns (This PC first), note and buttons. */
 export function ConflictDialog({ x }: { x: Explorer }) {
   const c = x.conflict!;
   const v = c.view;
   const choose = (choice: ConflictChoice) => c.choose(choice);
+  const top = (
+    <>
+      <b className="mtitle" data-testid="conflict-title">
+        {v.mine.name} changed on two PCs
+      </b>
+      <p className="cline" data-testid="conflict-line">
+        {CONFLICT_LINE}
+      </p>
+      <div className="csides">
+        <Side which="mine" side={v.mine} />
+        <Side which="theirs" side={v.theirs} />
+      </div>
+    </>
+  );
+  const note = (
+    <span className="hint cnote" id="conflict-note" data-testid="conflict-note">
+      {v.jolt ? CONFLICT_NOTE.jolt : CONFLICT_NOTE.plain}
+    </span>
+  );
   if (v.jolt) {
     return (
-      <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide">
-        <b className="mtitle">Conflict: {v.mine.name} changed on another PC</b>
-        <span className="hint">
-          {v.path} was saved somewhere else since this PC last read it. Update keeps the newer version (the replaced one goes to Trash); Merge combines both file lists and keeps a file changed on both sides twice.
-        </span>
-        <div className="csides">
-          <Side which="mine" side={v.mine} title="This version (mine)" />
-          <Side which="theirs" side={v.theirs} title="The version in Shared (theirs)" />
-        </div>
+      <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide" describedBy="conflict-note">
+        {top}
         <div className="mfoot">
+          {note}
           <button type="button" className="btn" disabled={c.busy} onClick={() => choose("cancel")}>
             Cancel
           </button>
-          <span className="grow" />
           <button type="button" className="btn" disabled={c.busy} onClick={() => choose("merge")}>
             Merge
           </button>
@@ -841,15 +866,8 @@ export function ConflictDialog({ x }: { x: Explorer }) {
     );
   }
   return (
-    <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide">
-      <b className="mtitle">Conflict: {v.mine.name} changed on another PC</b>
-      <span className="hint">
-        {v.path} was saved somewhere else since this PC last read it. Keep both, merge the text, or replace the other version (it goes to Trash).
-      </span>
-      <div className="csides">
-        <Side which="mine" side={v.mine} title="This version (mine)" />
-        <Side which="theirs" side={v.theirs} title="The version in Shared (theirs)" />
-      </div>
+    <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide" describedBy="conflict-note">
+      {top}
       {v.diff && (
         <pre className="cdiff" data-testid="conflict-diff">
           {v.diff.map((l, i) => (
@@ -867,10 +885,10 @@ export function ConflictDialog({ x }: { x: Explorer }) {
         </p>
       )}
       <div className="mfoot">
+        {note}
         <button type="button" className="btn" disabled={c.busy} onClick={() => choose("cancel")}>
           Cancel
         </button>
-        <span className="grow" />
         <button type="button" className="btn" disabled={c.busy} onClick={() => choose("copy")}>
           Save as a copy
         </button>
