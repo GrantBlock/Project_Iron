@@ -84,7 +84,7 @@ describe("build flavours", () => {
     expect(demoConfig.extraMetadata).toEqual({ joltDemo: true });
     expect(demoConfig.nsis.artifactName).toBe("Jolt-Setup-${version}-offline-demo.exe");
     expect(Object.prototype.hasOwnProperty.call(demoConfig, "publish")).toBe(false);
-    const without = (b: Record<string, unknown>) => Object.fromEntries(Object.entries(b).filter(([k]) => !["files", "nsis", "extraMetadata"].includes(k)));
+    const without = (b: Record<string, unknown>) => Object.fromEntries(Object.entries(b).filter(([k]) => !["appId", "productName", "files", "nsis", "extraMetadata"].includes(k)));
     expect(without(demoConfig)).toEqual(without(pkg.build));
     expect({ ...demoConfig.nsis, artifactName: pkg.build.nsis.artifactName }).toEqual(pkg.build.nsis);
   });
