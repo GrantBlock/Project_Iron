@@ -251,7 +251,7 @@ export interface FragAdapter {
   keeper: FragKeeper;
 }
 
-/** The capture element of the view in front: ViewingArea's .webwrap or VncView's [data-testid="vnc-view"] (data-frag-capture). */
+/** The capture element of the view in front: ViewingArea's web-frame (S14: the framed page) or VncView's [data-testid="vnc-view"] (data-frag-capture). */
 function captureRect(): Rect | null {
   const el = typeof document === "undefined" ? null : document.querySelector<HTMLElement>("[data-frag-capture]");
   if (!el || !el.isConnected || el.closest("[hidden]")) return null;

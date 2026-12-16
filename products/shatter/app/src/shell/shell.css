@@ -323,6 +323,10 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 .webwrap { position: relative; flex: 1; min-height: 0; min-width: 0; background: var(--raised); overflow: hidden; }
 .webwrap .webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: flex; background: var(--raised); }
 .webwrap .webnote { padding: 16px; }
+/* S14: the frame holds the view. Fit fills the ground; Phone / Tablet get the device size (inline), scaled from the
+   top-left corner, with a thin rounded border drawn outside the device size (a shadow ring, so the page keeps it all). */
+.webframe { position: absolute; inset: 0; }
+.webframe:not([data-frame="fit"]) { inset: auto; transform-origin: 0 0; border-radius: var(--r-card); overflow: hidden; box-shadow: 0 0 0 var(--border-w) var(--line-2); }
 .webwrap[data-stale="true"] .webview { filter: grayscale(1); opacity: .45; }
 .viewguard { position: absolute; inset: 0; z-index: 2; cursor: not-allowed; background: transparent; }
 .controlframe { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 3px solid var(--danger-fill); }

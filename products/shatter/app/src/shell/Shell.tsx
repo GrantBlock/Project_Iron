@@ -28,6 +28,7 @@ import { sessionMarkdown } from "../native/shortcuts/markdown";
 import { loadOpener, type ShortcutOpener } from "./shortcuts";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 import { ViewingArea } from "./ViewingArea";
+import { appKey, frameFor, loadFrames, saveFrames, setFrame, type DeviceFrame } from "./frames";
 import { VIEWER_NONE, VNC_NONE, type RefViewer, type RefVnc } from "./refState";
 import { VncView, type VncStatus } from "./VncView";
 import { pickVnc } from "./vnc";
@@ -141,6 +142,8 @@ export function Shell() {
   const [fit, setFit] = useState(true);
   const vncOpens = useRef(0);
   const [control, setControl] = useState(false);
+  /** S14: device frames per app, read once from localStorage["shatter.frames"] and saved on each choice. */
+  const [frames, setFrames] = useState<Record<string, DeviceFrame>>(() => loadFrames());
   const [stalled, setStalled] = useState(false);
   const [staleSince, setStaleSince] = useState<string | null>(null);
   // T9: Open port (desktop: main scans and checks; dev browser with ?fake / ?fakeVpn=1: the real scanner over a fake
@@ -499,8 +502,20 @@ export function Shell() {
       setStaleSince(new Date().toISOString());
     } else setStaleSince(null);
   }, [stale, frontId, frontView?.url]);
-  const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.conn ? null : frontView.shortcutId, stale, staleSince: stale ? staleSince : null } : VIEWER_NONE;
   const frontVnc = frontView?.kind === "vnc" ? frontView : null;
+  // S14: the device frame of the web view in front, per app (origin + first path segment), kept in shatter.frames.
+  const frontAppKey = frontView && !frontVnc ? appKey(frontView.url) : null;
+  const frontFrame: DeviceFrame = frontView && !frontVnc ? frameFor(frames, frontAppKey) : "fit";
+  const chooseFrame = useCallback(
+    (f: DeviceFrame) => {
+      if (!frontAppKey) return;
+      const next = setFrame(frames, frontAppKey, f);
+      setFrames(next);
+      saveFrames(next);
+    },
+    [frames, frontAppKey],
+  );
+  const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.conn ? null : frontView.shortcutId, stale, staleSince: stale ? staleSince : null, frame: frontFrame } : VIEWER_NONE;
   const vncKey = frontVnc ? `${frontId}:${frontVnc.opened ?? 0}` : null;
   useEffect(() => {
     setVncStatus(VNC_START);
@@ -1168,6 +1183,8 @@ export function Shell() {
                   onClose={() => closeView(frontSession.id)}
                   onStalled={setStalled}
                   onGuestInput={opener?.setInput}
+                  frame={frontFrame}
+                  onFrame={chooseFrame}
                   onBlocked={() => {
                     const sc = frontView.shortcut;
                     closeView(frontSession.id);
