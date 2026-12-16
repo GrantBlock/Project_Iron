@@ -54,3 +54,9 @@ Not in the queue: Collide (Grant is using it and working on it himself), Designe
 1. **Shatter Run 2** (`products/shatter/RUN2.md`; branch `shatter/run2` from `origin/development`).
 2. **Netting NR8–NR10** (`products/netting/RUN2.md` "Added 2026-12-15"; branch `netting/run`; PR #22 is merged, so a new draft PR).
 3. **Jolt Run 2** (branch `jolt/run2` from `origin/development`). Draft (not yet approved by Grant): scope is the picker rework to prototype v2 ("Open from another app" in `products/jolt/README.md`; no separate picker window, Open in <host>, the clipboard the only embedded part) plus Jolt's open follow-ups in `ISSUES.md`. The run writes `products/jolt/RUN2.md` first. It uses the (A) defaults for the two SPEC "Still OPEN" picker items: (A) rework T8's Picker and Save picker into the full-app flow in this run; (A) the Save variant opens the full app with a "Save here" bar. Grant reviews both in the PR.
+
+**Jolt Run 2 approved; pause after it (Grant 2026-12-15, 10:0x PM).** "Approve Jolt Run 2, stop after jolt run 2 to conserve usage, I want to fully test and get the local versions working on Collide, Shatter, and Jolt while setting up the Netting OS. ... resume monday night of next week, until I see to start sooner."
+
+- Jolt Run 2's scope and both picker defaults above are approved (no longer Draft): rework T8's Picker and Save picker into the full-app flow in this run; the Save variant opens the full app with a "Save here" bar.
+- Order stays: Shatter Run 2 → Netting NR8–NR10 → Jolt Run 2. Each finishes its board (over more nights if needed). Then the queue starts nothing.
+- The queue resumes Mon 2026-12-21 at 9:00 PM Central with the first ready item here, unless Grant starts it sooner.
