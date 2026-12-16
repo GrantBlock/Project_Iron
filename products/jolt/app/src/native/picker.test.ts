@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @vitest-environment node
-// T8 (Hrongar): the main process's picker windows (picker.ts) against the fake core and Agent, with stand-in windows.
+// R2-3 (Lydia; replaces the T8 picker-window unit tests, Grant-approved, tickets/T13.md, ISSUES 29): the main process's request host
+// (picker.ts) opens NO window for any mode. A pick or a save request is shown in the main window as a tab (onRequest), and the page
+// answers with references / a location and a name, which the host checks and looks up itself. Against the fake core and Agent.
+// Contract: test/R2-3-CONTRACT.md section 5. The security checks of the old window tests carry over as the checks below.
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { start as startAgent } from "../../test/fakes/fakeAgent";
 import { start as startCore } from "../../test/fakes/fakeCore";
 import { createAgentClient, type FetchLike } from "./agentClient";
 import { createPickerHost, type PickerHost } from "./picker";
-import { registerBridge, PICKER_ONLY, type IpcEventLike } from "./ipc";
+import { registerBridge, UNTRUSTED_SENDER, type IpcEventLike } from "./ipc";
 import { INVOKE_CHANNELS } from "./bridge";
+import { createHttpApi, type FetchFn } from "../explorer/api";
+import { createHttpLocalApi } from "../explorer/local";
+import { stripClipList } from "../clipboard/strip";
 import type { PickerFetch } from "../picker/api";
 import type { JoltQueuedRequest } from "../contract";
 
@@ -24,14 +32,18 @@ const until = async (fn: () => boolean, ms = 4000) => {
     await new Promise((r) => setTimeout(r, 20));
   }
 };
-
-interface Win {
-  req: JoltQueuedRequest;
-  title: string;
-  senderId: number;
-  closed: boolean;
-  close(): void;
+let n = 0;
+const uid = (p: string) => `${p}-${Date.now().toString(36)}${(n++).toString(36)}`;
+/** mkdir -p in the fake core. */
+async function mkdirp(path: string): Promise<void> {
+  let acc = "";
+  for (const part of path.split("/").filter(Boolean)) {
+    acc += `/${part}`;
+    const r = await fetch(`${core.url}/v1/fs/mkdir`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: acc }) });
+    if (!r.ok) throw new Error(`mkdir ${acc}: ${r.status}`);
+  }
 }
+const PNG_B64 = "iVBORw0KGgo=";
 
 beforeAll(async () => {
   core = await startCore({});
@@ -47,104 +59,164 @@ beforeEach(async () => {
 });
 
 function setup() {
-  const wins: Win[] = [];
-  let seq = 100;
+  const shown: JoltQueuedRequest[] = [];
   const client = createAgentClient({ fetch: ((u, i) => fetch(u, i)) as FetchLike, agentUrl: agent.url });
+  const shared = createHttpApi(((u: string, i?: RequestInit) => fetch(u, i)) as unknown as FetchFn, agent.url);
+  const local = createHttpLocalApi(((u: string, i?: RequestInit) => fetch(u, i)) as unknown as FetchFn, agent.url);
+  // No openWindow and no closeDelayMs: the host has no window to open (R2-3).
   const host: PickerHost = createPickerHost({
     fetch: ((u, i) => fetch(u, i)) as PickerFetch,
     agentUrl: agent.url,
     events: client,
-    closeDelayMs: 0,
-    openWindow: (req, title, onClosed) => {
-      const w: Win = {
-        req,
-        title,
-        senderId: ++seq,
-        closed: false,
-        close() {
-          if (w.closed) return;
-          w.closed = true;
-          onClosed();
-        },
-      };
-      wins.push(w);
-      return w;
-    },
+    resolve: { listShared: (p) => shared.list(p), local, clips: async () => stripClipList(await (await fetch(`${agent.url}/v1/clips`)).json()) },
+    onRequest: (r) => void shown.push(r),
   });
   client.start();
   host.start();
-  return { wins, host, stop: () => (host.stop(), client.stop()) };
+  return { host, shown, shared, stop: () => (host.stop(), client.stop()) };
 }
 
-async function hostPick(over: Record<string, unknown> = {}) {
-  const token = ((await json("POST", "/v1/apps/register", { app: "frag", grants: [{ scope: "shared", folder: "/T8" }] })).json.token as string);
-  const requestId = `req-${Math.random().toString(36).slice(2)}`;
-  const result = json("POST", "/v1/jolt/pick", { requestId, hostApp: "frag", purpose: "Add photo", mode: "pick", accept: ["image/*"], sources: ["recent", "shared"], multiple: false, ...over }, token);
-  return { token, requestId, result };
+async function register(app: "frag" | "collide", grants?: unknown) {
+  return (await json("POST", "/v1/apps/register", { app, ...(grants ? { grants } : {}) })).json.token as string;
+}
+async function hostPick(token: string, over: Record<string, unknown> = {}) {
+  const requestId = uid("pick");
+  const result = json("POST", "/v1/jolt/pick", { requestId, hostApp: "frag", purpose: "Add photo", mode: "pick", accept: ["image/*"], sources: ["shared"], multiple: false, ...over }, token);
+  return { requestId, result };
+}
+async function hostSave(token: string, name = "snip.png", over: Record<string, unknown> = {}) {
+  const requestId = uid("save");
+  const result = json("POST", "/v1/jolt/save", { requestId, hostApp: "collide", purpose: "Save snip", mode: "save", accept: [], sources: [], multiple: false, saveAs: { name, mime: "image/png", blobRef: "inline" }, contentBase64: PNG_B64, ...over }, token);
+  return { requestId, result };
 }
 
-describe("picker windows (main process)", () => {
-  it("opens one window per request with the picker's title; the window may use only its own request", async () => {
-    const { wins, host, stop } = setup();
+describe("no window for any mode (R2-3)", () => {
+  it("a pick and a save are both shown in the main window as requests; none opens a window; both are listed", async () => {
+    const { host, shown, stop } = setup();
     try {
-      const h = await hostPick();
-      await until(() => wins.some((w) => w.req.requestId === h.requestId));
-      const w = wins.find((x) => x.req.requestId === h.requestId)!;
-      expect(w.title).toBe("Jolt — choose for Frag: Add photo");
-      expect(host.isPickerSender(w.senderId)).toBe(true);
-      expect(host.isPickerSender(1)).toBe(false);
-      expect(await host.call(w.senderId, "request", [])).toMatchObject({ requestId: h.requestId });
-      await expect(host.call(1, "request", [])).rejects.toThrow(/not a Jolt picker/);
-      await expect(host.call(w.senderId, "list", ["clipboard"])).rejects.toThrow(/does not offer/);
-      await expect(host.call(w.senderId, "nope", [])).rejects.toThrow(/Unknown/);
-      w.close();
-      expect((await h.result).json).toEqual({ requestId: h.requestId, status: "cancelled" });
+      expect(Object.keys(host)).not.toEqual(expect.arrayContaining(["call"]));
+      expect("call" in host).toBe(false);
+      expect("isPickerSender" in host).toBe(false);
+      const p = await hostPick(await register("frag"));
+      const s = await hostSave(await register("collide"));
+      await until(() => host.requests().length === 2);
+      expect(shown.map((r) => r.requestId).sort()).toEqual([p.requestId, s.requestId].sort());
+      expect(host.requests().find((r) => r.requestId === s.requestId)).toMatchObject({ mode: "save", saveAs: { name: "snip.png" } });
+      expect(host.requests().find((r) => r.requestId === p.requestId)).toMatchObject({ mode: "pick" });
+      await host.answerPick(p.requestId, null);
+      await host.answerPick(s.requestId, null);
+      expect((await p.result).json).toMatchObject({ status: "cancelled" });
+      expect((await s.result).json).toEqual({ requestId: s.requestId, status: "cancelled" });
+      expect(host.requests()).toEqual([]);
     } finally {
       stop();
     }
   });
 
-  it("an answer may only choose a card this window was offered, and always answers the window's own request", async () => {
-    const { wins, host, stop } = setup();
+  it("a request the host gave up on (the Agent reset) leaves the list, of either mode", async () => {
+    const { host, stop } = setup();
     try {
-      const h = await hostPick();
-      const put = await json("POST", "/v1/jolt/put", { name: "pick-me.png", scope: "shared", folder: "/T8/unit", contentBase64: "iVBORw0KGgo=" }, h.token);
-      await until(() => wins.some((w) => w.req.requestId === h.requestId));
-      const w = wins.find((x) => x.req.requestId === h.requestId)!;
-      const forged = { ...(put.json as object), id: "forged-id" };
-      await expect(host.call(w.senderId, "answer", [{ requestId: "someone-else", status: "ok", items: [{ kind: "item", item: forged }] }])).rejects.toThrow(/listed/);
-      const cards = (await host.call(w.senderId, "list", ["recent"])) as { id: string; item: unknown }[];
-      const card = cards.find((c) => c.id === put.json.id)!;
-      await host.call(w.senderId, "answer", [{ requestId: "someone-else", status: "ok", items: [{ kind: "item", item: card.item }] }]);
-      const res = (await h.result).json as { requestId: string; status: string; localPath?: string };
-      expect(res.requestId).toBe(h.requestId);
-      expect(res.status).toBe("ok");
-      expect(res.localPath).toBeTruthy();
-      await until(() => w.closed);
-      await expect(host.call(w.senderId, "answer", [{ requestId: h.requestId, status: "cancelled" }])).rejects.toThrow();
-    } finally {
-      stop();
-    }
-  });
-
-  it("a request the host gave up on closes its window", async () => {
-    const { wins, stop } = setup();
-    try {
-      const ac = new AbortController();
-      const token = ((await json("POST", "/v1/apps/register", { app: "frag" })).json.token as string);
-      const requestId = `req-gone-${Date.now()}`;
-      fetch(agent.url + "/v1/jolt/pick", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ requestId, hostApp: "frag", purpose: "Add photo", mode: "pick", accept: [], sources: ["recent"], multiple: false }) }).catch(() => undefined);
-      await until(() => wins.some((w) => w.req.requestId === requestId));
-      ac.abort();
-      await until(() => wins.find((w) => w.req.requestId === requestId)!.closed);
+      const s = await hostSave(await register("collide"));
+      await until(() => host.requests().length === 1);
+      await json("POST", "/v1/jolt/test/reset", {});
+      await until(() => host.requests().length === 0);
+      expect((await s.result).json).toMatchObject({ status: "cancelled" });
     } finally {
       stop();
     }
   });
 });
 
-describe("IPC: picker windows and the main window are kept apart", () => {
-  it("a picker window is refused every other channel; only a picker window reaches jolt:picker-call", async () => {
+describe("answerSave: Save here", () => {
+  it("Shared: checks, then the Agent writes the host's bytes into the folder; the host's answer is the new Item; once only", async () => {
+    const { host, stop } = setup();
+    try {
+      const token = await register("collide");
+      const folder = `/${uid("R23u")}/sub`;
+      const s = await hostSave(token, "suggested.png");
+      await until(() => host.requests().length === 1);
+      const name = `${uid("typed")}.png`;
+      await mkdirp(folder);
+      const first = host.answerSave(s.requestId, { name, loc: folder });
+      const second = host.answerSave(s.requestId, { name, loc: folder });
+      await Promise.allSettled([first, second]);
+      const res = (await s.result).json as { status: string; items: { item: { path: string; name: string; sourceApp: string; scope: string } }[] };
+      expect(res.status).toBe("ok");
+      expect(res.items).toHaveLength(1);
+      expect(res.items[0]!.item).toMatchObject({ scope: "shared", name, path: `${folder}/${name}`, sourceApp: "collide" });
+      expect(host.requests()).toEqual([]);
+      const names = ((await (await fetch(`${core.url}/v1/fs/list?path=${encodeURIComponent(folder)}`)).json()) as { items: { name: string }[] }).items.map((i) => i.name);
+      expect(names).toEqual([name]); // one file, no " (2)": the second call sent nothing
+    } finally {
+      stop();
+    }
+  });
+
+  it("This PC: the main process turns pc-1:/dir into the OS path itself; the file is written there with the host's bytes", async () => {
+    const { host, stop } = setup();
+    try {
+      const token = await register("collide");
+      const dir = uid("r23pc");
+      mkdirSync(join(agent.localRoot, dir), { recursive: true });
+      const s = await hostSave(token);
+      await until(() => host.requests().length === 1);
+      const name = `${uid("loc")}.png`;
+      await host.answerSave(s.requestId, { name, loc: `pc-1:/${dir}` });
+      const res = (await s.result).json as { status: string; items: { item: { path: string; scope: string } }[] };
+      expect(res.items[0]!.item).toMatchObject({ scope: "local", path: join(agent.localRoot, dir, name) });
+      expect(readFileSync(res.items[0]!.item.path).length).toBeGreaterThan(0);
+    } finally {
+      stop();
+    }
+  });
+
+  it("refuses, sends nothing and keeps the request open for: an unsafe name, another PC, `..`, a path of this PC given as an OS path, an archive, a folder that is not there, a pick request, an unknown id", async () => {
+    const { host, stop } = setup();
+    try {
+      const token = await register("collide");
+      const s = await hostSave(token);
+      const p = await hostPick(await register("frag"));
+      await until(() => host.requests().length === 2);
+      const ok = "/Inbox";
+      for (const name of ["", "a/b.png", "a\\b.png", "..", ".", "con.txt", "x:y.png", "a.", "a ", "a*b.png", "a‮b.png"]) {
+        await expect(host.answerSave(s.requestId, { name, loc: ok }), JSON.stringify(name)).rejects.toThrow();
+      }
+      for (const loc of ["pc-2:/Documents", "dev-2:/Documents", "/a/../b", "pc-1:/../x", agent.localRoot, "relative/dir", "", "/a/b.jolt/content", "/a/B.ZIP", "/a/b.zip/sub", `/${uid("no-such")}/deeper`, "pc-1:/no-such-dir-r23"]) {
+        await expect(host.answerSave(s.requestId, { name: "ok.png", loc }), loc).rejects.toThrow();
+      }
+      await expect(host.answerSave(p.requestId, { name: "ok.png", loc: ok })).rejects.toThrow(); // a pick is not a save
+      await expect(host.answerSave("someone-else", { name: "ok.png", loc: ok })).rejects.toThrow(/no longer open/);
+      await expect(host.answerPick(s.requestId, [{ kind: "clip", id: "c1" }])).rejects.toThrow(); // refs do not answer a save
+      await expect(host.answerSave(s.requestId, { name: "ok.png", loc: ok, extra: 1 } as never)).rejects.toThrow();
+      await expect(host.answerSave(s.requestId, "pc-1:/x" as never)).rejects.toThrow();
+      // nothing was written; both requests are still open and still waiting
+      expect(host.requests().map((r) => r.requestId).sort()).toEqual([p.requestId, s.requestId].sort());
+      const got = await json("GET", "/v1/jolt/log");
+      expect((got.json.entries as { action: string }[]).filter((e) => e.action === "save")).toEqual([]);
+      await host.answerPick(s.requestId, null);
+      await host.answerPick(p.requestId, null);
+      await Promise.all([s.result, p.result]);
+    } finally {
+      stop();
+    }
+  });
+
+  it("the Shared root is a place to save; the file is /<name>", async () => {
+    const { host, stop } = setup();
+    try {
+      const s = await hostSave(await register("collide"));
+      await until(() => host.requests().length === 1);
+      const name = `${uid("root")}.png`;
+      await host.answerSave(s.requestId, { name, loc: "/" });
+      expect(((await s.result).json as { items: { item: { path: string } }[] }).items[0]!.item.path).toBe(`/${name}`);
+    } finally {
+      stop();
+    }
+  });
+});
+
+describe("IPC: the request channels belong to Jolt's own main page", () => {
+  it("requests.answer routes null / references / {name, loc} to answerPick or answerSave, and refuses any frame that is not Jolt's page", async () => {
     const handlers = new Map<string, (event: IpcEventLike, ...args: unknown[]) => unknown>();
     const calls: unknown[][] = [];
     registerBridge({
@@ -157,19 +229,21 @@ describe("IPC: picker windows and the main window are kept apart", () => {
       files: {} as never,
       conflict: { answer: async () => undefined },
       clipboard: {} as never,
-      picker: { isPickerSender: (id) => id === 7, call: async (...a) => (calls.push(a), "ok") },
+      picker: { requests: () => [], answerPick: async (...a: unknown[]) => void calls.push(["pick", ...a]), answerSave: async (...a: unknown[]) => void calls.push(["save", ...a]) },
       hostApps: { registrations: async () => [], decide: async () => undefined },
-    });
-    const frame = { senderFrame: { url: "jolt://app/?picker=r-1" } };
-    const fromPicker = { ...frame, sender: { id: 7 } };
-    const fromMain = { senderFrame: { url: "jolt://app/" }, sender: { id: 1 } };
-    expect(await handlers.get(INVOKE_CHANNELS["settings.get"])!(fromPicker)).toEqual({ ok: false, error: PICKER_ONLY });
-    expect(await handlers.get(INVOKE_CHANNELS["hostApps.registrations"])!(fromPicker)).toEqual({ ok: false, error: PICKER_ONLY });
-    expect((await handlers.get(INVOKE_CHANNELS["picker.call"])!(fromMain, "request", [])) as { ok: boolean }).toMatchObject({ ok: false });
-    expect(await handlers.get(INVOKE_CHANNELS["picker.call"])!(fromPicker, "list", ["recent"])).toEqual({ ok: true, value: "ok" });
-    expect(calls).toEqual([[7, "list", ["recent"]]]);
-    expect(await handlers.get(INVOKE_CHANNELS["settings.get"])!(fromMain)).toEqual({ ok: true, value: {} });
-    expect((await handlers.get(INVOKE_CHANNELS["hostApps.decide"])!(fromMain, 5, "yes")) as { ok: boolean }).toMatchObject({ ok: false });
-    expect(await handlers.get(INVOKE_CHANNELS["hostApps.decide"])!(fromMain, "reg-1", true)).toEqual({ ok: true, value: undefined });
+    } as never);
+    const fromMain: IpcEventLike = { senderFrame: { url: "jolt://app/" }, sender: { id: 1 } };
+    const fromOldPickerUrl: IpcEventLike = { senderFrame: { url: "https://example.test/?picker=r-1" }, sender: { id: 7 } };
+    const answer = INVOKE_CHANNELS["requests.answer"];
+    expect(await handlers.get(answer)!(fromMain, "r-1", null)).toEqual({ ok: true, value: undefined });
+    expect(await handlers.get(answer)!(fromMain, "r-2", [{ kind: "clip", id: "c" }])).toEqual({ ok: true, value: undefined });
+    expect(await handlers.get(answer)!(fromMain, "r-3", { name: "a.png", loc: "/Inbox" })).toEqual({ ok: true, value: undefined });
+    expect(calls).toEqual([["pick", "r-1", null], ["pick", "r-2", [{ kind: "clip", id: "c" }]], ["save", "r-3", { name: "a.png", loc: "/Inbox" }]]);
+    expect(await handlers.get(answer)!(fromOldPickerUrl, "r-4", { name: "a.png", loc: "/Inbox" })).toEqual({ ok: false, error: UNTRUSTED_SENDER });
+    expect(await handlers.get(INVOKE_CHANNELS["requests.list"])!(fromOldPickerUrl)).toEqual({ ok: false, error: UNTRUSTED_SENDER });
+    expect(calls).toHaveLength(3);
+    // there is no picker channel any more
+    expect(Object.keys(INVOKE_CHANNELS)).not.toContain("picker.call");
+    expect(handlers.has("jolt:picker-call")).toBe(false);
   });
 });

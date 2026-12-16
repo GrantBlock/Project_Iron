@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
-import { AGENT_URL, APP_PATH, agentClips, core, uniq } from "./fakes-control";
+import { join } from "node:path";
+import { AGENT_URL, APP_PATH, agentClips, control, core, uniq } from "./fakes-control";
 import {
-  PNG_BYTES, agentCall, callLog, clipOpenIn, countClicks, expectRequestTab, liveMode, openInHost, pickerPath, picker, pickerTitle, r2state, reqAccepts, reqBar, reqCancel, reqOpen, reqSelection, rowOf,
-  selectBtn, settled, stillWaiting, stubMode, tabOf,
+  PNG_BYTES, agentCall, callLog, clipOpenIn, countClicks, expectRequestTab, expectSaveTab, liveMode, openInHost, pickerPath, picker, r2state, reqAccepts, reqBar, reqCancel, reqName, reqOpen, reqReason, reqSave,
+  reqSelection, rowOf, settled, stillWaiting, stubMode, tabOf,
 } from "./t8-helpers";
+import { cell, row } from "./t3-helpers";
+import { keyDialog, localRootOf, makePcDir, sideRow, stateT4 } from "./t4-helpers";
+import { sessionFixture, zip } from "../../format/test/rawzip";
 import { mkClip, maskedStub, blockedStub, seed } from "./t6-helpers";
 import { createReferenceHost } from "../test/reference-host/host";
 import { JoltForbidden, JoltUnauthorized } from "../../client/src/index";
 
 // R2-2 acceptance (Lydia, written before the app; Grant-approved change, tickets/T13.md, not a weakening): a pick request opens a
 // new folder tab in the main window with an orange bar and Open in <Host>; there is no picker window. Contract: test/R2-2-CONTRACT.md
-// (the Save picker, the approval prompt, grants and put are still T8's until R2-3). Browser build; the hosts run in this Node process
+// (the approval prompt, grants and put are still T8's). R2-3 (below, "Save here") replaced the Save picker window the same way,
+// Grant-approved (tickets/T13.md): contract test/R2-3-CONTRACT.md. Browser build; the hosts run in this Node process
 // through the client kit and talk to the fake Agent on :17811.
 
 const GRANTS = [{ scope: "shared" as const, folder: "/T8" }];
@@ -29,10 +34,6 @@ async function openMain(page: Page): Promise<void> {
   await page.goto(APP_PATH);
   await page.waitForFunction(() => typeof (window as unknown as { __jolt?: { state?: unknown } }).__jolt?.state === "function");
   await expect(page.getByTestId("netting-pill")).toHaveAttribute("data-state", "connected", { timeout: 10_000 });
-}
-async function openPicker(page: Page, requestId: string): Promise<void> {
-  await page.goto(pickerPath(AGENT_URL, requestId));
-  await expect(picker(page)).toBeVisible();
 }
 /** A Shared folder with one image, one note and one subfolder. */
 async function mixedFolder(frag: ReturnType<typeof host>) {
@@ -459,7 +460,7 @@ test("phone viewport: the bar fits 390 px with Open in and Cancel in reach, no s
   await settled(run.result);
 });
 
-// ---- Save picker (T8, unchanged until R2-3 retires it) and what T8 kept: approval prompt, grants ----
+// ---- what T8 kept: approval prompt, grants; then R2-3: Save here (the Save picker window is gone) ----
 
 test("registration needs approval in the main window: Allow issues the token, Deny refuses", async ({ page }) => {
   await liveMode(AGENT_URL, "prompt");
@@ -491,56 +492,401 @@ test("registration needs approval in the main window: Allow issues the token, De
 });
 
 
-test("Save picker: name field, Local / Shared destination, Save writes to Shared and returns the Item", async ({ page }) => {
+// ---- R2-3: Save here (test/R2-3-CONTRACT.md). A save request opens a tab with the orange bar; no picker window or page. ----
+
+const folderOf = async (dir: string) => {
+  const folder = `/T8/${dir}`;
+  await core.mkdirp(`${folder}/sub`);
+  return folder;
+};
+const intoText = async (page: Page) => `Saving into ${(await page.getByTestId("address-title").innerText()).trim()}`;
+const saveHost = async () => {
   const collide = host("collide");
   await collide.register();
+  return collide;
+};
+
+test("a save request opens a tab in front with the Save here bar: host, name, Save here, Cancel; no picker page or window; the hook says save", async ({ page, context }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const before = (await r2state(page)).tabs.length;
   const name = `${uniq("snip")}.png`;
   const run = collide.saveSnip({ name, bytes: PNG_BYTES });
-  await openPicker(page, run.requestId);
-  await expect(pickerTitle(page)).toHaveText("Jolt — save for Collide: Save snip");
-  await expect(picker(page)).toHaveAttribute("data-mode", "save");
-  await expect(page.getByTestId("picker-name")).toHaveValue(name);
-  await expect(page.getByTestId("picker-sources")).toHaveCount(0);
-  const dest = page.getByTestId("picker-dest");
-  await expect(dest.getByRole("button", { name: "Shared", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(dest.getByRole("button", { name: "Local", exact: true })).toHaveAttribute("aria-pressed", "false");
-  await expect(selectBtn(page)).toHaveText("Save");
-  const clicks_page = await countClicks(page);
-  await selectBtn(page).click();
-  expect(clicks_page.count()).toBe(1);
+  await expectSaveTab(page, run.requestId);
+  const st = await r2state(page);
+  expect(st.tabs).toHaveLength(before + 1);
+  expect(st.activeTab).toBe(before);
+  expect(st.request).toEqual({ id: run.requestId, host: "collide", mode: "save", accepts: [] });
+  expect(st.tabs[before]!.request).toBe(run.requestId);
+  await expect(tabOf(page, run.requestId)).toHaveCount(1);
+  await expect(reqBar(page)).toContainText("Save from Collide");
+  await expect(reqBar(page)).not.toContainText("Opened from");
+  await expect(reqBar(page)).toHaveAttribute("data-request-id", run.requestId);
+  await expect(reqBar(page)).toHaveAttribute("data-host", "collide");
+  await expect(reqName(page)).toHaveValue(name);
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(1);
+  await expect(reqSave(page)).toHaveText("Save here");
+  await expect(reqSave(page)).toBeEnabled();
+  await expect(reqCancel(page)).toHaveText("Cancel");
+  await expect(reqReason(page)).toHaveCount(0);
+  await expect(page.getByTestId("req-selection")).toHaveText(await intoText(page));
+  // no Open in <Host> of any kind, nothing dimmed
+  await expect(reqOpen(page)).toHaveCount(0);
+  await expect(openInHost(page)).toHaveCount(0);
+  await expect(page.getByTestId("col-files").locator("[data-accepted]")).toHaveCount(0);
+  // the bar sits above the columns
+  const bar = (await reqBar(page).boundingBox())!;
+  expect(bar.y + bar.height).toBeLessThanOrEqual((await page.getByTestId("col-files").boundingBox())!.y + 1);
+  expect(bar.y + bar.height).toBeLessThanOrEqual((await page.getByTestId("col-open").boundingBox())!.y + 1);
+  // no second page, no picker dialog; the old picker URL is the normal app
+  expect(context.pages()).toHaveLength(1);
+  await expect(picker(page)).toHaveCount(0);
+  const other = await context.newPage();
+  await other.goto(pickerPath(AGENT_URL, run.requestId));
+  await expect(other.getByTestId("titlebar")).toBeVisible();
+  for (const id of ["picker", "picker-done", "picker-gone", "picker-title", "picker-select"]) await expect(other.getByTestId(id)).toHaveCount(0);
+  await other.close();
+  await reqCancel(page).click();
+  expect(await settled(run.result)).toEqual({ requestId: run.requestId, status: "cancelled" });
+});
+
+test("no start: the tab opens in Shared /Inbox (made when missing); one click on Save here saves there and returns the Item", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const name = `${uniq("snip")}.png`;
+  const tabsBefore = (await r2state(page)).tabs.length;
+  const run = collide.saveSnip({ name, bytes: PNG_BYTES });
+  await expectSaveTab(page, run.requestId);
+  await expect.poll(async () => (await r2state(page)).activePath).toBe("netting://shared/Inbox");
+  expect(await core.stat("/Inbox")).not.toBeNull();
+  await expect(page.getByTestId("req-selection")).toHaveText("Saving into Inbox");
+  const clicks = await countClicks(page);
+  await reqSave(page).click();
+  expect(clicks.count()).toBe(1);
   const res = await settled(run.result);
   expect(res.status).toBe("ok");
-  const item = (res.items![0] as { kind: string; item: { scope: string; name: string; path: string; sourceApp: string; size: number } }).item;
-  expect(item).toMatchObject({ scope: "shared", name, path: `/Inbox/${name}`, sourceApp: "collide", size: PNG_BYTES.length });
+  expect(res.requestId).toBe(run.requestId);
+  expect(res.items).toHaveLength(1);
+  expect(res.items![0]).toMatchObject({ kind: "item", item: { scope: "shared", name, path: `/Inbox/${name}`, sourceApp: "collide", size: PNG_BYTES.length } });
   expect(await core.bytes(`/Inbox/${name}`)).toEqual(PNG_BYTES);
+  await expect(reqBar(page)).toHaveCount(0);
+  expect((await r2state(page)).tabs).toHaveLength(tabsBefore);
+  expect((await r2state(page)).request).toBeNull();
+  expect((await callLog(AGENT_URL)).find((e) => e.action === "save")).toMatchObject({ app: "collide", outcome: "ok" });
 });
 
-
-test("Save picker: choose Local, rename, press Enter in the name field; Esc cancels", async ({ page }) => {
-  const collide = host("collide");
-  await collide.register();
-  const root = ((await agentCall(AGENT_URL, "GET", "/v1/local/roots")).json.roots as { path: string }[])[0]!.path;
+test("start opens the tab at a Shared folder; browsing into a subfolder saves THERE (the folder on screen); the typed name wins; Enter in the name field saves", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const dir = uniq("t8");
+  const folder = await folderOf(dir);
+  const run = collide.saveSnip({ name: "suggested.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, run.requestId);
+  await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/T8/${dir}`);
+  await expect(page.getByTestId("req-selection")).toHaveText(await intoText(page));
+  await cell(row(page, "sub"), "name").click();
+  await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/T8/${dir}/sub`);
+  await expect(page.getByTestId("req-selection")).toHaveText("Saving into sub");
+  await expect(reqSave(page)).toBeEnabled();
   const typed = `${uniq("typed")}.png`;
-  const run = collide.saveSnip({ name: "suggested.png", bytes: PNG_BYTES });
-  await openPicker(page, run.requestId);
-  await page.getByTestId("picker-dest").getByRole("button", { name: "Local", exact: true }).click();
-  await page.getByTestId("picker-name").fill(typed);
-  await page.getByTestId("picker-name").press("Enter");
+  await reqName(page).fill(typed);
+  await reqName(page).press("Enter");
   const res = await settled(run.result);
-  const item = (res.items![0] as { item: { scope: string; name: string; path: string } }).item;
-  expect(item.scope).toBe("local");
-  expect(item.name).toBe(typed);
-  expect(item.path.startsWith(root)).toBe(true);
-  expect(new Uint8Array(readFileSync(item.path))).toEqual(PNG_BYTES);
-
-  const run2 = collide.saveSnip({ name: "never.png", bytes: PNG_BYTES });
-  await openPicker(page, run2.requestId);
-  await page.getByTestId("picker-name").fill("");
-  await expect(selectBtn(page)).toBeDisabled();
-  await page.keyboard.press("Escape");
-  expect((await settled(run2.result)).status).toBe("cancelled");
+  expect(res.items![0]).toMatchObject({ kind: "item", item: { scope: "shared", name: typed, path: `${folder}/sub/${typed}`, sourceApp: "collide" } });
+  expect(await core.bytes(`${folder}/sub/${typed}`)).toEqual(PNG_BYTES);
+  expect(await core.stat(`${folder}/suggested.png`)).toBeNull();
+  expect(await core.stat(`${folder}/${typed}`)).toBeNull();
 });
 
+test("a start that does not exist opens the Shared root", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const run = collide.saveSnip({ name: "x.png", bytes: PNG_BYTES }, { start: `/T8/no-such-${uniq("f")}` });
+  await expectSaveTab(page, run.requestId);
+  await expect.poll(async () => (await r2state(page)).activePath).toBe("netting://shared/");
+  await expect(page.getByTestId("req-selection")).toHaveText("Saving into Shared · Netting");
+  await reqCancel(page).click();
+  await settled(run.result);
+});
+
+test("This PC: a start of pc-1:/<folder> saves into that folder of this PC, with the host's bytes and the Item of the file", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const root = await localRootOf(AGENT_URL);
+  const pc = makePcDir(root, "r23");
+  pc.mkdir("inner");
+  const run = collide.saveSnip({ name: "pc.png", bytes: PNG_BYTES }, { start: pc.shown() });
+  await expectSaveTab(page, run.requestId);
+  await expect.poll(async () => (await stateT4(page)).activePath).toBe(pc.shown());
+  await expect(reqSave(page)).toBeEnabled();
+  await cell(row(page, "inner"), "name").click();
+  await expect.poll(async () => (await stateT4(page)).activePath).toBe(pc.shown("inner"));
+  const typed = `${uniq("pc")}.png`;
+  await reqName(page).fill(typed);
+  await reqSave(page).click();
+  const res = await settled(run.result);
+  expect(res.status).toBe("ok");
+  const item = (res.items![0] as { item: { scope: string; name: string; path: string; sourceApp: string } }).item;
+  expect(item).toMatchObject({ scope: "local", name: typed, path: join(pc.abs, "inner", typed), sourceApp: "collide" });
+  expect(new Uint8Array(readFileSync(item.path))).toEqual(PNG_BYTES);
+  expect(existsSync(join(pc.abs, typed))).toBe(false);
+});
+
+test("a taken name gets ' (2)' then ' (3)'; nothing is overwritten (Shared and This PC)", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const dir = uniq("t8");
+  const folder = await folderOf(dir);
+  const name = `${uniq("dup")}.png`;
+  await core.put(`${folder}/${name}`, "original bytes");
+  const names: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const run = collide.saveSnip({ name, bytes: PNG_BYTES }, { start: folder });
+    await expectSaveTab(page, run.requestId);
+    await expect(reqName(page)).toHaveValue(name);
+    await reqSave(page).click();
+    const res = await settled(run.result);
+    names.push((res.items![0] as { item: { name: string; path: string } }).item.name);
+  }
+  expect(names).toEqual([name.replace(/\.png$/, " (2).png"), name.replace(/\.png$/, " (3).png")]);
+  expect(await core.text(`${folder}/${name}`)).toBe("original bytes");
+  expect(await core.bytes(`${folder}/${names[0]}`)).toEqual(PNG_BYTES);
+  // This PC
+  const pc = makePcDir(await localRootOf(AGENT_URL), "r23dup");
+  pc.write("same.png", "keep me");
+  const run = collide.saveSnip({ name: "same.png", bytes: PNG_BYTES }, { start: pc.shown() });
+  await expectSaveTab(page, run.requestId);
+  await reqSave(page).click();
+  const res = await settled(run.result);
+  expect((res.items![0] as { item: { path: string } }).item.path).toBe(join(pc.abs, "same (2).png"));
+  expect(readFileSync(join(pc.abs, "same.png"), "utf8")).toBe("keep me");
+});
+
+test("Save here is disabled, with a reason, on Other devices, inside a .jolt and a .zip, and while Shared is offline; it comes back when the folder allows it", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const dir = uniq("t8");
+  const folder = await folderOf(dir);
+  await core.put(`${folder}/pack.jolt`, sessionFixture() as Uint8Array);
+  await core.put(`${folder}/plain.zip`, zip([{ path: "a.txt", data: "a" }]));
+  const run = collide.saveSnip({ name: "x.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, run.requestId);
+  await expect(reqSave(page)).toBeEnabled();
+  const disabledWith = async (re: RegExp) => {
+    await expect(reqSave(page)).toBeDisabled();
+    await expect(reqReason(page)).toBeVisible();
+    await expect(reqReason(page)).toHaveText(re);
+  };
+  // inside a .jolt (and one level down) and a .zip
+  await cell(row(page, "pack.jolt"), "name").click();
+  await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/T8/${dir}/pack.jolt`);
+  await disabledWith(/\.jolt or \.zip/i);
+  await reqName(page).press("Enter");
+  expect(await stillWaiting(run.result)).toBe(true);
+  await cell(row(page, "content"), "name").click();
+  await disabledWith(/\.jolt or \.zip/i);
+  await page.getByRole("button", { name: "Up one level" }).click();
+  await page.getByRole("button", { name: "Up one level" }).click();
+  await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/T8/${dir}`);
+  await expect(reqSave(page)).toBeEnabled();
+  await expect(reqReason(page)).toHaveCount(0);
+  await cell(row(page, "plain.zip"), "name").click();
+  await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/T8/${dir}/plain.zip`);
+  await disabledWith(/\.jolt or \.zip/i);
+  await page.getByRole("button", { name: "Up one level" }).click();
+  await expect(reqSave(page)).toBeEnabled();
+  // Other devices
+  await sideRow(page, "devices", "pc-2").click();
+  await expect.poll(async () => (await r2state(page)).activePath).toBe("pc-2:/");
+  await disabledWith(/another device/i);
+  await reqName(page).press("Enter");
+  expect(await stillWaiting(run.result)).toBe(true);
+  // back to Shared
+  await sideRow(page, "shared", "T8").click();
+  await expect(reqSave(page)).toBeEnabled();
+  // Shared offline
+  await sideRow(page, "shared", "T8").click();
+  await control("core/stop");
+  try {
+    await expect(page.getByTestId("netting-pill")).not.toHaveAttribute("data-state", "connected", { timeout: 20_000 });
+    await disabledWith(/offline/i);
+    await reqName(page).press("Enter");
+    expect(await stillWaiting(run.result)).toBe(true);
+  } finally {
+    await control("core/start");
+  }
+  await expect(page.getByTestId("netting-pill")).toHaveAttribute("data-state", "connected", { timeout: 20_000 });
+  await expect(reqSave(page)).toBeEnabled({ timeout: 20_000 });
+  await expect(reqReason(page)).toHaveCount(0);
+  await reqCancel(page).click();
+  expect((await settled(run.result)).status).toBe("cancelled");
+});
+
+test("an empty or unsafe name disables Save here with a reason and sends nothing; a safe one enables it (T8 safeFileName)", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const folder = await folderOf(uniq("t8"));
+  const run = collide.saveSnip({ name: "ok.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, run.requestId);
+  const bad = ["", "   ", ".", "..", "a/b.png", "a\\b.png", "x:y.png", "a*b.png", 'a"b.png', "a<b.png", "a|b.png", "a?b.png", "name.", "name ", "con.txt", "NUL", "com1.log", "a\u0001b.png", "a​b.png", "a‮b.png"];
+  for (const nm of bad) {
+    await reqName(page).fill(nm);
+    await expect(reqSave(page), JSON.stringify(nm)).toBeDisabled();
+    await expect(reqReason(page), JSON.stringify(nm)).toHaveText(/name/i);
+    await reqName(page).press("Enter");
+  }
+  expect(await stillWaiting(run.result)).toBe(true);
+  expect(await core.names(folder)).toEqual(["sub"]);
+  for (const nm of ["snip (2).png", "console.txt", "com10.txt", "a.b.txt", "Résumé.md"]) {
+    await reqName(page).fill(nm);
+    await expect(reqSave(page), nm).toBeEnabled();
+    await expect(reqReason(page)).toHaveCount(0);
+  }
+  await reqName(page).fill("fine.png");
+  await reqSave(page).click();
+  expect((await settled(run.result)).status).toBe("ok");
+  expect(await core.names(folder)).toContain("fine.png");
+});
+
+test("Cancel, the tab's ✕ and a host-side close all end the save; nothing is written; the window closing is not a cancel", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const folder = await folderOf(uniq("t8"));
+  const base = (await r2state(page)).tabs.length;
+  const a = collide.saveSnip({ name: "a.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, a.requestId);
+  await reqCancel(page).click();
+  expect(await settled(a.result)).toEqual({ requestId: a.requestId, status: "cancelled" });
+  await expect(tabOf(page, a.requestId)).toHaveCount(0);
+  const b = collide.saveSnip({ name: "b.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, b.requestId);
+  await tabOf(page, b.requestId).getByRole("button", { name: "Close tab" }).click();
+  expect(await settled(b.result)).toEqual({ requestId: b.requestId, status: "cancelled" });
+  expect((await r2state(page)).request).toBeNull();
+  const c = collide.saveSnip({ name: "c.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, c.requestId);
+  await agentCall(AGENT_URL, "POST", "/v1/jolt/test/reset", {});
+  await expect(tabOf(page, c.requestId)).toHaveCount(0);
+  expect((await settled(c.result)).status).toBe("cancelled");
+  await expect.poll(async () => (await r2state(page)).tabs.length).toBe(base);
+  await expect(reqBar(page)).toHaveCount(0);
+  expect(await core.names(folder)).toEqual(["sub"]);
+  expect((await callLog(AGENT_URL)).filter((e) => e.action === "save" && e.outcome === "ok")).toEqual([]);
+});
+
+test("a double press on Save here sends one answer: one file, no ' (2)', no page error", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openMain(page);
+  const collide = await saveHost();
+  const folder = await folderOf(uniq("t8"));
+  const run = collide.saveSnip({ name: "once.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, run.requestId);
+  await reqSave(page).dblclick().catch(() => undefined);
+  expect((await settled(run.result)).status).toBe("ok");
+  await page.waitForTimeout(500);
+  expect(await core.names(folder)).toEqual(["once.png", "sub"]);
+  expect(errors).toEqual([]);
+  expect((await callLog(AGENT_URL)).filter((e) => e.action === "save")).toHaveLength(1);
+});
+
+test("a save and a pick side by side: one tab and bar each; switching tabs switches the bar, the hook and the buttons; answering one leaves the other", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const frag = host("frag");
+  await frag.register();
+  const folder = await folderOf(uniq("t8"));
+  const s = collide.saveSnip({ name: "s.png", bytes: PNG_BYTES }, { start: folder });
+  await expectSaveTab(page, s.requestId);
+  const p = frag.addPhoto();
+  await expectRequestTab(page, p.requestId);
+  await expect(reqBar(page)).toContainText("Opened from Frag");
+  expect((await r2state(page)).request).toMatchObject({ mode: "pick", host: "frag" });
+  await expect(reqSave(page)).toHaveCount(0);
+  await expect(reqName(page)).toHaveCount(0);
+  await expect(reqOpen(page)).toBeVisible();
+  await tabOf(page, s.requestId).click();
+  await expect(reqBar(page)).toContainText("Save from Collide");
+  expect((await r2state(page)).request).toMatchObject({ id: s.requestId, mode: "save", host: "collide" });
+  await expect(reqOpen(page)).toHaveCount(0);
+  await expect(openInHost(page)).toHaveCount(0);
+  await reqSave(page).click();
+  expect((await settled(s.result)).status).toBe("ok");
+  await expectRequestTab(page, p.requestId);
+  await expect(reqBar(page)).toContainText("Opened from Frag");
+  await reqCancel(page).click();
+  expect((await settled(p.result)).status).toBe("cancelled");
+});
+
+test("clips: a save tab never offers Open in <Host> on a clip", async ({ page }) => {
+  await agentClips.clear();
+  await openMain(page);
+  const collide = await saveHost();
+  const text = mkClip({ content: `${uniq("clip")} synthetic text`, ageMin: 1 });
+  const img = mkClip({ type: "image", ageMin: 2 });
+  await seed(text, img);
+  const run = collide.saveSnip({ name: "c.png", bytes: PNG_BYTES });
+  await expectSaveTab(page, run.requestId);
+  for (const c of [text, img]) {
+    await page.locator(`[data-testid="clip-row"][data-clip-id="${c.id}"]`).click();
+    await expect(clipOpenIn(page)).toHaveCount(0);
+  }
+  await reqCancel(page).click();
+  await settled(run.result);
+  await agentClips.clear();
+});
+
+test("grants and J8 are unchanged: Save here works in a folder the host has no grant for and shows no key-file warning, whatever the name; put there is still refused", async ({ page }) => {
+  await openMain(page);
+  const collide = await saveHost();
+  const folder = `/${uniq("R23-nogrant")}`;
+  await core.mkdirp(folder);
+  const before = (await stateT4(page)).keyfileLog.length;
+  for (const name of [".env", "id_rsa", "server.pem", "backup.key"]) {
+    const run = collide.saveSnip({ name, bytes: "synthetic placeholder, not a key", mime: "text/plain" }, { start: folder });
+    await expectSaveTab(page, run.requestId);
+    await expect(reqSave(page)).toBeEnabled();
+    await reqSave(page).click();
+    const res = await settled(run.result);
+    expect(res.status).toBe("ok");
+    expect((res.items![0] as { item: { path: string } }).item.path).toBe(`${folder}/${name}`);
+    await expect(keyDialog(page)).toHaveCount(0);
+  }
+  expect((await stateT4(page)).keyfileLog).toHaveLength(before);
+  const err = await collide.client.put({ blob: PNG_BYTES, name: "p.png", scope: "shared", folder }).then(() => null, (e: unknown) => e);
+  expect(err).toBeInstanceOf(JoltForbidden);
+});
+
+test("a save already in the queue when Jolt opens gets its tab", async ({ page }) => {
+  const collide = await saveHost();
+  const folder = await folderOf(uniq("t8"));
+  const run = collide.saveSnip({ name: "queued.png", bytes: PNG_BYTES }, { start: folder });
+  await expect.poll(async () => ((await agentCall(AGENT_URL, "GET", "/v1/jolt/requests")).json.requests as unknown[]).length).toBe(1);
+  await openMain(page);
+  await expectSaveTab(page, run.requestId);
+  await expect(reqName(page)).toHaveValue("queued.png");
+  await reqSave(page).click();
+  expect((await settled(run.result)).status).toBe("ok");
+});
+
+test("phone viewport: the save bar fits 390 px with the name, Save here and Cancel in reach, no sideways scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMain(page);
+  const collide = await saveHost();
+  const run = collide.saveSnip({ name: "phone.png", bytes: PNG_BYTES });
+  await expectSaveTab(page, run.requestId);
+  await expect(reqName(page)).toBeVisible();
+  await expect(reqSave(page)).toBeVisible();
+  await expect(reqCancel(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  for (const loc of [reqName(page), reqSave(page), reqCancel(page)]) {
+    const b = (await loc.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(391);
+  }
+  await reqCancel(page).click();
+  await settled(run.result);
+});
 
 test("put to a folder the app was not granted is refused and writes nothing", async () => {
   const frag = host("frag");
