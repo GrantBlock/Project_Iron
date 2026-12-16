@@ -53,3 +53,9 @@
 ## Next step
 
 Grant reviews the draft pull request `shatter/run` → `development` and the ISSUES rows marked for Grant. Run 2 (START.md): Frag, Collide as a tab type, improvement 3 (Live/Mark).
+
+## Run 2 (2026-12-16, Planner, Irileth)
+
+- **Start:** 2026-12-16T03:03Z (9:03 PM Central, 2026-12-15). Branch `shatter/run2` cut from `origin/development`, merged `claude/epic-ride-cccqra` (Grant's newest session branch) and `claude/wizardly-mccarthy-8aivw6` (tonight's run order); push check passed 03:06Z.
+- Loop: Lydia (Tester, Sonnet) tests first, Hrongar (Coder, Opus 5.5) builds, Farengar (Reviewer, Sonnet) reviews, Lydia retests. Task branches `shatter/S<n>-<slug>`, squash-merged into `shatter/run2`.
+- Order (RUN2.md): S12, S13, S14, S16, S10 build check, S6, approved S9 rows (none yet), S2, S1, S8, S10, S11. Stop starting tasks 8:30 AM Central.
