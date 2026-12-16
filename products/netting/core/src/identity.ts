@@ -79,6 +79,8 @@ function deviceJson(d: DeviceRow, lastUsed?: string | null) {
 
 const userBody = z.object({ name: z.string().trim().min(1).max(100), role: z.enum(ROLES) });
 const userPatch = z.object({ name: z.string().trim().min(1).max(100).optional(), role: z.enum(ROLES).optional() });
+/** NR8: name only (rules as POST /users); any other field, a password included, is 400. */
+const firstAdminBody = z.object({ name: z.string().trim().min(1).max(100) }).strict();
 const codeBody = z.object({ kind: z.enum(PAIR_KINDS), userId: z.string().min(1) });
 const pairBody = z.object({
   code: z.string().min(1).max(64), name: z.string().trim().min(1).max(100), kind: z.enum(PAIR_KINDS),
@@ -123,6 +125,37 @@ export function createIdentity(deps: IdentityDeps) {
     db.prepare("INSERT INTO device_tokens (id, device_id, token_hash, created_at) VALUES (?, ?, ?, ?)")
       .run(randomUUID(), id, sha256hex(token), now);
     return { deviceId: id, token };
+  }
+
+  /** One-time pairing code for a user: stored as a SHA-256 hash only, expires after CODE_TTL_MS. The plain code is returned once. */
+  function issuePairingCode(userId: string, kind: PairKind): { code: string; expiresAt: string } {
+    const code = newCode();
+    const expiresAt = new Date(deps.clock.now() + CODE_TTL_MS).toISOString();
+    deps.db().prepare("INSERT INTO pairing_codes (id, user_id, kind, code_hash, expires_at) VALUES (?, ?, ?, ?, ?)")
+      .run(randomUUID(), userId, kind, sha256hex(normCode(code)), expiresAt);
+    return { code, expiresAt };
+  }
+
+  /**
+   * NR8: the first admin user, made during first-run, plus a one-time `pc` pairing code for it (no passwords).
+   * Atomic: the check and both inserts run in one BEGIN IMMEDIATE transaction, so concurrent calls (even from another
+   * process on the same database) make one admin. Returns undefined when an admin already exists. Throws 400 on a bad body.
+   */
+  function createFirstAdmin(body: unknown): { user: { id: string; name: string; role: "admin" }; pairingCode: string; expiresAt: string } | undefined {
+    const b = parse(firstAdminBody, body);
+    const db = deps.db();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get()) { db.exec("ROLLBACK"); return undefined; }
+      const id = randomUUID();
+      db.prepare("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, 'admin', ?)").run(id, b.name, iso());
+      const { code, expiresAt } = issuePairingCode(id, "pc");
+      db.exec("COMMIT");
+      return { user: { id, name: b.name, role: "admin" }, pairingCode: code, expiresAt };
+    } catch (e) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw e;
+    }
   }
 
   /** Test hook only: one admin user and a host bootstrap device with every scope. */
@@ -281,11 +314,7 @@ export function createIdentity(deps: IdentityDeps) {
       const b = parse(codeBody, req.body);
       const db = deps.db();
       if (!db.prepare("SELECT 1 FROM users WHERE id = ?").get(b.userId)) throw notFound("User");
-      const code = newCode();
-      const expiresAt = new Date(deps.clock.now() + CODE_TTL_MS).toISOString();
-      db.prepare("INSERT INTO pairing_codes (id, user_id, kind, code_hash, expires_at) VALUES (?, ?, ?, ?, ?)")
-        .run(randomUUID(), b.userId, b.kind, sha256hex(normCode(code)), expiresAt);
-      return reply.code(201).send({ code, expiresAt });
+      return reply.code(201).send(issuePairingCode(b.userId, b.kind));
     });
 
     app.post("/api/v1/devices/pair", async (req, reply) => {
@@ -365,5 +394,5 @@ export function createIdentity(deps: IdentityDeps) {
     });
   }
 
-  return { register, bootstrap, authenticate, issueServiceDevice, hasAdmin, bruteForceEntries: () => fails.size };
+  return { register, bootstrap, authenticate, issueServiceDevice, hasAdmin, createFirstAdmin, bruteForceEntries: () => fails.size };
 }

@@ -234,20 +234,25 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
    `ssh -L 8443:127.0.0.1:443 <admin>@[lan-ip]`
    Then open `http://localhost:8443/setup` in the PC's browser. The tunnel ends on the host's 127.0.0.1, so core treats you as loopback. Today core serves plain HTTP on 443 (TLS from the Netting CA is not wired in yet, ISSUES 61), so the page opens with `http://` and shows no certificate warning; the SSH tunnel encrypts it on the LAN. Once core serves TLS, use `https://localhost:8443/setup` and expect one certificate warning, because your PC does not trust the Netting CA yet. To test from the host itself (a server install has no browser): `curl -s http://127.0.0.1:443/setup | grep -c 'Netting setup'` prints a number above `0`.
 2. The page answers on loopback only, and only until setup is done. Put no local reverse proxy in front of core while first-run is on: its requests would reach core from 127.0.0.1 and pass as loopback.
-3. In the page: create the admin user, confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models, turn on the fail2ban jail.
-   Known gap (TESTER-NOTES, NR2 follow-up b): nothing in production creates the first admin user yet. If the page offers no way to create the admin user, stop here and tell the Planner. Do not create the user another way (no database edits, no scripts).
-4. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). To also never ban your LAN, write its subnet (one IPv4 CIDR) and reconfigure; do not edit the jail file:
+3. Create the admin user (it takes a name only). In the page, type the admin's name and press **Create the admin**. Without a browser, send this on the host itself instead (loopback only, plain HTTP on 443 today, ISSUES 61):
+   ```
+   curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{"name":"<admin>"}' http://127.0.0.1:443/setup/admin
+   ```
+   It prints `{"user":{"id":"…","name":"<admin>","role":"admin"},"pairingCode":"…","expiresAt":"…"} 201`. The page shows the same pairing code. It is shown once and is valid for 10 minutes; core stores only its hash and never logs it. A second create answers `409` with `admin_exists` and changes nothing.
+4. Pair your PC now with that pairing code (the Netting app on the PC asks for it; it calls `POST /api/v1/devices/pair`). Pairing is how you sign in as the admin. Do it before you finish setup and before the code expires.
+5. Later, in the hub: confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models.
+6. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). To also never ban your LAN, write its subnet (one IPv4 CIDR) and reconfigure; do not edit the jail file:
    `echo [lan-subnet] | sudo tee /etc/netting/lan-subnet && sudo dpkg-reconfigure netting-host`
    An invalid CIDR is ignored with a warning (reconfigure still exits 0); check `sudo fail2ban-client get netting-headscale ignoreip` lists it.
-5. End setup. Until the wizard has a finish button, send this on the host itself (loopback only; core serves plain HTTP on 443 today, ISSUES 61):
+7. End setup: press **Finish setup** in the page, or send this on the host itself (loopback only; core serves plain HTTP on 443 today, ISSUES 61). The page's Finish button sends the same request:
    ```
    curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:443/setup/complete
    ```
-   It prints `{"ok":true} 200`. A `409` with `no_admin` means no admin user exists yet: go back to 3 (and see the known gap). Once core serves TLS, use `https://127.0.0.1/setup/complete` with `-k` instead.
+   It prints `{"ok":true} 200`. A `409` with `no_admin` means no admin user exists yet: go back to 3. Once core serves TLS, use `https://127.0.0.1/setup/admin` and `https://127.0.0.1/setup/complete` with `-k` instead.
 
-`POST /setup/complete` first writes the speech token `speech-ai.token` in core's state folder `/var/lib/netting` (0600, owned by `netting`), then `/var/lib/netting/setup-done`. `netting-speech.path` sees the token and starts speech. From then on `/setup` is gone for good (restarting core does not bring it back), and a repeat of the POST returns `200` and writes nothing.
+`POST /setup/complete` first writes the speech token `speech-ai.token` in core's state folder `/var/lib/netting` (0600, owned by `netting`), then `/var/lib/netting/setup-done`. `netting-speech.path` sees the token and starts speech. From then on `/setup` and `/setup/admin` are gone for good (restarting core does not bring them back), and a repeat of the `/setup/complete` POST returns `200` and writes nothing.
 
-- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `sudo ls -l /var/lib/netting` shows `speech-ai.token` as `-rw-------` owned by `netting netting`. Within a few seconds `systemctl is-active netting-speech` shows `active`, with no manual start. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:443/setup` on the host prints `404`. You can sign in to the hub as the admin user.
+- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `sudo ls -l /var/lib/netting` shows `speech-ai.token` as `-rw-------` owned by `netting netting`. Within a few seconds `systemctl is-active netting-speech` shows `active`, with no manual start. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:443/setup` on the host prints `404`. Your PC is paired: in the Netting app on the PC, the signed-in user is `<admin>` with role admin (`GET /api/v1/me`). A new `/setup/admin` on the host prints `404`, so no second admin can be made this way.
 
 ## Step 13. Rotate core's API key
 Core's Headscale API key lasts 365 days. Rotate it before then, and whenever it may have leaked. After setup, `netting-headscale-key.service` is skipped (it only runs while `/var/lib/netting/setup-done` is missing), so run the script as root instead:

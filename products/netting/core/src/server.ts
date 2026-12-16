@@ -128,6 +128,7 @@ export function createCore(opts: CoreOptions): Core {
   const firstRun = createFirstRun({
     enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath,
     hasAdmin: () => identity.hasAdmin(), onComplete: () => completeSetup(),
+    createAdmin: (body) => identity.createFirstAdmin(body),
   });
   firstRun.register(app);
   devices.register(app);
@@ -156,6 +157,27 @@ export function createCore(opts: CoreOptions): Core {
   createVoiceSessions({ speech, files, ai: aiRouter, clock, records: sessionStore.voice, db: getDb }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
+  let listening: Promise<{ url: string }> | undefined;
+  async function start(): Promise<{ url: string }> {
+    mkdirSync(opts.dataDir, { recursive: true });
+    db = openDb(join(opts.dataDir, "netting.db"));
+    migrate(db);
+    migrateDevices(db);
+    migrateClips(db);
+    migratePorts(db);
+    ensureAiTables(db);
+    ensureSessionTables(db);
+    ensureVoiceTables(db);
+    migrateSchedules(db);
+    files.start();
+    schedules.start();
+    if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
+    await app.listen({ host, port });
+    const addr = app.server.address();
+    const actualPort = typeof addr === "object" && addr ? addr.port : port;
+    const urlHost = host.includes(":") ? `[${host}]` : host;
+    return { url: `http://${urlHost}:${actualPort}` };
+  }
   /** NR2: speech token (needs an admin), then the setup marker. Also reached by POST /setup/complete (NR2 r2). */
   async function completeSetup(): Promise<void> {
     if (opts.speechTokenPath) {
@@ -191,27 +213,14 @@ export function createCore(opts: CoreOptions): Core {
     schedules: { seed: (i) => schedules.seed(i) },
     stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
     completeSetup,
-    async listen() {
-      mkdirSync(opts.dataDir, { recursive: true });
-      db = openDb(join(opts.dataDir, "netting.db"));
-      migrate(db);
-      migrateDevices(db);
-      migrateClips(db);
-      migratePorts(db);
-      ensureAiTables(db);
-      ensureSessionTables(db);
-      ensureVoiceTables(db);
-      migrateSchedules(db);
-      files.start();
-      schedules.start();
-      if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
-      await app.listen({ host, port });
-      const addr = app.server.address();
-      const actualPort = typeof addr === "object" && addr ? addr.port : port;
-      const urlHost = host.includes(":") ? `[${host}]` : host;
-      return { url: `http://${urlHost}:${actualPort}` };
+    // NR8: a second listen() while listening returns the same URL instead of failing (the tests and callers that need the
+    // URL after boot ask again). A failed listen is not cached, so it can be retried.
+    listen() {
+      listening ??= start().catch((e) => { listening = undefined; throw e; });
+      return listening;
     },
     async close() {
+      listening = undefined;
       transcribe.stop();
       files.stop();
       schedules.stop();
