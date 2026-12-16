@@ -5,7 +5,7 @@
 // in its own listings (src/picker/requests.ts resolvePick: accepted types only, never a masked or blocked clip, clips only with
 // the clipboard source, one item unless `multiple`) and sends its own copy of, once. Save requests keep their window until
 // R2-3. The picker-window path for pick mode (no `onPickRequest`) is reachable only from unit tests (main.cjs always passes
-// it); Lydia removes those tests in R2-3 and this path goes with them.
+// it); Lydia removes those tests in R2-3 and this path goes with them (ISSUES 30).
 // T8: the main process's side of the Picker (test/T8-CONTRACT.md section 4). It learns of host requests from the Agent
 // (GET /v1/jolt/requests at start and whenever the event stream opens, jolt.pick.requested / jolt.pick.closed) and opens one
 // separate always-on-top window per request (electron/main.cjs makes the BrowserWindow). Each window's page reaches the
