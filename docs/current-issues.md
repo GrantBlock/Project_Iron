@@ -16,6 +16,17 @@ Updated 2026-11-19 · Grant Block. Open problems and decisions waiting on Grant.
 | 10 | Collide decisions still owed (delayed by Grant 2026-12-11) | The groups in section 2 of the improvement plan that Run 4 does not cover (ISSUES 3 without Undo, 4, 5, 8, 9, 11 to 13, 21, 24, 33 to 36, 39 to 43); and ISSUES 44 to 47 (Run 4 assumptions) | `docs/collide-improvement-plan.md` |
 | 13 | Designer (Meshy held) | Grant 2026-12-11: yes to PR #11 / issue #2 questions 1–6 except Meshy; hold Meshy (domains, key, Pro plan) until it is really needed | PR #11 |
 
+## Feedback for the team (Grant 2026-12-16)
+
+Logged only; no code changed. Each item goes into the app's next run or a build-fix task.
+
+| # | Feedback | Affects | Fix (not started) |
+| --- | --- | --- | --- |
+| F1 | **`pnpm setup` does not run the app's `setup` script.** `setup` is one of pnpm's own commands, so it changes pnpm's settings instead. Grant tried it and confirmed. Builds are not affected: `pnpm build` installs the shared packages itself | Jolt and Shatter: `app/package.json` `setup` script; docs that say `pnpm setup` (`products/jolt/app/CLAUDE.md`, `products/shatter/app/CLAUDE.md`, Jolt ISSUES 36, Shatter ISSUES 39) | Docs say **`pnpm run setup`** |
+| F2 | **Wine is still needed for Windows builds on Linux** in Burst, Frag and Collide: they still have `win.signAndEditExecutable: true`. Distill is already fixed (also Jolt, Shatter, Lite) | `products/burst/app/package.json`, `products/frag/app/package.json`, `products/collide/app/package.json` | Switch to `signAndEditExecutable: false` plus the `resedit` `afterPack` step, as in Distill (decided for Windows builds 2026-12-11) |
+| F3 | **Burst has no portable build.** Its Windows target is `nsis` only | `products/burst/app/package.json` | Add a portable `.exe` target like the other apps (A) |
+| F4 | **`main` is still from 2026-11-13.** All current code is on `development` | Anyone building or reading from `main` | Build and read from `development`; `main` stays for live releases only (CLAUDE.md). Grant decides when to release |
+
 ## Agent Chat (known problems)
 
 | # | Problem | Impact | Next step |
