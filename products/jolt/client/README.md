@@ -3,7 +3,7 @@
 
 The client kit host apps (Collide, Shatter, Frag) use to get files and clips from Jolt, and to save into it. Every call goes to the **Netting Agent on this PC** (loopback only); the Agent relays picks and saves to the running Jolt app: a pick opens a new tab in Jolt's main window with an orange request bar, and resolves when the user presses **Open in <Host>** there; a save opens a tab the same way, with a name field and **Save here** (the file goes into the folder on screen). No separate picker window opens for either. Apache-2.0. Runtime dependency: `zod` only. No Node modules: it runs in Node 18+, Electron and browsers (global `fetch`, `crypto.randomUUID`).
 
-The full contract is `../app/test/T8-CONTRACT.md` section 1; the SPEC is `../SPEC.md` "Integration contract".
+The full contract is `../app/test/T8-CONTRACT.md` section 1 (R2-2 and R2-3 add `start` and the request tab: `../app/test/R2-2-CONTRACT.md`, `../app/test/R2-3-CONTRACT.md`); the SPEC is `../SPEC.md` "Integration contract".
 
 ## Create
 
@@ -56,7 +56,7 @@ Every call is logged by the Agent with the app, the action and the item id, neve
 
 Cancel in the request bar, or closing the request tab, gives `{ requestId, status: "cancelled" }`. For an `ok` pick the Agent fills `localPath`, a file the host can read at once: for a Shared item, a temp copy named like the item (kept 24 h, A); for a Local item, the item's own path; for an image, file or snip clip, a temp file of its bytes; a text clip has none (its `content` is in the clip).
 
-A masked or blocked clip is never offered by the Picker and never returned: defence in depth, a `pick` result or `list` answer holding a clip whose `filter.status` is not `clean` rejects with `JoltProtocolError`.
+A masked or blocked clip is never offered by Jolt and never returned: defence in depth, a `pick` result or `list` answer holding a clip whose `filter.status` is not `clean` rejects with `JoltProtocolError`.
 
 ## Errors
 
