@@ -240,6 +240,9 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
    ```
    It prints `{"user":{"id":"…","name":"<admin>","role":"admin"},"pairingCode":"…","expiresAt":"…"} 201`. The page shows the same pairing code. It is shown once and is valid for 10 minutes; core stores only its hash and never logs it. A second create answers `409` with `admin_exists` and changes nothing.
 4. Pair your PC now with that pairing code (the Netting app on the PC asks for it; it calls `POST /api/v1/devices/pair`). Pairing is how you sign in as the admin. Do it before you finish setup and before the code expires.
+   If the code expired (or you lost it) before you paired, get a new one: press **New code** in the page, or send this on the host itself (loopback only, plain HTTP on 443 today, ISSUES 61):
+   `curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:443/setup/admin/code`
+   It prints `{"pairingCode":"…","expiresAt":"…"} 201`: a new one-time code for the admin, valid 10 minutes, never logged. Every earlier unused code stops working. A `409` with `no_admin` means no admin exists yet: go back to 3. After setup is done it answers `404`.
 5. Later, in the hub: confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models.
 6. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). To also never ban your LAN, write its subnet (one IPv4 CIDR) and reconfigure; do not edit the jail file:
    `echo [lan-subnet] | sudo tee /etc/netting/lan-subnet && sudo dpkg-reconfigure netting-host`
@@ -250,7 +253,7 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
    ```
    It prints `{"ok":true} 200`. A `409` with `no_admin` means no admin user exists yet: go back to 3. Once core serves TLS, use `https://127.0.0.1/setup/admin` and `https://127.0.0.1/setup/complete` with `-k` instead.
 
-`POST /setup/complete` first writes the speech token `speech-ai.token` in core's state folder `/var/lib/netting` (0600, owned by `netting`), then `/var/lib/netting/setup-done`. `netting-speech.path` sees the token and starts speech. From then on `/setup` and `/setup/admin` are gone for good (restarting core does not bring them back), and a repeat of the `/setup/complete` POST returns `200` and writes nothing.
+`POST /setup/complete` first writes the speech token `speech-ai.token` in core's state folder `/var/lib/netting` (0600, owned by `netting`), then `/var/lib/netting/setup-done`. `netting-speech.path` sees the token and starts speech. From then on `/setup`, `/setup/admin` and `/setup/admin/code` are gone for good (restarting core does not bring them back), and a repeat of the `/setup/complete` POST returns `200` and writes nothing.
 
 - **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `sudo ls -l /var/lib/netting` shows `speech-ai.token` as `-rw-------` owned by `netting netting`. Within a few seconds `systemctl is-active netting-speech` shows `active`, with no manual start. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:443/setup` on the host prints `404`. Your PC is paired: in the Netting app on the PC, the signed-in user is `<admin>` with role admin (`GET /api/v1/me`). A new `/setup/admin` on the host prints `404`, so no second admin can be made this way.
 

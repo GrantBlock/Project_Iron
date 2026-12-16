@@ -158,6 +158,27 @@ export function createIdentity(deps: IdentityDeps) {
     }
   }
 
+  /**
+   * NR8 (A): a fresh one-time `pc` pairing code for the first admin, for POST /setup/admin/code during first-run. Every
+   * earlier unused pairing code of that admin is revoked (marked used) in the same transaction, so only the newest works.
+   * Returns undefined when no admin exists. The plain code is returned once and never stored.
+   */
+  function reissueFirstAdminCode(): { pairingCode: string; expiresAt: string } | undefined {
+    const db = deps.db();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, id LIMIT 1").get() as { id: string } | undefined;
+      if (!admin) { db.exec("ROLLBACK"); return undefined; }
+      db.prepare("UPDATE pairing_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").run(iso(), admin.id);
+      const { code, expiresAt } = issuePairingCode(admin.id, "pc");
+      db.exec("COMMIT");
+      return { pairingCode: code, expiresAt };
+    } catch (e) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
   /** Test hook only: one admin user and a host bootstrap device with every scope. */
   function bootstrap(): { userId: string; token: string } {
     const db = deps.db();
@@ -394,5 +415,5 @@ export function createIdentity(deps: IdentityDeps) {
     });
   }
 
-  return { register, bootstrap, authenticate, issueServiceDevice, hasAdmin, createFirstAdmin, bruteForceEntries: () => fails.size };
+  return { register, bootstrap, authenticate, issueServiceDevice, hasAdmin, createFirstAdmin, reissueFirstAdminCode, bruteForceEntries: () => fails.size };
 }

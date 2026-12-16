@@ -28,7 +28,8 @@ const PAGE = `<!doctype html>
 <button id="admin-create" type="submit">Create the admin</button></form>
 <div id="pair-step" hidden><p>Pairing code for your PC (shown once, valid 10 minutes, until <span id="expiresAt"></span>):</p>
 <p><strong id="pairingCode"></strong></p>
-<p>Pair your PC with this code now (the Netting app, or <code>POST /api/v1/devices/pair</code>), then finish.</p></div>
+<p>Pair your PC with this code now (the Netting app, or <code>POST /api/v1/devices/pair</code>), then finish.</p>
+<p>Code expired or lost? <button id="new-code" type="button" data-endpoint="/setup/admin/code">New code</button> (the earlier code stops working).</p></div>
 </section>
 <section id="finish-step" data-endpoint="/setup/complete" data-type="application/json">
 <h2>2. Finish</h2>
@@ -53,6 +54,7 @@ const SCRIPT = `"use strict";
     };
   }
   var createAdmin = post("admin-step"), complete = post("finish-step");
+  function showCode(b) { $("pairingCode").textContent = b.pairingCode; $("expiresAt").textContent = b.expiresAt; $("pair-step").hidden = false; }
   $("admin-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var name = $("admin-name").value.trim();
@@ -60,15 +62,24 @@ const SCRIPT = `"use strict";
     $("admin-create").disabled = true;
     createAdmin({ name: name }).then(function (r) {
       if (r.status === 201) {
-        $("pairingCode").textContent = r.body.pairingCode;
-        $("expiresAt").textContent = r.body.expiresAt;
-        $("pair-step").hidden = false; $("admin-form").hidden = true; $("finish").disabled = false;
+        showCode(r.body); $("admin-form").hidden = true; $("finish").disabled = false;
         say("Admin created. Pair your PC with the code, then press Finish setup.");
       } else if (r.status === 409) {
         $("admin-form").hidden = true; $("finish").disabled = false;
-        say("An admin already exists (admin_exists). Press Finish setup.");
+        $("pair-step").hidden = false; $("pairingCode").textContent = "";
+        say("An admin already exists (admin_exists). Press New code if you still need to pair your PC, then Finish setup.");
       } else { $("admin-create").disabled = false; say("Could not create the admin (" + r.status + "). Check the name."); }
     }).catch(function () { $("admin-create").disabled = false; say("Network error."); });
+  });
+  $("new-code").addEventListener("click", function () {
+    var b = $("new-code"); b.disabled = true;
+    fetch(b.dataset.endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "same-origin", cache: "no-store" })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; }); })
+      .then(function (r) {
+        b.disabled = false;
+        if (r.status === 201) { showCode(r.body); say("New pairing code shown. The earlier code no longer works."); }
+        else say(r.status === 409 ? "Create the admin user first." : "Could not get a new code (" + r.status + ").");
+      }).catch(function () { b.disabled = false; say("Network error."); });
   });
   $("finish").addEventListener("click", function () {
     $("finish").disabled = true;
@@ -104,6 +115,11 @@ export function createFirstRun(opts: {
    * or undefined when an admin exists (409). Throws an HttpError 400 on a bad body. Without it the route is not registered.
    */
   createAdmin?: (body: unknown) => { user: { id: string; name: string; role: "admin" }; pairingCode: string; expiresAt: string } | undefined;
+  /**
+   * NR8 (A): POST /setup/admin/code. A fresh one-time pairing code for the existing admin (earlier unused codes revoked),
+   * or undefined when no admin exists (409 no_admin). Without it the route is not registered.
+   */
+  reissueAdminCode?: () => { pairingCode: string; expiresAt: string } | undefined;
 }): FirstRun {
   const marker = opts.markerPath ?? DEFAULT_SETUP_MARKER;
   let done = false;
@@ -136,6 +152,24 @@ export function createFirstRun(opts: {
           if (!made) return reply.code(409).send({ code: "admin_exists", message: "The admin user already exists" });
           req.log.info({ userId: made.user.id }, "first admin created");
           return reply.code(201).header("cache-control", "no-store").send(made);
+        });
+      }
+      // NR8 (A): a new pairing code for the admin when the first one expired or was lost. Same gate and JSON rule as
+      // /setup/admin. The code is in the response only, never logged.
+      const reissue = opts.reissueAdminCode;
+      if (reissue) {
+        app.post("/setup/admin/code", {
+          onRequest: async (req, reply) => {
+            if (isDone() || !isLoopbackPeer(req)) return reply.code(404).send({ code: "not_found", message: "Not found" });
+          },
+        }, async (req, reply) => {
+          if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) {
+            return reply.code(415).send({ code: "unsupported_media_type", message: "Send application/json" });
+          }
+          const made = reissue();
+          if (!made) return reply.code(409).send({ code: "no_admin", message: "Create the admin user first" });
+          req.log.info("first admin pairing code reissued");
+          return reply.code(201).header("cache-control", "no-store").send({ pairingCode: made.pairingCode, expiresAt: made.expiresAt });
         });
       }
       // NR2 r2 (A): the production completion route, until the wizard exists. Loopback peers only, registered only with

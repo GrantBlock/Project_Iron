@@ -18,3 +18,14 @@ Branch `netting/NR8-first-admin`. Contract: tickets/NR8.md, ISSUES 67–68 (no p
 
 ## Open question
 - The pairing code is shown once and expires after 10 minutes. If the admin misses it, there is no device to call `POST /pairing-codes` and `/setup/admin` answers 409. Recovery path needed (A: a loopback-only "new code for the existing admin" while first-run is open). Draft (not yet approved by Grant).
+
+## r1b (Hrongar, 2026-12-16)
+Contract: tickets/NR8.md item 5 (A, Draft (not yet approved by Grant)), ISSUES 69. No test edits.
+- `core/src/identity.ts`: `reissueFirstAdminCode()`: in one `BEGIN IMMEDIATE` transaction, finds the admin (409 path when none), marks every earlier unused pairing code of that admin used (revoked), and issues a new `pc` code through `issuePairingCode` (hashed, 10 min).
+- `core/src/firstRun.ts`: `POST /setup/admin/code`, registered only with `--first-run`; same `onRequest` gate as `/setup/admin` (404 off loopback or once setup is done, before the body is read); JSON only (415); 201 `{pairingCode, expiresAt}` with `cache-control: no-store`; 409 `no_admin`. Logs a line without the code. Setup page: a **New code** button (shown with the pairing step, and after `admin_exists`) that calls it and replaces the shown code.
+- `core/src/server.ts`: wires `reissueAdminCode`.
+- `install/GUIDE.md` Step 12 (item 4): new-code path if the first code expired (page button or one curl on the host); `/setup/admin/code` listed as gone after setup.
+
+### Results
+- `pnpm vitest run`: 2108 passed, 16 todo, 0 failed.
+- `pnpm -r run build`: all packages Done.

@@ -129,6 +129,7 @@ export function createCore(opts: CoreOptions): Core {
     enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath,
     hasAdmin: () => identity.hasAdmin(), onComplete: () => completeSetup(),
     createAdmin: (body) => identity.createFirstAdmin(body),
+    reissueAdminCode: () => identity.reissueFirstAdminCode(),
   });
   firstRun.register(app);
   devices.register(app);
