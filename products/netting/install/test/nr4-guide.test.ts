@@ -356,8 +356,9 @@ describe("NR4 docs pointer", () => {
     expect(b[i]!.trim().length).toBeGreaterThan(0);
     expect(b[i], "a pointer line, not a second paragraph").not.toMatch(/\n/);
   });
-  it("nothing else in docs/ changed since the base", () => {
-    const changed = git("diff", "--name-only", BASE_SHA, "--", "../../docs").split("\n").filter(Boolean);
-    expect(changed.map((f) => f.replace(/^.*?docs\//, "docs/"))).toEqual([DOC]);
+  it("docs/setup/netting-host-install.md has exactly one pointer line (a link) to products/netting/install/GUIDE.md (ISSUES 67: no diff of all docs/)", () => {
+    const top = git("rev-parse", "--show-toplevel").trim();
+    const lines = readFileSync(join(top, DOC), "utf8").split("\n").filter((l) => /\]\([^)]*products\/netting\/install\/GUIDE\.md\)/.test(l));
+    expect(lines).toHaveLength(1);
   });
 });
