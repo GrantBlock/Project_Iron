@@ -162,6 +162,11 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("agent.newEnrolCode", () => agent().newEnrolCode());
   handle("agent.denylist", () => agent().denylist());
   handle("agent.saveDenylist", (list) => agent().saveDenylist(list));
+  handle("agent.clipLimits", () => {
+    const a = agent();
+    if (!a.clipLimits) throw new Error("Jolt cannot read the Agent's clip limits.");
+    return a.clipLimits();
+  });
   // R2-7: the demo switch; Jolt's own main page only (the trusted-frame check above; R2-3: no picker window exists any more),
   // and only while the fakes run.
   const demo = (): CoreControl => {

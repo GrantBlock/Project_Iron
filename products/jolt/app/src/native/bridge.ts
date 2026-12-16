@@ -14,6 +14,7 @@ import type { ConflictChoice, ConflictView } from "../explorer/resolve";
 import type { NettingState } from "./agentClient";
 import type { PickedFile, UploadResult } from "./files";
 import type { JoltSettings } from "./settings";
+import type { ClipLimits } from "../contract";
 export type { NettingState } from "./agentClient";
 export type { JoltSettings } from "./settings";
 
@@ -60,6 +61,8 @@ export const INVOKE_CHANNELS = {
   "agent.newEnrolCode": "jolt:agent-enrol-new",
   "agent.denylist": "jolt:agent-denylist",
   "agent.saveDenylist": "jolt:agent-denylist-save",
+  // R2-5: the Agent's clip limits, read back for the Clipboard column's footer note.
+  "agent.clipLimits": "jolt:agent-clip-limits",
   // R2-7: the "Netting offline" demo switch (src/native/demo.ts createDemoControl; only while the fakes run, main window).
   "demo.coreOnline": "jolt:demo-core-online",
   "demo.setCoreOnline": "jolt:demo-set-core-online",
@@ -105,6 +108,8 @@ export interface JoltBridge {
     newEnrolCode(): Promise<string | null>;
     denylist(): Promise<string[]>;
     saveDenylist(list: string[]): Promise<string[]>;
+    /** R2-5: the Agent's current clip limits (GET /v1/settings/clips) for the Clipboard column's footer note. */
+    clipLimits?(): Promise<ClipLimits>;
   };
   /** T2: the Netting state the main process's Agent client sees (src/native/agentClient.ts). */
   netting: {

@@ -47,6 +47,8 @@ export const APP_SEED: { clip: Clip; blob?: Uint8Array }[] = [
   { clip: clip("ref-img", 38, { type: "image", blobRef: "ref-img-blob", deviceId: "dev-3", sourceApp: "other-app" }), blob: PNG },
   { clip: clip("ref-code", 62, { content: 'const accept = host === "frag" ? ["image/*"] : ["text/markdown", "image/png"];', deviceId: "dev-2", sourceApp: "other-app" }) },
   { clip: clip("ref-text2", 125, { content: "Jolt flame #E25822", sourceApp: "shatter" }) },
+  // R2-5: v2's This PC also holds a blocked stub (Delete only); the app's Agent holds one too.
+  { clip: clip("ref-stub", 90, { size: 0, preview: "", filter: { status: "blocked", reason: "os-private" }, sourceApp: "other-app" }) },
 ];
 
 interface Fixtures {

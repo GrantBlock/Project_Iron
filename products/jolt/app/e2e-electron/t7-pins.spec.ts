@@ -59,7 +59,7 @@ test("pin on instance A shows on instance B within 2 s, with its label; unpin re
     await expect(pinnedRow(a.page, clip.id)).toBeVisible({ timeout: 2000 });
     await expect(pinnedRow(b.page, clip.id)).toBeVisible({ timeout: 2000 });
     await expect(pinnedRow(b.page, clip.id).getByTestId("clip-label")).toHaveText("from A");
-    await expect(sectionHeader(b.page, "pinned")).toHaveText("Pinned · 1");
+    await expect(sectionHeader(b.page, "pinned")).toHaveText("Pinned · on Netting · 1");
 
     await unpinClip(b.page, clip.id);
     for (const p of [a.page, b.page]) {
@@ -83,7 +83,7 @@ test("a masked clip cannot be pinned: no Pin button, and the core refuses it wit
     await expect(row.getByRole("button", { name: /^(Un)?[Pp]in$/ })).toHaveCount(0);
     expect((await core.add(stub)).status).toBe(403);
     expect(await core.list()).toEqual([]);
-    await expect(sectionHeader(a.page, "pinned")).toHaveText("Pinned · 0");
+    await expect(sectionHeader(a.page, "pinned")).toHaveText("Pinned · on Netting · 0");
   } finally {
     await close();
   }

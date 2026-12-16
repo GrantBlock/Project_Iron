@@ -1,4 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
+> R2-5 renames the visible section names and moves Clear (see `R2-5-CONTRACT.md`): `Pinned · on Netting · N`, `This PC · N` (`data-section` stays `recent`), `Other PCs · N`, new empty texts, Clear in This PC's header, select name `Filter by PC`. Everything else here is unchanged.
 # T7 contract the tests demand (Lydia)
 
 The Coder (Hrongar) implements exactly this; the tests are the definition of done and are never edited by the Coder. (A) marks a choice the tests made where the SPEC, the ticket and the prototype are silent. Sources: `../../tickets/T7.md`, `../../SPEC.md` (Terms "Pinned clip" and "Peer pull", screen 3, Data model PinnedClip, Security "Masked", J2, J4, J5, success criterion 3), `../../design/prototype/index.html` (`clipHtml()`: Pinned above Recent, `.pin` marker on pinned rows, Pin/Unpin on the selected row; read only), `T6-CONTRACT.md` (the Clipboard column), `T8-CONTRACT.md` (Agent `/v1/jolt/pin|unpin`), `CONTRACT-TESTS.md` (fakes), ISSUES 22.

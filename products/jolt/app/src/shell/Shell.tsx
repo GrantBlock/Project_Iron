@@ -19,7 +19,8 @@ import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from 
 import type { ExplorerSource } from "../explorer/source";
 import { useExplorer } from "../explorer/useExplorer";
 import type { ClipSource } from "../clipboard/source";
-import { ClearDialog, ClipboardHeaderActions, ClipboardPanel } from "../clipboard/ui";
+import { ClearDialog, ClipboardPanel } from "../clipboard/ui";
+import { useClipLimits } from "../clipboard/limits";
 import type { PinSource } from "../clipboard/pinSource";
 import { useClipboard } from "../clipboard/useClipboard";
 import type { HostAppsSource } from "../picker/hostApps";
@@ -173,6 +174,24 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const pickReq = req && !req.save ? req : null;
   const refreshDevices = x.refreshDevices;
   const c = useClipboard({ source: clipSource, pins: pinSource, devices: x.otherDevices, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
+  // R2-5: the footer note's limits: read at start, on a stream (re)open, when Netting connects and after Settings saved.
+  const readLimits = useMemo(() => (settingsSource?.clipLimits ? () => settingsSource.clipLimits!() : undefined), [settingsSource]);
+  const onLimitsReopen = useMemo(() => (clipSource?.onReopen ? (cb: () => void) => clipSource.onReopen!(cb) : undefined), [clipSource]);
+  const clipLimits = useClipLimits({ read: readLimits, onReopen: onLimitsReopen, connected: netting === "connected" });
+  const refreshLimits = clipLimits.refresh;
+  const settingsForView = useMemo(
+    () =>
+      settingsSource && {
+        ...settingsSource,
+        save: async (next: Parameters<typeof settingsSource.save>[0]) => {
+          // Read the limits back only after a Save that went through (a failed Save changed nothing).
+          const saved = await settingsSource.save(next);
+          refreshLimits();
+          return saved;
+        },
+      },
+    [settingsSource, refreshLimits],
+  );
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
   const approvals = useApprovals(hostApps);
@@ -283,7 +302,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
 
       <div className="cols">
         {/* T9: Settings takes the place of Open, the sidebar and the files (kept mounted, hidden); Clipboard stays. */}
-        {settingsOpen && <SettingsView source={settingsSource} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
+        {settingsOpen && <SettingsView source={settingsForView} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
         <div className="explore" hidden={settingsOpen}>
           <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
             <OpenView x={x} req={pickReq} />
@@ -300,8 +319,8 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
             <FileList x={x} req={pickReq} />
           </section>
         </div>
-        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)} actions={<ClipboardHeaderActions c={c} />}>
-          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={pickReq ? { host: pickReq.host, action: pickReq.clipAction } : null} />
+        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)}>
+          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={pickReq ? { host: pickReq.host, action: pickReq.clipAction } : null} limits={clipLimits.limits} />
         </Pane>
       </div>
 
