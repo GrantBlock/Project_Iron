@@ -98,6 +98,8 @@ export function useRequests(source: RequestSource | undefined, x: Pick<Explorer,
       }
       busyRef.current.add(id);
       setBusy(new Set(busyRef.current));
+      // A cancel closes the tab as it is sent (the host may hear of it before this page does); it comes back if it fails.
+      if (refs === null) xr.current.closeRequestTab(id);
       let failed: unknown = null;
       try {
         await source.answer(id, refs);
@@ -121,6 +123,8 @@ export function useRequests(source: RequestSource | undefined, x: Pick<Explorer,
       }
       if (refs === null) {
         // Review r1: a cancel that failed keeps the request and its tab; the user can press Cancel or ✕ again.
+        const req = openRef.current.get(id);
+        if (req) void xr.current.openRequestTab(id, req.start, () => openRef.current.has(id) && !ended.current.has(id));
         xr.current.warn(`Cancel failed: ${text}`);
         return;
       }
@@ -130,7 +134,8 @@ export function useRequests(source: RequestSource | undefined, x: Pick<Explorer,
     [source, finish],
   );
 
-  /** The tab's ✕: the request is cancelled; its tab closes once the cancel went through (or with Open in, if one is in flight). */
+  /** The tab's ✕: the request is cancelled (its tab closes as the cancel is sent and comes back if it fails; during Open in
+   *  the cancel waits and is sent only if Open in fails). */
   const tabClosed = useCallback((id: string) => void answer(id, null), [answer]);
 
   const req = x.activeRequest ? (open.get(x.activeRequest) ?? null) : null;

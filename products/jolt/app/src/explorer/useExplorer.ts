@@ -604,8 +604,8 @@ export function useExplorer(source: ExplorerSource | undefined, netting: Netting
       const id = s.ids[i];
       if (id === undefined) return;
       const request = s.req[i] ?? null;
-      // R2-2: a request tab's ✕ cancels its request; the tab closes once the cancel went through (review r1: a cancel that
-      // fails keeps the request and its tab).
+      // R2-2: a request tab's ✕ cancels its request; the caller closes the tab (review r1: a cancel that fails keeps the
+      // request and brings its tab back; a ✕ during Open in waits for it).
       const onClosed = optsRef.current.onRequestTabClosed;
       if (request && onClosed) {
         onClosed(request);
