@@ -33,12 +33,12 @@ describe("offlineSwitchVisible", () => {
 describe("netStatusText", () => {
   it("unreachable says the prototype's text, whatever devices are offline", () => {
     expect(netStatusText("unreachable", [])).toBe("Netting unreachable · This PC and its clips still work");
-    expect(netStatusText("unreachable", ["shop-pc"])).toBe("Netting unreachable · This PC and its clips still work");
+    expect(netStatusText("unreachable", ["pc-2"])).toBe("Netting unreachable · This PC and its clips still work");
   });
   it("connected and connecting keep the usual text and the offline devices", () => {
     expect(netStatusText("connected", [])).toBe("Netting host [netting-host] · tailnet [tailnet]");
     expect(netStatusText("connecting", [])).toBe("Netting host [netting-host] · tailnet [tailnet]");
-    expect(netStatusText("connected", ["shop-pc", "pc-3"])).toBe("Netting host [netting-host] · tailnet [tailnet] · shop-pc, pc-3 offline");
+    expect(netStatusText("connected", ["pc-2", "pc-3"])).toBe("Netting host [netting-host] · tailnet [tailnet] · pc-2, pc-3 offline");
   });
 });
 
