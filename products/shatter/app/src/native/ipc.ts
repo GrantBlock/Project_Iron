@@ -6,6 +6,7 @@ import type { Runtime } from "./runtime";
 import type { SettingsStore, ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
 import type { CollideService } from "./collide/service";
+import type { CollideTabFiles } from "./collide/files";
 import type { ClipboardService } from "./clipboard/service";
 import type { HandoffService } from "./handoff/service";
 import type { Shortcut } from "./shortcut";
@@ -16,6 +17,8 @@ import type { VncService } from "./vnc/service";
 import type { PortsService } from "./ports/service";
 import { createChatOpener, type ChatWindowAdapter } from "./helper/chat";
 import { isLoopbackNode } from "./savedChat";
+import type { BuildsService } from "./builds/service";
+import type { FragSettingsStore } from "../frag/settings";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -43,6 +46,8 @@ export interface BridgeDeps {
   vpn?: { current(): VpnSnapshot; connect(): Promise<VpnSnapshot>; disconnect(): Promise<VpnSnapshot> };
   /** T4: the watched folders and the active session for the transfer (collide/service.ts). */
   collide?: Pick<CollideService, "folders" | "setFolders" | "setActive">;
+  /** S2: a Collide tab's files (collide/files.ts): open and save inside the session folder or a Collide folder. */
+  collideTabs?: CollideTabFiles;
   /** T5: clipboard capture, Copies, Pin, Pull and the clip limits (clipboard/service.ts). */
   clipboard?: Omit<ClipboardService, "start" | "stop" | "history" | "answer" | "pinLatest">;
   /** T6: the inbox (handoff/service.ts). */
@@ -65,6 +70,10 @@ export interface BridgeDeps {
   ports?: Pick<PortsService, "scan" | "connect" | "setActive">;
   /** T10: the Shatter helper that brings a chat to the front on a node (null: no helper there, R9). */
   chatHelper?: (node: string) => ChatWindowAdapter | null;
+  /** S13: main's client to this PC's demo launcher (builds/service.ts). Names only. */
+  builds?: Pick<BuildsService, "status" | "start" | "stop">;
+  /** S6: Settings → Frag (src/frag/settings.ts): frag.json, read and checked in main. */
+  fragSettings?: FragSettingsStore;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -163,6 +172,13 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("collide.folders", () => collide().folders());
   // From the page: folders.ts checks the list.
   handle("collide.saveFolders", (list) => collide().setFolders(list));
+  // S2: the page sends a session id and a clip id or a path; collide/files.ts resolves and checks every path.
+  const collideTabs = () => {
+    if (!deps.collideTabs) throw new Error(NOT_READY);
+    return deps.collideTabs;
+  };
+  handle("collide.open", (ref) => collideTabs().open(ref));
+  handle("collide.save", (ref, bytes) => collideTabs().save(ref, bytes));
   // T6: summaries (the values come from the page: summary.ts checks them with zod on the host).
   handle("summaries.list", (sid) => runtime().summaries.list(text(sid, "session")));
   handle("summaries.body", (sid, id) => runtime().summaries.body(text(sid, "session"), text(id, "summary")));
@@ -254,5 +270,25 @@ export function registerBridge(deps: BridgeDeps): string[] {
     if (isLoopbackNode(chat.node)) throw new Error(`${chat.node} is not a node of your tailnet: a saved chat reaches only the mesh's nodes.`);
     return createChatOpener({ adapter: deps.chatHelper?.(chat.node) ?? null }).open(chat);
   });
+  // S13: the Project Iron builds section. The page sends a name only (extra arguments are dropped); the service
+  // accepts only a name of the launcher's last answer and builds the URL from its own base.
+  const builds = () => {
+    if (!deps.builds) throw new Error(NOT_READY);
+    return deps.builds;
+  };
+  const appName = (v: unknown) => {
+    if (typeof v !== "string") throw new Error("Shatter could not read the app name. Try again.");
+    return v;
+  };
+  handle("builds.status", () => builds().status());
+  handle("builds.start", (name) => builds().start(appName(name)));
+  handle("builds.stop", (name) => builds().stop(appName(name)));
+  // S6: Settings → Frag. save() checks both fields and throws the field's message (never the typed value).
+  const fragSettings = () => {
+    if (!deps.fragSettings) throw new Error(NOT_READY);
+    return deps.fragSettings;
+  };
+  handle("frag.settings", () => fragSettings().read());
+  handle("frag.saveSettings", (v) => fragSettings().save(v));
   return registered;
 }

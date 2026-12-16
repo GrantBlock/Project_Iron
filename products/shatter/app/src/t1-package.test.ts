@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // T1 acceptance (Lydia, written before the app): package, icons and the mark component (`pnpm test`).
 //
 // What the app must provide:
-//   - package.json: name "shatter", productName "Shatter", version "0.1.0" (A), build.appId "com.blockconcepts.shatter",
+//   - package.json: name "shatter", productName "Shatter", version "0.2.0" (Grant 2026-12-16), build.appId "com.blockconcepts.shatter",
 //     build.productName "Shatter", build.win.icon "electron/icons/icon.ico", no build.publish, installer
 //     "Shatter-Setup-${version}.exe", shortcut and uninstall names "Shatter", nothing named Collide;
 //   - electron/icons/icon.png, icon.ico, favicon.svg: byte-identical copies of ../design/icons/ ones;
@@ -41,7 +41,7 @@ describe("T1 package.json", () => {
     const p = pkg();
     expect(p.name).toBe("shatter");
     expect(p.productName).toBe("Shatter");
-    expect(p.version).toBe("0.1.0");
+    expect(p.version).toBe("0.2.0");
     expect(p.build?.appId).toBe("com.blockconcepts.shatter");
     expect(p.build?.productName).toBe("Shatter");
   });
@@ -123,26 +123,56 @@ describe("T1 no Collide in the UI strings", () => {
     });
 
   // T4 (Planner decision 2026-12-11): "Collide" is allowed only in
-  //   (a) the clip origin label: exactly the entry `collide: "Collide"` of an origin → label map;
+  //   (a) the clip origin label: exactly the entry `collide: "Collide"` of an origin -> label map;
   //   (b) the Collide folders setting: "Collide folder" / "Collide folders" in its label and help text;
   //   (c) files under src/native/collide/ (the watcher of Collide's folders).
+  // S2 (Planner decision, ticket S2): widened by exactly two more strings, nothing else:
+  //   (d) the string literal "Open in Collide" (the Clipboard row action, and nothing longer or different);
+  //   (e) the string literal "Collide" alone (the name of the tab type).
   // Any other "Collide" in src/ still fails.
   const ALLOWED_DIRS = ["src/native/collide/"];
-  const ALLOWED_STRINGS = ['collide: "Collide"'];
+  const ALLOWED_STRINGS = ['collide: "Collide"', '"Open in Collide"', "'Open in Collide'", '"Collide"', "'Collide'"];
 
-  it("src/ has no 'Collide' outside comments, the origin label, the Collide folders setting and src/native/collide/", () => {
+  /** The lines of `source` with a user-visible "Collide" left after comments and the allowed strings are removed. */
+  const violations = (source: string): string[] =>
+    source
+      .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+      .split("\n")
+      .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1"))
+      .map((l) => ALLOWED_STRINGS.reduce((acc, a) => acc.split(a).join(""), l))
+      .filter((l) => /\bCollide\b(?! folders?\b)/.test(l))
+      .map((l) => l.trim());
+
+  it("src/ has no 'Collide' outside comments, the origin label, the Collide folders setting, \"Open in Collide\", the tab type name \"Collide\" and src/native/collide/", () => {
     const found: string[] = [];
     for (const f of files(at("src"))) {
       if (ALLOWED_DIRS.some((d) => f.slice(appDir.length).replace(/\\/g, "/").startsWith(d))) continue;
-      const code = readFileSync(f, "utf8")
-        .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
-        .split("\n")
-        .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1"))
-        .map((l) => ALLOWED_STRINGS.reduce((acc, a) => acc.split(a).join(""), l));
-      code.forEach((line, i) => {
-        if (/\bCollide\b(?! folders?\b)/.test(line)) found.push(`${f.slice(appDir.length)}:${i + 1}: ${line.trim()}`);
-      });
+      const rel = f.slice(appDir.length);
+      violations(readFileSync(f, "utf8")).forEach((l) => found.push(`${rel}: ${l}`));
     }
     expect(found).toEqual([]);
+  });
+
+  it("the rule stays strict: only exactly \"Open in Collide\" and the tab type name \"Collide\" pass (S2)", () => {
+    // allowed
+    expect(violations('<button aria-label="Open in Collide">')).toEqual([]);
+    expect(violations('const label = "Open in Collide";')).toEqual([]);
+    expect(violations('const TAB_TYPE = "Collide";')).toEqual([]);
+    expect(violations("// Collide is only named in a comment")).toEqual([]);
+    expect(violations('<p>Collide folders are set in Settings</p>')).toEqual([]);
+    // still refused: any other user-visible Collide
+    for (const bad of [
+      '"Open in Collide now"',
+      '"open in Collide"',
+      '"Open in Collide tab"',
+      '"Collide tab"',
+      '"Save to Collide"',
+      '"Collide opened"',
+      "`Opened in Collide`",
+      "<p>Collide could not open this file</p>",
+      '<button title="Open it in Collide">',
+    ]) {
+      expect(violations(bad), bad).not.toEqual([]);
+    }
   });
 });

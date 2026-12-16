@@ -315,6 +315,8 @@ app.whenReady().then(() => {
     },
     hostConfig: { fs, path, userData: () => app.getPath("userData") },
     applyBind: () => runtime.apply(),
+    // S1: the Headscale server from Settings, read on every Connect (`up --login-server <url>`; empty = plain `up`).
+    headscaleUrl: () => settings.get().headscaleUrl,
     onError: (e) => process.emitWarning(`Shatter: the host bind address did not follow the mesh VPN (${e instanceof Error ? e.message : String(e)})`),
   });
   vpn.start();
@@ -465,9 +467,16 @@ app.whenReady().then(() => {
     if (fakeChatHelper) return chatLog;
     return process.platform === "win32" && isThisPc(node) ? localChat : null;
   };
+  // S13: the Project Iron builds section: launcher calls only (Shatter never runs a process for it). The base is
+  // http://127.0.0.1:4400; SHATTER_IRON_DEMO_URL (a loopback http URL) is read only under SHATTER_E2E=1.
+  const builds = native.createBuildsService({ fetch: (...a) => globalThis.fetch(...a), env: testHook ? process.env : {} });
+  // S6: Settings → Frag (frag.json in the user-data folder), one store for the bridge and the Frag engine.
+  const fragSettings = native.createFragSettings({ fs, path, userData: () => app.getPath("userData") });
   native.registerBridge({
     ipcMain,
+    fragSettings,
     chatHelper,
+    builds,
     vnc: vncService,
     ports: portsService,
     isTrusted: isAppUrl,
@@ -475,6 +484,13 @@ app.whenReady().then(() => {
     runtime,
     vpn,
     collide,
+    // S2: a Collide tab's files, only in the session's folder or a Collide folder (main checks every path, realpath too).
+    collideTabs: native.createCollideTabFiles({
+      fs,
+      path,
+      sessionFolder: (id) => (runtime && runtime.sessionFolder ? runtime.sessionFolder(id) : null),
+      collideFolders: () => (collide ? collide.folders().folders : []),
+    }),
     clipboard: clipboardService,
     handoff,
     openShortcut,
@@ -497,7 +513,7 @@ app.whenReady().then(() => {
       return r.filePath;
     },
   });
-  setupFrag({ app, session, ipcMain, native, isAppUrl, getMain: () => main, clips: runtime.clips, sourcePC });
+  setupFrag({ app, session, ipcMain, native, isAppUrl, getMain: () => main, clips: runtime.clips, sourcePC, fragSettings });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();
@@ -512,7 +528,7 @@ app.whenReady().then(() => {
   });
   tray = created.tray;
   if (testHook) {
-    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, openedPaths, confirmPrompts });
+    globalThis.__shatterMain = Object.freeze({ tray, trayToolTip: created.toolTip, trayIcon: created.icon, windowIcon, openedPaths, confirmPrompts, buildsBase: builds.base });
   }
 });
 

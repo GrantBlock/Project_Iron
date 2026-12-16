@@ -8,6 +8,7 @@ export { createRuntime, saveLocationOf } from "./runtime";
 export { createTray, WINDOW_ICON_FILE } from "./tray";
 export { createVpnService } from "./vpn";
 export { createCollideService } from "./collide/service";
+export { createCollideTabFiles } from "./collide/files";
 export { createClipboardService } from "./clipboard/service";
 export { createClipboardReader, createForegroundWatcher, createPrivacyCheck } from "./adapters/clipboard";
 export { createHandoffService } from "./handoff/service";
@@ -22,4 +23,6 @@ export { createVncServerAdapter, probe, ultravncArgs, ULTRAVNC_BIN } from "./hel
 export { createCredentialStore } from "./adapters/credentials";
 export { createPortsService, readScanEnv } from "./ports/service";
 export { localChatAdapter, logChatAdapter } from "./helper/chat";
+export { createBuildsService } from "./builds/service";
 export { createFragEngine, createFragMain, registerFragIpc, FRAG_CHANNELS, windowsSpawnPlan } from "../frag/main";
+export { createFragSettings } from "../frag/settings";

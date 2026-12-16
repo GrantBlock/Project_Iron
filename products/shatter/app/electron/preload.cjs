@@ -4,7 +4,8 @@
 // src/native/preload.test.ts checks them against bridge.ts.
 "use strict";
 
-const { contextBridge, ipcRenderer } = require("electron");
+const electron = require("electron");
+const { contextBridge, ipcRenderer } = electron;
 
 /** Call the main process; a failure rejects with the main process's cause-and-fix message. */
 async function call(channel, ...args) {
@@ -87,6 +88,16 @@ contextBridge.exposeInMainWorld("shatter", {
   collide: {
     folders: () => call("shatter:collide-folders"),
     saveFolders: (folders) => call("shatter:collide-save-folders", folders),
+    // S2: a Collide tab's file (ids and paths only; main resolves and checks), and a dropped file's path.
+    open: (ref) => call("shatter:collide-open", ref),
+    save: (ref, bytes) => call("shatter:collide-save", ref, bytes),
+    pathOf: (file) => {
+      try {
+        return (electron.webUtils && electron.webUtils.getPathForFile(file)) || "";
+      } catch {
+        return "";
+      }
+    },
   },
   // T6: summaries on the Shatter host and this PC's inbox (Unsorted).
   summaries: {
@@ -147,5 +158,16 @@ contextBridge.exposeInMainWorld("shatter", {
     list: (sessionId) => call("shatter:chats-list", sessionId),
     save: (sessionId, list) => call("shatter:chats-save", sessionId, list),
     showChat: (sessionId, chatId) => call("shatter:chats-open", sessionId, chatId),
+  },
+  // S13: this PC's Project Iron demo launcher, through main (names only; main builds every URL).
+  builds: {
+    status: () => call("shatter:builds-status"),
+    start: (name) => call("shatter:builds-start", name),
+    stop: (name) => call("shatter:builds-stop", name),
+  },
+  // S6: Settings → Frag (frag.json per PC).
+  frag: {
+    settings: () => call("shatter:frag-settings"),
+    saveSettings: (v) => call("shatter:frag-save-settings", v),
   },
 });

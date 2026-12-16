@@ -1,7 +1,7 @@
 // The left panel (T1; Collide shell's Sidebar.tsx cut down; T2 Sessions): the mark, New session, Search, the Tags
 // filter and the Sessions list (Recents: pinned first, then newest lastActivity first), then the footer with
 // Appearance and Settings. T3: the mesh VPN's Connect / Disconnect button and the Nodes list above Sessions
-// (improvement 1: each node with an online or offline mark, in words). T9: Open port and New VNC session under New session; Saved chats with T10. A complementary landmark of
+// (improvement 1: each node with an online or offline mark, in words). T9: Open port and New VNC session under New session; Saved chats with T10; S13: Project Iron builds under them. A complementary landmark of
 // its own ("Sessions"); the shell removes it when the left panel is hidden.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, ShatterMark } from "../ds";
@@ -35,6 +35,8 @@ export interface SidebarProps {
   onNewVnc?: () => void;
   /** T10: the Saved chats region (SavedChats.tsx), under the Nodes. */
   chats?: ReactNode;
+  /** S13: the Project Iron builds region (BuildsPanel.tsx), under the Saved chats. */
+  builds?: ReactNode;
 }
 
 /** T3: Connect while off or not installed; Disconnect while connecting, connected or dropped. */
@@ -176,7 +178,7 @@ function RowMenu({ s, onClose, onRename, onUpdate, onExport, onCopyMarkdown }: {
 
 const NO_VPN: VpnSnapshot = { state: "off", self: null, nodes: [] };
 
-export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect, resumable, onResume, onCopyMarkdown, onOpenPort, onNewVnc, chats }: SidebarProps) {
+export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession = null, onNewSession, onOpenSession, onUpdateSession, onExportSession, problem, vpn = NO_VPN, onConnect, onDisconnect, resumable, onResume, onCopyMarkdown, onOpenPort, onNewVnc, chats, builds }: SidebarProps) {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -222,6 +224,7 @@ export function Sidebar({ onAppearance, onSettings, sessions = [], activeSession
       <div className="scroll">
         <Nodes vpn={vpn} onConnect={onConnect} onDisconnect={onDisconnect} />
         {chats}
+        {builds}
         <div className="sec">
           <span className="label" id="sessions-head">
             Recent sessions

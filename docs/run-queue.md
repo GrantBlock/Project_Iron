@@ -48,3 +48,9 @@ Not in the queue: Collide (Grant is using it and working on it himself), Designe
 
 1. **Netting NR8–NR10** (`products/netting/RUN2.md` "Added 2026-12-15"; branch `netting/run`): first admin user at first-run, core TLS from the Netting CA, handoff. Grant: "Build admin and TLS" before the Boxx install.
 2. **Shatter Run 2** (`products/shatter/RUN2.md`; branch `shatter/run2`), as queued.
+
+**Order changed (Grant 2026-12-15, 8:55 PM): "shatter run, netting, and then jolt".** One lane at a time:
+
+1. **Shatter Run 2** (`products/shatter/RUN2.md`; branch `shatter/run2` from `origin/development`).
+2. **Netting NR8–NR10** (`products/netting/RUN2.md` "Added 2026-12-15"; branch `netting/run`; PR #22 is merged, so a new draft PR).
+3. **Jolt Run 2** (branch `jolt/run2` from `origin/development`). Draft (not yet approved by Grant): scope is the picker rework to prototype v2 ("Open from another app" in `products/jolt/README.md`; no separate picker window, Open in <host>, the clipboard the only embedded part) plus Jolt's open follow-ups in `ISSUES.md`. The run writes `products/jolt/RUN2.md` first. It uses the (A) defaults for the two SPEC "Still OPEN" picker items: (A) rework T8's Picker and Save picker into the full-app flow in this run; (A) the Save variant opens the full app with a "Save here" bar. Grant reviews both in the PR.

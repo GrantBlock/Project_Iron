@@ -200,7 +200,7 @@ test.describe("T8 embedded VNC (desktop 1440 × 900)", () => {
     expect(st.activeSession).toBe(s.id);
     expect(st.vnc).toMatchObject({ state: "connected", target: "pc-2:5900", viewOnly: true, fit: true, fullscreen: false });
     expect(st.vnc.frames).toBeGreaterThanOrEqual(1);
-    expect(st.viewer).toEqual({ mode: "view-only", shortcut: st.shortcuts[0].id, stale: false, staleSince: null });
+    expect(st.viewer).toEqual({ mode: "view-only", shortcut: st.shortcuts[0].id, stale: false, staleSince: null, frame: "fit" });
 
     // A frame is drawn: the canvas is not blank (left half red, right half blue, as the fake serves it).
     await expect(canvas(page)).toBeVisible();
@@ -360,7 +360,7 @@ test.describe("T8 embedded VNC (desktop 1440 × 900)", () => {
     await expect.poll(() => fake.stats.open).toBe(0);
     const st = await state(page);
     expect(st.vnc).toEqual({ state: "none", target: null, viewOnly: true, fit: true, fullscreen: false, frames: 0, barHidden: false });
-    expect(st.viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null });
+    expect(st.viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" });
     // The End session dialog of the session tab is not what the bar's Disconnect opens.
     await expect(page.getByRole("dialog", { name: "End session" })).toHaveCount(0);
   });

@@ -176,3 +176,38 @@ Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on P
 - Browser build: `localStorage["shatter.savedChats"]` = `{ [sessionId]: SavedChat[] }`; desktop: `<save location>/<slug>/saved-chats.json`. Dev door (`?fake` or `?fakeVpn=1`, shared `__shatterFake`): `chatHelper = { available: boolean, requests: { node, kind, chatRef }[] }`.
 - Main process (`SHATTER_E2E=1` only): env `SHATTER_FAKE_CHAT_HELPER` = a log file path (fake helper, one JSON line per request) or `off` (no helper).
 - Contracts (units): `src/native/savedChat.ts`, `src/native/helper/chat.ts`, `getSavedChats` / `saveSavedChats` in `src/native/host/storage.ts`; headers of their `*.test.ts` files.
+
+## Fields added in S13 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `builds` | `{ online: boolean, apps: { name: string, status: string, running: boolean, web: boolean }[] }` | `{ online: false, apps: [] }` | The Project Iron builds section's last launcher answer (`GET /status`), apps in launcher order. |
+
+Main process (`SHATTER_E2E=1` only): `globalThis.__shatterMain.buildsBase: string | null`, the launcher base main uses (`http://127.0.0.1:4400`, or `SHATTER_IRON_DEMO_URL` when it is a loopback http URL, else `null` = refused). Selectors, the `?fake` door `__shatterFake.builds` and the main-process API: `../tickets/S13-CONTRACT.md`.
+
+## Fields added in S14 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `viewer.frame` | `"phone" \| "tablet" \| "fit"` | `"fit"` | The device frame of the active web view (S14): `"phone"` or `"tablet"` when that frame is chosen for the app shown, else `"fit"`. Always present; `"fit"` when no view is open and for a VNC view (VNC has no device frame). Older exact `viewer` checks list `frame: "fit"`. Selectors and details: `../tickets/S14-CONTRACT.md`. |
+
+## Fields added in S16 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `frag` | `{ threadKey: string \| null, label: string \| null, threads: string[] }` | absent | Frag's sidebar thread. Present only when `window.fragHost` exists (the desktop app); absent in the browser build and in jsdom, so exact `state()` checks there are unchanged. `threadKey` is the key of the thread in front: the app key (S14 `appKey`, e.g. `http://localhost:4401/hoard`) for a web view, else the session id; `null` with no session in front. `label` is the capture label of the view in front (`Shatter · <app>` for a Builds demo app on host `localhost`, else `Shatter · <node>:<port>` or `Shatter · <session>`); `null` when no view is open. `threads` lists the keys of all kept threads, in any order. Threads are in memory and end with the window. Details: `../tickets/S16-CONTRACT.md` section 3. |
+
+## Fields added in S6 (still version 1)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `frag.route` | `"netting" \| "claude" \| "off" \| null` | `null` | The Frag engine's last status answer (the AI rule): `"netting"` = Netting core answers, `"claude"` = no Netting host reachable and Claude Code is signed in on this PC, `"off"` = neither. `null` = no answer yet, or the last status call failed (unknown = AI hidden). Asked at start, after a Settings → Frag save and every 30 s while the right sidebar is shown. Present only with `frag` (desktop app). Details: `../tickets/S6-CONTRACT.md` section 3. |
+
+## Fields added in S2 (still version 1; written by the Coder from Lydia's contract)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `viewer.kind` | `"collide"` | absent | Present only while a Collide tab is the view of the session in front (it replaced any web or VNC view of that session). Absent otherwise, so every older exact `viewer` check is unchanged. With it: `viewer.mode` `"control"`, `viewer.shortcut` `null`, `viewer.stale` `false`, `viewer.frame` `"fit"`. |
+| `viewer.collide` | `{ name: string, file: string, format: "collide" \| "markdown" \| "png", dirty: boolean, shapes: number, text: string \| null }` | absent | The Collide tab in front: `file` its path (browser `?fake`: `fake/<clipId>/<name>`, a dropped file `fake/dropped/<name>`), `name` its base name, `format` as opened or saved (a PNG snip becomes `source.collide`, `"collide"`, after its first Save), `dirty` Collide's unsaved flag, `shapes` the items of the snip document (a PNG snip: its `annotations.json` shapes) or of the Markdown page, `text` the Markdown text (`null` for a snip). |
+
+Frag (desktop): a Collide tab's thread key is `collide:<file name>` (kept like an app key: a session delete never drops it); its label is `Shatter · <file name>`; the capture element is `[data-testid="collide-area"][data-frag-capture="collide"]`. Dev door (`?fake`, shared `__shatterFake`): `collideFiles = { put(clipId, name, base64), read(file) -> base64 | null, writes() -> string[] }`. Contract: `../tickets/S2-CONTRACT.md`.

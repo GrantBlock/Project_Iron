@@ -3,9 +3,9 @@
 // (Sessions), the viewing area (the empty session area or Settings) and the right panel (Clipboard, empty until T5),
 // and the status bar. Theme and Settings live in prefs.ts (and settings.json in the desktop app). The test hook
 // window.__shatter.state() is refState.ts (reference/HOOK.md).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Icon, ShatterMark } from "../ds";
-import type { CollideFoldersState, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
+import type { CollideFoldersState, FragSettings, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
 import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadClipPrefs, loadHandoffPrefs, loadPrefs, loadRemotePrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, saveHandoffPrefs, savePref, saveRemotePrefs, type AuraGround, type ClipPrefs, type HandoffPrefs, type RemotePrefs, type Settings, type Theme } from "./prefs";
@@ -28,6 +28,7 @@ import { sessionMarkdown } from "../native/shortcuts/markdown";
 import { loadOpener, type ShortcutOpener } from "./shortcuts";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 import { ViewingArea } from "./ViewingArea";
+import { appKey, frameFor, loadFrames, saveFrames, setFrame, type DeviceFrame } from "./frames";
 import { VIEWER_NONE, VNC_NONE, type RefViewer, type RefVnc } from "./refState";
 import { VncView, type VncStatus } from "./VncView";
 import { pickVnc } from "./vnc";
@@ -39,13 +40,25 @@ import { NewVncDialog, OpenPortDialog, type ScannedNode } from "./OpenPort";
 import { isLoopbackNode, parseChatRef, sortChats, type SavedChat } from "../native/savedChat";
 import { checkChatInput, loadChatsBackend, newChatId, type ChatInput, type ChatsBackend } from "./savedChats";
 import { SaveChatDialog, SavedChatsRegion, type ChatNote } from "./SavedChats";
+import { buildUrl, loadBuildsBackend, type BuildsBackend } from "./builds";
+import { BuildsPanel } from "./BuildsPanel";
+import type { BuildApp, BuildsStatus } from "../native/bridge";
+import { BUILDS_NONE, type RefBuilds } from "./refState";
 import { FragSidebarParts, fragStale, useFragAdapter } from "../frag/FragAdapter";
+import { loadCollideBackend, type CollideBackend, type CollideOpened, type CollideRef } from "../collide/backend";
+import { baseName, fileKind } from "../collide/files";
+import type { CollideLive, PreparedCollide } from "../collide/CollideTab";
+
+/** S2: Collide's editor (and its packages) load with the first Collide tab, not with the shell. */
+const CollideTab = lazy(() => import("../collide/CollideTab"));
 
 /** T8: a VNC view's status before its first frame. */
 const VNC_START: VncStatus = { state: "connecting", frames: 0, fullscreen: false, barHidden: false };
 /** T7 web view or T8 VNC view of a session (for a VNC view `url` is its host:port). T9: a PortConnection's view
  *  carries its own stand-in shortcut (`conn`), never saved in shortcuts.json. */
-type ViewEntry = { kind?: "web" | "vnc"; shortcutId: string; url: string; port?: number; opened?: number; shortcut?: Shortcut; conn?: boolean };
+type ViewEntry = { kind?: "web" | "vnc" | "collide"; shortcutId: string; url: string; port?: number; opened?: number; shortcut?: Shortcut; conn?: boolean; collide?: CollideView };
+/** S2: a Collide tab is the session's one view (kind "collide"): the file as opened (then as saved) and its editor session. */
+type CollideView = { file: CollideOpened; prepared: PreparedCollide };
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
 export const PHONE_QUERY = "(max-width: 820px)";
@@ -56,6 +69,9 @@ const isPhone = () => {
     return false;
   }
 };
+
+/** S13: the session a build opens in when no session is in front (A). */
+export const DEMOS_SESSION = "Project Iron demos";
 
 const SETTINGS_TAB = { id: "settings", key: "settings", kind: "settings", title: "Settings", dirty: false } as const;
 const MODE_NAME = { host: "Shatter host", connected: "Connected PC" } as const;
@@ -134,6 +150,8 @@ export function Shell() {
   const [fit, setFit] = useState(true);
   const vncOpens = useRef(0);
   const [control, setControl] = useState(false);
+  /** S14: device frames per app, read once from localStorage["shatter.frames"] and saved on each choice. */
+  const [frames, setFrames] = useState<Record<string, DeviceFrame>>(() => loadFrames());
   const [stalled, setStalled] = useState(false);
   const [staleSince, setStaleSince] = useState<string | null>(null);
   // T9: Open port (desktop: main scans and checks; dev browser with ?fake / ?fakeVpn=1: the real scanner over a fake
@@ -151,6 +169,20 @@ export function Shell() {
   const [chatsBy, setChatsBy] = useState<Record<string, SavedChat[]>>({});
   const [chatDialog, setChatDialog] = useState(false);
   const [chatNote, setChatNote] = useState<ChatNote | null>(null);
+  // S13: this PC's demo launcher (desktop: main's client; dev browser with ?fake: the in-page fake), its last answer
+  // for the hook, and the Open that waits for the "Project Iron demos" session.
+  const [buildsBackend, setBuildsBackend] = useState<BuildsBackend | null>(null);
+  const [builds, setBuilds] = useState<RefBuilds>(BUILDS_NONE);
+  // S16: the launcher's last rows with their ports, for Frag's label of a demo app's web view.
+  const [buildRows, setBuildRows] = useState<readonly { name: string; port: number }[]>([]);
+  const demosPending = useRef<Promise<Session> | null>(null);
+  // S2: Collide tabs (desktop: main's checked files; dev browser with ?fake: the test door), the hook's reader of the one in
+  // front, and the newest open (an older open that answers late is dropped).
+  const [collideBackend, setCollideBackend] = useState<CollideBackend | null>(null);
+  const collideLive = useRef<(() => CollideLive) | null>(null);
+  const collideOpens = useRef(0);
+  // The session whose Collide open is under way: its current Collide tab steps aside until the new one (or the error) is there.
+  const [collidePending, setCollidePending] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -188,6 +220,38 @@ export function Shell() {
       live = false;
       stop();
       loaded?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    let loaded: BuildsBackend | null = null;
+    loadBuildsBackend(window.location.search, bridge())
+      .then((b) => {
+        loaded = b;
+        if (!live) return b?.close?.();
+        b?.activate?.();
+        setBuildsBackend(b);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      loaded?.close?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    loadCollideBackend(window.location.search, bridge())
+      .then((b) => {
+        if (!live) return;
+        setCollideBackend(b);
+        // Warm the editor's module, so the first Collide tab opens without waiting for it.
+        if (b) void import("../collide/CollideTab").catch(() => undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
     };
   }, []);
 
@@ -240,6 +304,15 @@ export function Shell() {
     bridge()
       ?.collide?.folders()
       .then(setFolders)
+      .catch(() => undefined);
+  }, []);
+
+  // S6: Settings → Frag (frag.json per PC, desktop only). After a save the engine's status is asked again at once.
+  const [fragSettings, setFragSettings] = useState<FragSettings | null>(null);
+  useEffect(() => {
+    bridge()
+      ?.frag?.settings()
+      .then(setFragSettings)
       .catch(() => undefined);
   }, []);
 
@@ -470,8 +543,37 @@ export function Shell() {
       setStaleSince(new Date().toISOString());
     } else setStaleSince(null);
   }, [stale, frontId, frontView?.url]);
-  const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.conn ? null : frontView.shortcutId, stale, staleSince: stale ? staleSince : null } : VIEWER_NONE;
   const frontVnc = frontView?.kind === "vnc" ? frontView : null;
+  // S14: the device frame of the web view in front, per app (origin + first path segment), kept in shatter.frames.
+  const frontAppKey = frontView && !frontVnc ? appKey(frontView.url) : null;
+  const frontFrame: DeviceFrame = frontView && !frontVnc ? frameFor(frames, frontAppKey) : "fit";
+  const chooseFrame = useCallback(
+    (f: DeviceFrame) => {
+      if (!frontAppKey) return;
+      const next = setFrame(frames, frontAppKey, f);
+      setFrames(next);
+      saveFrames(next);
+    },
+    [frames, frontAppKey],
+  );
+  // S2: the Collide tab of the session in front (it replaced any web or VNC view of that session).
+  const frontCollideEntry = frontViewRaw?.kind === "collide" ? frontViewRaw : null;
+  const frontCollide = frontCollideEntry?.collide ?? null;
+  const viewer: RefViewer = frontCollide
+    ? {
+        mode: "control",
+        shortcut: null,
+        stale: false,
+        staleSince: null,
+        frame: "fit",
+        kind: "collide",
+        get collide() {
+          const l = collideLive.current?.() ?? { dirty: false, shapes: 0, text: null };
+          const f = frontCollide.file;
+          return { name: f.name, file: f.file, format: f.format, dirty: l.dirty, shapes: l.shapes, text: l.text };
+        },
+      }
+    : frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.conn ? null : frontView.shortcutId, stale, staleSince: stale ? staleSince : null, frame: frontFrame } : VIEWER_NONE;
   const vncKey = frontVnc ? `${frontId}:${frontVnc.opened ?? 0}` : null;
   useEffect(() => {
     setVncStatus(VNC_START);
@@ -482,10 +584,26 @@ export function Shell() {
   const frag = useFragAdapter({
     sessionIds,
     session: frontSession ? { id: frontSession.id, name: frontSession.name } : null,
-    view: frontSession && frontView ? { kind: frontView.kind ?? "web", url: frontView.url, title: frontView.shortcut.label } : null,
+    view: frontSession && frontView ? { kind: frontView.kind ?? "web", url: frontView.url, title: frontView.shortcut.label } : frontSession && frontCollide ? { kind: "collide", url: frontCollide.file.file, title: frontCollide.file.name } : null,
     // A VNC view that is not connected has no live picture either (the banner and Control keep using `stale`).
     stale: fragStale(stale, frontVnc ? vncStatus.state : null),
+    builds: buildRows,
+    // S6: the status is asked again every 30 s only while the right sidebar is shown.
+    sidebarShown: panels.right,
   });
+  const fragRefresh = frag?.refresh;
+  const saveFrag = async (v: FragSettings) => {
+    const b = bridge();
+    if (!b?.frag) return;
+    try {
+      setFragSettings(await b.frag.saveSettings(v));
+      setNotice({ tone: "success", text: "Settings saved" });
+      // A Netting host coming up or going away changes the route now, not at the next 30 s refresh.
+      fragRefresh?.();
+    } catch (e) {
+      fail(e);
+    }
+  };
   const resumable = useMemo(() => new Set(Object.entries(shortcutsBy).filter(([, l]) => l.length > 0).map(([id]) => id)), [shortcutsBy]);
 
   // T5: this PC's Copies of the session in front, listed again whenever they change.
@@ -652,6 +770,9 @@ export function Shell() {
     portConnections: frontId ? (portConns[frontId] ?? []) : [],
     openPort: { open: portDialog === "open-port", scanning: scanning.length ? scanning[scanning.length - 1] : null, scanned },
     savedChats: frontChats,
+    builds,
+    // threads is read when the hook is called: a key's panel is made in FragSidebarParts' layout effect, after this render.
+    ...(frag ? { frag: { threadKey: frag.threadKey, label: frag.label, route: frag.route, get threads() { return frag.keeper.all().map((k) => k.key); } } } : {}),
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -735,6 +856,50 @@ export function Shell() {
   };
 
   const closeView = (sessionId: string) => setViews((v) => Object.fromEntries(Object.entries(v).filter(([id]) => id !== sessionId)));
+
+  // S2: open a file as a Collide tab in `sessionId`: it replaces the session's one view. A file the editor cannot open shows
+  // Collide's own cause-and-fix text in the toast, and no view.
+  const openCollide = async (sessionId: string, ref: CollideRef | (() => Promise<CollideRef>)) => {
+    const b = collideBackend;
+    if (!b) return;
+    const n = ++collideOpens.current;
+    const mod = import("../collide/CollideTab");
+    setCollidePending(sessionId);
+    try {
+      const file = await b.open(typeof ref === "function" ? await ref() : ref);
+      const prepared = await (await mod).prepareCollide(file);
+      if (n !== collideOpens.current) return;
+      setViews((v) => ({ ...v, [sessionId]: { kind: "collide", shortcutId: `collide-${n}`, url: file.file, opened: n, collide: { file, prepared } } }));
+      setControl(false);
+      setStalled(false);
+    } catch (e) {
+      if (n !== collideOpens.current) return;
+      const text = await mod.then((m) => m.collideErrorText(e)).catch(() => message(e));
+      fail(new Error(text));
+    } finally {
+      if (n === collideOpens.current) setCollidePending(null);
+    }
+  };
+  const collideSaved = (sessionId: string, file: string) =>
+    setViews((v) => {
+      const e = v[sessionId];
+      if (e?.kind !== "collide" || !e.collide) return v;
+      const format = fileKind(file) === "markdown" ? "markdown" : "collide";
+      return { ...v, [sessionId]: { ...e, url: file, collide: { ...e.collide, file: { ...e.collide.file, file, name: baseName(file), format } } } };
+    });
+  // S2: a .collide, .png or .md dropped on the viewing area opens the same way (main checks the path on the desktop).
+  const dragOver = (e: DragEvent) => {
+    if (collideBackend && e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+  };
+  const drop = (e: DragEvent) => {
+    const f = e.dataTransfer?.files?.[0];
+    if (!collideBackend || !f) return;
+    e.preventDefault();
+    if (!frontSession) return fail(new Error("Open a session first, then drop the file on its viewing area."));
+    if (!fileKind(f.name)) return fail(new Error(`${f.name} does not open here. Drop a .collide file, a .png snip or a .md file.`));
+    const sid = frontSession.id;
+    void openCollide(sid, async () => ({ sessionId: sid, file: await collideBackend.dropped(f) }));
+  };
   const saveRemote = (next: RemotePrefs) => {
     setRemote(next);
     saveRemotePrefs(next);
@@ -905,6 +1070,43 @@ export function Shell() {
     if (isPhone()) setPanels((p) => ({ ...p, left: false }));
   };
 
+  // S13: Open a running build: T7's web view (View only) of http://localhost:<port><path> in the session in front;
+  // with no session in front (empty area or Settings), in the session "Project Iron demos", created once and reused.
+  const onBuildsStatus = useCallback((st: BuildsStatus) => {
+    setBuilds({ online: st.online, apps: st.apps.map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) });
+    setBuildRows((prev) => {
+      const next = st.apps.map((a) => ({ name: a.name, port: a.port }));
+      return prev.length === next.length && prev.every((r, i) => r.name === next[i].name && r.port === next[i].port) ? prev : next;
+    });
+  }, []);
+  const openBuild = async (app: BuildApp) => {
+    const url = buildUrl(app);
+    if (!isWebUrl(url)) return fail(new Error(`${app.name} has no web address Shatter can show.`));
+    let s: Session | null = frontSession;
+    if (!s) {
+      s = sessionList.find((x) => x.name === DEMOS_SESSION) ?? null;
+      if (!s) {
+        try {
+          // Two quick clicks share one create.
+          demosPending.current ??= backend.create({ name: DEMOS_SESSION });
+          const created = await demosPending.current;
+          setSessionList((l) => applyEvent(l, { type: "session-created", session: created }));
+          s = created;
+        } catch (e) {
+          return fail(e);
+        } finally {
+          demosPending.current = null;
+        }
+      }
+      openSession(s);
+    }
+    const sessionId = s.id;
+    const shortcut: Shortcut = { id: `build-${app.name}`, label: app.name, type: "web", target: url, opensIn: "viewing-area" };
+    setViews((v) => ({ ...v, [sessionId]: { kind: "web", shortcutId: shortcut.id, url, shortcut, conn: true } }));
+    setControl(false);
+    setStalled(false);
+  };
+
   const newSession = async () => {
     try {
       const s = await backend.create({ name: defaultName(sessionList) });
@@ -1039,9 +1241,10 @@ export function Shell() {
                 note={chatNote}
               />
             }
+            builds={<BuildsPanel backend={buildsBackend} onOpen={(a) => void openBuild(a)} onStatus={onBuildsStatus} />}
           />
         )}
-        <main className={`view${front?.kind !== "settings" && frontSession && frontView ? " hasweb" : ""}`}>
+        <main className={`view${front?.kind !== "settings" && frontSession && (frontView || frontCollide) ? " hasweb" : ""}`} data-testid="viewing-area" onDragOver={dragOver} onDrop={drop}>
           {front?.kind === "settings" ? (
             <SettingsTab
               saved={settings}
@@ -1058,6 +1261,8 @@ export function Shell() {
               onPassword={(pw) => void setPassword(pw)}
               folders={folders}
               onSaveFolders={(list) => void saveFolders(list)}
+              fragSettings={fragSettings}
+              onSaveFrag={(v) => void saveFrag(v)}
               clipPrefs={clipPrefs}
               onSaveClipPrefs={(l) => void saveClipLimits(l)}
               handoff={handoff}
@@ -1073,6 +1278,23 @@ export function Shell() {
             />
           ) : frontSession ? (
             <>
+              {frontCollide && collideBackend && collidePending !== frontSession.id && (
+                <Suspense fallback={null}>
+                  <CollideTab
+                    key={`${frontSession.id}:${frontCollideEntry?.opened ?? 0}`}
+                    sessionId={frontSession.id}
+                    file={frontCollide.file}
+                    prepared={frontCollide.prepared}
+                    backend={collideBackend}
+                    liveRef={collideLive}
+                    themeKey={`${theme}:${aura}`}
+                    onSaved={(file) => collideSaved(frontSession.id, file)}
+                    onError={fail}
+                    onNotice={(text) => setNotice({ tone: "success", text })}
+                    onClose={() => closeView(frontSession.id)}
+                  />
+                </Suspense>
+              )}
               {frontVnc && (
                 <VncView
                   key={vncKey}
@@ -1106,6 +1328,8 @@ export function Shell() {
                   onClose={() => closeView(frontSession.id)}
                   onStalled={setStalled}
                   onGuestInput={opener?.setInput}
+                  frame={frontFrame}
+                  onFrame={chooseFrame}
                   onBlocked={() => {
                     const sc = frontView.shortcut;
                     closeView(frontSession.id);
@@ -1155,6 +1379,7 @@ export function Shell() {
             onCopy={(c) => void clipAction(async () => writeText(await cb().clipText(c)))}
             onUnpin={unpin}
             onOpen={(c) => void clipAction(() => cb().open(c))}
+            onOpenCollide={collideBackend && frontSession ? (c) => void openCollide(frontSession.id, { sessionId: c.sessionId, clipId: c.id }) : undefined}
             onPin={pin}
             onCopyLocal={(c) => void writeText(c.text)}
             pullOpen={pullOpen}
@@ -1165,7 +1390,7 @@ export function Shell() {
             fragParts={
               frag
                 ? (inner) => (
-                    <FragSidebarParts host={frag.host} ask={frag.ask} aiOff={frag.aiOff} sessionId={frontId} paused={frag.paused} onTogglePaused={frag.togglePaused} onPin={frag.pin} keeper={frag.keeper}>
+                    <FragSidebarParts host={frag.host} ask={frag.ask} aiOff={frag.aiOff} sessionId={frontId} threadKey={frag.threadKey} paused={frag.paused} onTogglePaused={frag.togglePaused} onPin={frag.pin} keeper={frag.keeper}>
                       {inner}
                     </FragSidebarParts>
                   )

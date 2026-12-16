@@ -47,7 +47,27 @@ export interface ShellSnapshot {
   openPort?: RefOpenPort;
   /** T10: the active session's saved chats in list order (pinned first, then newest first). */
   savedChats?: readonly RefSavedChat[];
+  /** S13: the Project Iron builds section's last launcher answer. */
+  builds?: RefBuilds;
+  /** S16: Frag's thread in front, its label and the kept threads; only with window.fragHost (desktop). */
+  frag?: RefFrag;
 }
+
+/** S16 (S16-CONTRACT.md section 3): present only in the desktop app (window.fragHost). */
+export interface RefFrag {
+  threadKey: string | null;
+  label: string | null;
+  threads: string[];
+  /** S6: the engine's last route; null = not known yet (AI hidden). Left out by a snapshot that has none. */
+  route?: "netting" | "claude" | "off" | null;
+}
+
+/** S13 (reference/HOOK.md, "Fields added in S13"). */
+export interface RefBuilds {
+  online: boolean;
+  apps: { name: string; status: string; running: boolean; web: boolean }[];
+}
+export const BUILDS_NONE: RefBuilds = { online: false, apps: [] };
 
 /** T10 (reference/HOOK.md, "Fields added in T10"). */
 export interface RefSavedChat {
@@ -100,8 +120,23 @@ export interface RefViewer {
   shortcut: string | null;
   stale: boolean;
   staleSince: string | null;
+  /** S14: the web view's device frame; "fit" with no view and for VNC. */
+  frame: "phone" | "tablet" | "fit";
+  /** S2: present only while a Collide tab is in front. */
+  kind?: "collide";
+  collide?: RefCollide;
 }
-export const VIEWER_NONE: RefViewer = { mode: "none", shortcut: null, stale: false, staleSince: null };
+
+/** S2 (reference/HOOK.md, "Fields added in S2"): the Collide tab in front. */
+export interface RefCollide {
+  name: string;
+  file: string;
+  format: "collide" | "markdown" | "png";
+  dirty: boolean;
+  shapes: number;
+  text: string | null;
+}
+export const VIEWER_NONE: RefViewer = { mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" };
 
 /** T6: a summary as the hook gives it. */
 export interface RefSummary {
@@ -178,6 +213,10 @@ export interface RefStateV1 {
   openPort: RefOpenPort;
   /** T10 */
   savedChats: RefSavedChat[];
+  /** S13 */
+  builds: RefBuilds;
+  /** S16: desktop only */
+  frag?: RefFrag;
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -209,6 +248,8 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     portConnections: (s.portConnections ?? []).map((c) => ({ node: c.node, port: c.port, kind: c.kind, target: c.target })),
     openPort: { open: s.openPort?.open ?? false, scanning: s.openPort?.scanning ?? null, scanned: (s.openPort?.scanned ?? OPEN_PORT_NONE.scanned).map((x) => ({ node: x.node, ports: [...x.ports] })) },
     savedChats: (s.savedChats ?? []).map((c) => ({ id: c.id, label: c.label, kind: c.kind, node: c.node, port: c.port, chatRef: c.chatRef, pinned: c.pinned })),
+    builds: { online: s.builds?.online ?? false, apps: (s.builds?.apps ?? []).map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) },
+    ...(s.frag ? { frag: { threadKey: s.frag.threadKey, label: s.frag.label, threads: [...s.frag.threads], ...(s.frag.route !== undefined ? { route: s.frag.route } : {}) } } : {}),
   };
 }
 

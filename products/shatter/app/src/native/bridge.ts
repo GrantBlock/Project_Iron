@@ -4,9 +4,11 @@
 import type { Clip, ClipPreview } from "./clip";
 import type { LocalClip } from "./clipboard/types";
 import type { CollideFoldersState } from "./collide/folders";
+import type { CollideOpened, CollideRef } from "./collide/files";
+import type { FragSettings } from "../frag/settings";
 import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
-import type { ShatterSettings } from "./settings";
+import type { SettingsInput, ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
 import type { NewSummary, Summary } from "./summary";
 import type { UnsortedRow } from "./handoff/service";
@@ -17,6 +19,7 @@ import type { ScanResult } from "./ports/scanner";
 import type { PortTarget } from "./ports/service";
 import type { SavedChat } from "./savedChat";
 import type { ChatOpenResult } from "./helper/chat";
+import type { BuildsStatus } from "./builds/service";
 
 export type { ShatterSettings } from "./settings";
 export type { RuntimeEvent, RuntimeStatus } from "./runtime";
@@ -33,6 +36,7 @@ export type { ScanResult } from "./ports/scanner";
 export type { PortTarget } from "./ports/service";
 export type { SavedChat } from "./savedChat";
 export type { ChatOpenResult } from "./helper/chat";
+export type { BuildApp, BuildsStatus } from "./builds/service";
 
 /** T5: Settings → Clipboard (clip count per session, storage limit per PC in MB). */
 export interface ClipLimitsPrefs {
@@ -45,6 +49,8 @@ export interface PeerClip {
   clip: ClipPreview;
 }
 export type { CollideFoldersState } from "./collide/folders";
+export type { CollideOpened, CollideRef } from "./collide/files";
+export type { FragSettings } from "../frag/settings";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
 export const INVOKE_CHANNELS = {
@@ -74,6 +80,8 @@ export const INVOKE_CHANNELS = {
   "clipboard.setLimits": "shatter:clipboard-set-limits",
   "collide.folders": "shatter:collide-folders",
   "collide.saveFolders": "shatter:collide-save-folders",
+  "collide.open": "shatter:collide-open",
+  "collide.save": "shatter:collide-save",
   "summaries.list": "shatter:summaries-list",
   "summaries.body": "shatter:summaries-body",
   "summaries.add": "shatter:summaries-add",
@@ -92,6 +100,11 @@ export const INVOKE_CHANNELS = {
   "chats.list": "shatter:chats-list",
   "chats.save": "shatter:chats-save",
   "chats.open": "shatter:chats-open",
+  "builds.status": "shatter:builds-status",
+  "builds.start": "shatter:builds-start",
+  "builds.stop": "shatter:builds-stop",
+  "frag.settings": "shatter:frag-settings",
+  "frag.saveSettings": "shatter:frag-save-settings",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -118,7 +131,7 @@ export interface ShatterBridge {
     /** settings.json in the user-data folder (%APPDATA%/Shatter/), with the defaults for anything missing. */
     get(): Promise<ShatterSettings>;
     /** Checks and writes settings.json, then applies it (host server, save location, connection); resolves with what was saved. */
-    save(settings: ShatterSettings): Promise<ShatterSettings>;
+    save(settings: SettingsInput): Promise<ShatterSettings>;
   };
   /** T2: the sessions of the Shatter host: in process on the host, over HTTP on a Connected PC. */
   sessions: {
@@ -181,6 +194,12 @@ export interface ShatterBridge {
   collide: {
     folders(): Promise<CollideFoldersState>;
     saveFolders(folders: string[]): Promise<CollideFoldersState>;
+    /** S2: a Collide tab's file, by clip id or by path; main checks it is in the session folder or a Collide folder. */
+    open(ref: CollideRef): Promise<CollideOpened>;
+    /** S2: write the bytes Collide's own writer made to saveTarget(file) (a PNG snip: the .collide beside it). */
+    save(ref: { sessionId: string; file: string }, bytes: Uint8Array): Promise<{ file: string }>;
+    /** S2 (A): the path of a dropped file (Electron webUtils.getPathForFile); "" when it has none. */
+    pathOf?(file: File): string;
   };
   /** T6: session summaries on the Shatter host. */
   summaries: {
@@ -244,7 +263,22 @@ export interface ShatterBridge {
      *  saved-chats.json and checks its chatRef again. Never rejects for a missing or failing helper (R9). */
     showChat(sessionId: string, chatId: string): Promise<ChatOpenResult>;
   };
+  /** S13: this PC's Project Iron demo launcher (main calls http://127.0.0.1:4400; the page sends app names only).
+   *  Shatter never runs a process itself: Start and Stop are launcher calls. */
+  builds: {
+    /** The launcher's apps; never rejects (offline: { online: false, apps: [] }). */
+    status(): Promise<BuildsStatus>;
+    /** A name of the last status answer only; rejects with the launcher's message, or "not running". */
+    start(name: string): Promise<{ name: string; status: string }>;
+    stop(name: string): Promise<{ name: string; status: string }>;
+  };
+  /** S6: Settings → Frag (frag.json per PC in the user-data folder; never in a session folder or synced). */
+  frag: {
+    settings(): Promise<FragSettings>;
+    /** Checked in main; a refused value rejects with the field's message. Resolves with what was stored. */
+    saveSettings(v: FragSettings): Promise<FragSettings>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["chats", "clipboard", "clips", "collide", "dialog", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
+export const BRIDGE_KEYS = ["builds", "chats", "clipboard", "clips", "collide", "dialog", "frag", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
