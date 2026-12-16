@@ -27,5 +27,7 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | S14 | Device frame | Must | Done 2026-12-16 (04:31Z), squash-merged from `shatter/S14-device-frame`; Vitest 697, e2e 141, Electron 32, ref 8; review approved first round; report `reports/S14.md` |
 | S16 | Frag on demo tabs | Must | Done 2026-12-16 (04:51Z), squash-merged from `shatter/S16-frag-demo-threads`; Vitest 718, e2e 141, Electron 36, ref 8; review approved first round; report `reports/S16.md` |
 | S10a | Early build check | Must | Done 2026-12-16 as a Linux check only: `pnpm build` (typecheck, Vite, main bundle) passes inside the S16 Electron run. No Windows installer tonight (run rule: no Windows builds); the 0.2.0 installer is for Grant's next build session |
-| S6 | AI rule for Frag in Shatter | Must | In progress |
+| S6 | AI rule for Frag in Shatter | Must | Done 2026-12-16 (05:23Z), squash-merged from `shatter/S6-ai-rule`; Vitest 799, e2e 141, Electron 45, ref 8; review approved first round; report `reports/S6.md` |
 
+| S9 | Grant's Shatter feedback | Must | No approved rows yet: nothing to build tonight (RUN2.md: each row needs Grant's approval) |
+| S2 | Collide as a tab type | Must | In progress |
