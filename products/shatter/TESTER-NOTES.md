@@ -66,3 +66,6 @@ Run (from `products/shatter/app`): `pnpm install && pnpm test && pnpm lint && pn
 - `Invoke-RestMethod -Method Post http://127.0.0.1:4400/apps/ghost/start` fails with 404; `.../apps/hoard/restart` fails with 404.
 - Ctrl+C in the launcher's terminal with an app running: the app's port is freed too.
 - Start with Windows (A): shortcut to `tools\iron-demo\start-hidden.vbs` in `shell:startup` (README "Start with Windows"). After sign-in no window appears, `http://127.0.0.1:4400/status` answers, and `tools\iron-demo\launcher.log` has the start line.
+
+### S14 Device frame (Windows, by hand on the Omen)
+- Start Hoard with the demo launcher (S12) and open it in a session (S13 **Open**, or a web shortcut to `http://127.0.0.1:4318/hoard/`). In the session bar choose **Phone**: Hoard lays out as a phone (412 wide; check with DevTools on the view or Hoard's own narrow layout), centred with a thin rounded border, scaled down whole if the window is short. **Tablet**: 834 × 1194. **Fit** fills the view again. Close the view and reopen Hoard, and restart Shatter: the last choice comes back; another app (another first path segment or port) keeps its own. With Windows display scaling at 125 % / 150 % the page still reports 412 wide (CSS px). A VNC view has no Phone / Tablet / Fit.

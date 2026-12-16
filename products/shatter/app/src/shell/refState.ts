@@ -109,8 +109,10 @@ export interface RefViewer {
   shortcut: string | null;
   stale: boolean;
   staleSince: string | null;
+  /** S14: the web view's device frame; "fit" with no view and for VNC. */
+  frame: "phone" | "tablet" | "fit";
 }
-export const VIEWER_NONE: RefViewer = { mode: "none", shortcut: null, stale: false, staleSince: null };
+export const VIEWER_NONE: RefViewer = { mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" };
 
 /** T6: a summary as the hook gives it. */
 export interface RefSummary {

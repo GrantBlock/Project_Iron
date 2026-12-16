@@ -10,7 +10,7 @@ export const SHATTER_APP = "Shatter";
 
 export interface ShatterView {
   kind: "web" | "vnc";
-  /** Rect of the view's pixels in CSS px (web: .webwrap, VNC: [data-testid="vnc-view"]), or null when not shown. A zero side counts as not shown. */
+  /** Rect of the view's pixels in CSS px (web: [data-testid="web-frame"], the framed page (S14), VNC: [data-testid="vnc-view"]), or null when not shown. A zero side counts as not shown. */
   rect: Rect | null;
   /** node:port of the source (nodePortOf); both set or both left out. */
   node?: string;

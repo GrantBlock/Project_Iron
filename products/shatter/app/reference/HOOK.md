@@ -184,3 +184,9 @@ Electron: the CLI is `SHATTER_TAILSCALE_BIN` (A) when set, else `tailscale` on P
 | `builds` | `{ online: boolean, apps: { name: string, status: string, running: boolean, web: boolean }[] }` | `{ online: false, apps: [] }` | The Project Iron builds section's last launcher answer (`GET /status`), apps in launcher order. |
 
 Main process (`SHATTER_E2E=1` only): `globalThis.__shatterMain.buildsBase: string | null`, the launcher base main uses (`http://127.0.0.1:4400`, or `SHATTER_IRON_DEMO_URL` when it is a loopback http URL, else `null` = refused). Selectors, the `?fake` door `__shatterFake.builds` and the main-process API: `../tickets/S13-CONTRACT.md`.
+
+## Fields added in S14 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `viewer.frame` | `"phone" \| "tablet" \| "fit"` | `"fit"` | The device frame of the active web view (S14): `"phone"` or `"tablet"` when that frame is chosen for the app shown, else `"fit"`. Always present; `"fit"` when no view is open and for a VNC view (VNC has no device frame). Older exact `viewer` checks list `frame: "fit"`. Selectors and details: `../tickets/S14-CONTRACT.md`. |
