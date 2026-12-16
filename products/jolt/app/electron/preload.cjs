@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("jolt", {
     newEnrolCode: () => call("jolt:agent-enrol-new"),
     denylist: () => call("jolt:agent-denylist"),
     saveDenylist: (list) => call("jolt:agent-denylist-save", list),
+    clipLimits: () => call("jolt:agent-clip-limits"),
   },
   // T2: the Netting state of the main process's Agent client: exactly { state, coreReachable }.
   netting: {

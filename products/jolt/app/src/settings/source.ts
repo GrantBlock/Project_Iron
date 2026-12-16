@@ -6,6 +6,7 @@
 import type { JoltBridge } from "../native/bridge";
 import { DEFAULT_SETTINGS, readSettings, type JoltSettings } from "../native/settings";
 import type { AgentClient } from "../native/agentClient";
+import type { ClipLimits } from "../contract";
 import { agentSettingsApi, type AgentInfo, type SettingsFetch } from "./agentApi";
 
 export const SETTINGS_KEY = "jolt.settings";
@@ -20,6 +21,8 @@ export interface SettingsSource {
   newEnrolCode(): Promise<string | null>;
   denylist(): Promise<string[]>;
   saveDenylist(list: string[]): Promise<string[]>;
+  /** R2-5: the Agent's current clip limits (GET /v1/settings/clips), for the Clipboard column's footer note. */
+  clipLimits?(): Promise<ClipLimits>;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -57,6 +60,10 @@ export function bridgeSettingsSource(bridge: Pick<JoltBridge, "settings" | "agen
     newEnrolCode: () => bridge.agent.newEnrolCode(),
     denylist: () => bridge.agent.denylist(),
     saveDenylist: (list) => bridge.agent.saveDenylist(list),
+    clipLimits: async () => {
+      if (!bridge.agent.clipLimits) throw new Error("Jolt cannot read the Agent's clip limits.");
+      return bridge.agent.clipLimits();
+    },
   };
 }
 
@@ -82,6 +89,7 @@ export function browserSettingsSource(fetchFn: SettingsFetch, agentUrl: string, 
     newEnrolCode: () => api.newEnrolCode(),
     denylist: () => api.denylist(),
     saveDenylist: (list) => api.saveDenylist(list),
+    clipLimits: () => api.limits(),
   };
 }
 

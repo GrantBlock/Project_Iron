@@ -171,6 +171,11 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("agent.newEnrolCode", () => agent().newEnrolCode());
   handle("agent.denylist", () => agent().denylist());
   handle("agent.saveDenylist", (list) => agent().saveDenylist(list));
+  handle("agent.clipLimits", () => {
+    const a = agent();
+    if (!a.clipLimits) throw new Error("Jolt cannot read the Agent's clip limits.");
+    return a.clipLimits();
+  });
   return registered;
 }
 

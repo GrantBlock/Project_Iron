@@ -7,7 +7,7 @@
 // The read-only test hook window.__jolt.state() (refState.ts, reference/HOOK.md).
 // T2: the Netting status pill in the status bar (connected / connecting / unreachable, netting.ts) and the unreachable
 // state of SPEC J2: Shared and Other devices greyed and marked offline, the location suffix "offline"; This PC stays usable.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, JoltMark } from "../ds";
 import { AURA_GROUNDS, THEME_BUTTONS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
 import { CONNECTING, type NettingSource, type NettingState } from "./netting";
@@ -16,7 +16,8 @@ import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from 
 import type { ExplorerSource } from "../explorer/source";
 import { useExplorer } from "../explorer/useExplorer";
 import type { ClipSource } from "../clipboard/source";
-import { ClearDialog, ClipboardHeaderActions, ClipboardPanel } from "../clipboard/ui";
+import { ClearDialog, ClipboardPanel } from "../clipboard/ui";
+import { useClipLimits } from "../clipboard/limits";
 import type { PinSource } from "../clipboard/pinSource";
 import { useClipboard } from "../clipboard/useClipboard";
 import type { HostAppsSource } from "../picker/hostApps";
@@ -92,6 +93,25 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const req = requests.view;
   const refreshDevices = x.refreshDevices;
   const c = useClipboard({ source: clipSource, pins: pinSource, devices: x.otherDevices, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
+  // R2-5: the footer note's limits: read at start, on a stream (re)open, when Netting connects and after Settings saved.
+  const readLimits = useMemo(() => (settingsSource?.clipLimits ? () => settingsSource.clipLimits!() : undefined), [settingsSource]);
+  const onLimitsReopen = useMemo(() => (clipSource?.onReopen ? (cb: () => void) => clipSource.onReopen!(cb) : undefined), [clipSource]);
+  const clipLimits = useClipLimits({ read: readLimits, onReopen: onLimitsReopen, connected: netting === "connected" });
+  const refreshLimits = clipLimits.refresh;
+  const settingsForView = useMemo(
+    () =>
+      settingsSource && {
+        ...settingsSource,
+        save: async (next: Parameters<typeof settingsSource.save>[0]) => {
+          try {
+            return await settingsSource.save(next);
+          } finally {
+            refreshLimits();
+          }
+        },
+      },
+    [settingsSource, refreshLimits],
+  );
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
   const approvals = useApprovals(hostApps);
@@ -202,7 +222,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
 
       <div className="cols">
         {/* T9: Settings takes the place of Open, the sidebar and the files (kept mounted, hidden); Clipboard stays. */}
-        {settingsOpen && <SettingsView source={settingsSource} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
+        {settingsOpen && <SettingsView source={settingsForView} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
         <div className="explore" hidden={settingsOpen}>
           <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
             <OpenView x={x} req={req} />
@@ -219,8 +239,8 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
             <FileList x={x} req={req} />
           </section>
         </div>
-        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)} actions={<ClipboardHeaderActions c={c} />}>
-          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={req ? { host: req.host, action: req.clipAction } : null} />
+        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)}>
+          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={req ? { host: req.host, action: req.clipAction } : null} limits={clipLimits.limits} />
         </Pane>
       </div>
 

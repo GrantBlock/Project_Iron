@@ -11,6 +11,7 @@
 // - window.jolt.agent: the core address and enrolment state, the one-time code (handed to the page, kept nowhere here),
 //   the denylist (checked here, the Agent's extraPatterns kept).
 import { parseAgentAddress } from "../settings/clamp";
+import type { ClipLimits } from "../contract";
 import { agentSettingsApi, type AgentInfo, type SettingsFetch } from "../settings/agentApi";
 import type { AgentClient } from "./agentClient";
 import { defaultLimits, type JoltSettings, type SettingsStore } from "./settings";
@@ -54,6 +55,8 @@ export interface AgentSettingsMain {
   newEnrolCode(): Promise<string | null>;
   denylist(): Promise<string[]>;
   saveDenylist(list: unknown): Promise<string[]>;
+  /** R2-5: the Agent's current clip limits (GET /v1/settings/clips). */
+  clipLimits?(): Promise<ClipLimits>;
 }
 
 export interface SettingsMain {
@@ -114,6 +117,7 @@ export function createSettingsMain(d: SettingsMainDeps): SettingsMain {
       newEnrolCode: () => api.newEnrolCode(),
       denylist: () => api.denylist(),
       saveDenylist: (list) => api.saveDenylist(list),
+      clipLimits: () => api.limits(),
     },
     pushLimits,
     stop() {
