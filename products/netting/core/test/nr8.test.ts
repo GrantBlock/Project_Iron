@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createConfiguredCore, loadConfig, parseArgs } from "../src/main";
 import type { Core } from "../src/server";
 import { fakeHeadscale, fakeClock } from "./identity/helpers";
@@ -44,6 +44,13 @@ const admin = (b: Boot, o: Opts = {}) =>
   });
 const complete = (b: Boot, remoteAddress = "127.0.0.1") =>
   b.core.app.inject({ method: "POST", url: "/setup/complete", remoteAddress, headers: { "content-type": "application/json" }, payload: "{}" });
+const codeReq = (b: Boot, o: Opts = {}) =>
+  b.core.app.inject({
+    method: "POST", url: "/setup/admin/code", remoteAddress: o.remoteAddress ?? "127.0.0.1",
+    headers: { "content-type": o.contentType ?? "application/json", ...o.headers }, payload: o.payload ?? "{}",
+  });
+const pair = (b: Boot, code: string) => b.core.app.inject({ method: "POST", url: "/api/v1/devices/pair", remoteAddress: "127.0.0.1",
+  headers: { "content-type": "application/json" }, payload: JSON.stringify({ code, name: "[pc-1]", kind: "pc", os: "linux" }) });
 const get = (b: Boot, url: string) => b.core.app.inject({ method: "GET", url, remoteAddress: "127.0.0.1" });
 
 async function adminRows(dataDir: string) {
@@ -89,10 +96,11 @@ describe("NR8: POST /setup/admin creates the first admin", () => {
 
   it("a forged Host or X-Forwarded-For from a tailnet peer does not make it loopback", async () => {
     const b = await boot();
-    for (const headers of [
+    const forged: Record<string, string>[] = [
       { host: "localhost" }, { host: "127.0.0.1" }, { "x-forwarded-for": "127.0.0.1" },
       { "x-forwarded-for": "127.0.0.1", "x-real-ip": "127.0.0.1", forwarded: "for=127.0.0.1", host: "localhost" },
-    ]) {
+    ];
+    for (const headers of forged) {
       expect((await admin(b, { remoteAddress: "100.64.0.7", headers })).statusCode).toBe(404);
     }
     expect(await adminRows(b.dataDir)).toEqual([]);
@@ -210,13 +218,31 @@ describe("NR8: then POST /setup/complete, then /setup is gone", () => {
     expect(existsSync(b.marker)).toBe(true);
   });
 
-  it("afterwards /setup, /setup/admin and /setup/complete are all 404", async () => {
+  it("afterwards (same process): /setup and /setup/admin are 404; a repeated /setup/complete is 200 and writes nothing new (NR2 r2, NR6)", async () => {
     const b = await boot();
     await admin(b); await complete(b);
+    const tokenBefore = readFileSync(b.tokenPath, "utf8");
+    const filesBefore = readdirSync(dirname(b.tokenPath)).sort();
     expect((await get(b, "/setup")).statusCode).toBe(404);
     expect((await admin(b)).statusCode).toBe(404);
-    expect((await complete(b)).statusCode).toBe(404);
+    const again = await complete(b);
+    expect(again.statusCode).toBe(200);
+    expect(JSON.parse(again.body)).toEqual({ ok: true });
+    expect(readFileSync(b.tokenPath, "utf8")).toBe(tokenBefore);
+    expect(readdirSync(dirname(b.tokenPath)).sort()).toEqual(filesBefore);
     expect(await adminRows(b.dataDir)).toHaveLength(1);
+  });
+
+  it("after a restart without --first-run every /setup route is 404", async () => {
+    const b = await boot();
+    await admin(b); await complete(b);
+    await b.core.close(); cores.splice(cores.indexOf(b.core), 1);
+    const b2 = await boot({ firstRun: false, dataDir: b.dataDir, tokenPath: b.tokenPath, marker: b.marker });
+    expect((await get(b2, "/setup")).statusCode).toBe(404);
+    expect((await get(b2, "/setup/setup.js")).statusCode).toBe(404);
+    expect((await admin(b2)).statusCode).toBe(404);
+    expect((await codeReq(b2)).statusCode).toBe(404);
+    expect((await complete(b2)).statusCode).toBe(404);
   });
 
   it("a restarted core (marker present) keeps /setup/admin 404 even with --first-run", async () => {
@@ -257,5 +283,121 @@ describe("NR8: GET /setup page", () => {
     expect(h).toMatch(/application\/json/);          // the page sends JSON, not a form post
     expect(h).not.toMatch(/<form[^>]+method=["']?post/i); // no native form post (415 by design)
     expect(r.headers["cache-control"]).toBe("no-store");
+  });
+});
+
+// Planner (A) 2026-12-16: recovery when the 10-minute pairing code was missed. Draft (not yet approved by Grant).
+describe("NR8: POST /setup/admin/code issues a fresh pairing code for the existing admin", () => {
+  it("before the admin exists: 409 no_admin and nothing is created", async () => {
+    const b = await boot();
+    const r = await codeReq(b);
+    expect(r.statusCode).toBe(409);
+    expect(JSON.parse(r.body).code).toBe("no_admin");
+    expect(await adminRows(b.dataDir)).toEqual([]);
+  });
+
+  it("with the admin and setup not complete: 201 { pairingCode, expiresAt }, 10 minutes, no-store, no new user", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    const r = await codeReq(b);
+    expect(r.statusCode).toBe(201);
+    const j = JSON.parse(r.body);
+    expect(Object.keys(j).sort()).toEqual(["expiresAt", "pairingCode"]);
+    expect(typeof j.pairingCode).toBe("string");
+    expect(j.pairingCode.length).toBeGreaterThanOrEqual(6);
+    expect(j.pairingCode).not.toBe(first.pairingCode);
+    expect(Date.parse(j.expiresAt) - fakeNow).toBe(10 * 60_000);
+    expect(r.headers["cache-control"]).toBe("no-store");
+    expect(r.body).not.toMatch(/token|hash|password/i);
+    expect(await adminRows(b.dataDir)).toHaveLength(1);
+  });
+
+  it("the new code pairs a device whose user is the admin, once", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    const j = JSON.parse((await codeReq(b)).body);
+    const r = await pair(b, j.pairingCode);
+    expect(r.statusCode).toBe(201);
+    const { token } = JSON.parse(r.body);
+    const me = await b.core.app.inject({ method: "GET", url: "/api/v1/me", remoteAddress: "127.0.0.1", headers: { authorization: `Bearer ${token}` } });
+    expect(JSON.parse(me.body).user).toMatchObject({ id: first.user.id, role: "admin" });
+    expect((await pair(b, j.pairingCode)).statusCode).toBe(401);
+  });
+
+  it("revokes any earlier unused code for that admin (the first and any earlier reissue), and only the newest works", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    const second = JSON.parse((await codeReq(b)).body);
+    const third = JSON.parse((await codeReq(b)).body);
+    expect((await pair(b, first.pairingCode)).statusCode).toBe(401);
+    expect((await pair(b, second.pairingCode)).statusCode).toBe(401);
+    expect((await pair(b, third.pairingCode)).statusCode).toBe(201);
+  });
+
+  it("an expired first code can be replaced (the Step 12 case)", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    const j = JSON.parse((await codeReq(b)).body);
+    expect(Date.parse(j.expiresAt)).toBeGreaterThanOrEqual(Date.parse(first.expiresAt));
+    expect((await pair(b, j.pairingCode)).statusCode).toBe(201);
+  });
+
+  it("is 404 from non-loopback peers, even with forged headers, and issues nothing", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    const forged: Record<string, string>[] = [{}, { host: "localhost" }, { "x-forwarded-for": "127.0.0.1", forwarded: "for=127.0.0.1", host: "127.0.0.1" }];
+    for (const ip of ["192.0.2.10", "100.64.0.7", "::ffff:192.0.2.10", "fd7a:115c:a1e0::7"]) {
+      for (const headers of forged) expect((await codeReq(b, { remoteAddress: ip, headers })).statusCode).toBe(404);
+    }
+    expect((await pair(b, first.pairingCode)).statusCode).toBe(201); // the first code was not revoked
+  });
+
+  it("is not registered without --first-run", async () => {
+    const b = await boot({ firstRun: false });
+    expect((await codeReq(b)).statusCode).toBe(404);
+  });
+
+  it("refuses a non-JSON body with 415, and only POST exists", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    for (const ct of ["application/x-www-form-urlencoded", "text/plain", "multipart/form-data; boundary=x"]) {
+      expect((await codeReq(b, { contentType: ct, payload: "a=b" })).statusCode).toBe(415);
+    }
+    for (const m of ["GET", "PUT", "DELETE"] as const) {
+      expect((await b.core.app.inject({ method: m, url: "/setup/admin/code", remoteAddress: "127.0.0.1" })).statusCode).toBe(404);
+    }
+    expect((await pair(b, first.pairingCode)).statusCode).toBe(201); // nothing above revoked it
+  });
+
+  it("is 404 after setup completes (same process) and after a restart, and issues nothing", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    expect((await complete(b)).statusCode).toBe(200);
+    expect((await codeReq(b)).statusCode).toBe(404);
+    await b.core.close(); cores.splice(cores.indexOf(b.core), 1);
+    const b2 = await boot({ dataDir: b.dataDir, tokenPath: b.tokenPath, marker: b.marker });
+    expect((await codeReq(b2)).statusCode).toBe(404);
+    expect((await pair(b2, first.pairingCode)).statusCode).toBe(201); // the first code is still unrevoked
+  });
+
+  it("never logs the new code (or the first one)", async () => {
+    const b = await boot();
+    const first = JSON.parse((await admin(b)).body);
+    const j = JSON.parse((await codeReq(b)).body);
+    const all = b.logs.join("\n");
+    expect(all).not.toContain(j.pairingCode);
+    expect(all).not.toContain(first.pairingCode);
+  });
+
+  it("the code is stored hashed only (not in the database or the data dir as plain text)", async () => {
+    const b = await boot();
+    await admin(b);
+    const j = JSON.parse((await codeReq(b)).body);
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(join(b.dataDir, "netting.db"));
+    try {
+      const rows = db.prepare("SELECT * FROM pairing_codes").all();
+      expect(JSON.stringify(rows)).not.toContain(j.pairingCode);
+    } finally { db.close(); }
   });
 });

@@ -40,6 +40,12 @@ describe("NR8 guide Step 12", () => {
   it("says a second /setup/admin answers 409 admin_exists", () => {
     expect(step12()).toMatch(/admin_exists/);
   });
+  it("says how to get a new code if the first one expired: POST /setup/admin/code on the host", () => {
+    const s = step12();
+    expect(s).toMatch(/expire/i);
+    expect(s).toMatch(/\/setup\/admin\/code/);
+    expect(s).toMatch(/curl[^\n]*\/setup\/admin\/code|\/setup\/admin\/code[^\n]*curl/);
+  });
   it("no longer has the 'stop here and tell the Planner' gap note", () => {
     const s = step12();
     expect(s).not.toMatch(/stop here and tell the Planner/i);
