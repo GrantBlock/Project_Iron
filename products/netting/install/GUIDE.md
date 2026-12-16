@@ -207,18 +207,18 @@ You built it and installed it in Step 8 with `sudo apt install ./netting-host_<v
 - creates the `netting` user, `/srv/netting` (0750) and `/etc/netting/secrets` (root, 0700);
 - generates each missing key there at 0600, never overwriting one: `ca.key`, `session-signing.key`, `headscale-noise.key`, `headscale-derp.key`, and an empty `headscale-api.key`;
 - builds the speech venv at `/opt/netting/speech` from `/usr/lib/netting/speech` (pip), and says whether it found the NVIDIA GPU;
-- writes `/etc/netting/core.env` (`NETTING_TAILNET_IP=`, mode 0600) from `tailscale ip -4`, only for an address in `100.64.0.0/10`. Without one it writes nothing and leaves core stopped;
+- writes `/etc/netting/core.env` (`NETTING_TAILNET_IP=`, mode 0600) from `tailscale ip -4`, only for an address in `100.64.0.0/10`. Without one it writes nothing and leaves core stopped. Next to it goes `NETTING_TLS_HOSTNAME=`, the host's tailnet name (`[netting-host]`) from `tailscale status --json`; without a valid name it says so and core does not start its HTTPS binds;
 - enables core, speech, `netting-speech.path`, Radicale and fail2ban; starts core and Radicale, arms `netting-speech.path`, and reloads fail2ban (Ubuntu's fail2ban package starts it);
 - does not start speech. Speech needs core's speech token, which only first-run setup writes (Step 12). Until then systemd skips `netting-speech` ("start condition unmet"; not failed, no restart loop), and `netting-speech.path` waits for the token and starts speech once it exists.
 
-Core binds the tailnet address and 127.0.0.1 on 443, and 127.0.0.1 on 3800 (plain HTTP, loopback only, for the speech service). Nothing of core listens on 3800 on any other address.
+Core binds the tailnet address and 127.0.0.1 on 443, and 127.0.0.1 on 3800 (plain HTTP, loopback only, for the speech service). Nothing of core listens on 3800 on any other address. Both 443 binds serve HTTPS with a host certificate from the Netting CA (`/etc/netting/secrets/ca.key`, which core only reads): it names `[netting-host]`, the tailnet address and `127.0.0.1`, lasts 90 days and is renewed by core before 30 days remain, without a restart. The CA's public certificate is kept in core's data folder under `/srv/netting` and served at `https://[netting-host]/ca.crt`.
 
 At Step 8 the host had no tailnet address yet, so run it again now:
 `sudo dpkg-reconfigure netting-host`
 
 On first start, `netting-headscale-key.service` creates core's Headscale API key in `/etc/netting/secrets/headscale-api.key` (0600).
 
-- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core radicale fail2ban netting-speech.path` shows `active` four times. `systemctl is-active netting-speech` shows `inactive`, and `systemctl status netting-speech` says the start condition is unmet: that is correct until Step 12. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`; `sudo fail2ban-client status netting-headscale` shows `Journal matches: _SYSTEMD_UNIT=headscale.service`. `sudo headscale policy check --file /etc/netting/headscale-acl.json` accepts the ACL (A: on versions without `policy check`, `journalctl -u headscale` shows no policy error). `sudo ss -ltnp | grep -E ':(443|3800) '` shows core on `127.0.0.1:443`, the tailnet address `:443` and `127.0.0.1:3800`, and Headscale on `[lan-ip]:443`. The only `:3800` line is `127.0.0.1:3800` (not a wildcard `*:3800` and not the tailnet address).
+- **Check**: `sudo cat /etc/netting/core.env` shows `NETTING_TAILNET_IP=` and the `tailscale ip -4` address, and `NETTING_TLS_HOSTNAME=` and the host's tailnet name. `curl -sk https://127.0.0.1/api/v1/health` prints `{"ok":true,…}`. `sudo ls -l /etc/netting/secrets` shows five files, `-rw-------`. `sudo test -s /etc/netting/secrets/headscale-api.key && echo ok` prints `ok`. `systemctl is-active netting-core radicale fail2ban netting-speech.path` shows `active` four times. `systemctl is-active netting-speech` shows `inactive`, and `systemctl status netting-speech` says the start condition is unmet: that is correct until Step 12. `sudo fail2ban-client status` lists `netting-headscale` and `netting-tls-flood`; `sudo fail2ban-client status netting-headscale` shows `Journal matches: _SYSTEMD_UNIT=headscale.service`. `sudo headscale policy check --file /etc/netting/headscale-acl.json` accepts the ACL (A: on versions without `policy check`, `journalctl -u headscale` shows no policy error). `sudo ss -ltnp | grep -E ':(443|3800) '` shows core on `127.0.0.1:443`, the tailnet address `:443` and `127.0.0.1:3800`, and Headscale on `[lan-ip]:443`. The only `:3800` line is `127.0.0.1:3800` (not a wildcard `*:3800` and not the tailnet address).
 
 ## Step 11. Speech model hashes
 Skip this step when `speech/netting_speech/install.py` has no placeholder hash left. If any speech file still ships with a placeholder hash (ISSUES 43; five at the time of writing), the model download refuses it until a real hash is pinned. This needs the host's network.
@@ -232,30 +232,30 @@ Skip this step when `speech/netting_speech/install.py` has no placeholder hash l
 ## Step 12. First-run setup
 1. From your PC, open an SSH tunnel to the host and keep that window open:
    `ssh -L 8443:127.0.0.1:443 <admin>@[lan-ip]`
-   Then open `http://localhost:8443/setup` in the PC's browser. The tunnel ends on the host's 127.0.0.1, so core treats you as loopback. Today core serves plain HTTP on 443 (TLS from the Netting CA is not wired in yet, ISSUES 61), so the page opens with `http://` and shows no certificate warning; the SSH tunnel encrypts it on the LAN. Once core serves TLS, use `https://localhost:8443/setup` and expect one certificate warning, because your PC does not trust the Netting CA yet. To test from the host itself (a server install has no browser): `curl -s http://127.0.0.1:443/setup | grep -c 'Netting setup'` prints a number above `0`.
+   Then open `https://localhost:8443/setup` in the PC's browser. The tunnel ends on the host's 127.0.0.1, so core treats you as loopback. Expect one certificate warning until your PC trusts the Netting CA (you can download it from `https://localhost:8443/ca.crt`); accept it for this page. To test from the host itself (a server install has no browser): `curl -sk https://127.0.0.1/setup | grep -c 'Netting setup'` prints a number above `0` (`-k` because the host does not trust the Netting CA either).
 2. The page answers on loopback only, and only until setup is done. Put no local reverse proxy in front of core while first-run is on: its requests would reach core from 127.0.0.1 and pass as loopback.
-3. Create the admin user (it takes a name only). In the page, type the admin's name and press **Create the admin**. Without a browser, send this on the host itself instead (loopback only, plain HTTP on 443 today, ISSUES 61):
+3. Create the admin user (it takes a name only). In the page, type the admin's name and press **Create the admin**. Without a browser, send this on the host itself instead (loopback only):
    ```
-   curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{"name":"<admin>"}' http://127.0.0.1:443/setup/admin
+   curl -sk -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{"name":"<admin>"}' https://127.0.0.1/setup/admin
    ```
    It prints `{"user":{"id":"…","name":"<admin>","role":"admin"},"pairingCode":"…","expiresAt":"…"} 201`. The page shows the same pairing code. It is shown once and is valid for 10 minutes; core stores only its hash and never logs it. A second create answers `409` with `admin_exists` and changes nothing.
 4. Pair your PC now with that pairing code (the Netting app on the PC asks for it; it calls `POST /api/v1/devices/pair`). Pairing is how you sign in as the admin. Do it before you finish setup and before the code expires.
-   If the code expired (or you lost it) before you paired, get a new one: press **New code** in the page, or send this on the host itself (loopback only, plain HTTP on 443 today, ISSUES 61):
-   `curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:443/setup/admin/code`
+   If the code expired (or you lost it) before you paired, get a new one: press **New code** in the page, or send this on the host itself (loopback only):
+   `curl -sk -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' https://127.0.0.1/setup/admin/code`
    It prints `{"pairingCode":"…","expiresAt":"…"} 201`: a new one-time code for the admin, valid 10 minutes, never logged. Every earlier unused code stops working. A `409` with `no_admin` means no admin exists yet: go back to 3. After setup is done it answers `404`.
 5. Later, in the hub: confirm the CA, confirm the data disk (`/srv/netting`), set the AI service and its key (it goes to the secret store), download the speech models.
 6. fail2ban never bans loopback or the tailnet (`100.64.0.0/10`). To also never ban your LAN, write its subnet (one IPv4 CIDR) and reconfigure; do not edit the jail file:
    `echo [lan-subnet] | sudo tee /etc/netting/lan-subnet && sudo dpkg-reconfigure netting-host`
    An invalid CIDR is ignored with a warning (reconfigure still exits 0); check `sudo fail2ban-client get netting-headscale ignoreip` lists it.
-7. End setup: press **Finish setup** in the page, or send this on the host itself (loopback only; core serves plain HTTP on 443 today, ISSUES 61). The page's Finish button sends the same request:
+7. End setup: press **Finish setup** in the page, or send this on the host itself (loopback only). The page's Finish button sends the same request:
    ```
-   curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:443/setup/complete
+   curl -sk -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' https://127.0.0.1/setup/complete
    ```
-   It prints `{"ok":true} 200`. A `409` with `no_admin` means no admin user exists yet: go back to 3. Once core serves TLS, use `https://127.0.0.1/setup/admin` and `https://127.0.0.1/setup/complete` with `-k` instead.
+   It prints `{"ok":true} 200`. A `409` with `no_admin` means no admin user exists yet: go back to 3.
 
 `POST /setup/complete` first writes the speech token `speech-ai.token` in core's state folder `/var/lib/netting` (0600, owned by `netting`), then `/var/lib/netting/setup-done`. `netting-speech.path` sees the token and starts speech. From then on `/setup`, `/setup/admin` and `/setup/admin/code` are gone for good (restarting core does not bring them back), and a repeat of the `/setup/complete` POST returns `200` and writes nothing.
 
-- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `sudo ls -l /var/lib/netting` shows `speech-ai.token` as `-rw-------` owned by `netting netting`. Within a few seconds `systemctl is-active netting-speech` shows `active`, with no manual start. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:443/setup` on the host prints `404`. Your PC is paired: in the Netting app on the PC, the signed-in user is `<admin>` with role admin (`GET /api/v1/me`). A new `/setup/admin` on the host prints `404`, so no second admin can be made this way.
+- **Check**: `test -e /var/lib/netting/setup-done && echo done` prints `done`. `sudo ls -l /var/lib/netting` shows `speech-ai.token` as `-rw-------` owned by `netting netting`. Within a few seconds `systemctl is-active netting-speech` shows `active`, with no manual start. `curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/setup` on the host prints `404`. Your PC is paired: in the Netting app on the PC, the signed-in user is `<admin>` with role admin (`GET /api/v1/me`). A new `/setup/admin` on the host prints `404`, so no second admin can be made this way.
 
 ## Step 13. Rotate core's API key
 Core's Headscale API key lasts 365 days. Rotate it before then, and whenever it may have leaked. After setup, `netting-headscale-key.service` is skipped (it only runs while `/var/lib/netting/setup-done` is missing), so run the script as root instead:

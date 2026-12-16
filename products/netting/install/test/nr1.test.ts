@@ -429,9 +429,9 @@ describe("NR1 simulated install: units reach active, in order", () => {
     for (const n of CHAIN.slice(1)) expect(existsSync(join(r.root, existsSync(join(r.root, `lib/systemd/system/${n}`)) ? `lib/systemd/system/${n}` : `etc/systemd/system/${n}`)), n).toBe(true);
     expect(readdirSync(join(r.root, "usr/lib/netting")).length).toBeGreaterThan(0);
   });
-  it("tailscale stub was asked for IPv4 only; headscale/postinst never ran a real network command", () => {
+  it("tailscale stub was asked for IPv4 only (or `status --json` for the TLS host name, ISSUES 70); headscale/postinst never ran a real network command", () => {
     const r = install();
-    expect(r.log("tailscale").every((l) => /^tailscale ip -4$/.test(l))).toBe(true);
+    expect(r.log("tailscale").every((l) => /^tailscale (ip -4|status --json)$/.test(l))).toBe(true);
   });
 });
 
