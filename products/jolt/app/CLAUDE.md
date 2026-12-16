@@ -6,7 +6,7 @@ Electron (Node main process) + React 18 + TypeScript (strict) + Vite. Package ma
 - `pnpm install` — install deps (downloads Electron; no other system packages)
 - `pnpm dev` — Vite dev server on :1420 (browser)
 - `pnpm electron:dev` — Electron window on the Vite dev server (`JOLT_DEV_URL`; needs a display; as root on Linux add `--no-sandbox`)
-- `pnpm build` — typecheck (R2-3: `tsconfig.json` excludes `src/native/picker.test.ts` and `src/native/requests.test.ts` until Lydia types their `as never` casts, ISSUES 32) + production build to `dist/`, then `pnpm build:electron`
+- `pnpm build` — typecheck + production build to `dist/`, then `pnpm build:electron`
 - `pnpm build:electron` — main-process bundle: `src/native/` → `dist-electron/native.cjs` (`electron/main.cjs` loads it), and `test/fakes/index.ts` → `dist-electron/fakes.cjs` (required only unpackaged with `JOLT_FAKES=1`; `build.files` excludes it from packages); shared code (zod, `src/contract`, `src/settings`) in one shared chunk beside them (`chunkFileNames`; its name comes from the bundler)
 - `JOLT_FAKES=1 pnpm electron:dev` (or with the built app) — the app on the in-process fake Netting core and Agent (T2)
 - `pnpm lint` — ESLint (flat config, typescript-eslint)
