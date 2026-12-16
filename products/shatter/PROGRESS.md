@@ -23,7 +23,7 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | ID | Task | Level | Status |
 | --- | --- | --- | --- |
 | S12 | Demo launcher + `tools/iron-demo/apps.json` | Must | Done 2026-12-16 (03:22Z), squash-merged from `shatter/S12-iron-demo`; tests 36/36 with the real Hoard check; review 1 round (2 must-fix + 6 nits fixed); report `reports/S12.md` |
-| S13 | Builds panel | Must | In progress |
-| S14 | Device frame | Must | Ticket written |
+| S13 | Builds panel | Must | Done 2026-12-16 (03:59Z), squash-merged from `shatter/S13-builds-panel`; Vitest 676, e2e 121, Electron 30, ref 8; review 1 round (2 must-fix + 3 nits); report `reports/S13.md` |
+| S14 | Device frame | Must | In progress |
 | S16 | Frag on demo tabs | Must | Ticket written |
 
