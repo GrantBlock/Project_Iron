@@ -1,36 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* T8: the Picker page (first-pass layout from the prototype's .pk: a header with the mark and the title, a row with the
-   Source group and the Accepts chip, a grid of cards on the sunk ground, a footer with the selection line, Cancel and the
-   primary button). The page is the whole window, so the dialog fills it. Tokens only. */
-.pickpage { height: 100%; display: flex; flex-direction: column; background: var(--bg); color: var(--t1); min-width: 0; }
-.pk { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); min-width: 0; }
-.pkhead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); min-width: 0; }
-.pkmark { display: inline-grid; place-items: center; width: var(--tile); height: var(--tile); border-radius: var(--r-ctl); background: var(--accent); color: var(--on-accent); flex: none; }
-.pktitle { font-weight: var(--title-weight); letter-spacing: var(--title-track); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pkrow { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) var(--space-3); flex-wrap: wrap; min-width: 0; }
-.pkseg { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-0-5); border-radius: var(--radius-pill); background: var(--sunk); max-width: 100%; }
-.pkseg button { height: var(--seg-h); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--t3); font-size: var(--fs-xs); }
-.pkseg button[aria-pressed="true"] { background: var(--raised); color: var(--t1); font-weight: 600; }
-.pkacc { font-size: var(--fs-xs); color: var(--t3); padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--accent-soft); overflow-wrap: anywhere; min-width: 0; }
-.pkgrid { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); background: var(--sunk); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-min), 100%), 1fr)); gap: var(--space-3); align-content: start; min-width: 0; }
-.pkempty { grid-column: 1 / -1; margin: var(--space-4) 0; text-align: center; }
-.pkcard { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 0; border-radius: var(--r-card); background: var(--raised); text-align: left; min-width: 0; color: var(--t1); }
-.pkcard:hover { background: var(--hover); }
-.pkcard[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
-.pkth { display: grid; place-items: center; height: var(--tile-thumb); border-radius: var(--radius-sm); background: var(--panel); color: var(--t3); }
-.pkcard b { font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pkcard span:last-child { font-size: var(--fs-xs); color: var(--t4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pksave { align-items: flex-end; }
-.pkname { display: grid; gap: var(--space-1); flex: 1; min-width: 0; }
-.pkname input { height: var(--tool-h); padding: 0 var(--space-3); border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t1); font: inherit; min-width: 0; width: 100%; }
-.pkwhere { flex-basis: 100%; margin: 0; }
-.pkgrid-save { display: flex; align-items: flex-start; }
-.pkfile { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--r-card); background: var(--raised); color: var(--t2); min-width: 0; overflow-wrap: anywhere; }
-.pkerr { margin: 0; padding: var(--space-2) var(--space-4); color: var(--t1); background: var(--accent-soft); font-size: var(--fs-xs); }
-.pkfoot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--panel); min-width: 0; flex-wrap: wrap; }
-.pkfoot span { flex: 1 1 0; min-width: 0; font-size: var(--fs-xs); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pkend { margin: auto; padding: var(--space-6); color: var(--t3); text-align: center; }
-
 /* T8: the main window's approval prompt for a host app's registration. */
 .approve .agrants { margin: 0; padding-left: var(--space-5); color: var(--t2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .approve .agrants code { font-family: var(--font-mono); font-size: var(--fs-xs); }
+
+/* R2-2: the request bar above the columns (the prototype's .req: accent tint, host badge, texts, Cancel, Open in <Host>),
+   and dimmed files of the request tab (the prototype's .na). Tokens only. */
+.req { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--req-bg); flex: none; flex-wrap: wrap; min-width: 0; }
+.req .rh { display: grid; place-items: center; width: var(--req-badge); height: var(--req-badge); border-radius: var(--r-ctl); color: var(--on-accent); font-weight: 800; font-size: var(--fs-xs); flex: none; background: var(--host-other); }
+.req .rh[data-host="collide"] { background: var(--host-collide); }
+.req .rh[data-host="shatter"] { background: var(--host-shatter); }
+.req .rh[data-host="frag"] { background: var(--host-frag); }
+.req b { font-weight: 700; }
+.req .rt { color: var(--t3); font-size: var(--fs-xs); min-width: 0; overflow-wrap: anywhere; }
+.req .g { flex: 1; }
+.list tr[data-accepted="false"] td, .card[data-accepted="false"] { opacity: var(--opacity-dim); }
+
+/* R2-3: the save bar (Save from <Host>, Name, Saving into …, Cancel, Save here; the reason on its own line while Save here
+   is off). It wraps on a narrow window, nothing scrolls sideways. Tokens only. */
+.req .rname { display: inline-flex; align-items: center; gap: var(--space-1); flex: 1 1 12rem; min-width: 0; }
+.req .rname input { height: var(--tool-h); padding: 0 var(--space-2); border-radius: var(--r-ctl); border: var(--border-w) solid var(--line-2); background: var(--raised); color: var(--t1); font: inherit; min-width: 0; width: 100%; }
+.req .rreason { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--t2); }

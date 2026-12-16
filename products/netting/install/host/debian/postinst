@@ -46,6 +46,20 @@ node_new_enough() {
 }
 
 # 0 when $1 is a dotted IPv4 address inside the tailnet range 100.64.0.0/10.
+# NR9: a DNS host name (the tailnet name from tailscale): lower case a-z 0-9 - in dot-separated labels of 1-63,
+# no label starting or ending with -, at least two labels, 253 characters at most.
+is_host_name() {
+  case "$1" in ""|*[!a-z0-9.-]*|.*|*.|*..*|-*|*-|*.-*|*-.*) return 1 ;; esac
+  case "$1" in *.*) ;; *) return 1 ;; esac
+  case "$1" in *[!0-9.]*) ;; *) return 1 ;; esac
+  [ ${#1} -le 253 ] || return 1
+  old_ifs=$IFS; IFS=.
+  # shellcheck disable=SC2086
+  set -- $1
+  IFS=$old_ifs
+  for l in "$@"; do [ ${#l} -le 63 ] || return 1; done
+}
+
 is_tailnet_ip() {
   case "$1" in ""|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
   old_ifs=$IFS; IFS=.
@@ -140,6 +154,19 @@ case "$1" in
     fi
     if is_tailnet_ip "$tip"; then
       line="NETTING_TAILNET_IP=$tip"
+      # NR9 (Planner A): the host certificate's name is the tailnet name, `.Self.DNSName` of `tailscale status --json`
+      # (trailing dot removed). Without a valid name core.env keeps the IP only and core refuses to start its TLS binds.
+      tname="$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys
+try: print(str(json.load(sys.stdin)["Self"]["DNSName"]))
+except Exception: pass' 2>/dev/null || true)"
+      tname="$(printf '%s' "$tname" | tr 'A-Z' 'a-z')"
+      tname="${tname%.}"
+      if is_host_name "$tname"; then
+        line="$line
+NETTING_TLS_HOSTNAME=$tname"
+      else
+        echo "netting: tailscale status --json gave no valid tailnet name (.Self.DNSName); NETTING_TLS_HOSTNAME is not in /etc/netting/core.env and netting-core cannot serve HTTPS. Turn on MagicDNS in Headscale (GUIDE Step 8), then run 'dpkg-reconfigure netting-host'." >&2
+      fi
       if [ ! -f "$E" ] || [ "$(cat "$E")" != "$line" ]; then
         umask 077
         printf '%s\n' "$line" > "$E.tmp"

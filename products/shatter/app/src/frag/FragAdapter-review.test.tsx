@@ -45,7 +45,8 @@ function install() {
 
 async function ask(q: string) {
   const composer = screen.getByTestId("frag-composer");
-  fireEvent.change(within(composer).getByRole("textbox", { name: "Message" }), { target: { value: q } });
+  // S6: AI is hidden until the status answers; wait for the Message box first.
+  fireEvent.change(await within(composer).findByRole("textbox", { name: "Message" }), { target: { value: q } });
   fireEvent.click(within(composer).getByRole("button", { name: "Send" }));
   await screen.findAllByText(ANSWER.answer);
 }

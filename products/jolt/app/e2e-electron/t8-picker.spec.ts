@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { coreClient, uniq } from "../e2e/fakes-control";
-import { PNG_BYTES, agentCall, callLog, cancelBtn, cardNamed, cardNames, cards, countClicks, liveMode, pendingRequests, picker, pickerTitle, selectBtn, settled, tab, tabNames } from "../e2e/t8-helpers";
+import { PNG_BYTES, agentCall, callLog, clipOpenIn, liveMode, pendingRequests, r2state, reqAccepts, reqBar, reqCancel, reqName, reqOpen, reqReason, reqSave, rowOf, settled, stillWaiting, tabOf } from "../e2e/t8-helpers";
 import { blockedStub, maskedStub, mkClip } from "../e2e/t6-helpers";
 import { createReferenceHost } from "../test/reference-host/host";
 import { JoltForbidden, JoltUnauthorized, createJoltClient } from "../../client/src/index";
 import { launch } from "./launch";
 
-// T8 acceptance (Lydia, written before the app): the Picker in Electron with the in-process fakes (`xvfb-run -a pnpm e2e:electron`).
+// R2-2 acceptance (Lydia, written before the app; Grant-approved change, tickets/T13.md, not a weakening): a pick request opens a tab
+// in the one main window (no picker window); R2-3 does the same for a save request ("Save here", test/R2-3-CONTRACT.md); the approval
+// prompt, grants and put stay T8's.
+// Contract: test/R2-2-CONTRACT.md. (was: the Picker in Electron with the in-process fakes (`xvfb-run -a pnpm e2e:electron`).
 // Contract: test/T8-CONTRACT.md. The host runs in this Node process (reference host + client kit) and talks to the fake Agent
 // over HTTP; Jolt opens a separate always-on-top BrowserWindow per request. No new main-process hook is needed: windows are found
 // through Electron's own BrowserWindow API and Playwright's `app.windows()`.
@@ -43,90 +46,111 @@ async function capture(app: ElectronApplication, clip: unknown, blob?: Uint8Arra
   }, { clip, b64: blob === undefined ? undefined : Buffer.from(blob).toString("base64") });
 }
 
-/** The picker window of a request: the page whose address carries picker=<id>. */
-async function pickerPage(app: ElectronApplication, requestId: string): Promise<Page> {
-  let found: Page | undefined;
-  await expect.poll(() => {
-    found = app.windows().find((w) => w.url().includes(`picker=${encodeURIComponent(requestId)}`) || w.url().includes(`picker=${requestId}`));
-    return found !== undefined;
-  }, { timeout: 10_000 }).toBe(true);
-  await expect(picker(found!)).toBeVisible();
-  return found!;
-}
-/** Title and always-on-top of the BrowserWindow that shows the request. */
-const windowInfo = (app: ElectronApplication, requestId: string) =>
-  app.evaluate(({ BrowserWindow }, id) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes(id));
-    return w ? { title: w.getTitle(), alwaysOnTop: w.isAlwaysOnTop(), parentless: w.getParentWindow() === null } : null;
-  }, requestId);
+/** The one main window's request tab: waits for the request to be in front. */
+const inFront = (page: Page, id: string) => expect.poll(async () => (await r2state(page)).request?.id, { timeout: 10_000 }).toBe(id);
 const windowCount = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+const mainWindowState = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]!;
+    return { visible: w.isVisible(), minimized: w.isMinimized(), title: w.getTitle(), count: BrowserWindow.getAllWindows().length };
+  });
+const pickerUrls = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()).filter((u) => u.includes("picker=")));
 
-test("pick opens a separate always-on-top window titled for the host and purpose; tabs limited to sources; only images", async () => {
-  const { app, urls, close } = await startWithFakes();
+test("a pick request opens a tab in the one main window with the bar; hidden or minimized, the window comes back; no picker window", async () => {
+  const { app, page, urls, close } = await startWithFakes();
   try {
     const dir = uniq("t8");
     const frag = createReferenceHost("frag", { agentUrl: urls.agent, grants: GRANTS });
     await frag.register();
     const png = `${dir}.png`;
-    const md = `${dir}.md`;
     await frag.client.put({ blob: PNG_BYTES, name: png, scope: "shared", folder: `/T8/${dir}` });
-    await frag.client.put({ blob: "# note", name: md, scope: "shared", folder: `/T8/${dir}` });
+    await frag.client.put({ blob: "# note", name: `${dir}.md`, scope: "shared", folder: `/T8/${dir}` });
     const before = await windowCount(app);
-    const run = frag.addPhoto();
-    const win = await pickerPage(app, run.requestId);
-    expect(await windowCount(app)).toBe(before + 1);
-    const info = await windowInfo(app, run.requestId);
-    expect(info).toMatchObject({ title: "Jolt — choose for Frag: Add photo", alwaysOnTop: true });
-    await expect(pickerTitle(win)).toHaveText("Jolt — choose for Frag: Add photo");
-    expect(await tabNames(win)).toEqual(["Recent", "Clipboard", "Local", "Shared"]);
-    await expect(cardNamed(win, png)).toBeVisible();
-    await expect(cardNamed(win, md)).toHaveCount(0);
-    expect((await cardNames(win)).every((n) => /\.(png|jpe?g)$/i.test(n))).toBe(true);
-    await win.keyboard.press("Escape");
+    const tabs0 = (await r2state(page)).tabs.length;
+    // hide the window (as the tray does), then ask
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.hide());
+    const run = frag.addPhoto({ start: `/T8/${dir}` });
+    await inFront(page, run.requestId);
+    expect(await windowCount(app)).toBe(before);
+    expect(await pickerUrls(app)).toEqual([]);
+    expect((await mainWindowState(app)).visible).toBe(true);
+    const st = await r2state(page);
+    expect(st.tabs).toHaveLength(tabs0 + 1);
+    expect(st.request).toEqual({ id: run.requestId, host: "frag", mode: "pick", accepts: ["image/*"] });
+    expect(st.activePath).toBe(`netting://shared/T8/${dir}`);
+    await expect(reqBar(page)).toContainText("Opened from Frag");
+    await expect(reqAccepts(page)).toHaveText("Accepts: image/* · select one, then Open in Frag");
+    await expect(rowOf(page, `${dir}.md`)).toHaveAttribute("data-accepted", "false");
+    await expect(rowOf(page, png)).toHaveAttribute("data-accepted", "true");
+    await reqCancel(page).click();
     await settled(run.result);
-
-    const run2 = frag.addPhoto({ sources: ["clipboard", "shared"] });
-    const win2 = await pickerPage(app, run2.requestId);
-    expect(await tabNames(win2)).toEqual(["Clipboard", "Shared"]);
-    // The Shared tab lists files under Shared, only images, with the PC and app.
-    await tab(win2, "Shared").click();
-    await expect(cardNamed(win2, png)).toBeVisible();
-    for (const n of await cardNames(win2)) expect(n).not.toMatch(/\.md$/i);
-    await win2.keyboard.press("Escape");
+    // minimized
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.minimize());
+    const run2 = frag.addPhoto();
+    await inFront(page, run2.requestId);
+    expect((await mainWindowState(app)).minimized).toBe(false);
+    expect((await mainWindowState(app)).count).toBe(before);
+    await reqCancel(page).click();
     await settled(run2.result);
   } finally {
     await close();
   }
 });
 
-test("a Shared file comes back in 2 clicks with a localPath that can be read; the log has app, action and item id", async () => {
-  const { app, urls, close } = await startWithFakes();
+test("a Shared file comes back in 2 clicks with a localPath that can be read; the tab closes; the log has app, action and item id", async () => {
+  const { app, page, urls, close } = await startWithFakes();
   try {
     const dir = uniq("t8");
     const frag = createReferenceHost("frag", { agentUrl: urls.agent, grants: GRANTS });
     await frag.register();
     const name = `${dir}.png`;
     const item = await frag.client.put({ blob: PNG_BYTES, name, scope: "shared", folder: `/T8/${dir}` });
-    const run = frag.addPhoto();
-    const win = await pickerPage(app, run.requestId);
-    const clicks_win = await countClicks(win);
-    await cardNamed(win, name).click();
-    await selectBtn(win).click();
-    expect(clicks_win.count()).toBe(2);
+    const tabs0 = (await r2state(page)).tabs.length;
+    const run = frag.addPhoto({ start: `/T8/${dir}` });
+    await inFront(page, run.requestId);
+    await rowOf(page, name).locator("td").first().click();
+    await expect(reqOpen(page)).toBeEnabled();
+    await reqOpen(page).click();
     const res = await settled(run.result);
     expect(res.status).toBe("ok");
     expect(res.items![0]).toMatchObject({ kind: "item", item: { id: item.id, name, scope: "shared" } });
     expect(existsSync(res.localPath!)).toBe(true);
     expect(new Uint8Array(readFileSync(res.localPath!))).toEqual(PNG_BYTES);
-    await expect.poll(() => windowInfo(app, run.requestId)).toBeNull(); // the window closed itself
+    await expect(reqBar(page)).toHaveCount(0);
+    expect((await r2state(page)).tabs).toHaveLength(tabs0);
+    expect(await windowCount(app)).toBe(1);
     expect((await callLog(urls.agent)).find((e) => e.action === "pick")).toMatchObject({ app: "frag", itemId: item.id, outcome: "ok" });
   } finally {
     await close();
   }
 });
 
-test("a clip comes back in 2 clicks (text: in the clip; image: with a readable localPath); masked and blocked clips are never offered or returned", async () => {
-  const { app, urls, close } = await startWithFakes();
+test("a file the host does not accept cannot be sent; a folder cannot either", async () => {
+  const { page, urls, close } = await startWithFakes();
+  try {
+    const dir = uniq("t8");
+    const frag = createReferenceHost("frag", { agentUrl: urls.agent, grants: GRANTS });
+    await frag.register();
+    await frag.client.put({ blob: "# note", name: `${dir}.md`, scope: "shared", folder: `/T8/${dir}/sub` });
+    await frag.client.put({ blob: "# note", name: `${dir}.md`, scope: "shared", folder: `/T8/${dir}` });
+    const run = frag.addPhoto({ start: `/T8/${dir}` });
+    await inFront(page, run.requestId);
+    await rowOf(page, `${dir}.md`).locator("td").first().click();
+    await expect(reqOpen(page)).toBeDisabled();
+    await reqOpen(page).dispatchEvent("click");
+    await rowOf(page, "sub").locator("td").first().click({ modifiers: ["Control"] });
+    await expect(reqOpen(page)).toBeDisabled();
+    await reqOpen(page).dispatchEvent("click");
+    expect(await stillWaiting(run.result)).toBe(true);
+    await reqCancel(page).click();
+    await settled(run.result);
+  } finally {
+    await close();
+  }
+});
+
+test("clips: a clean accepted clip comes back from the Clipboard column (text in the clip, image with a readable localPath); masked and blocked stubs never get Open in and are never returned", async () => {
+  const { app, page, urls, close } = await startWithFakes();
   try {
     const shatter = createReferenceHost("shatter", { agentUrl: urls.agent });
     await shatter.register();
@@ -138,32 +162,36 @@ test("a clip comes back in 2 clicks (text: in the clip; image: with a readable l
     await capture(app, img, PNG_BYTES);
     await capture(app, masked);
     await capture(app, blocked);
-
+    const clip = (id: string) => page.locator(`[data-testid="clip-row"][data-clip-id="${id}"]`);
+    await expect(clip(blocked.id)).toBeVisible();
     const run = shatter.openFile();
-    const win = await pickerPage(app, run.requestId);
-    await expect(tab(win, "Clipboard")).toHaveAttribute("aria-pressed", "true");
-    await expect(cards(win)).toHaveCount(2);
-    expect(await win.content()).not.toContain(masked.id);
-    expect(await win.content()).not.toContain(blocked.id);
-    const clicks_win = await countClicks(win);
-    await cards(win).filter({ has: win.locator(`xpath=self::*[@data-item-id='${text.id}']`) }).click();
-    await selectBtn(win).click();
-    expect(clicks_win.count()).toBe(2);
+    await inFront(page, run.requestId);
+    for (const id of [masked.id, blocked.id]) {
+      await clip(id).click();
+      await expect(clipOpenIn(page)).toHaveCount(0);
+    }
+    await clip(text.id).click();
+    await expect(clipOpenIn(page)).toHaveText("Open in Shatter");
+    await clipOpenIn(page).click();
     const res = await settled(run.result);
     expect(res.items![0]).toMatchObject({ kind: "clip", clip: { id: text.id, content: text.content } });
     expect(JSON.stringify(res)).not.toMatch(new RegExp(`${masked.id}|${blocked.id}`));
 
     const run2 = shatter.openFile();
-    const win2 = await pickerPage(app, run2.requestId);
-    const clicks_win2 = await countClicks(win2);
-    await win2.locator(`[data-testid="picker-card"][data-item-id="${img.id}"]`).click();
-    await selectBtn(win2).click();
-    expect(clicks_win2.count()).toBe(2);
+    await inFront(page, run2.requestId);
+    await clip(img.id).click();
+    await clipOpenIn(page).click();
     const res2 = await settled(run2.result);
     expect(res2.items![0]).toMatchObject({ kind: "clip", clip: { id: img.id } });
     expect(new Uint8Array(readFileSync(res2.localPath!))).toEqual(PNG_BYTES);
-
-    // list() never returns them either.
+    // a forged answer with a stub is refused by the Agent and the request stays
+    const run3 = shatter.openFile();
+    await inFront(page, run3.requestId);
+    const forged = await agentCall(urls.agent, "POST", `/v1/jolt/requests/${run3.requestId}/result`, { requestId: run3.requestId, status: "ok", items: [{ kind: "clip", clip: masked }] });
+    expect(forged.status).toBe(403);
+    expect(await stillWaiting(run3.result)).toBe(true);
+    await reqCancel(page).click();
+    await settled(run3.result);
     const listed = await shatter.client.list({ type: "clip" });
     expect(listed.some((c) => (c as { id: string }).id === masked.id || (c as { id: string }).id === blocked.id)).toBe(false);
   } finally {
@@ -171,51 +199,112 @@ test("a clip comes back in 2 clicks (text: in the clip; image: with a readable l
   }
 });
 
-test("Esc cancels with {status:'cancelled'}; closing the window cancels too; the window goes away", async () => {
-  const { app, urls, close } = await startWithFakes();
+test("Cancel and the tab's ✕ answer cancelled and close the tab; a request closed by the host closes its tab", async () => {
+  const { app, page, urls, close } = await startWithFakes();
   try {
     const frag = createReferenceHost("frag", { agentUrl: urls.agent, grants: GRANTS });
     await frag.register();
+    const tabs0 = (await r2state(page)).tabs.length;
     const a = frag.addPhoto();
-    const wa = await pickerPage(app, a.requestId);
-    await wa.keyboard.press("Escape");
+    await inFront(page, a.requestId);
+    await reqCancel(page).click();
     expect(await settled(a.result)).toEqual({ requestId: a.requestId, status: "cancelled" });
-    await expect.poll(() => windowInfo(app, a.requestId)).toBeNull();
     const b = frag.addPhoto();
-    const wb = await pickerPage(app, b.requestId);
-    await cancelBtn(wb).click();
+    await inFront(page, b.requestId);
+    await tabOf(page, b.requestId).getByRole("button", { name: "Close tab" }).click();
     expect(await settled(b.result)).toEqual({ requestId: b.requestId, status: "cancelled" });
+    expect((await r2state(page)).tabs).toHaveLength(tabs0);
     const c = frag.addPhoto();
-    await pickerPage(app, c.requestId);
-    await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes(id))?.close(), c.requestId);
-    expect(await settled(c.result)).toEqual({ requestId: c.requestId, status: "cancelled" });
+    await inFront(page, c.requestId);
+    await agentCall(urls.agent, "POST", "/v1/jolt/test/reset", {});
+    await expect(tabOf(page, c.requestId)).toHaveCount(0);
+    expect((await settled(c.result)).status).toBe("cancelled");
+    expect((await r2state(page)).tabs).toHaveLength(tabs0);
     expect(await pendingRequests(urls.agent)).toEqual([]);
+    expect(await windowCount(app)).toBe(1);
   } finally {
     await close();
   }
 });
 
-test("an unregistered app is 401 and no window opens; a registered one gets one", async () => {
-  const { app, urls, close } = await startWithFakes();
+test("several requests: a tab and a bar each in the same window", async () => {
+  const { app, page, urls, close } = await startWithFakes();
+  try {
+    const frag = createReferenceHost("frag", { agentUrl: urls.agent, grants: GRANTS });
+    const shatter = createReferenceHost("shatter", { agentUrl: urls.agent });
+    await frag.register();
+    await shatter.register();
+    const a = frag.addPhoto();
+    await inFront(page, a.requestId);
+    const b = shatter.openFile();
+    await inFront(page, b.requestId);
+    await expect(reqBar(page)).toContainText("Opened from Shatter");
+    await tabOf(page, a.requestId).click();
+    await expect(reqBar(page)).toContainText("Opened from Frag");
+    expect(await windowCount(app)).toBe(1);
+    await reqCancel(page).click();
+    await settled(a.result);
+    await inFront(page, b.requestId);
+    await reqCancel(page).click();
+    await settled(b.result);
+  } finally {
+    await close();
+  }
+});
+
+test("an unregistered app is 401, no tab and no window opens; a registered one gets a tab", async () => {
+  const { app, page, urls, close } = await startWithFakes();
   try {
     const before = await windowCount(app);
+    const tabs0 = (await r2state(page)).tabs.length;
     const stranger = createReferenceHost("frag", { agentUrl: urls.agent });
     await expect(stranger.startPick().result).rejects.toBeInstanceOf(JoltUnauthorized);
     const forged = createJoltClient({ baseUrl: urls.agent, token: "f".repeat(32), app: "frag", backoffMs: 1 });
     await expect(forged.pick({ purpose: "Add photo", accept: ["image/*"], sources: ["recent"] })).rejects.toBeInstanceOf(JoltUnauthorized);
     await new Promise((r) => setTimeout(r, 600));
     expect(await windowCount(app)).toBe(before);
+    expect((await r2state(page)).tabs).toHaveLength(tabs0);
     expect(await pendingRequests(urls.agent)).toEqual([]);
     await stranger.register();
     const run = stranger.startPick();
-    await pickerPage(app, run.requestId);
-    expect(await windowCount(app)).toBe(before + 1);
-    await agentCall(urls.agent, "POST", "/v1/jolt/test/reset", {});
+    await inFront(page, run.requestId);
+    expect(await windowCount(app)).toBe(before);
+    await reqCancel(page).click();
     await settled(run.result);
   } finally {
     await close();
   }
 });
+
+test("Jolt not running: the Agent keeps the request; when Jolt starts, its tab opens in the main window", async () => {
+  const { start: startCore } = await import("../test/fakes/fakeCore");
+  const { start: startAgent } = await import("../test/fakes/fakeAgent");
+  const fcore = await startCore({});
+  const fagent = await startAgent({ coreUrl: fcore.url });
+  let l: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    await liveMode(fagent.url);
+    const frag = createReferenceHost("frag", { agentUrl: fagent.url, grants: GRANTS });
+    await frag.register();
+    const run = frag.addPhoto();
+    await expect.poll(async () => (await pendingRequests(fagent.url)).map((r) => r.requestId)).toEqual([run.requestId]);
+    l = await launch({ env: { JOLT_AGENT_URL: fagent.url } });
+    const page = await l.app.firstWindow();
+    await hooked(page);
+    await inFront(page, run.requestId);
+    await expect(reqBar(page)).toContainText("Opened from Frag");
+    expect(await windowCount(l.app)).toBe(1);
+    expect(await pickerUrls(l.app)).toEqual([]);
+    await reqCancel(page).click();
+    expect((await settled(run.result)).status).toBe("cancelled");
+  } finally {
+    await l?.close();
+    await fagent.stop();
+    await fcore.stop();
+  }
+});
+
+// ---- R2-3: Save here (no Save picker window) and T8 parts that stay: approval prompt, put grants, open ----
 
 test("registration needs approval in the main window (Allow / Deny); the token is issued only after Allow", async () => {
   const { page, urls, close } = await startWithFakes();
@@ -243,35 +332,183 @@ test("registration needs approval in the main window (Allow / Deny); the token i
   }
 });
 
-test("Save picker writes to Shared and returns the Item; Local with another name works; core has the bytes", async () => {
-  const { app, urls, core, close } = await startWithFakes();
+
+test("a save request opens a tab in the one main window (hidden: shown again); Save here in /Inbox writes the host's bytes and returns the Item; no picker window, no picker bridge", async () => {
+  const { app, page, urls, core, close } = await startWithFakes();
   try {
     const collide = createReferenceHost("collide", { agentUrl: urls.agent, grants: GRANTS });
     await collide.register();
+    const before = await windowCount(app);
+    const tabs0 = (await r2state(page)).tabs.length;
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.hide());
     const name = `${uniq("snip")}.png`;
     const run = collide.saveSnip({ name, bytes: PNG_BYTES });
-    const win = await pickerPage(app, run.requestId);
-    expect(await windowInfo(app, run.requestId)).toMatchObject({ title: "Jolt — save for Collide: Save snip", alwaysOnTop: true });
-    await expect(win.getByTestId("picker-name")).toHaveValue(name);
-    await selectBtn(win).click();
+    await inFront(page, run.requestId);
+    expect(await windowCount(app)).toBe(before);
+    expect(await pickerUrls(app)).toEqual([]);
+    expect((await mainWindowState(app)).visible).toBe(true);
+    const st = await r2state(page);
+    expect(st.tabs).toHaveLength(tabs0 + 1);
+    expect(st.request).toEqual({ id: run.requestId, host: "collide", mode: "save", accepts: [] });
+    expect(st.activePath).toBe("netting://shared/Inbox");
+    await expect(reqBar(page)).toHaveAttribute("data-mode", "save");
+    await expect(reqBar(page)).toContainText("Save from Collide");
+    await expect(reqName(page)).toHaveValue(name);
+    await expect(reqOpen(page)).toHaveCount(0);
+    // the retired bridge: no window.jolt.picker, no picker page
+    expect(await page.evaluate(() => Object.keys((window as unknown as { jolt: object }).jolt))).not.toContain("picker");
+    await reqSave(page).click();
     const res = await settled(run.result);
     expect(res.status).toBe("ok");
     expect(res.items![0]).toMatchObject({ kind: "item", item: { scope: "shared", name, path: `/Inbox/${name}`, sourceApp: "collide" } });
     expect(await core.bytes(`/Inbox/${name}`)).toEqual(PNG_BYTES);
-
-    const typed = `${uniq("local")}.png`;
-    const run2 = collide.saveSnip({ name: "suggested.png", bytes: PNG_BYTES });
-    const win2 = await pickerPage(app, run2.requestId);
-    await win2.getByTestId("picker-dest").getByRole("button", { name: "Local", exact: true }).click();
-    await win2.getByTestId("picker-name").fill(typed);
-    await selectBtn(win2).click();
-    const res2 = await settled(run2.result);
-    const item = (res2.items![0] as { item: { scope: string; path: string } }).item;
-    expect(item.scope).toBe("local");
-    expect(item.path).toBe(join(urls.localRoot, "Jolt", typed));
-    expect(new Uint8Array(readFileSync(item.path))).toEqual(PNG_BYTES);
+    await expect(reqBar(page)).toHaveCount(0);
+    expect((await r2state(page)).tabs).toHaveLength(tabs0);
+    expect(await windowCount(app)).toBe(1);
+    expect((await callLog(urls.agent)).find((e) => e.action === "save")).toMatchObject({ app: "collide", outcome: "ok" });
   } finally {
     await close();
+  }
+});
+
+test("Save here into a Shared subfolder and into a This PC folder; a taken name gets ' (2)'; the typed name wins", async () => {
+  const { page, urls, core, close } = await startWithFakes();
+  try {
+    const collide = createReferenceHost("collide", { agentUrl: urls.agent, grants: GRANTS });
+    await collide.register();
+    const dir = uniq("t8");
+    await core.mkdirp(`/T8/${dir}/sub`);
+    const a = collide.saveSnip({ name: "suggested.png", bytes: PNG_BYTES }, { start: `/T8/${dir}` });
+    await inFront(page, a.requestId);
+    await rowOf(page, "sub").locator("td").first().click();
+    await expect.poll(async () => (await r2state(page)).activePath).toBe(`netting://shared/T8/${dir}/sub`);
+    const typed = `${uniq("typed")}.png`;
+    await reqName(page).fill(typed);
+    await reqSave(page).click();
+    expect((await settled(a.result)).items![0]).toMatchObject({ item: { scope: "shared", path: `/T8/${dir}/sub/${typed}` } });
+    expect(await core.bytes(`/T8/${dir}/sub/${typed}`)).toEqual(PNG_BYTES);
+    // This PC
+    const pcDir = uniq("r23pc");
+    mkdirSync(join(urls.localRoot, pcDir), { recursive: true });
+    writeFileSync(join(urls.localRoot, pcDir, "same.png"), "keep me");
+    const b = collide.saveSnip({ name: "same.png", bytes: PNG_BYTES }, { start: `pc-1:/${pcDir}` });
+    await inFront(page, b.requestId);
+    await expect.poll(async () => (await r2state(page)).activePath).toBe(`pc-1:/${pcDir}`);
+    await reqSave(page).click();
+    const res = await settled(b.result);
+    const item = (res.items![0] as { item: { scope: string; path: string } }).item;
+    expect(item).toMatchObject({ scope: "local", path: join(urls.localRoot, pcDir, "same (2).png") });
+    expect(new Uint8Array(readFileSync(item.path))).toEqual(PNG_BYTES);
+    expect(readFileSync(join(urls.localRoot, pcDir, "same.png"), "utf8")).toBe("keep me");
+  } finally {
+    await close();
+  }
+});
+
+test("Save here is disabled on Other devices and for an unsafe name; Cancel and the tab's ✕ answer cancelled and write nothing", async () => {
+  const { page, urls, core, close } = await startWithFakes();
+  try {
+    const collide = createReferenceHost("collide", { agentUrl: urls.agent, grants: GRANTS });
+    await collide.register();
+    const dir = uniq("t8");
+    await core.mkdirp(`/T8/${dir}`);
+    const run = collide.saveSnip({ name: "x.png", bytes: PNG_BYTES }, { start: `/T8/${dir}` });
+    await inFront(page, run.requestId);
+    await page.locator('[data-testid="side-row"][data-section="devices"][data-name="pc-2"]').click();
+    await expect.poll(async () => (await r2state(page)).activePath).toBe("pc-2:/");
+    await expect(reqSave(page)).toBeDisabled();
+    await expect(reqReason(page)).toHaveText(/another device/i);
+    await reqName(page).press("Enter");
+    for (const nm of ["", "a/b.png", "..", "con.txt", "a."]) {
+      await reqName(page).fill(nm);
+      await expect(reqSave(page)).toBeDisabled();
+    }
+    expect(await stillWaiting(run.result)).toBe(true);
+    await reqCancel(page).click();
+    expect(await settled(run.result)).toEqual({ requestId: run.requestId, status: "cancelled" });
+    const run2 = collide.saveSnip({ name: "y.png", bytes: PNG_BYTES }, { start: `/T8/${dir}` });
+    await inFront(page, run2.requestId);
+    await tabOf(page, run2.requestId).getByRole("button", { name: "Close tab" }).click();
+    expect((await settled(run2.result)).status).toBe("cancelled");
+    expect(await core.names(`/T8/${dir}`)).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test("security: the page may only name a name and a place; the main process refuses forged answers and writes nothing, and the request stays open", async () => {
+  const { page, urls, core, close } = await startWithFakes();
+  try {
+    const collide = createReferenceHost("collide", { agentUrl: urls.agent, grants: GRANTS });
+    await collide.register();
+    const dir = uniq("t8");
+    await core.mkdirp(`/T8/${dir}`);
+    const run = collide.saveSnip({ name: "x.png", bytes: PNG_BYTES }, { start: `/T8/${dir}` });
+    await inFront(page, run.requestId);
+    const answer = (id: string, a: unknown) =>
+      page.evaluate(async ([i, v]) => {
+        try {
+          await (window as unknown as { jolt: { hostApps: { answerRequest(id: string, a: unknown): Promise<void> } } }).jolt.hostApps.answerRequest(i as string, v);
+          return "answered";
+        } catch (e) {
+          return `refused: ${e instanceof Error ? e.message : String(e)}`;
+        }
+      }, [id, a] as const);
+    const forged: unknown[] = [
+      { name: "../escape.png", loc: `/T8/${dir}` },
+      { name: "con.txt", loc: `/T8/${dir}` },
+      { name: "ok.png", loc: "/T8/../Elsewhere" },
+      { name: "ok.png", loc: urls.localRoot },
+      { name: "ok.png", loc: "pc-2:/Documents" },
+      { name: "ok.png", loc: `/T8/${dir}/pack.jolt/content` },
+      { name: "ok.png", loc: `/T8/no-such-${dir}` },
+      { name: "ok.png", loc: `/T8/${dir}`, folder: "/Elsewhere" },
+      [{ kind: "clip", id: "c1" }],
+      "pc-1:/x",
+    ];
+    for (const f of forged) expect(await answer(run.requestId, f), JSON.stringify(f)).toMatch(/^refused/);
+    expect(await answer("someone-else", { name: "ok.png", loc: `/T8/${dir}` })).toMatch(/^refused/);
+    expect(await stillWaiting(run.result)).toBe(true);
+    expect(await core.names(`/T8/${dir}`)).toEqual([]);
+    expect(await core.stat("/Elsewhere/ok.png")).toBeNull();
+    expect(existsSync(join(urls.localRoot, "ok.png"))).toBe(false);
+    // the same call with a good answer works once
+    expect(await answer(run.requestId, { name: "ok.png", loc: `/T8/${dir}` })).toBe("answered");
+    expect((await settled(run.result)).status).toBe("ok");
+    expect(await core.names(`/T8/${dir}`)).toEqual(["ok.png"]);
+  } finally {
+    await close();
+  }
+});
+
+test("Jolt not running: a save kept by the Agent opens its tab in the main window when Jolt starts; Save here answers it", async () => {
+  const { start: startCore } = await import("../test/fakes/fakeCore");
+  const { start: startAgent } = await import("../test/fakes/fakeAgent");
+  const fcore = await startCore({});
+  const fagent = await startAgent({ coreUrl: fcore.url });
+  let l: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    await liveMode(fagent.url);
+    const collide = createReferenceHost("collide", { agentUrl: fagent.url, grants: GRANTS });
+    await collide.register();
+    const run = collide.saveSnip({ name: "later.png", bytes: PNG_BYTES });
+    await expect.poll(async () => (await pendingRequests(fagent.url)).map((r) => r.requestId)).toEqual([run.requestId]);
+    l = await launch({ env: { JOLT_AGENT_URL: fagent.url } });
+    const page = await l.app.firstWindow();
+    await hooked(page);
+    await inFront(page, run.requestId);
+    await expect(reqBar(page)).toContainText("Save from Collide");
+    expect(await windowCount(l.app)).toBe(1);
+    expect(await pickerUrls(l.app)).toEqual([]);
+    await expect(reqName(page)).toHaveValue("later.png");
+    await reqSave(page).click();
+    const res = await settled(run.result);
+    expect(res.status).toBe("ok");
+    expect(res.items![0]).toMatchObject({ item: { name: "later.png", path: "/Inbox/later.png" } });
+  } finally {
+    await l?.close();
+    await fagent.stop();
+    await fcore.stop();
   }
 });
 
@@ -299,6 +536,7 @@ test("put with no UI works only inside what was granted; elsewhere it is refused
   }
 });
 
+
 test("open brings the item to the main window: its folder is shown and it is selected", async () => {
   const { page, urls, close } = await startWithFakes();
   try {
@@ -318,26 +556,3 @@ test("open brings the item to the main window: its folder is shown and it is sel
   }
 });
 
-test("Jolt not running: the Agent keeps the request; when Jolt starts its picker window opens", async () => {
-  const { start: startCore } = await import("../test/fakes/fakeCore");
-  const { start: startAgent } = await import("../test/fakes/fakeAgent");
-  const fcore = await startCore({});
-  const fagent = await startAgent({ coreUrl: fcore.url });
-  let l: Awaited<ReturnType<typeof launch>> | undefined;
-  try {
-    await liveMode(fagent.url);
-    const frag = createReferenceHost("frag", { agentUrl: fagent.url, grants: GRANTS });
-    await frag.register();
-    const run = frag.addPhoto();
-    await expect.poll(async () => (await pendingRequests(fagent.url)).map((r) => r.requestId)).toEqual([run.requestId]);
-    l = await launch({ env: { JOLT_AGENT_URL: fagent.url } });
-    const win = await pickerPage(l.app, run.requestId);
-    await expect(pickerTitle(win)).toHaveText("Jolt — choose for Frag: Add photo");
-    await win.keyboard.press("Escape");
-    expect((await settled(run.result)).status).toBe("cancelled");
-  } finally {
-    await l?.close();
-    await fagent.stop();
-    await fcore.stop();
-  }
-});

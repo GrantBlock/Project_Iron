@@ -57,6 +57,10 @@ export interface PickArgs {
   accept: string[];
   sources: PickSource[];
   sessionRef?: string;
+  /** Where Jolt's request tab opens: a Shared path (`/Snips`) or a This PC folder (`pc-1:/Documents`). Absent: the Shared root. */
+  start?: string;
+  /** Several files may be chosen (every one must be accepted). Default false. */
+  multiple?: boolean;
 }
 
 export interface SaveArgs {
@@ -67,6 +71,8 @@ export interface SaveArgs {
   accept?: string[];
   sources?: PickSource[];
   sessionRef?: string;
+  /** Where Jolt's save tab opens: a Shared path (`/Snips`) or a This PC folder (`pc-1:/Documents`). Absent: Shared `/Inbox`. */
+  start?: string;
 }
 
 export interface PutArgs {
@@ -223,8 +229,9 @@ export function createJoltClient(opts: JoltClientOptions = {}): JoltClient {
         mode: "pick" as const,
         accept: req.accept,
         sources: req.sources,
-        multiple: false,
+        multiple: req.multiple ?? false,
         ...(req.sessionRef !== undefined ? { sessionRef: req.sessionRef } : {}),
+        ...(req.start !== undefined ? { start: req.start } : {}),
       };
       return pickResult(await call("POST", "/v1/jolt/pick", body, PickResultSchema));
     },
@@ -241,6 +248,7 @@ export function createJoltClient(opts: JoltClientOptions = {}): JoltClient {
         sources: req.sources ?? [],
         multiple: false,
         ...(req.sessionRef !== undefined ? { sessionRef: req.sessionRef } : {}),
+        ...(req.start !== undefined ? { start: req.start } : {}),
         saveAs: { name: req.saveAs.name, mime: req.saveAs.mime, blobRef: "inline" },
         contentBase64: toBase64(content),
       };

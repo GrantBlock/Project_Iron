@@ -190,6 +190,16 @@
     if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
 
+  // A peer row has no body of its own ("Image · 1280 × 720 · not copied until Pull"): its kind is the text before the first dot.
+  function rowKind(el) {
+    var tx = el.querySelector(".tx");
+    if (el.getAttribute("data-testid") === "peer-row") {
+      var k = txt(tx).split(" · ")[0].toLowerCase();
+      return k === "image" ? "image" : k === "code" ? "code" : "text";
+    }
+    return el.querySelector("img") ? "image" : tx && tx.classList.contains("code") ? "code" : "text";
+  }
+
   function tag6() {
     var body = document.getElementById("cbody");
     if (!body) return;
@@ -198,17 +208,26 @@
     var current = "";
     for (var el = body.firstElementChild; el; el = el.nextElementSibling) {
       if (el.classList.contains("ph")) {
-        current = /^Pinned/.test(txt(el)) ? "pinned" : "recent";
-        setAttr(el, "data-testid", "clip-section");
-        setAttr(el, "data-section", current);
+        // v2 headers: "Pinned · on Netting · N" (pinned), "This PC · N" + Clear (the app's Recent), "Other PCs · N" (peers).
+        var head = txt(el);
+        current = /^Pinned/.test(head) ? "pinned" : /^Other PCs/.test(head) ? "peers" : "recent";
+        // The section element is the title text: "This PC" carries its Clear button inside the .ph, so the title span is tagged.
+        var title = el.querySelector(":scope > span") || el;
+        setAttr(title, "data-testid", "clip-section");
+        setAttr(title, "data-section", current);
+      } else if (el.classList.contains("ci") && current === "peers") {
+        // Other PCs rows: a Pull button instead of a time; never a Pinned/Recent clip row (HOOK.md pins.peers).
+        setAttr(el, "data-testid", "peer-row");
+        setAttr(el, "data-clip-id", el.getAttribute("data-c") || "");
+        setAttr(el, "data-pulled", el.querySelector('[data-ca="pull"]') ? "false" : "true");
+        setAttr(el, "data-kind", rowKind(el));
       } else if (el.classList.contains("ci")) {
         setAttr(el, "data-testid", "clip-row");
         setAttr(el, "data-section", current);
         setAttr(el, "data-clip-id", el.getAttribute("data-c") || "");
-        setAttr(el, "data-status", "clean");
+        setAttr(el, "data-status", el.querySelector(".stub") ? "blocked" : "clean");
         var tx = el.querySelector(".tx");
-        var kind = el.querySelector("img") ? "image" : tx && tx.classList.contains("code") ? "code" : "text";
-        setAttr(el, "data-kind", kind);
+        setAttr(el, "data-kind", rowKind(el));
         setAttr(tx, "data-testid", "clip-text");
         setAttr(el.querySelector(".meta"), "data-testid", "clip-meta");
         var acts = el.querySelectorAll("[data-ca]");
@@ -229,7 +248,7 @@
     var body = document.getElementById("cbody");
     var pressed = body && body.querySelector(".clipf button[aria-pressed='true']");
     s.clips = {
-      count: body ? body.querySelectorAll(".ci").length : 0,
+      count: body ? body.querySelectorAll('[data-testid="clip-row"]').length : 0,
       filter: pressed ? txt(pressed).toLowerCase() : "all",
     };
     return s;

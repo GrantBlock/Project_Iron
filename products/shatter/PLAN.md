@@ -36,3 +36,4 @@ Collide's dependency list (`products/collide/app/package.json`) is approved for 
 ## Scope changes
 
 - (none)
+- 2026-12-16 (Run 2, S2, Planner): Collide's editor packages at Collide's exact versions (CodeMirror, konva, react-konva, markdown-it, pdf-lib) are approved as Shatter devDependencies (bundled by Vite), because they are on Collide's list (SPEC.md Stack rule) and S2 mounts Collide's editor. No other new dependency. ISSUES 35.

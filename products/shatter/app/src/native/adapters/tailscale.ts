@@ -1,8 +1,9 @@
 // T3: the Tailscale CLI adapter (`tailscale status --json`, `up`, `down`). The program runner is passed in (main.cjs
 // gives it node:child_process execFile, no shell), so this is unit-tested with fakes and tests/fixtures/fake-tailscale.mjs.
 // Never stores the Tailscale login (R4): parseStatus keeps only node names, addresses, online marks and OS; `up` is
-// run with no arguments (no auth key); signing in stays in Tailscale's own app.
+// run with no auth key (S1: only `--login-server <url>` when a Headscale server is set); signing in stays in Tailscale's own app.
 import { z } from "zod";
+import { checkHeadscaleUrl } from "../headscale";
 
 export type ExecResult = { stdout: string; stderr: string; code: number };
 /** Runs a program (no shell). Resolves with its output and exit code; rejects with an error whose `code` is
@@ -102,7 +103,20 @@ function stateOf(backend: Backend): { state: AdapterState; message?: string } {
 /** (A) How long `status --json` may take before it counts as a failure (a hung daemon must not stall the watcher). */
 export const STATUS_TIMEOUT_MS = 5000;
 
-export function createTailscale(deps: { exec: Exec; bin?: string; statusTimeoutMs?: number }): TailscaleAdapter {
+/** S1: argv of `up`: ["up"] when no Headscale server is set or the value fails the check (checked again here, so a
+ *  bad value can never reach the CLI), else ["up", "--login-server", "<url>"]. Never one string, never a shell. */
+export function upArgs(headscaleUrl?: () => string): string[] {
+  let raw: unknown;
+  try {
+    raw = headscaleUrl?.() ?? "";
+  } catch {
+    raw = "";
+  }
+  const c = typeof raw === "string" ? checkHeadscaleUrl(raw) : null;
+  return c && c.ok && c.value ? ["up", "--login-server", c.value] : ["up"];
+}
+
+export function createTailscale(deps: { exec: Exec; bin?: string; statusTimeoutMs?: number; headscaleUrl?: () => string }): TailscaleAdapter {
   const bin = deps.bin ?? "tailscale";
   const limit = deps.statusTimeoutMs ?? STATUS_TIMEOUT_MS;
   const timed = <T>(p: Promise<T>): Promise<T> =>
@@ -147,7 +161,7 @@ export function createTailscale(deps: { exec: Exec; bin?: string; statusTimeoutM
       if (m.message) reading.message = m.message;
       return reading;
     },
-    up: () => run(["up"], "connect"),
+    up: () => run(upArgs(deps.headscaleUrl), "connect"),
     down: () => run(["down"], "disconnect"),
   };
 }

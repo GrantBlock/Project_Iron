@@ -27,6 +27,10 @@ export interface PickOverrides {
   purpose?: string;
   accept?: string[];
   sources?: Source[];
+  /** R2-2 (A): a Shared path or `<pc>:/…` the request tab opens at. */
+  start?: string;
+  /** R2-2: several files may be chosen (every one must be accepted). */
+  multiple?: boolean;
 }
 
 export function createReferenceHost(app: HostApp, opts: { agentUrl: string; grants?: Grant[]; backoffMs?: number }) {
@@ -38,11 +42,11 @@ export function createReferenceHost(app: HostApp, opts: { agentUrl: string; gran
     app,
     label: spec.label,
     client,
-    /** The title the picker window must have for a pick of this host. */
+    /** The old picker window title (no picker window exists for any mode since R2-3). */
     title: (purpose: string = spec.purpose, verb: "choose" | "save" = "choose") => `Jolt — ${verb} for ${spec.label}: ${purpose}`,
     /** Register with the Agent (waits for the user's approval in Jolt when the Agent asks for it). */
     register: () => client.register(app, opts.grants === undefined ? undefined : { grants: opts.grants }),
-    /** Starts a pick without waiting: the request id is known at once, `result` settles when the user selects or cancels. */
+    /** Starts a pick without waiting: the request id is known at once, `result` settles when Open in <Host> is pressed in Jolt's main window or the request is cancelled/closed (R2-2). */
     startPick(over: PickOverrides = {}): { requestId: string; result: Promise<PickResult> } {
       const requestId = over.requestId ?? newId(app);
       const result = client.pick({
@@ -51,6 +55,8 @@ export function createReferenceHost(app: HostApp, opts: { agentUrl: string; gran
         accept: over.accept ?? spec.accept,
         sources: over.sources ?? spec.sources,
         ...(over.sessionRef !== undefined ? { sessionRef: over.sessionRef } : {}),
+        ...(over.start !== undefined ? { start: over.start } : {}),
+        ...(over.multiple !== undefined ? { multiple: over.multiple } : {}),
       });
       result.catch(() => undefined);
       return { requestId, result };
@@ -58,7 +64,7 @@ export function createReferenceHost(app: HostApp, opts: { agentUrl: string; gran
     /** Starts a save without waiting. */
     startSave(file: { name: string; mime: string; bytes: Uint8Array | string }, over: PickOverrides = {}): { requestId: string; result: Promise<PickResult> } {
       const requestId = over.requestId ?? newId(app);
-      const result = client.save({ requestId, purpose: over.purpose ?? spec.savePurpose, accept: [], sources: [], saveAs: { name: file.name, mime: file.mime } }, file.bytes);
+      const result = client.save({ requestId, purpose: over.purpose ?? spec.savePurpose, accept: [], sources: [], saveAs: { name: file.name, mime: file.mime }, ...(over.sessionRef !== undefined ? { sessionRef: over.sessionRef } : {}), ...(over.start !== undefined ? { start: over.start } : {}) }, file.bytes);
       result.catch(() => undefined);
       return { requestId, result };
     },

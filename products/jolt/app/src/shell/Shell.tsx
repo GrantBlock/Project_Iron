@@ -7,20 +7,29 @@
 // The read-only test hook window.__jolt.state() (refState.ts, reference/HOOK.md).
 // T2: the Netting status pill in the status bar (connected / connecting / unreachable, netting.ts) and the unreachable
 // state of SPEC J2: Shared and Other devices greyed and marked offline, the location suffix "offline"; This PC stays usable.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+// R2-7: the status bar's Netting text `net-status` (offlineSwitch.ts netStatusText) and, in demo runs only, the "Netting
+// offline" switch beside the pill (test/R2-7-CONTRACT.md).
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, JoltMark } from "../ds";
 import { AURA_GROUNDS, THEME_BUTTONS, applyTheme, groundName, loadPrefs, savePref, type AuraGround, type Prefs, type Theme } from "./prefs";
-import { CONNECTING, type NettingSource, type NettingState } from "./netting";
+import { CONNECTING, defaultCoreControl, type NettingSource, type NettingState } from "./netting";
+import { netStatusText, type CoreControl } from "./offlineSwitch";
 import { showDemoBadge } from "./demo";
 import { computedAccent, installHook, type FolderTab, type ShellSnapshot } from "./refState";
 import type { ExplorerSource } from "../explorer/source";
 import { useExplorer } from "../explorer/useExplorer";
 import type { ClipSource } from "../clipboard/source";
-import { ClearDialog, ClipboardHeaderActions, ClipboardPanel } from "../clipboard/ui";
+import { ClearDialog, ClipboardPanel } from "../clipboard/ui";
+import { useClipLimits } from "../clipboard/limits";
 import type { PinSource } from "../clipboard/pinSource";
 import { useClipboard } from "../clipboard/useClipboard";
 import type { HostAppsSource } from "../picker/hostApps";
 import { ApprovalPrompt, useApprovals } from "../picker/Approval";
+import type { RequestSource } from "../picker/requests";
+import { RequestBar } from "../picker/RequestBar";
+import { useRequests } from "../picker/useRequests";
+import type { Item } from "../contract";
+import { SAVE_FOLDER } from "../clipboard/saveName";
 import { SettingsView } from "../settings/Settings";
 import type { SettingsSource } from "../settings/source";
 import { AddressBar, ArchiveNote, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
@@ -61,9 +70,70 @@ export interface ShellProps {
   hostApps?: HostAppsSource;
   /** T9: where Settings reads and saves (App passes the bridge or localStorage + the browser build's Agent). */
   settings?: SettingsSource;
+  /** R2-2: host apps' pick requests (a request tab each). */
+  requests?: RequestSource;
+  /** R2-7: the "Netting offline" demo switch's control: undefined = detect (netting.ts defaultCoreControl), null = never,
+   *  an object = show the switch with it. */
+  coreControl?: CoreControl | null;
 }
 
-export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps, settings: settingsSource }: ShellProps = {}) {
+/** R2-7: the demo control to use (detected once when `given` is undefined) and whether the core is held offline now
+ *  (null until known). The state is read from the control on load, never stored. */
+function useOfflineSwitch(given: CoreControl | null | undefined) {
+  const [control, setControl] = useState<CoreControl | null>(given ?? null);
+  const [held, setHeld] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (given !== undefined) {
+      setControl(given);
+      return;
+    }
+    let live = true;
+    defaultCoreControl().then(
+      (c) => live && setControl(c),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [given]);
+  useEffect(() => {
+    setHeld(null);
+    if (!control) return;
+    let live = true;
+    control.online().then(
+      (on) => live && setHeld(!on),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [control]);
+  const set = useCallback(
+    async (offline: boolean) => {
+      if (!control) return;
+      setBusy(true);
+      // Shown at once (a checkbox must change on click), then set to what the control answers.
+      setHeld(offline);
+      try {
+        setHeld(!(await control.setOnline(!offline)));
+      } catch {
+        // The switch shows the real state: read it again (unchanged if that fails too).
+        try {
+          setHeld(!(await control.online()));
+        } catch {
+          /* keep the last known state */
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [control],
+  );
+  return { shown: !!control, held: held === true, busy, set };
+}
+
+export function Shell({ netting: nettingSource, explorer: explorerSource, clipboard: clipSource, pins: pinSource, hostApps, settings: settingsSource, requests: requestSource, coreControl }: ShellProps = {}) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [openCollapsed, setOpenCollapsed] = useState(false);
   const [clipboardCollapsed, setClipboardCollapsed] = useState(false);
@@ -72,9 +142,56 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const netting = useNetting(nettingSource).state;
-  const x = useExplorer(explorerSource, netting);
+  const offSwitch = useOfflineSwitch(coreControl);
+  // R2-2: a request tab closed with its ✕ cancels its request (useRequests below).
+  const tabClosed = useRef<(id: string) => void>(() => undefined);
+  const x = useExplorer(explorerSource, netting, { onRequestTabClosed: (id) => tabClosed.current(id) });
+  const sideOf = x.sideOf;
+  const archiveOpen = x.opensAsArchive;
+  const sendable = useCallback((i: Item) => {
+    const side = sideOf(i.path);
+    return (side === "shared" || side === "pc") && !archiveOpen(i) && !/\.(jolt|zip)\//i.test(i.path);
+  }, [sideOf, archiveOpen]);
+  // R2-3: where Save here would write (the folder on screen) and whether it may.
+  const shownPath = x.shownPath;
+  const shownSide = x.shownSide;
+  const archiveShown = x.archive !== null || /\.(jolt|zip)(\/|$)/i.test(shownPath);
+  const saveWhere = useMemo(() => ({ loc: shownPath, side: shownSide, archive: archiveShown, connected: netting === "connected" }), [shownPath, shownSide, archiveShown, netting]);
+  const sharedApi = x.api;
+  const ensureInbox = useCallback(async () => {
+    try {
+      await sharedApi.list(SAVE_FOLDER);
+      return true;
+    } catch {
+      await sharedApi.mkdir(SAVE_FOLDER);
+      return true;
+    }
+  }, [sharedApi]);
+  const requests = useRequests(requestSource, x, sendable, saveWhere, ensureInbox);
+  tabClosed.current = requests.tabClosed;
+  const req = requests.view;
+  // A save tab has no Open in <Host> and dims nothing (R2-3): only a pick's view reaches the files, Open and the clips.
+  const pickReq = req && !req.save ? req : null;
   const refreshDevices = x.refreshDevices;
   const c = useClipboard({ source: clipSource, pins: pinSource, devices: x.otherDevices, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
+  // R2-5: the footer note's limits: read at start, on a stream (re)open, when Netting connects and after Settings saved.
+  const readLimits = useMemo(() => (settingsSource?.clipLimits ? () => settingsSource.clipLimits!() : undefined), [settingsSource]);
+  const onLimitsReopen = useMemo(() => (clipSource?.onReopen ? (cb: () => void) => clipSource.onReopen!(cb) : undefined), [clipSource]);
+  const clipLimits = useClipLimits({ read: readLimits, onReopen: onLimitsReopen, connected: netting === "connected" });
+  const refreshLimits = clipLimits.refresh;
+  const settingsForView = useMemo(
+    () =>
+      settingsSource && {
+        ...settingsSource,
+        save: async (next: Parameters<typeof settingsSource.save>[0]) => {
+          // Read the limits back only after a Save that went through (a failed Save changed nothing).
+          const saved = await settingsSource.save(next);
+          refreshLimits();
+          return saved;
+        },
+      },
+    [settingsSource, refreshLimits],
+  );
   const tabs: readonly FolderTab[] = x.tabs;
   const activeTab = x.activeTab;
   const approvals = useApprovals(hostApps);
@@ -142,6 +259,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
     },
     clips: { count: c.count, filter: c.filters.type },
     pins: c.pinsState,
+    request: req ? { id: req.req.requestId, host: req.req.hostApp, mode: req.req.mode, accepts: [...req.req.accept] } : null,
   };
   useEffect(() => installHook(() => ({ ...snap.current!, accent: computedAccent() })), []);
 
@@ -180,13 +298,14 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       </header>
 
       {!settingsOpen && <AddressBar x={x} />}
+      {!settingsOpen && req && <RequestBar r={req} selected={x.selectedItems} />}
 
       <div className="cols">
         {/* T9: Settings takes the place of Open, the sidebar and the files (kept mounted, hidden); Clipboard stays. */}
-        {settingsOpen && <SettingsView source={settingsSource} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
+        {settingsOpen && <SettingsView source={settingsForView} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
         <div className="explore" hidden={settingsOpen}>
           <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
-            <OpenView x={x} />
+            <OpenView x={x} req={pickReq} />
           </Pane>
           <Sidebar x={x} />
           <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
@@ -197,21 +316,26 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
                 {x.staleText}
               </p>
             )}
-            <FileList x={x} />
+            <FileList x={x} req={pickReq} />
           </section>
         </div>
-        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)} actions={<ClipboardHeaderActions c={c} />}>
-          <ClipboardPanel c={c} devices={syncDevices(x.names)} />
+        <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)}>
+          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={pickReq ? { host: pickReq.host, action: pickReq.clipAction } : null} limits={clipLimits.limits} />
         </Pane>
       </div>
 
       <footer className="statusbar" data-testid="statusbar">
         <StatusText x={x} />
         <span className="grow" />
-        <span className="net">
-          Netting host [netting-host] · tailnet [tailnet]
-          {x.offlineDevices.length > 0 && ` · ${x.offlineDevices.join(", ")} offline`}
+        <span className="net" data-testid="net-status">
+          {netStatusText(netting, x.offlineDevices)}
         </span>
+        {offSwitch.shown && (
+          <label className="offt" title="Demo only: hold the made-up Netting core unreachable">
+            <input type="checkbox" data-testid="netting-offline-switch" checked={offSwitch.held} disabled={offSwitch.busy} onChange={(e) => void offSwitch.set(e.currentTarget.checked)} />
+            Netting offline
+          </label>
+        )}
         <span className="pill" data-testid="netting-pill" data-state={netting} role="status" aria-label={`Netting ${netting}`}>
           {netting}
         </span>

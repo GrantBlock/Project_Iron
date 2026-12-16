@@ -12,10 +12,11 @@ import { createHttpApi, type FetchFn } from "../explorer/api";
 import { createHttpLocalApi } from "../explorer/local";
 import { readLocalMemory, writeLocalMemory, type ExplorerSource } from "../explorer/source";
 import { bridgeHostApps, httpHostApps, type HostAppsBridge, type HostAppsSource } from "../picker/hostApps";
-import { bridgePickerApi, createHttpPickerApi, type PickerApi, type PickerBridge } from "../picker/api";
+import { bridgeRequestSource, httpRequestSource, type RequestSource, type RequestsBridge } from "../picker/requests";
 import { bridgeSettingsSource, browserSettingsSource, keepLimitsPushed, readStoredSettings, type SettingsSource } from "../settings/source";
 import type { SettingsFetch } from "../settings/agentApi";
 import type { JoltBridge } from "../native/bridge";
+import { bridgeCoreControl, detectCoreControl, type CoreControl, type DemoBridge } from "./offlineSwitch";
 import { agentAddress, createAgentClient, DEFAULT_AGENT_URL, type AgentClient, type FetchLike, type NettingState } from "../native/agentClient";
 
 export type { NettingState } from "../native/agentClient";
@@ -117,13 +118,14 @@ export function defaultHostApps(win: Window = window): HostAppsSource {
   return httpHostApps((u, init) => win.fetch(u, init), url, client);
 }
 
-/** T8: the Picker page's source: window.jolt.picker in Electron (bound to its window's request by the main process), else
- *  the browser build's own calls to the Agent on ?agent= for `requestId`. */
-export function defaultPickerApi(requestId: string, win: Window = window): PickerApi {
-  const bridge = (win as unknown as { jolt?: { picker?: PickerBridge } }).jolt?.picker;
-  if (bridge) return bridgePickerApi(bridge);
-  const url = pageAgentUrl(win);
-  return createHttpPickerApi((u, init) => win.fetch(u, init), url, requestId);
+/** R2-2/R2-3: host apps' pick and save requests for the main window: window.jolt.hostApps in Electron (the main process answers from its
+ *  own listings), else the browser build's Agent. */
+export function defaultRequestSource(win: Window = window): RequestSource {
+  const bridge = (win as unknown as { jolt?: { hostApps?: Partial<RequestsBridge> } }).jolt?.hostApps;
+  if (bridge?.requests && bridge.answerRequest && bridge.onRequestsChanged) return bridgeRequestSource(bridge as RequestsBridge);
+  const { client, url } = browserAgent(win);
+  const f = ((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as FetchFn;
+  return httpRequestSource((u, init) => win.fetch(u, init), url, client, { shared: createHttpApi(f, url), local: createHttpLocalApi(f, url) });
 }
 
 /** T9: the Settings view's source: window.jolt.settings + window.jolt.agent in Electron, else localStorage and the browser
@@ -133,4 +135,18 @@ export function defaultSettingsSource(win: Window = window): SettingsSource {
   if (bridge?.settings && bridge.agent) return bridgeSettingsSource({ settings: bridge.settings, agent: bridge.agent });
   const { url } = browserAgent(win);
   return browserSettingsSource(((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as SettingsFetch, url, () => storageOf(win));
+}
+
+/** R2-7: the "Netting offline" demo switch's control, or null when the page must not show it (src/shell/offlineSwitch.ts):
+ *  Electron: window.jolt.demo (the preload exposes it only when the main process runs the fakes); the browser build: only
+ *  with `?demo=1`, and only if the page's Agent answers GET /v1/test/core-online (never asked without `?demo=1`). */
+export function defaultCoreControl(win: Window = window): Promise<CoreControl | null> {
+  const bridge = (win as unknown as { jolt?: { demo?: DemoBridge } }).jolt;
+  const jolt = bridge ? (bridge.demo ? { demo: bridgeCoreControl(bridge.demo) } : {}) : undefined;
+  return detectCoreControl({
+    search: win.location.search,
+    ...(jolt ? { jolt } : {}),
+    fetch: ((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as typeof fetch,
+    agentUrl: pageAgentUrl(win),
+  });
 }

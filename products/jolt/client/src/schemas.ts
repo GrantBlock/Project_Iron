@@ -92,6 +92,8 @@ export const PickRequestSchema = z.object({
   multiple: z.boolean(),
   sessionRef: z.string().optional(),
   saveAs: z.object({ name: z.string().min(1), mime: z.string(), blobRef: z.string() }).optional(),
+  /** Where Jolt's request tab opens: a Shared path (`/Snips`) or a This PC folder (`pc-1:/Documents`); absent: the Shared root. */
+  start: z.string().optional(),
 });
 export type PickRequest = z.infer<typeof PickRequestSchema>;
 

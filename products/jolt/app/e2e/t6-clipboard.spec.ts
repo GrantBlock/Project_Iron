@@ -88,10 +88,10 @@ test("Jolt shows what the Agent returns: 12 clips are 12 rows (limits are the Ag
   await openPanel(page);
   await expect(clipRows(page)).toHaveCount(12);
   expect(await rowIds(page)).toEqual(clips.map((c) => c.id));
-  await expect(sectionHeader(page, "recent")).toHaveText("Recent · 12");
+  await expect(sectionHeader(page, "recent")).toHaveText("This PC · 12");
 });
 
-test("sections, row anatomy: Pinned (empty until T7) above Recent; preview, type, PC, app and time on each row", async ({ page }) => {
+test("sections, row anatomy: Pinned (empty until T7) above This PC; preview, type, PC, app and time on each row", async ({ page }) => {
   const long = "L".repeat(300);
   const text = mkClip({ id: uniq("txt"), ageMin: 3, sourceApp: "claude-code", deviceId: "dev-2", content: long });
   const md = mkClip({ id: uniq("md"), ageMin: 4, type: "markdown", content: "## Picker rules\n- Collide Recent" });
@@ -105,10 +105,10 @@ test("sections, row anatomy: Pinned (empty until T7) above Recent; preview, type
   // header: sync switch, filters, then Pinned above Recent
   const pinned = sectionHeader(page, "pinned");
   const recent = sectionHeader(page, "recent");
-  await expect(pinned).toHaveText("Pinned · 0");
-  await expect(recent).toHaveText("Recent · 5");
+  await expect(pinned).toHaveText("Pinned · on Netting · 0");
+  await expect(recent).toHaveText("This PC · 5");
   expect((await pinned.boundingBox())!.y).toBeLessThan((await recent.boundingBox())!.y);
-  await expect(panel(page).getByText("No pinned items.")).toBeVisible();
+  await expect(panel(page).getByText("No pinned clips.")).toBeVisible();
   expect((await recent.boundingBox())!.y).toBeLessThan((await clipRows(page).first().boundingBox())!.y);
   for (const id of await rowIds(page)) await expect(clipRow(page, id)).toHaveAttribute("data-section", "recent");
 
@@ -166,7 +166,7 @@ test("the type filters All, Text, Images, Code narrow the list; the choice is in
     await expect.poll(() => rowIds(page), { message: name }).toEqual(want);
     for (const other of ["All", "Text", "Images", "Code"] as const) await expect(typeButton(page, other)).toHaveAttribute("aria-pressed", String(other === name));
     expect(await clipsState(page)).toEqual({ count: want.length, filter });
-    await expect(sectionHeader(page, "recent")).toHaveText(`Recent · ${want.length}`);
+    await expect(sectionHeader(page, "recent")).toHaveText(`This PC · ${want.length}`);
   };
   await pick("Text", [text.id, md.id, maskedText.id], "text");
   await pick("Images", [img.id, snip.id, blockedImg.id], "images");
@@ -348,8 +348,8 @@ test("Clear asks first: Cancel and Escape keep everything, Clear all empties the
   await expect(dialog).toHaveCount(0);
   await expect(clipRows(page)).toHaveCount(0, { timeout: 2000 });
   expect(await agentClips.list()).toEqual([]);
-  await expect(sectionHeader(page, "recent")).toHaveText("Recent · 0");
-  await expect(panel(page).getByText("Nothing recent.")).toBeVisible();
+  await expect(sectionHeader(page, "recent")).toHaveText("This PC · 0");
+  await expect(panel(page).getByText("Nothing copied on this PC.")).toBeVisible();
   await expect(clearButton(page)).toBeDisabled();
   expect(await clipsState(page)).toEqual({ count: 0, filter: "all" });
 });

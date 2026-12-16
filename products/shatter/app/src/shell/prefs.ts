@@ -2,7 +2,7 @@
 // Settings fields (mode, port, host). Keys: shatter.theme, shatter.aura, shatter.settings (reference/HOOK.md).
 // localStorage may be missing or blocked, so nothing here is ever required. No password is ever stored here.
 
-import { DEFAULT_SETTINGS, readSettings, type ShatterSettings } from "../native/settings";
+import { DEFAULT_SETTINGS, readSettings, type SettingsInput, type ShatterSettings } from "../native/settings";
 import { readSavedPorts } from "../native/ports/parse";
 
 export const THEMES = ["system", "light", "dark", "aura"] as const;
@@ -173,7 +173,7 @@ export function saveSavedPorts(value: SavedPorts, store: Store | null = storage(
 }
 
 /** Remember one choice. Returns false when it could not be stored (it still applies this session). */
-export function savePref<K extends keyof Prefs>(key: K, value: Prefs[K], store: Store | null = storage()): boolean {
+export function savePref<K extends keyof Prefs>(key: K, value: K extends "settings" ? SettingsInput : Prefs[K], store: Store | null = storage()): boolean {
   try {
     if (!store) return false;
     if (key === "settings") {

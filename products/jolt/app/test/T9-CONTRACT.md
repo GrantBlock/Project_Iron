@@ -39,7 +39,7 @@ Test files: `src/settings/clamp.test.ts`, `src/native/t9-settings.test.ts`, `tes
 
 **Appearance.** Buttons **System**, **Light**, **Dark**, **Aura** (`aria-pressed`) and the 14 ground swatches, the same prefs as the popover (`jolt.theme`, `jolt.aura`, `<html data-app-theme>`, `state().theme`/`aura`); themes stay in localStorage in both builds (A), not in settings.json.
 
-**About.** `settings-version` text **0.1.0** (the `package.json` version, `__JOLT_VERSION__`); the card text names **AGPL-3.0-only** (the app) and **Apache-2.0** (the client kit `@netting/jolt-client`), each in its own element `settings-licence-app`, `settings-licence-kit`. The Jolt mark is the inline `JoltMark`.
+**About.** `settings-version` text **0.2.0** (the `package.json` version, `__JOLT_VERSION__`); the card text names **AGPL-3.0-only** (the app) and **Apache-2.0** (the client kit `@netting/jolt-client`), each in its own element `settings-licence-app`, `settings-licence-kit`. The Jolt mark is the inline `JoltMark`.
 
 ## 4. Persistence
 

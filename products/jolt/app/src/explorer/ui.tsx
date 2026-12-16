@@ -12,6 +12,13 @@ import { dateText, itemFrom, sizeText, typeLabel, type SortKey } from "./format"
 import { ROOT, SCHEME, ancestors, fromActive, isRoot, nameOf, pcOf, toActive } from "./paths";
 import type { ConflictChoice, ConflictSide } from "./resolve";
 import type { Explorer, SectionKey } from "./useExplorer";
+import type { RequestView } from "../picker/useRequests";
+
+/** R2-2: `data-accepted` of a file in a request tab (folders and ordinary tabs: none). */
+const acceptedAttr = (r: RequestView | null | undefined, it: Item): { "data-accepted"?: "true" | "false" } => {
+  const ok = r?.accepted(it);
+  return ok === undefined ? {} : { "data-accepted": ok ? "true" : "false" };
+};
 
 // ---------------------------------------------------------------------------------------------------------------- tabs
 
@@ -24,6 +31,7 @@ export function FolderTabs({ x }: { x: Explorer }) {
           className="ftab"
           role="tab"
           data-testid="folder-tab"
+          {...(t.request ? { "data-request-id": t.request } : {})}
           aria-selected={i === x.activeTab}
           title={t.path}
           tabIndex={i === x.activeTab ? 0 : -1}
@@ -57,10 +65,13 @@ export function FolderTabs({ x }: { x: Explorer }) {
 
 // --------------------------------------------------------------------------------------------------------- address bar
 
+/** The address bar's title of a location (R2-3: also the save bar's `Saving into <title>`). */
+export const addressTitle = (path: string): string => (path === ROOT ? "Shared · Netting" : nameOf(path));
+
 export function AddressBar({ x }: { x: Explorer }) {
   const path = x.shownPath;
   const parts = ancestors(path);
-  const title = path === ROOT ? "Shared · Netting" : nameOf(path);
+  const title = addressTitle(path);
   const shared = x.shownSide === "shared";
   const rootText = shared ? SCHEME : x.rootPath;
   return (
@@ -517,7 +528,7 @@ function ItemIcon({ item }: { item: Item }) {
   return <Icon name={name} size={16} className={item.kind === "folder" ? "ifolder" : "ifile"} />;
 }
 
-export function FileList({ x }: { x: Explorer }) {
+export function FileList({ x, req }: { x: Explorer; req?: RequestView | null }) {
   const sel = new Set(x.selection);
   const onHead = (key: SortKey) => x.setSort(x.sort.key === key ? { key, dir: x.sort.dir === 1 ? -1 : 1 } : { key, dir: 1 });
   if (x.view === "grid") {
@@ -525,7 +536,7 @@ export function FileList({ x }: { x: Explorer }) {
       <div className="list" data-view="grid">
         <div className="grid">
           {x.rows.map((it) => (
-            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} data-format={it.format} data-mime={it.mime} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
+            <button key={it.path} type="button" className="card" data-testid="grid-item" data-selected={sel.has(it.name)} aria-pressed={sel.has(it.name)} {...dragProps(x, it)} {...(it.kind === "folder" ? dropProps(x, it.path) : {})} data-format={it.format} data-mime={it.mime} {...acceptedAttr(req, it)} onClick={(e) => x.clickItem(it, mods(e))} title={it.name}>
               <span className="th">
                 <ItemIcon item={it} />
               </span>
@@ -559,6 +570,7 @@ export function FileList({ x }: { x: Explorer }) {
               data-kind={it.kind}
               data-format={it.format}
               data-mime={it.mime}
+              {...acceptedAttr(req, it)}
               {...dragProps(x, it)}
               {...(it.kind === "folder" ? dropProps(x, it.path) : {})}
               // T4 (A, ISSUES 21): a folder opens from a click on its name (or a double-click anywhere on the row); a click on its
@@ -618,7 +630,7 @@ export function ArchiveNote({ x }: { x: Explorer }) {
 /** Run 1: the editor is not hooked up yet (ticket T3 item 5, A): "<editor> hookup comes in <editor>'s next run". */
 const EDITOR_HOOKUP = `${APP_LABELS[EDITOR_APP]} hookup comes in ${APP_LABELS[EDITOR_APP]}'s next run`;
 
-export function OpenView({ x }: { x: Explorer }) {
+export function OpenView({ x, req }: { x: Explorer; req?: RequestView | null }) {
   const o = x.open;
   if (!o) {
     return (
@@ -649,9 +661,16 @@ export function OpenView({ x }: { x: Explorer }) {
         )}
       </div>
       <div className="lsf">
-        <button type="button" className="btn primary" onClick={() => x.say(EDITOR_HOOKUP)}>
-          Open in Collide to edit
-        </button>
+        {req ? (
+          // R2-2: in a request tab, Open in <Host> replaces the editor button.
+          <button type="button" className="btn primary" data-testid="open-in-host" disabled={!req.canSend} onClick={req.send}>
+            {`Open in ${req.host}`}
+          </button>
+        ) : (
+          <button type="button" className="btn primary" onClick={() => x.say(EDITOR_HOOKUP)}>
+            Open in Collide to edit
+          </button>
+        )}
       </div>
     </div>
   );
@@ -660,7 +679,7 @@ export function OpenView({ x }: { x: Explorer }) {
 // ------------------------------------------------------------------------------------------------------------- dialogs
 
 /** A modal box: role="dialog", aria-modal, Escape = onCancel. */
-export function Modal({ label, onCancel, children, className }: { label: string; onCancel: () => void; children: ReactNode; className?: string }) {
+export function Modal({ label, onCancel, children, className, describedBy }: { label: string; onCancel: () => void; children: ReactNode; className?: string; describedBy?: string }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -674,7 +693,7 @@ export function Modal({ label, onCancel, children, className }: { label: string;
   }, [onCancel]);
   return (
     <div className="modalback">
-      <div className={`modal${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={label} ref={box}>
+      <div className={`modal${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={label} aria-describedby={describedBy} ref={box}>
         {children}
       </div>
     </div>
@@ -788,10 +807,16 @@ export function TrashDialog({ x }: { x: Explorer }) {
   );
 }
 
-function Side({ which, side, title }: { which: "mine" | "theirs"; side: ConflictSide; title: string }) {
+/** R2-6: a version column, headed "This PC · <pc> · <time>" (mine) or "<pc> · <time>" (theirs) as prototype v2. */
+function Side({ which, side }: { which: "mine" | "theirs"; side: ConflictSide }) {
+  const pc = (side.from.split(" · ")[0] ?? "").trim();
+  const when = dateText(side.modifiedAt);
   return (
     <div className="cside" data-testid={`conflict-${which}`}>
-      <b className="ctitle">{title}</b>
+      <div className="chead" data-field="head" data-pc={pc}>
+        <i className="cdev" aria-hidden="true" />
+        <b>{which === "mine" ? `This PC · ${pc}` : pc}</b> · {when}
+      </div>
       <dl>
         <dt>Name</dt>
         <dd data-field="name">{side.name}</dd>
@@ -801,7 +826,7 @@ function Side({ which, side, title }: { which: "mine" | "theirs"; side: Conflict
         </dd>
         <dt>Modified</dt>
         <dd data-field="modified" data-iso={side.modifiedAt}>
-          {dateText(side.modifiedAt)}
+          {when}
         </dd>
         <dt>From</dt>
         <dd data-field="from">{side.from}</dd>
@@ -810,26 +835,45 @@ function Side({ which, side, title }: { which: "mine" | "theirs"; side: Conflict
   );
 }
 
+const CONFLICT_LINE = "Both versions were saved since this PC last synced. Choose how to keep them.";
+const CONFLICT_NOTE = {
+  plain: "Overwrite sends the other version to Trash.",
+  jolt: "Update keeps the replaced version in history. Merge combines the file lists; a file changed on both is kept twice as name (pc-2).ext.",
+} as const;
+
+/** T3 / T9b conflict window, laid out as prototype v2 (R2-6, test/R2-6-CONTRACT.md): title, line, two columns (This PC first), note and buttons. */
 export function ConflictDialog({ x }: { x: Explorer }) {
   const c = x.conflict!;
   const v = c.view;
   const choose = (choice: ConflictChoice) => c.choose(choice);
+  const top = (
+    <>
+      <b className="mtitle" data-testid="conflict-title">
+        {v.mine.name} changed on two PCs
+      </b>
+      <p className="cline" data-testid="conflict-line">
+        {CONFLICT_LINE}
+      </p>
+      <div className="csides">
+        <Side which="mine" side={v.mine} />
+        <Side which="theirs" side={v.theirs} />
+      </div>
+    </>
+  );
+  const note = (
+    <span className="hint cnote" id="conflict-note" data-testid="conflict-note">
+      {v.jolt ? CONFLICT_NOTE.jolt : CONFLICT_NOTE.plain}
+    </span>
+  );
   if (v.jolt) {
     return (
-      <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide">
-        <b className="mtitle">Conflict: {v.mine.name} changed on another PC</b>
-        <span className="hint">
-          {v.path} was saved somewhere else since this PC last read it. Update keeps the newer version (the replaced one goes to Trash); Merge combines both file lists and keeps a file changed on both sides twice.
-        </span>
-        <div className="csides">
-          <Side which="mine" side={v.mine} title="This version (mine)" />
-          <Side which="theirs" side={v.theirs} title="The version in Shared (theirs)" />
-        </div>
+      <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide" describedBy="conflict-note">
+        {top}
         <div className="mfoot">
+          {note}
           <button type="button" className="btn" disabled={c.busy} onClick={() => choose("cancel")}>
             Cancel
           </button>
-          <span className="grow" />
           <button type="button" className="btn" disabled={c.busy} onClick={() => choose("merge")}>
             Merge
           </button>
@@ -841,15 +885,8 @@ export function ConflictDialog({ x }: { x: Explorer }) {
     );
   }
   return (
-    <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide">
-      <b className="mtitle">Conflict: {v.mine.name} changed on another PC</b>
-      <span className="hint">
-        {v.path} was saved somewhere else since this PC last read it. Keep both, merge the text, or replace the other version (it goes to Trash).
-      </span>
-      <div className="csides">
-        <Side which="mine" side={v.mine} title="This version (mine)" />
-        <Side which="theirs" side={v.theirs} title="The version in Shared (theirs)" />
-      </div>
+    <Modal label="Conflict" onCancel={() => choose("cancel")} className="wide" describedBy="conflict-note">
+      {top}
       {v.diff && (
         <pre className="cdiff" data-testid="conflict-diff">
           {v.diff.map((l, i) => (
@@ -867,10 +904,10 @@ export function ConflictDialog({ x }: { x: Explorer }) {
         </p>
       )}
       <div className="mfoot">
+        {note}
         <button type="button" className="btn" disabled={c.busy} onClick={() => choose("cancel")}>
           Cancel
         </button>
-        <span className="grow" />
         <button type="button" className="btn" disabled={c.busy} onClick={() => choose("copy")}>
           Save as a copy
         </button>

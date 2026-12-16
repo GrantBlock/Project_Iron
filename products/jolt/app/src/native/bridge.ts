@@ -4,8 +4,8 @@
 
 import type { ClipboardBridge } from "../clipboard/source";
 import type { PinsBridge } from "../clipboard/pinSource";
-import type { PickerBridge } from "../picker/api";
 import type { HostAppsBridge } from "../picker/hostApps";
+import type { RequestsBridge } from "../picker/requests";
 import type { SharedOp, SharedReply } from "../explorer/api";
 import type { LocalOp, LocalReply } from "../explorer/local";
 import type { KeyfileLogEntry } from "./keyfileLog";
@@ -14,6 +14,7 @@ import type { ConflictChoice, ConflictView } from "../explorer/resolve";
 import type { NettingState } from "./agentClient";
 import type { PickedFile, UploadResult } from "./files";
 import type { JoltSettings } from "./settings";
+import type { ClipLimits } from "../contract";
 export type { NettingState } from "./agentClient";
 export type { JoltSettings } from "./settings";
 
@@ -38,10 +39,12 @@ export const INVOKE_CHANNELS = {
   "clipboard.write": "jolt:clipboard-write",
   "clipboard.delete": "jolt:clipboard-delete",
   "clipboard.clear": "jolt:clipboard-clear",
-  // T8: a picker window's own request (src/native/picker.ts; only from a picker window), and the main window's approvals.
-  "picker.call": "jolt:picker-call",
+  // T8: the main window's approvals.
   "hostApps.registrations": "jolt:hostapps-list",
   "hostApps.decide": "jolt:hostapps-decide",
+  // R2-2/R2-3: the main window's pick and save requests (src/native/picker.ts requests / answerPick / answerSave; main window only).
+  "requests.list": "jolt:requests-list",
+  "requests.answer": "jolt:requests-answer",
   // T4: This PC through the Agent (src/explorer/local.ts, every argument checked), and the key-file log (src/native/keyfileLog.ts).
   "local.call": "jolt:local-call",
   "keyfile.report": "jolt:keyfile-report",
@@ -58,6 +61,11 @@ export const INVOKE_CHANNELS = {
   "agent.newEnrolCode": "jolt:agent-enrol-new",
   "agent.denylist": "jolt:agent-denylist",
   "agent.saveDenylist": "jolt:agent-denylist-save",
+  // R2-5: the Agent's clip limits, read back for the Clipboard column's footer note.
+  "agent.clipLimits": "jolt:agent-clip-limits",
+  // R2-7: the "Netting offline" demo switch (src/native/demo.ts createDemoControl; only while the fakes run, main window).
+  "demo.coreOnline": "jolt:demo-core-online",
+  "demo.setCoreOnline": "jolt:demo-set-core-online",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -72,6 +80,8 @@ export const EVENT_CHANNELS = {
   // T8: a registration came or went; a host app asked to show an item (main window only).
   "hostApps.changed": "jolt:hostapps-changed",
   "hostApps.open": "jolt:hostapps-open",
+  // R2-2: the open pick requests changed (main window only).
+  "requests.changed": "jolt:requests-changed",
   // T7: pin.added, pin.removed, peer.clips.changed, and {type:"reopen"} when the main process's event stream (re)opened.
   "pins.changed": "jolt:pins-changed",
 } as const;
@@ -98,6 +108,8 @@ export interface JoltBridge {
     newEnrolCode(): Promise<string | null>;
     denylist(): Promise<string[]>;
     saveDenylist(list: string[]): Promise<string[]>;
+    /** R2-5: the Agent's current clip limits (GET /v1/settings/clips) for the Clipboard column's footer note. */
+    clipLimits?(): Promise<ClipLimits>;
   };
   /** T2: the Netting state the main process's Agent client sees (src/native/agentClient.ts). */
   netting: {
@@ -137,10 +149,9 @@ export interface JoltBridge {
   clipboard: ClipboardBridge;
   /** T7: pins and other PCs' clips through the main process (peer clips arrive without content until Pull). */
   pins: PinsBridge;
-  /** T8: a picker window's request (bound to the window by the main process; any other window is refused). */
-  picker: PickerBridge;
-  /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). */
-  hostApps: HostAppsBridge;
+  /** T8: host apps' registrations waiting for the user, and their `open` requests (main window). R2-2/R2-3: their pick and save requests
+   *  (the request tabs, Open in <Host> and Save here). */
+  hostApps: HostAppsBridge & RequestsBridge;
   /** T4: This PC through the main process's Agent client: paths below the Local root only (src/explorer/local.ts). */
   local: {
     call(op: LocalOp, args: unknown[]): Promise<LocalReply>;
@@ -149,7 +160,17 @@ export interface JoltBridge {
   keyfile: {
     report(entry: KeyfileLogEntry): Promise<true>;
   };
+  /** R2-7: the "Netting offline" demo switch: present only in the main window while the main process runs the fakes
+   *  (unpackaged JOLT_FAKES=1, or the packaged demo flavour started with its switch); undefined otherwise. */
+  demo?: {
+    coreOnline(): Promise<boolean>;
+    setCoreOnline(online: boolean): Promise<boolean>;
+  };
 }
 
-/** The top-level keys of `window.jolt`, sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
-export const BRIDGE_KEYS = ["agent", "clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "picker", "pins", "settings", "shared"] as const;
+/** R2-7: the main-process argument (webPreferences.additionalArguments, main window only, fakes running) that makes the
+ *  preload expose `window.jolt.demo`. */
+export const DEMO_CONTROL_ARG = "--jolt-demo-control";
+
+/** The top-level keys of `window.jolt` always present (R2-7's optional `demo` is not one), sorted (the "preload" tests in native.test.ts keep electron/preload.cjs in step). */
+export const BRIDGE_KEYS = ["agent", "clipboard", "conflict", "explorer", "files", "hostApps", "keyfile", "local", "netting", "pins", "settings", "shared"] as const;

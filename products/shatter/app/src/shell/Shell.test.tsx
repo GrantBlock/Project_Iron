@@ -17,7 +17,7 @@ afterEach(() => {
 describe("the Shatter shell", () => {
   it("opens with both panels, Aura Lichen, Shatter host on port 3600, and the hook", () => {
     render(<App />);
-    expect(hook().state()).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3600, sessions: [], activeSession: null, vpn: { state: "off", self: null, nodes: [] }, transfers: [], clipboard: [], copies: [], rightSidebar: { open: true, clipboardCollapsed: false, copiesCollapsed: false }, summaries: [], inbox: { unsorted: [] }, shortcuts: [], viewer: { mode: "none", shortcut: null, stale: false, staleSince: null }, vnc: { state: "none", target: null, viewOnly: true, fit: true, fullscreen: false, frames: 0, barHidden: false }, savedPorts: {}, portConnections: [], openPort: { open: false, scanning: null, scanned: [] }, savedChats: [] });
+    expect(hook().state()).toEqual({ version: 1, view: "empty", tabs: [], theme: "aura", aura: "lichen", sidebar: { left: true, right: true }, mode: "host", port: 3600, sessions: [], activeSession: null, vpn: { state: "off", self: null, nodes: [] }, transfers: [], clipboard: [], copies: [], rightSidebar: { open: true, clipboardCollapsed: false, copiesCollapsed: false }, summaries: [], inbox: { unsorted: [] }, shortcuts: [], viewer: { mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" }, vnc: { state: "none", target: null, viewOnly: true, fit: true, fullscreen: false, frames: 0, barHidden: false }, savedPorts: {}, portConnections: [], openPort: { open: false, scanning: null, scanned: [] }, savedChats: [], builds: { online: false, apps: [] } });
     expect(screen.getByRole("complementary", { name: "Clipboard" })).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "Sessions" })).toBeTruthy();
     expect(document.documentElement.dataset).toMatchObject({ appTheme: "aura", auraTheme: "lichen" });
@@ -74,7 +74,7 @@ describe("the Shatter shell", () => {
     fireEvent.change(screen.getByLabelText("Host port"), { target: { value: "3611" } });
     fireEvent.click(save);
     expect(hook().state()).toMatchObject({ mode: "connected", port: 3611 });
-    expect(JSON.parse(localStorage.getItem("shatter.settings")!)).toEqual({ mode: "connected", port: 3611, host: "", saveLocation: "" });
+    expect(JSON.parse(localStorage.getItem("shatter.settings")!)).toEqual({ mode: "connected", port: 3611, host: "", saveLocation: "", headscaleUrl: "" });
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(hook().state().view).toBe("empty");
   });
@@ -89,7 +89,7 @@ describe("the Shatter shell", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
     });
-    expect(save).toHaveBeenCalledWith({ mode: "host", port: 3605, host: "[host-pc]", saveLocation: "" });
+    expect(save).toHaveBeenCalledWith({ mode: "host", port: 3605, host: "[host-pc]", saveLocation: "", headscaleUrl: "" });
     expect(hook().state().mode).toBe("host");
   });
 
@@ -100,7 +100,7 @@ describe("the Shatter shell", () => {
   });
 
   it("checkDraft", () => {
-    expect(checkDraft({ mode: "host", port: "3600", host: " x ", saveLocation: " /data/sessions " })).toEqual({ settings: { mode: "host", port: 3600, host: "x", saveLocation: "/data/sessions" } });
-    expect(checkDraft({ mode: "host", port: "0", host: "", saveLocation: "" })).toHaveProperty("error");
+    expect(checkDraft({ mode: "host", port: "3600", host: " x ", saveLocation: " /data/sessions ", headscaleUrl: "" })).toEqual({ settings: { mode: "host", port: 3600, host: "x", saveLocation: "/data/sessions", headscaleUrl: "" } });
+    expect(checkDraft({ mode: "host", port: "0", host: "", saveLocation: "", headscaleUrl: "" })).toHaveProperty("error");
   });
 });

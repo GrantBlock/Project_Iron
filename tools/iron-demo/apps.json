@@ -1,0 +1,67 @@
+[
+  {
+    "name": "hoard",
+    "folder": "products/hoard/app",
+    "port": 4318,
+    "path": "/hoard/",
+    "node": "[pc-1]",
+    "web": true,
+    "note": "Production build served by Hoard's fake Netting server (pnpm fake, port 4318 by default).",
+    "build": ["pnpm", "build"],
+    "serve": ["pnpm", "fake"]
+  },
+  {
+    "name": "frag",
+    "folder": "products/frag/app",
+    "port": 4401,
+    "path": "/",
+    "node": "[pc-1]",
+    "web": true,
+    "note": "Browser build (vite build, no Electron bundle) served by vite preview.",
+    "build": ["pnpm", "exec", "vite", "build"],
+    "serve": ["pnpm", "exec", "vite", "preview", "--port", "4401", "--strictPort", "--host", "127.0.0.1"]
+  },
+  {
+    "name": "distill",
+    "folder": "products/distill/app",
+    "port": 4402,
+    "path": "/",
+    "node": "[pc-1]",
+    "web": true,
+    "note": "Web build (pnpm build:web, T13) in dist-web/, served by tools/iron-demo/static.mjs. Top level it runs with no session.",
+    "build": ["pnpm", "build:web"],
+    "serve": ["node", "../../../tools/iron-demo/static.mjs", "dist-web", "--port", "4402", "--spa"]
+  },
+  {
+    "name": "jolt",
+    "folder": "products/jolt/app",
+    "port": 4403,
+    "path": "/",
+    "node": "[pc-1]",
+    "web": true,
+    "note": "Browser build (vite build, no Electron bundle) served by vite preview; Netting data needs an Agent address (?agent=).",
+    "build": ["pnpm", "exec", "vite", "build"],
+    "serve": ["pnpm", "exec", "vite", "preview", "--port", "4403", "--strictPort", "--host", "127.0.0.1"]
+  },
+  {
+    "name": "burst",
+    "folder": "products/burst/app",
+    "port": 4404,
+    "path": "/",
+    "node": "[pc-1]",
+    "web": true,
+    "note": "Browser production build served by vite preview; shows no data (data needs the desktop app or a dev build with the fake, ISSUES).",
+    "build": ["pnpm", "exec", "vite", "build"],
+    "serve": ["pnpm", "exec", "vite", "preview", "--port", "4404", "--strictPort", "--host", "127.0.0.1"]
+  },
+  {
+    "name": "netting-desktop",
+    "folder": "products/netting/desktop",
+    "port": 4405,
+    "path": "/",
+    "node": "[pc-1]",
+    "web": true,
+    "note": "Netting OS desktop prototype folder, served as is by tools/iron-demo/static.mjs (no build).",
+    "serve": ["node", "../../../tools/iron-demo/static.mjs", ".", "--port", "4405"]
+  }
+]

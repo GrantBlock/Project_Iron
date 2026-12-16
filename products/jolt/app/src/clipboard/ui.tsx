@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // T6: the Clipboard column (README "Prototype layout", the prototype's clipHtml(); test/T6-CONTRACT.md section 1): the sync
-// switch, the type filters All / Text / Images / Code with the Device and App selects, Pinned (empty until T7) then Recent,
+// switch, the type filters All / Text / Images / Code with the PC and App selects, Pinned (empty until T7) then This PC,
 // one card per clip (preview or thumbnail, or the stub's reason; type; PC · app · time), the actions on the selected card,
 // and the Clear dialog. A stub shows its reason only and has only Delete.
 // T7 (test/T7-CONTRACT.md section 1): Pinned rows (the pin marker, the label, Copy / Unpin / Save to Shared), the optional
 // label field and Pin on a selected clean Recent row, and Other PCs (metadata only until Pull, then the text and Copy).
 // Pinned and peer rows are greyed with their last-known data while Netting (or their PC) is offline (J2).
+// R2-5 (test/R2-5-CONTRACT.md): v2's sections "Pinned · on Netting · N", "This PC · N" (Clear in its header row; data-section
+// stays `recent`) and "Other PCs · N", " · offline" on the first and last while Netting is unreachable, v2's empty texts, the
+// "Filter by PC" select, a striped band on a stub, and the footer note with the Agent's limits (limits.ts).
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { Clip, PinnedClip, SourceApp } from "../contract";
 import { Icon } from "../ds";
 import { Modal } from "../explorer/ui";
 import { TYPE_FILTERS, clipKind, type TypeFilter } from "./filters";
+import { DEFAULT_FOOT_LIMITS, footnoteText, type FootLimits } from "./limits";
 import { LABEL_MAX, PREVIEW_MAX } from "./pins";
 import { canSaveToShared } from "./saveName";
 import { isStub, stubText } from "./stub";
@@ -25,16 +29,14 @@ export function clipTypeLabel(clip: Clip): string {
   return clipKind(clip) === "code" ? "Code" : TYPE_NAMES[clip.type] ?? "Text";
 }
 
-/** Clear, in the column header. */
-export function ClipboardHeaderActions({ c }: { c: Clipboard }) {
-  return (
-    <button type="button" className="btn sm cclear" data-testid="clip-clear" disabled={c.all.length === 0} onClick={c.askClear}>
-      Clear
-    </button>
-  );
+/** R2-2: Open in <Host> for a clip while a request tab is in front (null: not offered for that clip). */
+export interface ClipOpenIn {
+  host: string;
+  action(clip: Clip): (() => void) | null;
 }
 
-export function ClipboardPanel({ c, devices }: { c: Clipboard; devices: string }) {
+export function ClipboardPanel({ c, devices, openIn, limits = DEFAULT_FOOT_LIMITS }: { c: Clipboard; devices: string; openIn?: ClipOpenIn | null; limits?: FootLimits }) {
+  const off = c.offline ? " · offline" : "";
   return (
     <div className="clips">
       <div className="csync">
@@ -49,7 +51,7 @@ export function ClipboardPanel({ c, devices }: { c: Clipboard; devices: string }
         ))}
       </div>
       <div className="cselects">
-        <select data-testid="clip-device-filter" aria-label="Device" title="Device" value={c.filters.deviceId ?? ""} onChange={(e) => c.setDevice(e.target.value || null)}>
+        <select data-testid="clip-device-filter" aria-label="Filter by PC" title="Filter by PC" value={c.filters.deviceId ?? ""} onChange={(e) => c.setDevice(e.target.value || null)}>
           <option value="">All PCs</option>
           {c.deviceOptions.map((d) => (
             <option key={d.id} value={d.id}>
@@ -67,21 +69,34 @@ export function ClipboardPanel({ c, devices }: { c: Clipboard; devices: string }
         </select>
       </div>
 
-      <div className="ph" data-testid="clip-section" data-section="pinned">{`Pinned · ${c.pinned.length}`}</div>
-      {c.pinned.length === 0 && <p className="hint cempty">No pinned items.</p>}
+      <div className="ph">
+        <span data-testid="clip-section" data-section="pinned">{`Pinned · on Netting · ${c.pinned.length}${off}`}</span>
+      </div>
+      {c.pinned.length === 0 && <p className="hint cempty">No pinned clips.</p>}
       {c.pinned.map((p) => (
         <ClipRow key={p.id} c={c} clip={c.pinClip(p)} pin={p} section="pinned" />
       ))}
-      <div className="ph" data-testid="clip-section" data-section="recent">{`Recent · ${c.recent.length}`}</div>
-      {c.recent.length === 0 && <p className="hint cempty">Nothing recent.</p>}
+      {/* R2-5: This PC's clips are always live (no offline suffix); Clear sits in its header row and clears only them. */}
+      <div className="ph phx">
+        <span data-testid="clip-section" data-section="recent">{`This PC · ${c.recent.length}`}</span>
+        <button type="button" className="btn sm ghost cclear" data-testid="clip-clear" disabled={c.all.length === 0} onClick={c.askClear}>
+          Clear
+        </button>
+      </div>
+      {c.recent.length === 0 && <p className="hint cempty">Nothing copied on this PC.</p>}
       {c.recent.map((clip) => (
-        <ClipRow key={clip.id} c={c} clip={clip} section="recent" />
+        <ClipRow key={clip.id} c={c} clip={clip} section="recent" openIn={openIn} />
       ))}
-      <div className="ph" data-testid="clip-section" data-section="peers">{`Other PCs · ${c.peers.length}`}</div>
-      {c.peers.length === 0 && <p className="hint cempty">No clips on other PCs.</p>}
+      <div className="ph">
+        <span data-testid="clip-section" data-section="peers">{`Other PCs · ${c.peers.length}${off}`}</span>
+      </div>
+      {c.peers.length === 0 && <p className="hint cempty">Nothing from other PCs.</p>}
       {c.peers.map((clip) => (
         <PeerRow key={`${clip.deviceId}/${clip.id}`} c={c} clip={clip} />
       ))}
+      <p className="hint cfoot" data-testid="clip-footnote">
+        {footnoteText(limits)}
+      </p>
     </div>
   );
 }
@@ -100,8 +115,10 @@ function Meta({ c, clip, testId }: { c: Clipboard; clip: Clip; testId: string })
   );
 }
 
-function ClipRow({ c, clip, section, pin }: { c: Clipboard; clip: Clip; section: "pinned" | "recent"; pin?: PinnedClip }) {
+function ClipRow({ c, clip, section, pin, openIn }: { c: Clipboard; clip: Clip; section: "pinned" | "recent"; pin?: PinnedClip; openIn?: ClipOpenIn | null }) {
   const stub = isStub(clip);
+  // R2-2: a clean clip of a type the request takes, and only from This PC's history (A: not a pinned row).
+  const sendClip = !stub && !pin && openIn ? openIn.action(clip) : null;
   const selected = c.isSelected(clip.id, section);
   const kind = clipKind(clip);
   const image = clip.type === "image" || clip.type === "snip";
@@ -134,6 +151,7 @@ function ClipRow({ c, clip, section, pin }: { c: Clipboard; clip: Clip; section:
       onClick={onClick}
       onKeyDown={onKey}
     >
+      {stub && <span className="cstripe" data-testid="clip-stub-stripe" aria-hidden="true" />}
       {thumb && <img data-testid="clip-thumb" className="cthumb" src={thumb} alt="" />}
       {pin?.label !== undefined && (
         <span className="clabel" data-testid="clip-label">
@@ -186,6 +204,11 @@ function ClipRow({ c, clip, section, pin }: { c: Clipboard; clip: Clip; section:
         <span className="cia">
           {!stub && (
             <>
+              {sendClip && openIn && (
+                <button type="button" className="btn sm primary" data-testid="clip-action-open-in-host" onClick={sendClip}>
+                  {`Open in ${openIn.host}`}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn sm primary"

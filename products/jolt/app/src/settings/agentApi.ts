@@ -2,9 +2,9 @@
 // T9: the Agent's settings side, shared by the browser build (the page's own fetch on the address in use) and the Electron
 // main process (its Agent route, src/native/agentRoute.ts): GET /v1/status (core address, enrolled), the enrolment code
 // (GET/POST /v1/enrol/code), the app denylist (GET/PUT /v1/settings/filter, the Agent's extraPatterns kept unchanged) and
-// the clip limits (PUT /v1/settings/clips). test/T9-CONTRACT.md sections 3 and 6. Nothing here logs: the enrolment code
+// the clip limits (PUT /v1/settings/clips; R2-5 also reads them back, GET). test/T9-CONTRACT.md sections 3 and 6. Nothing here logs: the enrolment code
 // is handed back to the caller and kept nowhere.
-import { AgentStatusSchema, EnrolCodeSchema, FilterSettingsSchema, type ClipLimits } from "../contract";
+import { AgentStatusSchema, ClipLimitsSchema, EnrolCodeSchema, FilterSettingsSchema, type ClipLimits } from "../contract";
 import { mbToBytes, parseProcessName } from "./clamp";
 import { DENYLIST_MAX, withDefaults } from "./denylist";
 
@@ -28,6 +28,9 @@ export interface AgentSettingsApi {
   saveDenylist(list: unknown): Promise<string[]>;
   /** PUT /v1/settings/clips with the limits in clips and bytes. */
   putLimits(s: { historyMax: number; maxMb: number }): Promise<ClipLimits>;
+  /** R2-5: GET /v1/settings/clips, the Agent's current limits (the Clipboard column's footer note). Rejects when the Agent
+   *  does not answer or answers something else. */
+  limits(): Promise<ClipLimits>;
 }
 
 const TIMEOUT_MS = 1500;
@@ -112,5 +115,6 @@ export function agentSettingsApi(fetchFn: SettingsFetch, agentUrl: string): Agen
       await ok("PUT", "/v1/settings/clips", body);
       return body;
     },
+    limits: async () => ClipLimitsSchema.parse(await ok("GET", "/v1/settings/clips")),
   };
 }

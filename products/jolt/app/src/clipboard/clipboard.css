@@ -22,6 +22,11 @@
 /* Sections and cards. */
 .clips .ph { font-weight: 700; font-size: var(--fs-xs); color: var(--t4); margin: var(--space-3) 0 var(--space-2); }
 .clips .cempty { margin: 0 0 var(--space-1); }
+/* R2-5: This PC's header row holds Clear on the right (v2 .phx); the footer note; a stub's striped band (v2 .ci .stub). */
+.clips .phx { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.clips .phx .cclear { height: var(--clip-clear-h); font-size: var(--fs-xs); }
+.clips .cfoot { font-size: var(--fs-xs); margin: var(--space-3) 0 0; }
+.ci .cstripe { display: block; height: var(--clip-stub-h); border-radius: var(--radius-sm); margin-bottom: var(--space-1); background: repeating-linear-gradient(135deg, var(--sunk) 0 var(--clip-stub-band), var(--line-2) var(--clip-stub-band) calc(2 * var(--clip-stub-band))); }
 .ci { display: block; width: 100%; text-align: left; padding: var(--space-2) var(--space-3); margin-bottom: var(--space-1-5); border-radius: var(--r-card); background: var(--raised); cursor: pointer; min-width: 0; }
 .ci:hover { background: var(--hover); }
 .ci[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--accent); }

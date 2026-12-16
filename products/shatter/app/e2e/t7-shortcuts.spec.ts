@@ -151,7 +151,7 @@ test.describe("T7 shortcuts and web view (desktop 1440 × 900)", () => {
     await open(page);
     const st = await state(page);
     expect(st.shortcuts).toEqual([]);
-    expect(st.viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null });
+    expect(st.viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" });
     await newSession(page);
     await expect(shortcutsRegion(page)).toBeVisible();
     await expect(shortcutList(page).getByRole("listitem")).toHaveCount(0);
@@ -230,7 +230,7 @@ test.describe("T7 shortcuts and web view (desktop 1440 × 900)", () => {
     await expect(overlay(page)).toBeVisible();
     await expect(frameBox(page)).toHaveCount(0);
     const sc = (await state(page)).shortcuts[0];
-    expect((await state(page)).viewer).toEqual({ mode: "view-only", shortcut: sc.id, stale: false, staleSince: null });
+    expect((await state(page)).viewer).toEqual({ mode: "view-only", shortcut: sc.id, stale: false, staleSince: null, frame: "fit" });
     expect((await state(page)).activeSession).toBe(s.id);
 
     await expect.poll(() => clicksWhenLoaded(page)).toBe(0); // also waits for the page frame to load
@@ -283,7 +283,7 @@ test.describe("T7 shortcuts and web view (desktop 1440 × 900)", () => {
     await expect(frameBox(page)).toBeVisible();
 
     const b = await newSession(page);
-    expect((await state(page)).viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null });
+    expect((await state(page)).viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" });
     await expect(webView(page)).toHaveCount(0);
     await showLeft(page);
     await sessionsAside(page).getByRole("button", { name: a.name, exact: true }).click();
@@ -297,7 +297,7 @@ test.describe("T7 shortcuts and web view (desktop 1440 × 900)", () => {
     await expect(bar(page).getByRole("button", { name: "View only", exact: true })).toHaveAttribute("aria-pressed", "true");
     await bar(page).getByRole("button", { name: "Close view", exact: true }).click();
     await expect(webView(page)).toHaveCount(0);
-    expect((await state(page)).viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null });
+    expect((await state(page)).viewer).toEqual({ mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" });
   });
 
   test("folder, claude-code and app shortcuts open outside the app (recorded by the fake); web does not", async ({ page }) => {

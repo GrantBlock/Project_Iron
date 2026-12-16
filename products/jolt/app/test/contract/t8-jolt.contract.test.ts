@@ -636,3 +636,40 @@ describe("stays out of the way", () => {
     expect((await del(agent.url, "/v1/jolt/requests/anything")).status).toBe(404);
   });
 });
+
+describe("R2-2: PickRequest.start and a multiple request (test/R2-2-CONTRACT.md section 1)", () => {
+  it("the queue lists `start` and `multiple` as the host sent them; a request without them lists neither", async () => {
+    const token = await register("frag");
+    const a = await hostPick(token, { start: "/Snips", multiple: true });
+    const b = await hostPick(token, { start: "pc-1:/Documents" });
+    const c = await hostPick(token);
+    const list = ((await get(agent.url, "/v1/jolt/requests")).json as { requests: J[] }).requests;
+    expect(list.find((r) => r.requestId === a.id)).toMatchObject({ start: "/Snips", multiple: true });
+    expect(list.find((r) => r.requestId === b.id)).toMatchObject({ start: "pc-1:/Documents", multiple: false });
+    expect(list.find((r) => r.requestId === c.id)).not.toHaveProperty("start");
+    expect(((await get(agent.url, `/v1/jolt/requests/${a.id}`)).json as J).start).toBe("/Snips");
+    for (const h of [a, b, c]) await answer(h.id, { requestId: h.id, status: "cancelled" });
+  });
+
+  it("a start that is not a string is 400 and nothing is queued", async () => {
+    const token = await register("frag");
+    expectError(await post(agent.url, "/v1/jolt/pick", pickBody({ start: 5 }), { token }), 400);
+    expect(((await get(agent.url, "/v1/jolt/requests")).json as { requests: unknown[] }).requests).toEqual([]);
+  });
+
+  it("a multiple request takes several items in one result; a request that is not multiple still takes one", async () => {
+    const token = await register("frag", [{ scope: "shared", folder: "/T8" }]);
+    const mk = async (name: string) => (await post(agent.url, "/v1/jolt/put", { name, scope: "shared", folder: "/T8/r22", contentBase64: b64("png") }, { token })).json as J;
+    const i1 = await mk(`${uid("m")}.png`);
+    const i2 = await mk(`${uid("m")}.png`);
+    const many = await hostPick(token, { multiple: true });
+    const ok = await answer(many.id, { requestId: many.id, status: "ok", items: [{ kind: "item", item: i1 }, { kind: "item", item: i2 }] });
+    expect(ok.status).toBe(200);
+    const res = (await many.result).json as { items: { item: { id: string } }[]; status: string };
+    expect(res.status).toBe("ok");
+    expect(res.items.map((x) => x.item.id)).toEqual([i1.id, i2.id]);
+    const single = await hostPick(token);
+    expectError(await answer(single.id, { requestId: single.id, status: "ok", items: [{ kind: "item", item: i1 }, { kind: "item", item: i2 }] }), 400);
+    await answer(single.id, { requestId: single.id, status: "cancelled" });
+  });
+});

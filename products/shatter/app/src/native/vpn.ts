@@ -22,6 +22,8 @@ export interface VpnServiceDeps {
   hostConfig: HostConfigWriteDeps;
   /** Re-apply the runtime (it restarts the host server when the bind address changed). */
   applyBind: () => Promise<unknown>;
+  /** S1: the saved Headscale server (settings.json headscaleUrl), read on every Connect. */
+  headscaleUrl?: () => string;
   /** A failure to write host.json or to restart the server. */
   onError?: (e: unknown) => void;
 }
@@ -37,7 +39,7 @@ export interface VpnService {
 }
 
 export function createVpnService(deps: VpnServiceDeps): VpnService {
-  const adapter = deps.adapter ?? createTailscale({ exec: deps.exec ?? (() => Promise.reject(new Error("No exec"))), bin: tailscaleBin(deps.env ?? {}, deps.packaged ?? true) });
+  const adapter = deps.adapter ?? createTailscale({ exec: deps.exec ?? (() => Promise.reject(new Error("No exec"))), bin: tailscaleBin(deps.env ?? {}, deps.packaged ?? true), ...(deps.headscaleUrl ? { headscaleUrl: deps.headscaleUrl } : {}) });
   let chain: Promise<void> = Promise.resolve();
 
   /** host.json follows the VPN; the runtime is re-applied only when the address changed. */
