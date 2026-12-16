@@ -59,3 +59,43 @@ Grant reviews the draft pull request `shatter/run` → `development` and the ISS
 - **Start:** 2026-12-16T03:03Z (9:03 PM Central, 2026-12-15). Branch `shatter/run2` cut from `origin/development`, merged `claude/epic-ride-cccqra` (Grant's newest session branch) and `claude/wizardly-mccarthy-8aivw6` (tonight's run order); push check passed 03:06Z.
 - Loop: Lydia (Tester, Sonnet) tests first, Hrongar (Coder, Opus 5.5) builds, Farengar (Reviewer, Sonnet) reviews, Lydia retests. Task branches `shatter/S<n>-<slug>`, squash-merged into `shatter/run2`.
 - Order (RUN2.md): S12, S13, S14, S16, S10 build check, S6, approved S9 rows (none yet), S2, S1, S8, S10, S11. Stop starting tasks 8:30 AM Central.
+
+## Run 2 result (2026-12-16 06:44Z, 12:44 AM Central, Planner)
+
+- **Grant's highest priority is done (2026-12-14): every Project Iron app runs and can be demoed in Shatter.** S12 launcher, S13 Builds panel, S14 device frame and S16 Frag threads are built, reviewed and tested, and squash-merged into `shatter/run2`. Then S6, S2 and S1 were done too. S8 already existed from Run 1. S10 (Windows build) was not allowed tonight.
+- **Final state of `shatter/run2` (Lydia's S1 check):** Vitest 896 passed / 1 skipped, lint and build clean, Playwright e2e 154, Electron e2e 51 passed / 1 skipped, `pnpm ref` 8. Launcher (`tools/iron-demo`): 36 tests, including the real Hoard start. No file under another product's folder or `packages/` changed.
+- Loop as briefed: Lydia (Sonnet) tests first, Hrongar (Opus 5.5) builds, Farengar (Sonnet) reviews, Lydia retests. One task branch each, squash-merged. No real Claude Code CLI calls; Electron e2e under xvfb.
+
+| ID | Task | Result |
+| --- | --- | --- |
+| S12 | Demo launcher `tools/iron-demo/` + `apps.json` | Done. 127.0.0.1:4400 only, `GET /status`, `POST /apps/<name>/start` and `/stop`; runs only argv from `apps.json`; Host/Origin checked; whole process group stopped. Rows: hoard 4318 `/hoard/`, frag 4401, distill 4402, jolt 4403, burst 4404, netting-desktop 4405. All six started and stopped for real in the cloud box. Review: 2 must-fix + 6 nits fixed. ISSUES 21–25 |
+| S13 | Builds panel | Done. "Project Iron builds" in the left panel: status dot, version/branch, Start / Stop / Open. Open shows the app in the session in front, or in "Project Iron demos". Offline message when the launcher is not running. Shatter starts no process itself. Review: 2 must-fix fixed. ISSUES 26–27 |
+| S14 | Device frame | Done. Phone 412 × 915, Tablet 834 × 1194, Fit; remembered per app; a real `<webview>` reports innerWidth 412 / 834; Frag captures the framed page. Approved first round. ISSUES 28–29 |
+| S16 | Frag on demo tabs | Done. One Frag thread per app (origin + first path segment), label `Shatter · <app>`; at most 20 app threads kept (A). Approved first round. ISSUES 30–31 |
+| S10a | Early build check | Linux build only (no Windows builds tonight) |
+| S6 | AI rule | Done. Settings → Frag (Netting host `[netting-host]`, Claude Code path, per PC `frag.json`); Frag's message box is not shown unless the route is Netting core or Claude; Netting first, Claude Code never started while Netting is up; route rechecked after save and every 30 s. `START.md` "D31 (as built)" row. Approved first round. ISSUES 32–33 |
+| S9 | Grant's feedback | No approved rows: nothing built |
+| S2 | Collide as a tab type | Done. Collide 0.1.2 pinned (test fails on a version change); Collide's own snip and Markdown editors and header mounted read only; open/save only in the session folder or Collide folders; Save writes Collide's own bytes; snip callouts shown; Open in Collide on clips and dropped files. Collide's editor packages approved as devDependencies (`PLAN.md`). Approved + hardening round. ISSUES 34–37 |
+| S1 | Headscale server field | Done. Settings → This computer "Headscale server" (`[headscale-url]`); Connect runs `up --login-server <url>`; empty keeps `up`. Approved; Planner fixed 2 nits. ISSUES 38 |
+| S8 | UltraVNC settings file | Already built in Run 1 (T8 review); nothing new |
+| S10 | Windows test build 0.2.0 | **Not built** (no Windows builds tonight). Next session that may build: `pnpm dist:offline` as T11 (resedit, no Wine); check icon and version 0.2.0 |
+| S11 | Handoff | This section, draft PR into `development`, sprint summary on issue #2 |
+
+## For Grant (Run 2)
+
+Grant's Windows checks are in `TESTER-NOTES.md` "Run 2" (S12 launcher start-up with no window on the Omen, S14 Phone frame of Hoard, S16, S6, S2, S1 on the Omen and the work laptop).
+
+Questions, each with its ISSUES row; the run used the (A) defaults:
+1. S12 (21, 23, 25): web-only builds for Frag, Jolt and Burst; the start-up launcher is stopped only by ending `node.exe`, which leaves apps running; on Windows no `taskkill` once the top process has exited; `SystemDrive`/`windir` in the app environment. Is a Burst page with no data good enough until Burst adds a demo mode (23)? Jolt needs two extra installs (24).
+2. S13 (26): Open reuses the session named exactly "Project Iron demos"; one view per session; the panel polls only while the left panel is shown.
+3. S14 (28): the frame's border is cut off on the side that touches a small viewing area; frame buttons do nothing on a non-http page (grey them out?).
+4. S16 (31): app threads in memory only (they end with the window); at most 20 kept, oldest dropped (drop empty/idle first?); a page that navigates to another site keeps its thread until reopened.
+5. S6 (32): is the "D31 (as built)" table row the right record? Should Settings → Frag show the route in use?
+6. S2 (34, 35, 37): should Collide's Close (and closing a session) ask "Close without saving?"; shapes on a plain `.md` are dropped on Save (offer `.collide`?); a Connected PC opens only files in Collide folders; ask Collide's next run for a one-document editor export.
+7. S1 (38): `http://` only for localhost/127.0.0.1; bracketed IPv6 accepted.
+8. S9: your Shatter 0.1.0 feedback rows, one area at a time.
+
+## Next step
+
+Grant reviews the draft PR `shatter/run2` → `development`. Then: S10 Windows build in a session that may build; Shatter Run 3 (S3 Collide sidebar, SH1–SH8 with S4/S5) once Netting core is on the Boxx. Tonight's queue continues with Netting NR8–NR10, then Jolt Run 2 (`docs/run-queue.md`).
+

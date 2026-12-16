@@ -2,7 +2,7 @@
 
 Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `reports/` are the record.
 
-**Status:** Run 1 board complete (T1–T11 Done) · **Current task:** none · **Last updated:** 2026-12-12 07:00Z by Planner
+**Status:** Run 1 board complete (T1–T11 Done); Run 2 board complete except S10 (Windows build, not allowed tonight) · **Current task:** none · **Last updated:** 2026-12-16 by Planner
 
 | ID | Task | Level | Status |
 | --- | --- | --- | --- |
@@ -32,3 +32,7 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | S9 | Grant's Shatter feedback | Must | No approved rows yet: nothing to build tonight (RUN2.md: each row needs Grant's approval) |
 | S2 | Collide as a tab type | Must | Done 2026-12-16 (06:15Z), squash-merged from `shatter/S2-collide-tab`; Vitest 849, e2e 154, Electron 48, ref 8; review approved + hardening round; report `reports/S2.md` |
 | S1 | Headscale server address in Settings | Must | Done 2026-12-16 (06:43Z), squash-merged from `shatter/S1-headscale-url`; Vitest 896, e2e 154, Electron 51, ref 8; review approved, 2 nits fixed by Planner; report `reports/S1.md` |
+| S8 | UltraVNC settings file (Stretch) | Stretch | Done in Run 1 (T8 review): Settings → Remote viewing → UltraVNC settings file, `winvnc.exe -settings <file> -run`, refused without a file (`src/native/helper/adapter.ts`, `adapter-review.test.ts`); Windows check in TESTER-NOTES "T8 Embedded VNC". Nothing new built |
+| S10 | Windows test build 0.2.0 | Must | Not built: tonight's run rules allow no Windows builds. Linux build passes (`pnpm build`). Next: a session allowed to build runs `pnpm dist:offline` (T11 recipe, resedit, no Wine) |
+| S11 | Handoff | Must | Done 2026-12-16: HANDOFF.md, draft PR `shatter/run2` → `development`, sprint summary on issue #2 |
+
