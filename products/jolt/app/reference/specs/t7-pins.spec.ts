@@ -48,7 +48,7 @@ test("Pin on a selected recent clip moves it into Pinned with the marker; its bu
   await expect(marker(rowById(page, id))).toBeVisible();
   expect(await count(page, "pinned")).toBe(pinnedBefore + 1);
   expect(await count(page, "recent")).toBe(recentBefore - 1);
-  await expect(section(page, "pinned")).toHaveText(new RegExp(`^Pinned(?: · on Netting)? · ${pinnedBefore + 1}$`));
+  await expect(section(page, "pinned")).toHaveText(new RegExp(`^Pinned · on Netting · ${pinnedBefore + 1}$`));
   expect((await stateT6(page)).clips.count).toBe(pinnedBefore + recentBefore);
   // it is shown once, and its place is under the Pinned header and above Recent's
   await expect(rowById(page, id)).toHaveCount(1);

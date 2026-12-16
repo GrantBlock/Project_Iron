@@ -34,15 +34,15 @@ test("a pin made by another PC shows in Pinned within 2 s: above Recent, marked,
   await seed(own);
   await openPanel(page);
   await expect(clipRow(page, own.id)).toBeVisible();
-  await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · 0");
-  await expect(panel(page).getByText("No pinned items.")).toBeVisible();
+  await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 0");
+  await expect(panel(page).getByText("No pinned clips.")).toBeVisible();
 
   const content = `${uniq("PINBODY")} ${"w ".repeat(150)}`;
   const theirs = mkClip({ deviceId: "dev-2", sourceApp: "claude-code", content, ageMin: 90 });
   const { pin } = await corePins.add(theirs, { pinnedBy: "dev-2" });
   const row = pinnedRow(page, theirs.id as string);
   await expect(row).toBeVisible({ timeout: 2000 });
-  await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · 1");
+  await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 1");
   await expect(row).toHaveAttribute("data-pin-id", pin!.id);
   await expect(row).toHaveAttribute("data-section", "pinned");
   await expect(row.getByTestId("clip-pin-marker")).toBeVisible();
@@ -63,13 +63,13 @@ test("Pin on a recent clip moves it into Pinned (one click, no label), shows Unp
   await seed(a, b);
   await openPanel(page);
   await expect(clipRows(page)).toHaveCount(2);
-  await expect(sectionHeader(page, "recent")).toHaveText("Recent · 2");
+  await expect(sectionHeader(page, "recent")).toHaveText("This PC · 2");
 
   await pinClip(page, a.id);
   const row = pinnedRow(page, a.id);
   await expect(row).toBeVisible({ timeout: 2000 });
-  await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · 1");
-  await expect(sectionHeader(page, "recent")).toHaveText("Recent · 1");
+  await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 1");
+  await expect(sectionHeader(page, "recent")).toHaveText("This PC · 1");
   await expect(clipRows(page).filter({ has: page.locator(`[data-clip-id="${a.id}"]`) })).toHaveCount(0); // not twice
   await expect(page.locator(`[data-testid="clip-row"][data-clip-id="${a.id}"]`)).toHaveCount(1);
   await expect(row.getByTestId("clip-pin-marker")).toBeVisible();
@@ -129,15 +129,15 @@ test("pin on PC A shows on PC B within 2 s, with its label; unpin on either remo
     await expect(pinnedRow(a, clip.id)).toBeVisible({ timeout: 2000 });
     await expect(pinnedRow(b, clip.id)).toBeVisible({ timeout: 2000 });
     await expect(pinnedRow(b, clip.id).getByTestId("clip-label")).toHaveText("from A");
-    await expect(sectionHeader(b, "pinned")).toHaveText("Pinned · 1");
-    await expect(sectionHeader(b, "recent")).toHaveText("Recent · 0");
+    await expect(sectionHeader(b, "pinned")).toHaveText("Pinned · on Netting · 1");
+    await expect(sectionHeader(b, "recent")).toHaveText("This PC · 0");
     expect((await pinsState(b)).pinned).toEqual((await pinsState(a)).pinned);
 
     // unpin on A: gone on both; the clip is still in this PC's history, so it is back in Recent
     await unpinClip(a, clip.id);
     for (const p of [a, b]) {
       await expect(pinnedRow(p, clip.id)).toHaveCount(0, { timeout: 2000 });
-      await expect(sectionHeader(p, "pinned")).toHaveText("Pinned · 0");
+      await expect(sectionHeader(p, "pinned")).toHaveText("Pinned · on Netting · 0");
       await expect(clipRow(p, clip.id)).toHaveAttribute("data-section", "recent");
     }
     expect(await corePins.list()).toEqual([]);
@@ -447,7 +447,7 @@ test("offline (J2): Pinned and other PCs' clips grey out and keep their last-kno
     }
     await expect(prow.getByTestId("clip-text")).toHaveText("pinned before the outage");
     await expect(prow.getByTestId("clip-label")).toHaveText("keep");
-    await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · 1");
+    await expect(sectionHeader(page, "pinned")).toHaveText("Pinned · on Netting · 1");
     await expect(peerRow(page, "peer-clip-1")).toBeVisible();
     // not greyed: this PC's own clips
     expect(await opacityOf(clipRow(page, own.id))).toBe(1);

@@ -2,7 +2,8 @@
 import { expect, filterButton, panel, rows, section, stateT6, test } from "../t6-helpers";
 import type { Page } from "@playwright/test";
 
-// R2-5 tightens the header regexes to v2-only wording and adds a check that a blocked stub shows Delete only.
+// R2-5 (test/R2-5-CONTRACT.md) tightens the header regexes to v2-only wording ("Pinned · on Netting · N", "This PC · N", "Other PCs · N")
+// and adds: Clear sits in This PC's header, the All PCs select, the empty texts, the footer note, and a blocked stub shows Delete only.
 // T6 reference spec (Lydia, written before the app): the Clipboard column on the prototype first, then on the app. README
 // "Prototype layout": "Clipboard (far right): sync switch, All/Text/Images/Code filters, Pinned then Recent clips with source PC,
 // app and time; per clip Copy, Pin, Save to Shared. Collapses to a thin strip like Open."
@@ -53,7 +54,7 @@ test("each section's header counts its rows and the rows sit under their own hea
   }
   for (const which of ["pinned", "recent"] as const) {
     const count = all.filter((r) => r.section === which).length;
-    await expect(section(page, which)).toHaveText(new RegExp(`^${which === "pinned" ? "Pinned(?: · on Netting)?" : "(?:Recent|This PC)"} · ${count}$`));
+    await expect(section(page, which)).toHaveText(which === "pinned" ? `Pinned · on Netting · ${count}` : `This PC · ${count}`);
   }
   expect(all.filter((r) => r.section === "recent").length).toBeGreaterThan(0);
 });
@@ -163,4 +164,108 @@ test("Clipboard collapses to a 44 px strip and comes back with the same filter a
   await expect(rows(page)).toHaveCount(shown);
   for (const r of await rows(page).all()) await expect(r).toBeVisible();
   expect((await stateT6(page)).clips.filter).toBe("text");
+});
+
+// ---- R2-5: clipboard sections as prototype v2 ----
+const peersSection = (page: Page) => panel(page).locator('[data-testid="clip-section"][data-section="peers"]');
+const stubRows = (page: Page) => rows(page).and(page.locator("[data-status='blocked'], [data-status='masked']"));
+
+test("the three section headers read Pinned · on Netting · N, This PC · N, Other PCs · N, in that order; the app's Recent name is gone", async ({ page, openClips }) => {
+  await openClips();
+  await expect(section(page, "pinned")).toHaveText(/^Pinned · on Netting · \d+$/);
+  await expect(section(page, "recent")).toHaveText(/^This PC · \d+$/);
+  await expect(peersSection(page)).toHaveText(/^Other PCs · \d+$/);
+  const ys = [] as number[];
+  for (const l of [section(page, "pinned"), section(page, "recent"), peersSection(page)]) ys.push((await l.boundingBox())!.y);
+  expect(ys[0]!).toBeLessThan(ys[1]!);
+  expect(ys[1]!).toBeLessThan(ys[2]!);
+  await expect(panel(page).getByText(/^Recent\b/)).toHaveCount(0);
+  // the counts are the rows of each section
+  const peerRows = await panel(page).getByTestId("peer-row").count();
+  await expect(peersSection(page)).toHaveText(`Other PCs · ${peerRows}`);
+});
+
+test("Clear sits in This PC's header, to the right of its title and below the filters; it is the only Clear in the column", async ({ page, openClips }) => {
+  await openClips();
+  const clear = panel(page).getByRole("button", { name: "Clear", exact: true });
+  await expect(clear).toHaveCount(1);
+  const c = (await clear.boundingBox())!;
+  const t = (await section(page, "recent").boundingBox())!;
+  const filters = (await panel(page).getByTestId("clip-filters").boundingBox())!;
+  expect(c.y).toBeGreaterThan(filters.y + filters.height - 1);
+  expect(Math.abs(c.y + c.height / 2 - (t.y + t.height / 2)), "same header line as This PC").toBeLessThan(14);
+  expect(c.x).toBeGreaterThan(t.x + t.width - 1);
+  expect(c.y).toBeLessThan((await peersSection(page).boundingBox())!.y);
+  expect(c.y).toBeGreaterThan((await section(page, "pinned").boundingBox())!.y);
+});
+
+test("the filters end with a PC select whose first option is All PCs; choosing a PC leaves only that PC's rows", async ({ page, openClips }) => {
+  await openClips();
+  const select = panel(page).locator("select").first();
+  await expect(select).toBeVisible();
+  const options = (await select.locator("option").allTextContents()).map((t) => t.trim());
+  expect(options[0]).toBe("All PCs");
+  expect(options.length).toBeGreaterThan(2);
+  const total = (await stateT6(page)).clips.count;
+  for (let i = 1; i < options.length; i++) {
+    await select.selectOption({ index: i });
+    const name = options[i]!;
+    const metas = await panel(page).locator("[data-testid='clip-row'] .meta, [data-testid='peer-row'] .meta").evaluateAll((els) => els.map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim()));
+    for (const m of metas) expect(m.startsWith(`${name} ·`), `${m} is from ${name}`).toBe(true);
+  }
+  await select.selectOption({ index: 0 });
+  expect((await stateT6(page)).clips.count).toBe(total);
+});
+
+test("an empty section shows its own text: No pinned clips. / Nothing copied on this PC. / Nothing from other PCs.; a section with rows shows none", async ({ page, openClips }) => {
+  await openClips();
+  const texts: [string, string][] = [
+    ["No pinned clips.", "pinned"],
+    ["Nothing copied on this PC.", "recent"],
+    ["Nothing from other PCs.", "peers"],
+  ];
+  const headerCount = async (which: string): Promise<number> => {
+    const l = which === "peers" ? peersSection(page) : section(page, which as "pinned" | "recent");
+    return Number(((await l.textContent()) ?? "").match(/(\d+)\s*$/)?.[1]);
+  };
+  let sawEmpty = 0;
+  const pcs = await panel(page).locator("select").first().locator("option").count();
+  for (const filter of ["All", "Text", "Images", "Code"] as const) {
+    for (let pc = 0; pc < pcs; pc++) {
+      await filterButton(page, filter).click();
+      await panel(page).locator("select").first().selectOption({ index: pc });
+      for (const [text, which] of texts) {
+        const n = await headerCount(which);
+        await expect(panel(page).getByText(text, { exact: true }), `${text} with ${filter} / PC #${pc}`).toHaveCount(n === 0 ? 1 : 0);
+        if (n === 0) sawEmpty++;
+      }
+    }
+  }
+  expect(sawEmpty, "some filter empties a section").toBeGreaterThan(0);
+  await panel(page).locator("select").first().selectOption({ index: 0 });
+  for (const old of ["No pinned items.", "Nothing recent.", "No clips on other PCs."]) await expect(panel(page).getByText(old)).toHaveCount(0);
+});
+
+test("the footer note states the limits and the two rules", async ({ page, openClips }) => {
+  await openClips();
+  const note = panel(page).getByText(/^Each PC keeps its last/);
+  await expect(note).toHaveCount(1);
+  await expect(note).toHaveText(/^Each PC keeps its last \d+ clips \(5–15, up to \d+ MB\)\. Pinned clips never expire\. Blocked clips keep only a stub\.$/);
+  // below every section
+  const y = (await note.boundingBox())!.y;
+  expect(y).toBeGreaterThan((await peersSection(page).boundingBox())!.y);
+});
+
+test("a blocked stub shows Delete only when selected", async ({ page, openClips }) => {
+  await openClips();
+  const stubs = stubRows(page);
+  expect(await stubs.count(), "This PC holds a blocked stub").toBeGreaterThan(0);
+  const row = stubs.first();
+  await row.getByTestId("clip-meta").click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  const actions = (await row.locator("button, [data-ca]").allTextContents()).map((t) => t.trim()).filter(Boolean);
+  expect(actions).toEqual(["Delete"]);
+  await expect(row.getByTestId("clip-action-copy")).toHaveCount(0);
+  await expect(row.getByTestId("clip-action-pin")).toHaveCount(0);
+  await expect(row.getByTestId("clip-action-save")).toHaveCount(0);
 });
