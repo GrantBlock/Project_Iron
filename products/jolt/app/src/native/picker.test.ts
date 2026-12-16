@@ -220,8 +220,8 @@ describe("IPC: the request channels belong to Jolt's own main page", () => {
     const handlers = new Map<string, (event: IpcEventLike, ...args: unknown[]) => unknown>();
     const calls: unknown[][] = [];
     registerBridge({
-      ipcMain: { handle: (c, h) => void handlers.set(c, h) },
-      isTrusted: (url) => url.startsWith("jolt://app/"),
+      ipcMain: { handle: (c: string, h: (event: IpcEventLike, ...args: unknown[]) => unknown) => void handlers.set(c, h) },
+      isTrusted: (url: string) => url.startsWith("jolt://app/"),
       settings: { get: () => ({}), save: (v: unknown) => v } as never,
       netting: { status: () => ({ state: "connected", coreReachable: true }) },
       shared: {} as never,
