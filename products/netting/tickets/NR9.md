@@ -31,3 +31,7 @@ Tests: `core/test/nr9.test.ts`, `install/test/nr9-guide.test.ts`.
 - `loadConfig`: `NETTING_TLS_HOSTNAME` (with `NETTING_TAILNET_IP`, and `NETTING_CA_KEY_PATH` or `$CREDENTIALS_DIRECTORY/ca.key`) gives `cfg.tls = { caKeyPath, hostName, tailnetIp }`; no hostname means no `tls`; hostname without any key path throws.
 - Unit: `ExecStart` adds `--tls-port 443` (still `--bind 127.0.0.1:443 --bind ${NETTING_TAILNET_IP}:443 --bind 127.0.0.1:3800`, so NR1 tests stay green). The host name comes from `core.env` (`NETTING_TLS_HOSTNAME`; Coder: postinst writes it, Planner confirms the source).
 - Guide: Step 12 and its check use `https://`, one certificate warning until the CA is trusted, `curl -k` on the host; no `ISSUES 61` text.
+
+## Test changes (Lydia, Planner-approved by Irileth 2026-12-16; ISSUES 70)
+- `install/test/nr1.test.ts`: the tailscale stub check also allows `tailscale status --json` (TLS host name source).
+- `core/test/nr9.test.ts`: new test, leaf SANs also include DNS `localhost`. Coder: add `localhost` to the leaf SANs.

@@ -86,6 +86,12 @@ describe("NR9 HTTPS from core's own CA", () => {
     }
   });
 
+  it("leaf SANs also include DNS localhost (SSH tunnel to https://localhost:8443/setup)", async () => {
+    const b = await boot();
+    const { peer } = await tlsGet(b.tlsPort, "/api/v1/health");
+    expect(sans(peer)).toContain("DNS:localhost");
+  });
+
   it("leaf SANs: configured host name, tailnet IP and 127.0.0.1; leaf is not a CA", async () => {
     const b = await boot();
     const { peer } = await tlsGet(b.tlsPort, "/api/v1/health");
