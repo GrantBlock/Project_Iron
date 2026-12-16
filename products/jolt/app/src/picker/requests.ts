@@ -12,7 +12,7 @@ import { JoltRequestsResponseSchema, type Clip, type Item, type JoltQueuedReques
 import type { SharedApi } from "../explorer/api";
 import type { LocalApi } from "../explorer/local";
 import { innerOf, isLocation, isSharedPath, nameOf, parentOf, pcOf } from "../explorer/paths";
-import { osPath } from "../explorer/pcpaths";
+import { isProtectedRel, osPath } from "../explorer/pcpaths";
 import { stripClipList } from "../clipboard/strip";
 import { safeFileName } from "../clipboard/saveName";
 import type { JoltEvent } from "../native/agentClient";
@@ -112,6 +112,9 @@ export function checkSaveRef(raw: unknown): SaveRef {
   return { name: o.name, loc: o.loc };
 }
 
+/** The longest file name Save here sends (A: the common file-system limit, in characters). */
+export const MAX_SAVE_NAME = 255;
+
 /** A segment that is an archive (A: `.jolt` or `.zip`, any case): Jolt shows it read-only, nothing is saved into it. */
 const ARCHIVE_SEGMENT = /\.(jolt|zip)$/i;
 
@@ -121,6 +124,7 @@ const ARCHIVE_SEGMENT = /\.(jolt|zip)$/i;
 export async function resolveSave(req: JoltQueuedRequest, raw: SaveRef, deps: Pick<ResolveDeps, "listShared" | "local">): Promise<Required<SaveTarget>> {
   if (req.mode !== "save") throw new Error("This request is not a save.");
   const { name, loc } = checkSaveRef(raw);
+  if (Array.from(name).length > MAX_SAVE_NAME) throw new Error(`That name is too long: use at most ${MAX_SAVE_NAME} characters.`);
   if (!safeFileName(name)) throw new Error("That name cannot be used: choose another name.");
   if (!isLocation(loc)) throw new Error("Jolt cannot save there.");
   const pc = pcOf(loc);
@@ -137,6 +141,8 @@ export async function resolveSave(req: JoltQueuedRequest, raw: SaveRef, deps: Pi
   if (!deps.local) throw new Error("Jolt cannot save on This PC here.");
   const info = await deps.local.info();
   if (pc !== info.pc) throw new Error("Jolt cannot save to another device.");
+  // Review r1: a protected folder of This PC is refused here, whatever the listing says.
+  if (isProtectedRel(inner)) throw new Error("Jolt never saves into a protected folder of This PC.");
   try {
     await deps.local.list(inner);
   } catch {
@@ -186,7 +192,7 @@ export function httpRequestSource(
     clips: async () => stripClipList(await getJson("/v1/clips")),
   };
   const answers = createRequestAnswers(fetchFn, agentUrl);
-  /** One Save here at a time per request: a second press while one is in flight sends nothing. */
+  /** One Save here at a time per request: a second press while one is in flight sends nothing and is refused. */
   const saving = new Set<string>();
   const list = async () => JoltRequestsResponseSchema.parse(await getJson("/v1/jolt/requests")).requests;
   return {
@@ -208,7 +214,7 @@ export function httpRequestSource(
       await answers.answer(requestId, result);
     },
     async answerSave(requestId, save) {
-      if (saving.has(requestId)) return;
+      if (saving.has(requestId)) throw new Error("Jolt is already answering this request.");
       saving.add(requestId);
       try {
         const req = (await list()).find((r) => r.requestId === requestId);

@@ -59,6 +59,8 @@ export interface PickerHost {
 }
 
 const GONE = "This request is no longer open.";
+/** A second answer while one is on its way. */
+export const ALREADY_ANSWERING = "Jolt is already answering this request.";
 
 export function createPickerHost(deps: PickerHostDeps): PickerHost {
   const base = deps.agentUrl.replace(/\/+$/, "");
@@ -94,9 +96,14 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
     return s;
   };
 
-  /** Sends one answer for `s` (built by `build`, which checks everything first); nothing when one is already on its way. */
-  const send = async (s: Session, build: () => Promise<(id: string) => Promise<unknown>>): Promise<void> => {
-    if (s.sending) return;
+  /** Sends one answer for `s` (built by `build`, which checks everything first). A second answer while one is on its way
+   *  sends nothing: Save here refuses it (R2-3 review r1: never a silent success the page could take for its own answer);
+   *  a pick's second answer still returns quietly, as R2-2's test `requests.test.ts` "sent once" requires (ISSUES 32). */
+  const send = async (s: Session, build: () => Promise<(id: string) => Promise<unknown>>, refuseSecond = false): Promise<void> => {
+    if (s.sending) {
+      if (refuseSecond) throw new Error(ALREADY_ANSWERING);
+      return;
+    }
     s.sending = true;
     try {
       const post = await build();
@@ -130,7 +137,7 @@ export function createPickerHost(deps: PickerHostDeps): PickerHost {
       if (!deps.resolve) throw new Error("Jolt cannot look up that folder.");
       const target = await resolveSave(s.req, ref, deps.resolve);
       return (id) => answers.save(id, target);
-    });
+    }, true);
   };
 
   // ISSUES 22: syncs can overlap (start, every stream (re)open, every jolt.pick.requested, the safety poll). Only the newest
