@@ -10,6 +10,8 @@ import { accepts, hostLabel } from "./model";
 import { clipAccepted, type PickRef, type RequestSource } from "./requests";
 
 export const POLL_MS = 2000;
+/** An answer refused because the request is no longer open (picker.ts, requests.ts, the Agent's 404). */
+const GONE = /no longer open|No open request/;
 
 export interface RequestView {
   req: JoltQueuedRequest;
@@ -85,26 +87,55 @@ export function useRequests(source: RequestSource | undefined, x: Pick<Explorer,
     xr.current.closeRequestTab(id);
   }, []);
 
+  /** A cancel asked for while another answer of the same request was in flight: sent if that answer fails (review r1). */
+  const cancelQueued = useRef(new Set<string>());
   const answer = useCallback(
-    async (id: string, refs: PickRef[] | null) => {
-      if (!source || busyRef.current.has(id) || ended.current.has(id)) return;
+    async (id: string, refs: PickRef[] | null): Promise<void> => {
+      if (!source || ended.current.has(id)) return;
+      if (busyRef.current.has(id)) {
+        if (refs === null) cancelQueued.current.add(id);
+        return;
+      }
       busyRef.current.add(id);
       setBusy(new Set(busyRef.current));
+      // A cancel closes the tab as it is sent (the host may hear of it before this page does); it comes back if it fails.
+      if (refs === null) xr.current.closeRequestTab(id);
+      let failed: unknown = null;
       try {
         await source.answer(id, refs);
         finish(id);
       } catch (e) {
-        if (refs === null) finish(id);
-        else xr.current.warn(`Open in failed: ${e instanceof Error ? e.message : String(e)}`);
+        failed = e;
       } finally {
         busyRef.current.delete(id);
         setBusy(new Set(busyRef.current));
       }
+      if (failed === null) {
+        cancelQueued.current.delete(id);
+        return;
+      }
+      const text = failed instanceof Error ? failed.message : String(failed);
+      if (GONE.test(text)) {
+        // The Agent holds the request no more (answered elsewhere, or the host gave up): its tab goes.
+        cancelQueued.current.delete(id);
+        finish(id);
+        return;
+      }
+      if (refs === null) {
+        // Review r1: a cancel that failed keeps the request and its tab; the user can press Cancel or ✕ again.
+        const req = openRef.current.get(id);
+        if (req) void xr.current.openRequestTab(id, req.start, () => openRef.current.has(id) && !ended.current.has(id));
+        xr.current.warn(`Cancel failed: ${text}`);
+        return;
+      }
+      xr.current.warn(`Open in failed: ${text}`);
+      if (cancelQueued.current.delete(id)) await answer(id, null);
     },
     [source, finish],
   );
 
-  /** The tab's ✕: the request is cancelled (its tab is already gone). */
+  /** The tab's ✕: the request is cancelled (its tab closes as the cancel is sent and comes back if it fails; during Open in
+   *  the cancel waits and is sent only if Open in fails). */
   const tabClosed = useCallback((id: string) => void answer(id, null), [answer]);
 
   const req = x.activeRequest ? (open.get(x.activeRequest) ?? null) : null;
