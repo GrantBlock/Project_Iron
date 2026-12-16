@@ -2,7 +2,7 @@
 
 Desktop file explorer (Local and Shared tabs), synced clipboard history and a file picker for the other apps. Priority 4 (`docs/app-roadmap.md`).
 
-- Prototype: `design/prototype/index.html`, updated 2026-12-12 from Grant's "Jolt concept prototype" artifact (`TByD1feRyZ5U8TVpoB751U`, version 1797098099). Layout rules: "Prototype layout" below.
+- Prototype: `design/prototype/index.html`, updated 2026-12-12 from Grant's "Jolt concept prototype" artifact (`TByD1feRyZ5U8TVpoB751U`, version 1797295670). Layout rules: "Prototype layout" below.
 - Icon: draft, `design/app-icons/` (Rev 2).
 - Brief: `SPEC.md` (feature spec, updated 2026-12-12 with Grant's J1–J12 answers and the 2026-12-12 decisions) and `HANDOFF.md` (board T1–T11 plus T9b). **Ready (Grant 2026-12-12):** board approved; queue item 3.
 - Note (Planner, 2026-12-12): `SPEC.md` screens 1–2 (Local/Shared split) predate the prototype redlines below; the build follows the prototype layout.
@@ -16,7 +16,7 @@ Desktop file explorer (Local and Shared tabs), synced clipboard history and a fi
 
 ## Prototype layout (Grant's redlines, 2026-12-11 to 2026-12-12)
 
-The build matches `design/prototype/index.html` (screens 1 Main explorer, 3 Picker, 4 Open file; screen 2 now shows the Clipboard sidebar). Sample data only.
+The build matches `design/prototype/index.html` (screens 1 Main explorer, 2 Clipboard, 3 Open from another app, 4 Open file, 5 Conflict window; a Netting offline switch in the top bar). Sample data only.
 
 - **Window:** Windows File Explorer layout. Title bar: Jolt icon and name, then folder tabs. Each tab is its own path with its own Back/Forward history; ✕ closes a tab, + opens one. No Local/Shared toggle in the title bar.
 - **Address bar (Shatter's session bar):** round Back, Forward, Up and Refresh; folder icon tile; bold folder name over a monospace path (`netting://shared/…` or `<pc>:/…`) with clickable segments and a location suffix (Netting, this PC, offline); round search box on the right.
@@ -35,4 +35,5 @@ The build matches `design/prototype/index.html` (screens 1 Main explorer, 3 Pick
 - **Status bar:** text only (item count, selection size, Netting host, tailnet, offline devices).
 - **Theme:** flame accent `#E25822`; Collide scrollbars (thin, transparent track, pill thumb at 24% of the text colour, 42% on hover).
 - **Sizes and limits (Grant 2026-12-12, from the prototype):** folder sidebar 260 px, file area 530 px while Open is expanded, Clipboard 270 px, collapsed strips 44 px; Frequent adds up to 3 automatic folders; History keeps 12.
-- **Not redlined yet:** the Picker (opened from Collide Recent, Shatter clipboard and Frag Add photo) keeps its first-pass layout.
+- **Open from another app (Grant 2026-12-14, prototype confirmed 2026-12-15):** no separate picker window. A host app (Collide Browse in Jolt, Frag Add photo, Shatter Open Jolt) opens the full Jolt app in a new tab at a start folder. An orange bar names the host and what it accepts; files it can't take are dimmed. **Open in <host>** sits in the bar and at the foot of Open, and is enabled only for an accepted file. Cancel closes the tab. The clipboard is the only part of Jolt embedded in other apps (shown in Shatter's sidebar).
+- **Also shown in the prototype (from SPEC decisions):** clipboard sections Pinned (on Netting), This PC and Other PCs, with Pull for other PCs' clips (J4), blocked-clip stubs (J7), an All PCs filter and Clear; `.jolt` sessions in Open (Session / Show files, Add photo or snip, Open in Collide or Resume in Frag) and `.zip` as a file list; the conflict window (Save as a copy / Merge / Overwrite; Update / Merge for `.jolt`); the key-file warning on Share (J8); Netting offline greying Shared, pins and other devices (J2); Aura Lichen theme (J12) and the final flame icon.

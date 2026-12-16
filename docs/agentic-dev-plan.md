@@ -204,6 +204,7 @@ Related (in `GrantBlock/designengineering-ai`, `Builder v0.1/`): `development-pa
 - [stated] 2026-12-13: Jolt Run 1: Grant accepts every (A) decision and every Planner-accepted test edit listed in `products/jolt/HANDOFF.md` "Stop note" (ISSUES rows 1–27 as built); Windows checks (`products/jolt/TESTER-NOTES.md`) to be done by Grant this week. Still open: demo installer user-data folder (ISSUES 26) and whether to merge the other unmerged `claude/*` branches (ISSUES 1).
 - [stated] 2026-12-10: Designer dependencies `server-only` 0.0.1 and `three` 0.187.0 (with `@types/three` 0.187.0) are approved (Grant).
 - [stated] 2026-12-10: The Designer chat editor uses Opus 5.5 only; no server-side fallback to another model (Grant).
+- [stated] 2026-12-14: Jolt has no separate picker window: host apps (Collide, Frag, Shatter) open the full Jolt app, which offers "Open in <host>" for the selection; the clipboard is the only part of Jolt embedded in other apps. Prototype screen 3 confirmed by Grant 2026-12-15.
 
 ## Roles
 
@@ -525,3 +526,8 @@ Do not create the role files, labels or scheduled tasks until I approve them. Lo
 - [stated] 2026-12-15: Netting: build the first admin user at first-run (NR8) and core TLS from the Netting CA (NR9) before the Boxx install; they run at the next nightly wake before Shatter Run 2 (Grant, after Netting core Run 2).
 - [stated] 2026-12-15: Netting host requires Node.js 22.13 or later, installed from NodeSource (package Depends `nodejs (>= 22.13)`; install guide Step 8.1).
 - [stated] 2026-12-15: Netting speech model hashes (Silero VAD, Parakeet TDT 0.6B v3, Kokoro-82M model/config/voices) are pinned on the Boxx on install day: `sha256sum` there, the Planner pins them in `install.py`, the package is rebuilt (install guide Step 11, ISSUES 43).
+- [stated] 2026-12-15: Merge PR #22 (Netting core Run 1 + Run 2, `netting/run` at f7c2cf76) and PR #23 (Distill Run 1, `distill/run` at aae3ca91) into `development` ("Merge both PRs", Grant). Later work on those branches goes in new PRs. The standing rule "Grant merges" is unchanged.
+- [stated] 2026-12-15: Netting's public domain is **netting.dev**, newly purchased; it replaces the subdomain of Grant's business domain for `[headscale-url]` (decision of 2026-12-14). The exact host name stays a placeholder in this repo; whether netting.dev's DNS is on Cloudflare is still to confirm (Grant).
+- [stated] 2026-12-15: Netting further scope (`products/netting/SPEC.md` §9d, not in a run yet): F1 multi-user permissions for coworkers and shared files; F2 browser access from someone else's PC (Grant's customer-site use case for Distill, Burst and Hoard). Design notes for both are Draft (Grant).
+- [stated] 2026-12-15: Sharing is in designengineering.ai's scope as well as Netting's: Netting shares documents or hosted exports for guest viewing (consumer Netting) and client viewing (commercial Netting). Added as Netting further scope F3 (`products/netting/SPEC.md` §9d); design notes Draft (Grant).
+- [stated] 2026-12-16: Collide: the collapsed view stays collapsed when taking new snips; keep this behaviour (Grant).
