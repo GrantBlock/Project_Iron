@@ -218,7 +218,9 @@ export function FragSidebarParts({ host, ask, aiOff, sessionId, threadKey, pause
     }
     place(header.current, shown?.parts.header ?? null);
     place(thread.current, shown?.parts.thread ?? null);
-    place(composer.current, shown?.parts.composer ?? null);
+    // S6: with AI off (or not known yet) FragPanel's composer is not shown at all (no box, Subject picker or Send);
+    // the line below says why. The detached composer keeps any draft for when AI comes back.
+    place(composer.current, aiOff ? null : (shown?.parts.composer ?? null));
   }, [k, key, host, ask, aiOff, paused, onTogglePaused, onPin]);
 
   return (
@@ -245,12 +247,12 @@ export function FragSidebarParts({ host, ask, aiOff, sessionId, threadKey, pause
         <div className="fragside-mount" ref={thread} />
       </div>
       <div className="fragside-composer" data-testid="frag-composer">
-        {!sessionId && aiOff && (
+        {aiOff && (
           <p className="fragp-hint fragside-off" data-testid="ai-off">
             {AI_OFF_MESSAGE}
           </p>
         )}
-        <div className="fragside-mount" ref={composer} />
+        <div className="fragside-mount" ref={composer} hidden={aiOff} />
       </div>
     </>
   );
@@ -280,7 +282,15 @@ export interface FragShellState {
   stale: boolean;
   /** S16: the launcher's last /status rows (name, port): a localhost web view on a row's port is labelled with its name. */
   builds?: readonly { name: string; port: number }[];
+  /** S6: whether the right sidebar is shown (default true); the status is asked every FRAG_STATUS_REFRESH_MS only while it is. */
+  sidebarShown?: boolean;
 }
+
+/** S6: how often the engine's status is asked again while the right sidebar is shown (A: 30 s). */
+export const FRAG_STATUS_REFRESH_MS = 30_000;
+
+export type FragRoute = "netting" | "claude" | "off";
+const ROUTES: readonly unknown[] = ["netting", "claude", "off"];
 
 export interface FragAdapter {
   host: ShatterHost;
@@ -294,6 +304,10 @@ export interface FragAdapter {
   threadKey: string | null;
   /** S16: viewLabel of the view in front, null with none (the hook's frag.label). */
   label: string | null;
+  /** S6: the engine's last route; null = no answer yet, or the last ask failed (unknown = AI hidden). */
+  route: FragRoute | null;
+  /** S6: ask the engine's status now (Shell calls it after a Settings -> Frag save). */
+  refresh: () => void;
 }
 
 /** The capture element of the view in front: ViewingArea's web-frame (S14: the framed page) or VncView's [data-testid="vnc-view"] (data-frag-capture). */
@@ -315,7 +329,6 @@ function shatterView({ session, view, stale, builds }: FragShellState, rect: Rec
 /** null without window.fragHost (the browser build); else Shatter's Host API over the view in front and the sidebar's state. */
 export function useFragAdapter(state: FragShellState): FragAdapter | null {
   const [bridge] = useState(() => (typeof window === "undefined" ? undefined : window.fragHost));
-  const [aiOff, setAiOff] = useState(false);
   const [paused, setPaused] = useState(false);
   const live = useRef({ state, paused });
   live.current = { state, paused };
@@ -341,23 +354,51 @@ export function useFragAdapter(state: FragShellState): FragAdapter | null {
   const pin = useCallback((sessionId: string, text: string) => (bridge ? bridge.pin({ sessionId, text }) : Promise.reject(new Error("Frag is not available here."))), [bridge]);
   const togglePaused = useCallback(() => setPaused((p) => !p), []);
 
-  // The engine's state is asked once; until it answers, Send stays available.
+  // S6: the engine's route. Unknown (no answer yet, a rejection, an answer that is not a route) = AI hidden; only
+  // "netting" or "claude" shows the AI actions. An answer older than the newest one asked is ignored.
+  const [route, setRoute] = useState<FragRoute | null>(null);
+  const asked = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const refresh = useCallback(() => {
+    if (!bridge) return;
+    const n = ++asked.current;
+    let answer: Promise<{ route?: unknown } | undefined>;
+    try {
+      answer = Promise.resolve(bridge.status());
+    } catch (e) {
+      answer = Promise.reject(e);
+    }
+    answer.then(
+      (s) => {
+        if (!alive.current || n !== asked.current) return;
+        setRoute(s && ROUTES.includes(s.route) ? (s.route as FragRoute) : null);
+      },
+      () => {
+        if (alive.current && n === asked.current) setRoute(null);
+      },
+    );
+  }, [bridge]);
+  // Asked at once, then every FRAG_STATUS_REFRESH_MS while the sidebar is shown; showing it again asks at once (A).
+  const shown = state.sidebarShown ?? true;
+  const first = useRef(true);
   useEffect(() => {
     if (!bridge) return;
-    let on = true;
-    bridge.status().then(
-      (s) => {
-        if (on) setAiOff(s?.route === "off");
-      },
-      () => undefined,
-    );
-    return () => {
-      on = false;
-    };
-  }, [bridge]);
+    if (first.current || shown) refresh();
+    first.current = false;
+    if (!shown) return;
+    const t = setInterval(refresh, FRAG_STATUS_REFRESH_MS);
+    return () => clearInterval(t);
+  }, [bridge, shown, refresh]);
+  const aiOff = route !== "netting" && route !== "claude";
 
   if (!bridge || !host || !ask) return null;
   const threadKey = state.session ? threadKeyOf(state.view, state.session.id) : null;
   const front = shatterView(state, null);
-  return { host, ask, aiOff, paused, togglePaused, pin, keeper, threadKey, label: front ? viewLabel(front) : null };
+  return { host, ask, aiOff, paused, togglePaused, pin, keeper, threadKey, label: front ? viewLabel(front) : null, route, refresh };
 }

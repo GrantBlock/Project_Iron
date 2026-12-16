@@ -196,3 +196,9 @@ Main process (`SHATTER_E2E=1` only): `globalThis.__shatterMain.buildsBase: strin
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `frag` | `{ threadKey: string \| null, label: string \| null, threads: string[] }` | absent | Frag's sidebar thread. Present only when `window.fragHost` exists (the desktop app); absent in the browser build and in jsdom, so exact `state()` checks there are unchanged. `threadKey` is the key of the thread in front: the app key (S14 `appKey`, e.g. `http://localhost:4401/hoard`) for a web view, else the session id; `null` with no session in front. `label` is the capture label of the view in front (`Shatter · <app>` for a Builds demo app on host `localhost`, else `Shatter · <node>:<port>` or `Shatter · <session>`); `null` when no view is open. `threads` lists the keys of all kept threads, in any order. Threads are in memory and end with the window. Details: `../tickets/S16-CONTRACT.md` section 3. |
+
+## Fields added in S6 (still version 1)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `frag.route` | `"netting" \| "claude" \| "off" \| null` | `null` | The Frag engine's last status answer (the AI rule): `"netting"` = Netting core answers, `"claude"` = no Netting host reachable and Claude Code is signed in on this PC, `"off"` = neither. `null` = no answer yet, or the last status call failed (unknown = AI hidden). Asked at start, after a Settings → Frag save and every 30 s while the right sidebar is shown. Present only with `frag` (desktop app). Details: `../tickets/S6-CONTRACT.md` section 3. |

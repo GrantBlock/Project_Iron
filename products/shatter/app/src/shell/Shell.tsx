@@ -5,7 +5,7 @@
 // window.__shatter.state() is refState.ts (reference/HOOK.md).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, ShatterMark } from "../ds";
-import type { CollideFoldersState, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
+import type { CollideFoldersState, FragSettings, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
 import { EmptyArea, SessionArea, SettingsTab, TabBar, Toasts, type Notice } from "./parts";
 import { applyTheme, loadClipPrefs, loadHandoffPrefs, loadPrefs, loadRemotePrefs, prefersDark, readClipPrefs, readSettings, saveClipPrefs, saveHandoffPrefs, savePref, saveRemotePrefs, type AuraGround, type ClipPrefs, type HandoffPrefs, type RemotePrefs, type Settings, type Theme } from "./prefs";
@@ -277,6 +277,15 @@ export function Shell() {
       .catch(() => undefined);
   }, []);
 
+  // S6: Settings → Frag (frag.json per PC, desktop only). After a save the engine's status is asked again at once.
+  const [fragSettings, setFragSettings] = useState<FragSettings | null>(null);
+  useEffect(() => {
+    bridge()
+      ?.frag?.settings()
+      .then(setFragSettings)
+      .catch(() => undefined);
+  }, []);
+
   const saveFolders = async (list: string[]) => {
     const b = bridge();
     if (!b?.collide) return;
@@ -532,7 +541,22 @@ export function Shell() {
     // A VNC view that is not connected has no live picture either (the banner and Control keep using `stale`).
     stale: fragStale(stale, frontVnc ? vncStatus.state : null),
     builds: buildRows,
+    // S6: the status is asked again every 30 s only while the right sidebar is shown.
+    sidebarShown: panels.right,
   });
+  const fragRefresh = frag?.refresh;
+  const saveFrag = async (v: FragSettings) => {
+    const b = bridge();
+    if (!b?.frag) return;
+    try {
+      setFragSettings(await b.frag.saveSettings(v));
+      setNotice({ tone: "success", text: "Settings saved" });
+      // A Netting host coming up or going away changes the route now, not at the next 30 s refresh.
+      fragRefresh?.();
+    } catch (e) {
+      fail(e);
+    }
+  };
   const resumable = useMemo(() => new Set(Object.entries(shortcutsBy).filter(([, l]) => l.length > 0).map(([id]) => id)), [shortcutsBy]);
 
   // T5: this PC's Copies of the session in front, listed again whenever they change.
@@ -701,7 +725,7 @@ export function Shell() {
     savedChats: frontChats,
     builds,
     // threads is read when the hook is called: a key's panel is made in FragSidebarParts' layout effect, after this render.
-    ...(frag ? { frag: { threadKey: frag.threadKey, label: frag.label, get threads() { return frag.keeper.all().map((k) => k.key); } } } : {}),
+    ...(frag ? { frag: { threadKey: frag.threadKey, label: frag.label, route: frag.route, get threads() { return frag.keeper.all().map((k) => k.key); } } } : {}),
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -1146,6 +1170,8 @@ export function Shell() {
               onPassword={(pw) => void setPassword(pw)}
               folders={folders}
               onSaveFolders={(list) => void saveFolders(list)}
+              fragSettings={fragSettings}
+              onSaveFrag={(v) => void saveFrag(v)}
               clipPrefs={clipPrefs}
               onSaveClipPrefs={(l) => void saveClipLimits(l)}
               handoff={handoff}

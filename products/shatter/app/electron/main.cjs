@@ -468,8 +468,11 @@ app.whenReady().then(() => {
   // S13: the Project Iron builds section: launcher calls only (Shatter never runs a process for it). The base is
   // http://127.0.0.1:4400; SHATTER_IRON_DEMO_URL (a loopback http URL) is read only under SHATTER_E2E=1.
   const builds = native.createBuildsService({ fetch: (...a) => globalThis.fetch(...a), env: testHook ? process.env : {} });
+  // S6: Settings → Frag (frag.json in the user-data folder), one store for the bridge and the Frag engine.
+  const fragSettings = native.createFragSettings({ fs, path, userData: () => app.getPath("userData") });
   native.registerBridge({
     ipcMain,
+    fragSettings,
     chatHelper,
     builds,
     vnc: vncService,
@@ -501,7 +504,7 @@ app.whenReady().then(() => {
       return r.filePath;
     },
   });
-  setupFrag({ app, session, ipcMain, native, isAppUrl, getMain: () => main, clips: runtime.clips, sourcePC });
+  setupFrag({ app, session, ipcMain, native, isAppUrl, getMain: () => main, clips: runtime.clips, sourcePC, fragSettings });
   // The packaged app has no menu bar; dev keeps Electron's default menu for reload and DevTools.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   main = createMainWindow();

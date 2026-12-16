@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus } from "../native/bridge";
+import { checkClaudePath, checkNettingHost, type FragSettings } from "../frag/settings";
 import type { Session } from "../native/session";
 import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_HANDOFF_PREFS, DEFAULT_PORT, DEFAULT_REMOTE_PREFS, THEMES, validPort, type AuraGround, type ClipPrefs, type HandoffPrefs, type RemotePrefs, type Settings, type Theme } from "./prefs";
 import { DEFAULT_VNC_PORT, parsePorts } from "../native/vnc/target";
@@ -135,6 +136,9 @@ export interface SettingsTabProps {
   /** T9: Settings → Open port → Saved ports (node:port tokens), saved with the same Save. */
   savedPorts?: Record<string, number[]>;
   onSaveSavedPorts?: (p: Record<string, number[]>) => void;
+  /** S6: Settings → Frag (desktop only; frag.json per PC), saved with the same Save. null = not loaded. */
+  fragSettings?: FragSettings | null;
+  onSaveFrag?: (s: FragSettings) => void;
 }
 
 /** T5: the Clipboard card's fields, checked: whole numbers, the count 5–15 and the limit at least 1 MB. */
@@ -220,7 +224,19 @@ export function serverText(h: RuntimeStatus): string {
 const NO_SAVED_PORTS: Record<string, number[]> = {};
 
 /** Settings (design/screens/Settings): This computer (mode, port, host address), Appearance and About. */
-export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff, remote = DEFAULT_REMOTE_PREFS, onSaveRemote, savedPorts = NO_SAVED_PORTS, onSaveSavedPorts }: SettingsTabProps) {
+export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClose, focus, desktop = false, host: server = null, onChooseFolder, onPassword, folders = null, onSaveFolders, clipPrefs = DEFAULT_CLIP_PREFS, onSaveClipPrefs, handoff = DEFAULT_HANDOFF_PREFS, onSaveHandoff, remote = DEFAULT_REMOTE_PREFS, onSaveRemote, savedPorts = NO_SAVED_PORTS, onSaveSavedPorts, fragSettings = null, onSaveFrag }: SettingsTabProps) {
+  // S6: Settings → Frag. Checked as main checks it (src/frag/settings.ts); a bad Netting host blocks Save.
+  const showFrag = desktop && !!fragSettings && !!onSaveFrag;
+  const [nettingHost, setNettingHost] = useState(fragSettings?.nettingHost ?? "");
+  const [claudePath, setClaudePath] = useState(fragSettings?.claudePath ?? "");
+  useEffect(() => {
+    setNettingHost(fragSettings?.nettingHost ?? "");
+    setClaudePath(fragSettings?.claudePath ?? "");
+  }, [fragSettings]);
+  const hostCheck = checkNettingHost(nettingHost);
+  const pathCheck = checkClaudePath(claudePath);
+  const fragValid = hostCheck.ok && pathCheck.ok;
+  const fragDirty = showFrag && (nettingHost.trim() !== fragSettings!.nettingHost || claudePath.trim() !== fragSettings!.claudePath);
   const savedStart = formatSavedPorts(savedPorts);
   const [savedText, setSavedText] = useState(savedStart);
   useEffect(() => setSavedText(savedStart), [savedStart]);
@@ -283,7 +299,7 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
         <button
           type="button"
           className="btn primary"
-          disabled={(!dirty && !clipDirty && !handoffDirty && !remoteDirty && !savedDirty) || !!error || !clipCheck.value}
+          disabled={(!dirty && !clipDirty && !handoffDirty && !remoteDirty && !savedDirty && !fragDirty) || !!error || !clipCheck.value || (fragDirty && !fragValid)}
           onClick={() => {
             if (dirty && "settings" in checked) onSave(checked.settings);
             if (clipDirty && clipCheck.value) onSaveClipPrefs?.(clipCheck.value);
@@ -292,6 +308,8 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
             if (remoteDirty && parsedPorts) onSaveRemote?.({ vncPorts: parsedPorts, controlRule: controlRule.trim(), ultravncSettings: uvncFile.trim() });
             // T9: the same for Saved ports.
             if (savedDirty && parsedSaved) onSaveSavedPorts?.(parsedSaved);
+            // S6: Settings → Frag, both values trimmed.
+            if (fragDirty && hostCheck.ok && pathCheck.ok) onSaveFrag?.({ nettingHost: hostCheck.value, claudePath: pathCheck.value });
           }}
         >
           Save
@@ -463,6 +481,32 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
             {parsedSaved === null && (
               <span className="hint" role="alert">
                 Saved ports must be node:port, like pc-2:8080: a node of letters, digits, &apos;.&apos; and &apos;-&apos;, and a port from 1 to 65535.
+              </span>
+            )}
+          </section>
+        )}
+        {showFrag && (
+          <section className="card" data-section="frag" aria-labelledby="set-frag">
+            <h3 id="set-frag">
+              <Icon name="message-square" size={14} />
+              Frag
+            </h3>
+            <label className="field">
+              <span className="hint">Netting host: all of Frag&apos;s AI goes through Netting core here; host, host:port or http(s)://host:port (empty = none)</span>
+              <input type="text" aria-label="Netting host" aria-invalid={!hostCheck.ok} value={nettingHost} placeholder="[netting-host]" onChange={(e) => setNettingHost(e.target.value)} />
+            </label>
+            {!hostCheck.ok && (
+              <span className="hint" role="alert">
+                {hostCheck.error}
+              </span>
+            )}
+            <label className="field">
+              <span className="hint">Claude Code path: used only when no Netting host answers and Claude Code is signed in on this PC (empty = claude on PATH)</span>
+              <input type="text" aria-label="Claude Code path" aria-invalid={!pathCheck.ok} value={claudePath} placeholder="[Claude Code path]" onChange={(e) => setClaudePath(e.target.value)} />
+            </label>
+            {!pathCheck.ok && (
+              <span className="hint" role="alert">
+                {pathCheck.error}
               </span>
             )}
           </section>

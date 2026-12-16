@@ -58,6 +58,8 @@ export interface RefFrag {
   threadKey: string | null;
   label: string | null;
   threads: string[];
+  /** S6: the engine's last route; null = not known yet (AI hidden). Left out by a snapshot that has none. */
+  route?: "netting" | "claude" | "off" | null;
 }
 
 /** S13 (reference/HOOK.md, "Fields added in S13"). */
@@ -234,7 +236,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     openPort: { open: s.openPort?.open ?? false, scanning: s.openPort?.scanning ?? null, scanned: (s.openPort?.scanned ?? OPEN_PORT_NONE.scanned).map((x) => ({ node: x.node, ports: [...x.ports] })) },
     savedChats: (s.savedChats ?? []).map((c) => ({ id: c.id, label: c.label, kind: c.kind, node: c.node, port: c.port, chatRef: c.chatRef, pinned: c.pinned })),
     builds: { online: s.builds?.online ?? false, apps: (s.builds?.apps ?? []).map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) },
-    ...(s.frag ? { frag: { threadKey: s.frag.threadKey, label: s.frag.label, threads: [...s.frag.threads] } } : {}),
+    ...(s.frag ? { frag: { threadKey: s.frag.threadKey, label: s.frag.label, threads: [...s.frag.threads], ...(s.frag.route !== undefined ? { route: s.frag.route } : {}) } } : {}),
   };
 }
 

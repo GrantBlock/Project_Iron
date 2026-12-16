@@ -62,10 +62,12 @@ function fragEnv(app, userData) {
   return process.env;
 }
 
-/** Call once in app.whenReady(), after runtime and sourcePC exist and before the main window opens. */
-function setupFrag({ app, session, ipcMain, native, isAppUrl, getMain, clips, sourcePC }) {
+/** Call once in app.whenReady(), after runtime and sourcePC exist and before the main window opens.
+ *  S6: `fragSettings` is Settings → Frag (src/frag/settings.ts, frag.json): the engine reads it on every call, no cache. */
+function setupFrag({ app, session, ipcMain, native, isAppUrl, getMain, clips, sourcePC, fragSettings }) {
   const userData = () => app.getPath("userData");
   const engine = native.createFragEngine({
+    settings: fragSettings ? () => fragSettings.read() : undefined,
     env: fragEnv(app, userData()),
     isPackaged: app.isPackaged,
     userData,

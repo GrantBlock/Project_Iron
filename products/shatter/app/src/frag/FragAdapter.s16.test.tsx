@@ -53,7 +53,7 @@ function install() {
 }
 async function ask(q: string, answers = 1) {
   const composer = screen.getByTestId("frag-composer");
-  fireEvent.change(within(composer).getByRole("textbox", { name: "Message" }), { target: { value: q } });
+  fireEvent.change(await within(composer).findByRole("textbox", { name: "Message" }), { target: { value: q } });
   fireEvent.click(within(composer).getByRole("button", { name: "Send" }));
   await waitFor(() => expect(within(screen.getByTestId("frag-thread")).getAllByText(ANSWER.answer)).toHaveLength(answers));
 }
