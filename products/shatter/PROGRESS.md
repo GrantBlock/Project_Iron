@@ -30,4 +30,5 @@ Live board for `shatter/run`, kept current by the Planner. `HANDOFF.md` and `rep
 | S6 | AI rule for Frag in Shatter | Must | Done 2026-12-16 (05:23Z), squash-merged from `shatter/S6-ai-rule`; Vitest 799, e2e 141, Electron 45, ref 8; review approved first round; report `reports/S6.md` |
 
 | S9 | Grant's Shatter feedback | Must | No approved rows yet: nothing to build tonight (RUN2.md: each row needs Grant's approval) |
-| S2 | Collide as a tab type | Must | In progress |
+| S2 | Collide as a tab type | Must | Done 2026-12-16 (06:15Z), squash-merged from `shatter/S2-collide-tab`; Vitest 849, e2e 154, Electron 48, ref 8; review approved + hardening round; report `reports/S2.md` |
+| S1 | Headscale server address in Settings | Must | In progress |
