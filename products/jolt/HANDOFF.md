@@ -85,3 +85,9 @@ Updated 2026-12-12: Grant answered J1–J12 (`SPEC.md`, "Decisions J1–J12"; th
 ## Next step
 
 Grant: review the draft pull request `jolt/run` → `development`, answer the (A) list above, try the Windows checks. Next queue item: Distill Run 1 (`docs/run-queue.md`, item 4a).
+
+# Jolt — Run 2 (`jolt/run2`)
+
+- **Start (UTC):** 2026-12-16 07:47Z (Wednesday 1:47 AM Central) · Planner (Irileth), Jolt Run 2 from the run queue (Grant 2026-12-15, "Approve Jolt Run 2") · **Stop starting new tasks:** 8:30 AM Central (14:30Z); finish by 9:00 AM; the board may continue on later nights. After this run the queue pauses until Mon 2026-12-21 9:00 PM Central.
+- **Branch:** `jolt/run2` from `origin/development` + `origin/claude/epic-ride-cccqra` (prototype v2, picker decision) + `origin/claude/wizardly-mccarthy-8aivw6` (run-queue approval). Task branches `jolt/R2-<n>-<slug>`.
+- **Board, checks and order:** `RUN2.md` (R2-1 … R2-8).
