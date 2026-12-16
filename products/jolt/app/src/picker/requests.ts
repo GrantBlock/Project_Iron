@@ -60,6 +60,9 @@ export async function resolvePick(req: JoltQueuedRequest, refs: PickRef[], deps:
       items.push({ kind: "clip", clip });
       continue;
     }
+    // Review r1: the request's sources hold for files too: a Shared file needs "shared", a This PC file "local".
+    const source = pcOf(ref.loc) === null ? "shared" : "local";
+    if (!sourcesOf(req).includes(source)) throw new Error(`This app does not take ${source === "shared" ? "Shared" : "Local"} files.`);
     const item = await findItem(ref, deps);
     if (!item || item.kind !== "file" || item.trashed) throw new Error("That file is no longer there.");
     if (!accepts(req.accept, item.mime)) throw new Error("This app can't open that type.");

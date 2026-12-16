@@ -49,11 +49,19 @@ describe("resolvePick", () => {
     await expect(resolvePick(req(), [{ kind: "item", loc: "/Snips/n.md", id: "id-/Snips/n.md" }], deps())).rejects.toThrow(/type/);
     await expect(resolvePick(req({ accept: [] }), [{ kind: "item", loc: "/Snips/sub", id: "id-/Snips/sub" }], deps())).rejects.toThrow();
     await expect(resolvePick(req(), [{ kind: "item", loc: "/Snips/a.png", id: "forged" }], deps())).rejects.toThrow();
-    await expect(resolvePick(req(), [{ kind: "item", loc: "pc-2:/Documents/p.png", id: "id-/Documents/p.png" }], deps())).rejects.toThrow();
+    await expect(resolvePick(req({ sources: ["local"] }), [{ kind: "item", loc: "pc-2:/Documents/p.png", id: "id-/Documents/p.png" }], deps())).rejects.toThrow();
   });
   it("a This PC file goes with its OS path", async () => {
-    const r = await resolvePick(req(), [{ kind: "item", loc: "pc-1:/Documents/p.png", id: "id-/Documents/p.png" }], deps());
+    const r = await resolvePick(req({ sources: ["local"] }), [{ kind: "item", loc: "pc-1:/Documents/p.png", id: "id-/Documents/p.png" }], deps());
     expect((r.items![0] as { item: Item }).item.path).toBe("/home/u/Local/Documents/p.png");
+  });
+  it("review r1: the request's sources hold for files: Shared needs shared, This PC needs local (empty: all)", async () => {
+    const shared = { kind: "item" as const, loc: "/Snips/a.png", id: "id-/Snips/a.png" };
+    const local = { kind: "item" as const, loc: "pc-1:/Documents/p.png", id: "id-/Documents/p.png" };
+    await expect(resolvePick(req({ sources: ["clipboard", "recent"] }), [shared], deps())).rejects.toThrow(/Shared files/);
+    await expect(resolvePick(req({ sources: ["shared"] }), [local], deps())).rejects.toThrow(/Local files/);
+    expect((await resolvePick(req({ sources: ["shared"] }), [shared], deps())).status).toBe("ok");
+    expect((await resolvePick(req({ sources: [] }), [local], deps())).status).toBe("ok");
   });
   it("one item unless multiple", async () => {
     const two = [
