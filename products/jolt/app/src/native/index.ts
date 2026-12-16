@@ -8,7 +8,7 @@ export { httpHostApps } from "../picker/hostApps";
 export { pickerWindowOptions, pickerUrl } from "./shell";
 export { createClipboardMain } from "./clipboard";
 export { agentAddress, createAgentClient, DEFAULT_AGENT_URL } from "./agentClient";
-export { DEMO_FLAG, demoEnabled, demoStartUrl, joltDemoOf } from "./demo";
+export { DEMO_FLAG, demoEnabled, demoStartUrl, joltDemoOf, userDataName } from "./demo";
 export { APP_NAME, SCHEME, agentUrlFromEnv, devServerUrl, distFile, sameOrigin, fakesEnabled, testHookEnabled } from "./shell";
 export { createSettings } from "./settings";
 export { createAgentRoute, createSettingsMain, startAgentUrl } from "./settingsMain";
