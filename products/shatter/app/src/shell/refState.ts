@@ -49,6 +49,15 @@ export interface ShellSnapshot {
   savedChats?: readonly RefSavedChat[];
   /** S13: the Project Iron builds section's last launcher answer. */
   builds?: RefBuilds;
+  /** S16: Frag's thread in front, its label and the kept threads; only with window.fragHost (desktop). */
+  frag?: RefFrag;
+}
+
+/** S16 (S16-CONTRACT.md section 3): present only in the desktop app (window.fragHost). */
+export interface RefFrag {
+  threadKey: string | null;
+  label: string | null;
+  threads: string[];
 }
 
 /** S13 (reference/HOOK.md, "Fields added in S13"). */
@@ -191,6 +200,8 @@ export interface RefStateV1 {
   savedChats: RefSavedChat[];
   /** S13 */
   builds: RefBuilds;
+  /** S16: desktop only */
+  frag?: RefFrag;
 }
 
 const row = (c: RefClipRow): RefClipRow => ({ id: c.id, name: c.name, type: c.type, origin: c.origin, sourcePC: c.sourcePC, flagged: c.flagged });
@@ -223,6 +234,7 @@ export function refState(s: ShellSnapshot): RefStateV1 {
     openPort: { open: s.openPort?.open ?? false, scanning: s.openPort?.scanning ?? null, scanned: (s.openPort?.scanned ?? OPEN_PORT_NONE.scanned).map((x) => ({ node: x.node, ports: [...x.ports] })) },
     savedChats: (s.savedChats ?? []).map((c) => ({ id: c.id, label: c.label, kind: c.kind, node: c.node, port: c.port, chatRef: c.chatRef, pinned: c.pinned })),
     builds: { online: s.builds?.online ?? false, apps: (s.builds?.apps ?? []).map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) },
+    ...(s.frag ? { frag: { threadKey: s.frag.threadKey, label: s.frag.label, threads: [...s.frag.threads] } } : {}),
   };
 }
 

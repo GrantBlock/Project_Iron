@@ -190,3 +190,9 @@ Main process (`SHATTER_E2E=1` only): `globalThis.__shatterMain.buildsBase: strin
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `viewer.frame` | `"phone" \| "tablet" \| "fit"` | `"fit"` | The device frame of the active web view (S14): `"phone"` or `"tablet"` when that frame is chosen for the app shown, else `"fit"`. Always present; `"fit"` when no view is open and for a VNC view (VNC has no device frame). Older exact `viewer` checks list `frame: "fit"`. Selectors and details: `../tickets/S14-CONTRACT.md`. |
+
+## Fields added in S16 (still version 1; written by Lydia before the code)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `frag` | `{ threadKey: string \| null, label: string \| null, threads: string[] }` | absent | Frag's sidebar thread. Present only when `window.fragHost` exists (the desktop app); absent in the browser build and in jsdom, so exact `state()` checks there are unchanged. `threadKey` is the key of the thread in front: the app key (S14 `appKey`, e.g. `http://localhost:4401/hoard`) for a web view, else the session id; `null` with no session in front. `label` is the capture label of the view in front (`Shatter · <app>` for a Builds demo app on host `localhost`, else `Shatter · <node>:<port>` or `Shatter · <session>`); `null` when no view is open. `threads` lists the keys of all kept threads, in any order. Threads are in memory and end with the window. Details: `../tickets/S16-CONTRACT.md` section 3. |

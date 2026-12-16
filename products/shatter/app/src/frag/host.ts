@@ -21,6 +21,8 @@ export interface ShatterView {
   stale: boolean;
   /** Optional title of what is shown (a shortcut's label). */
   title?: string;
+  /** S16: the demo app's name (its Builds row, demoAppName) when the web view is one; the label is then `Shatter · <app>`. */
+  app?: string;
 }
 
 export interface ShatterHostDeps {
@@ -76,8 +78,9 @@ function registry<T>() {
   };
 }
 
-/** "Shatter · node:port", or "Shatter · <session>" when the view has no node:port (A). */
+/** "Shatter · <app>" for a demo app (S16), else "Shatter · node:port", or "Shatter · <session>" when the view has no node:port (A). */
 export function viewLabel(view: ShatterView): string {
+  if (view.app) return `${SHATTER_APP} · ${view.app}`;
   const where = view.node && view.port !== undefined ? `${view.node}:${view.port}` : view.session;
   return where ? `${SHATTER_APP} · ${where}` : SHATTER_APP;
 }
