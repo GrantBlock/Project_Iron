@@ -106,7 +106,8 @@ describe('S12 security', { timeout: 120000 }, () => {
         .map((l) => l.trim().split(/\s+/)).filter((c) => c[3] === '0A' && c[1]?.endsWith(`:${hex}`));
       assert.ok(listeners.length > 0, 'launcher not found in /proc/net/tcp');
       for (const c of listeners) assert.equal(c[1], `0100007F:${hex}`, `listening on ${c[1]}`);
-      const v6 = fs.readFileSync('/proc/net/tcp6', 'utf8').split('\n').slice(1)
+      // No /proc/net/tcp6 (kernel without IPv6) means no IPv6 listeners to check.
+      const v6 = (fs.existsSync('/proc/net/tcp6') ? fs.readFileSync('/proc/net/tcp6', 'utf8') : '').split('\n').slice(1)
         .map((l) => l.trim().split(/\s+/)).filter((c) => c[3] === '0A' && c[1]?.endsWith(`:${hex}`));
       assert.equal(v6.length, 0, 'launcher listens on an IPv6 socket');
     }
