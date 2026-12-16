@@ -74,6 +74,43 @@ function nettingFromEnv() {
 }
 
 /**
+ * Tests only (T9, A): the Netting Agent from DISTILL_AGENT_URL (loopback http(s) …/api/v1) and DISTILL_AGENT_TOKEN, read only when
+ * not packaged and DISTILL_E2E=1, like DISTILL_NETTING_URL. Otherwise there is no Agent in Run 1 (the real one at 127.0.0.1:3800
+ * comes later), and Insert file, Send to Collide and Reveal in Jolt say so. The token stays in memory.
+ */
+function agentFromEnv() {
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1") return null;
+  const raw = process.env.DISTILL_AGENT_URL;
+  const token = process.env.DISTILL_AGENT_TOKEN;
+  if (!raw || !token) return null;
+  try {
+    const u = new URL(raw);
+    if (!["http:", "https:"].includes(u.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return { url: u.href.replace(/\/$/, ""), token };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tests only (T10, A): the direct Claude endpoint from DISTILL_CLAUDE_URL (loopback http(s) only), read only when not packaged and
+ * DISTILL_E2E=1, like DISTILL_NETTING_URL. Run 1 has no real Claude URL (ISSUES 9), so a packaged app has no Claude route. The key is
+ * never in the environment: the main process reads it from the credential store at each request.
+ */
+function claudeFromEnv() {
+  if (app.isPackaged || process.env.DISTILL_E2E !== "1") return null;
+  const raw = process.env.DISTILL_CLAUDE_URL;
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (!["http:", "https:"].includes(u.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return { url: u.href.replace(/\/$/, "") };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * T14: the OS credential store for the Claude key. Tests only (unpackaged, DISTILL_E2E=1, and DISTILL_FAKE_CREDENTIALS_FILE an
  * absolute path): the fake file store of test/T14-CONTRACT.md. Otherwise Electron safeStorage (Planner (A)); where the OS gives no real
  * encryption (no keychain, or Linux's "basic_text" fallback) a key is refused.
@@ -95,7 +132,9 @@ async function pickFolder(sender) {
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 }
 
-protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// T12: corsEnabled lets the page load Excalidraw's fonts from dist/excalidraw-assets/ (a font load is a CORS request); without it the
+// browser falls back to Excalidraw's CDN, which the CSP refuses.
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 /** The file of dist/ a distill://app/ request names, or null if it leaves dist/. */
 function distFile(url) {
@@ -118,6 +157,8 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' blob: data:",
+  // T16: the inline player plays a recording from a blob: URL.
+  "media-src 'self' blob:",
   "font-src 'self' data: https://fonts.gstatic.com",
   "connect-src 'self'",
   "object-src 'none'",
@@ -161,6 +202,34 @@ app.on("web-contents-created", (_event, contents) => {
 // dist-electron/native.cjs by `pnpm build` (vite.electron.config.ts). Every handler checks event.senderFrame's URL.
 const native = require(path.join(__dirname, "..", "dist-electron", "native.cjs"));
 const { registerIpc } = native;
+
+// T15 (ISSUES 105, Jolt T10 as the model): the demo build only (`pnpm dist:offline:demo` / `dist:linux-dir:demo` put `distillDemo: true` in the
+// packaged package.json and keep dist-electron/fakes.cjs): packaged and launched with --distill-demo or DISTILL_DEMO=1, the sample data starts
+// (a fake Netting host with a Shared library, and a Local library) and the page shows the "Demo data" badge. A normal packaged build has neither, so
+// it never loads fakes.cjs. The test variables stay ignored in a packaged app, the demo included (every reader checks !app.isPackaged).
+function readDistillDemo() {
+  try {
+    return native.distillDemoOf(require(path.join(__dirname, "..", "package.json")));
+  } catch {
+    return undefined;
+  }
+}
+const demo = native.demoEnabled(app.isPackaged, readDistillDemo(), process.argv, process.env);
+// The demo keeps its own settings beside the real ones, so its sample libraries never replace a user's (A).
+if (demo) app.setPath("userData", path.join(app.getPath("userData"), "demo"));
+let demoFakes = null;
+async function startDemo(userData) {
+  let fakes;
+  try {
+    fakes = require(path.join(__dirname, "..", "dist-electron", "fakes.cjs"));
+  } catch (e) {
+    throw new Error("This Distill build has no demo data: install the demo build (Distill-Setup-<version>-offline-demo.exe).", { cause: e });
+  }
+  demoFakes = await fakes.startDemoFakes(userData);
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(path.join(userData, "libraries.json"), JSON.stringify({ version: 1, libraries: demoFakes.libraries }, null, 2) + "\n");
+  return demoFakes.netting;
+}
 let ipc = null;
 // IPC callers must be the app's own page. A custom scheme's URL origin is "null" (as file: URLs are), so this compares
 // the URL's start with the start URL instead of the origin.
@@ -238,7 +307,7 @@ function createMainWindow() {
   // Keep the window title "Distill" whatever the page sets.
   win.on("page-title-updated", (event) => event.preventDefault());
   holdCloseUntilFlushed(win);
-  void win.loadURL(startUrl);
+  void win.loadURL(demo ? native.demoStartUrl(startUrl) : startUrl);
   return win;
 }
 
@@ -254,18 +323,20 @@ function fakeCredentialsRefused() {
   return true;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (fakeCredentialsRefused()) {
     app.exit(2);
     return;
   }
   protocol.handle(SCHEME, serveDist);
   const userData = app.getPath("userData");
-  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: nettingFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
+  const demoNetting = demo ? await startDemo(userData) : null;
+  ipc = registerIpc({ ipcMain, fs, settingsDir: userData, version: app.getVersion(), isAppUrl: isAppPage, netting: demoNetting || nettingFromEnv(), agent: agentFromEnv(), claude: claudeFromEnv(), pcName: pcNameFromEnv(), onDrainStep, credentials: credentialsStore(native, userData), pickFolder });
   createMainWindow();
 });
 
 app.on("window-all-closed", () => {
   ipc?.closeAll();
+  if (demoFakes) void demoFakes.stop();
   app.quit();
 });

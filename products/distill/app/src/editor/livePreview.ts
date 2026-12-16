@@ -5,6 +5,8 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { Facet, StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { isInkEmbed } from "../ink/format";
+import { isAudioEmbed } from "../audio/model";
 
 /** What the editor needs from the app for links and embeds (per tab). */
 export interface EditorContext {
@@ -19,6 +21,15 @@ export interface EditorContext {
    * because the index cannot answer (drawn pending, review r1 must-fix 1).
    */
   linkState?(target: string): LinkState;
+  /** T12: an ink embed's preview (the cached SVG), the reason its file cannot be read, or missing; a click on a preview opens the canvas. */
+  ink?: {
+    preview(target: string): Promise<{ kind: "ok"; url: string } | { kind: "error"; reason: string } | { kind: "missing" }>;
+    open(target: string): void;
+  };
+  /** T16: an audio embed's player (a blob URL) and, when offered, its Transcribe action; null when the file is not there. */
+  audio?: {
+    player(target: string): Promise<{ url: string; transcribe: (() => void) | null } | null>;
+  };
 }
 export type LinkState = "resolved" | "unresolved" | "pending";
 export const editorContext = Facet.define<EditorContext, EditorContext | null>({ combine: (v) => v[0] ?? null });
@@ -34,7 +45,15 @@ export const linkTargetName = (t: string): string => t.split("#")[0].trim();
  */
 export const revealed = StateField.define<boolean>({
   create: () => false,
-  update: (v, tr) => v || tr.docChanged || tr.selection !== undefined,
+  update: (v, tr) => (tr.effects.some((e) => e.is(unreveal)) ? false : v || tr.docChanged || tr.selection !== undefined),
+});
+/** T12 (A): the ink canvas closed: the note is drawn fully rendered again, as when it opened, until the cursor moves or the text changes. */
+export const unreveal = StateEffect.define<null>();
+/** T12: an ink drawing was saved: its embeds load their preview again. */
+export const inkSaved = StateEffect.define<null>();
+const inkRev = StateField.define<number>({
+  create: () => 0,
+  update: (v, tr) => (tr.effects.some((e) => e.is(inkSaved)) ? v + 1 : v),
 });
 
 /** T6: the link index changed, so the link marks (resolved, unresolved or pending) are drawn again. */
@@ -121,12 +140,33 @@ function renderNote(body: string, into: HTMLElement) {
   }
 }
 
+/** T16: the audio embeds on screen, refreshed in place when the transcription state changes. */
+const audioEmbeds = new Set<HTMLElement>();
+/** T16 review r1 should-fix 5: the recorder stopped; the set lets go of every widget. */
+export function clearAudioEmbeds(): void {
+  audioEmbeds.clear();
+}
+export function refreshAudioEmbeds(): void {
+  for (const w of [...audioEmbeds]) {
+    if (!w.isConnected) {
+      audioEmbeds.delete(w);
+      continue;
+    }
+    (w as HTMLElement & { __refresh?: () => void }).__refresh?.();
+  }
+}
+
 class EmbedWidget extends WidgetType {
-  constructor(readonly target: string) {
+  constructor(
+    readonly target: string,
+    readonly rev = 0,
+  ) {
     super();
   }
   eq(o: EmbedWidget) {
-    return o.target === this.target;
+    // T16: an audio player is kept as it is (it may be playing); its Transcribe button is refreshed in place (refreshAudioEmbeds).
+    if (o.target === this.target && isAudioEmbed(linkTargetName(this.target))) return true;
+    return o.target === this.target && o.rev === this.rev;
   }
   toDOM(view: EditorView) {
     const ctx = view.state.facet(editorContext);
@@ -137,6 +177,88 @@ class EmbedWidget extends WidgetType {
     const name = linkTargetName(this.target);
     const isNote = !/\.[A-Za-z0-9]{1,8}$/.test(name) || /\.md$/i.test(name);
     if (!ctx) return wrap;
+    if (ctx.audio && isAudioEmbed(name)) {
+      const audio = ctx.audio;
+      wrap.classList.add("audio-embed");
+      let el: HTMLAudioElement | null = null;
+      let button: HTMLButtonElement | null = null;
+      const draw = () =>
+        void audio.player(name).then((p) => {
+          if (!p) {
+            if (!el) wrap.textContent = `Missing recording ${name}`;
+            return;
+          }
+          if (!el) {
+            const box = document.createElement("div");
+            box.className = "audio-player";
+            box.setAttribute("data-testid", "audio-player");
+            el = document.createElement("audio");
+            el.controls = true;
+            el.preload = "metadata";
+            el.src = p.url;
+            box.appendChild(el);
+            const row = document.createElement("div");
+            row.className = "audio-row";
+            row.appendChild(box);
+            wrap.replaceChildren(row);
+          }
+          const row = wrap.firstElementChild as HTMLElement;
+          if (p.transcribe && !button) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "ctl tap";
+            b.setAttribute("data-testid", "audio-transcribe");
+            b.textContent = "Transcribe";
+            const go = p.transcribe;
+            b.addEventListener("mousedown", (e) => e.preventDefault());
+            b.addEventListener("click", (e) => {
+              e.preventDefault();
+              b.disabled = true;
+              go();
+            });
+            row.appendChild(b);
+            button = b;
+          } else if (!p.transcribe && button) {
+            button.remove();
+            button = null;
+          } else if (p.transcribe && button) button.disabled = false;
+        });
+      audioEmbeds.add(wrap);
+      (wrap as HTMLElement & { __refresh?: () => void }).__refresh = draw;
+      draw();
+      return wrap;
+    }
+    if (ctx.ink && isInkEmbed(name)) {
+      const ink = ctx.ink;
+      wrap.classList.add("ink-embed");
+      void ink.preview(name).then((p) => {
+        const box = document.createElement("div");
+        if (p.kind === "ok") {
+          box.setAttribute("data-testid", "ink-preview");
+          box.className = "ink-preview";
+          box.title = "Open the drawing";
+          const img = document.createElement("img");
+          img.alt = name.slice(name.lastIndexOf("/") + 1);
+          img.src = p.url;
+          box.appendChild(img);
+          box.addEventListener("mousedown", (e) => e.preventDefault());
+          box.addEventListener("click", (e) => {
+            e.preventDefault();
+            ink.open(name);
+          });
+        } else if (p.kind === "error") {
+          box.setAttribute("data-testid", "ink-error");
+          box.className = "ink-error";
+          box.textContent = `This drawing cannot be read: ${p.reason}`;
+        } else {
+          box.setAttribute("data-testid", "ink-missing");
+          box.className = "ink-missing";
+          box.textContent = `Missing drawing ${name}`;
+        }
+        wrap.replaceChildren(box);
+      });
+      return wrap;
+    }
     if (isNote) {
       wrap.classList.add("cm-lp-embed-note");
       void ctx.loadNote(name).then((body) => {
@@ -334,7 +456,7 @@ function buildEmbeds(state: EditorState): DecorationSet {
       const target = n.node.getChild("WikiTarget");
       const line = doc.lineAt(n.from);
       if (target && !active.has(line.number) && !active.has(doc.lineAt(n.to).number))
-        out.push(Decoration.widget({ widget: new EmbedWidget(doc.sliceString(target.from, target.to)), block: true, side: side++ }).range(doc.lineAt(n.to).to));
+        out.push(Decoration.widget({ widget: new EmbedWidget(doc.sliceString(target.from, target.to), state.field(inkRev, false) ?? 0), block: true, side: side++ }).range(doc.lineAt(n.to).to));
       return false;
     },
   });
@@ -343,7 +465,7 @@ function buildEmbeds(state: EditorState): DecorationSet {
 const embedField = StateField.define<DecorationSet>({
   create: buildEmbeds,
   update(value, tr) {
-    if (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return buildEmbeds(tr.state);
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(inkSaved) || e.is(unreveal)) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return buildEmbeds(tr.state);
     return value;
   },
   provide: (f) => EditorView.decorations.from(f),
@@ -356,7 +478,7 @@ const plugin = ViewPlugin.fromClass(
       this.decorations = build(view);
     }
     update(u: ViewUpdate) {
-      const tick = u.transactions.some((tr) => tr.effects.some((e) => e.is(indexChanged)));
+      const tick = u.transactions.some((tr) => tr.effects.some((e) => e.is(indexChanged) || e.is(unreveal)));
       if (tick || u.docChanged || u.selectionSet || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
     }
   },
@@ -377,5 +499,5 @@ const linkClicks = EditorView.domEventHandlers({
   },
 });
 
-export const livePreview = [embedField, plugin, linkClicks, EditorView.editorAttributes.of({ class: "cm-mode-live" })];
+export const livePreview = [inkRev, embedField, plugin, linkClicks, EditorView.editorAttributes.of({ class: "cm-mode-live" })];
 export const sourceView = [EditorView.editorAttributes.of({ class: "cm-mode-source" })];

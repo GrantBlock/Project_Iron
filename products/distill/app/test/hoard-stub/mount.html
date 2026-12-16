@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The Hoard stub's mount page (T13, Lydia): mounts Distill with the mount API of the build's mount.js, as Hoard's own run will (O18). Not Hoard: a stand-in for tests. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoard stub: mount</title>
+<style>html,body{margin:0;height:100%}#root{height:100%}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+const cfg = __CONFIG__;
+window.__cfg = cfg;
+localStorage.setItem("hoard.theme", "hoard-sentinel-theme");
+window.__navs = [];
+window.__mountError = null;
+try {
+  const { mountDistill } = await import(cfg.distillBase + "mount.js");
+  const options = cfg.bad ? JSON.parse(cfg.bad) : { host: { url: cfg.nettingUrl, token: cfg.token }, theme: cfg.theme, onNavigate: (to) => { window.__navs.push(to); if (cfg.unmountOnNavigate) window.__api.unmount(); } };
+  window.__api = mountDistill(document.getElementById("root"), options);
+} catch (e) {
+  window.__mountError = String(e && e.message ? e.message : e);
+}
+</script>
+</body>
+</html>

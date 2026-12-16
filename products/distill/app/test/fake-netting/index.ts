@@ -3,6 +3,8 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
+import { fakeAiText, streamFakeAi, type FakeAiBody, type FakeAiRequest } from "../fake-ai";
+import { FAKE_MODEL, fakeTranscript, transcriptPathOf } from "../fake-transcribe";
 import { BASE_PATH, CLIENT_HEADER, STALE_STATUS, mkdirRequest, moveRequest, restoreRequest, type ChangeEvent } from "../../src/netting/contract";
 
 export interface FakeNetting {
@@ -30,7 +32,65 @@ export interface FakeNetting {
   clearWrites(): void;
   /** T8: the device name of the last writer of `path` (header `X-Distill-PC`, or `opts.pc` of an external write); null if unknown. */
   lastPC(path: string): string | null;
+  /** T9 (additive): the clips `GET /jolt/clips` lists, newest first as given. */
+  setClips(clips: FakeClip[]): void;
+  /** T9 (additive): true = the host drops clips flagged `secret` itself (the real host does, SPEC "Integrations"); false (default) = it lists them anyway, flagged, so a test can prove that Distill drops them too (defence in depth, A). */
+  setHostFiltersSecrets(on: boolean): void;
+  /** T9 (additive): the Frag sessions `GET /frag/sessions` and `GET /frag/sessions/{id}` serve. */
+  setFragSessions(sessions: FakeFragSession[]): void;
+  /** T9 (additive): every request to `/jolt/clips`, `/frag/sessions` and `/frag/sessions/{id}`, oldest first. Not cleared by `stop`. */
+  coreRequests(): CoreRequest[];
+  clearCoreRequests(): void;
+  /** T10 (additive): every `POST /ai/run` the core got, oldest first (body, the Bearer token as `credential`). Not cleared by `stop`. */
+  aiRequests(): FakeAiRequest[];
+  clearAiRequests(): void;
+  /** T10 (additive): `POST /ai/run` answers this status and no text (the AI service on the host failed); 0 = normal. */
+  setAiStatus(status: number): void;
+  /** T10 (additive): `POST /ai/run` answers `ms` late. */
+  setAiDelay(ms: number): void;
+  /** T10 review r1 (additive): `POST /ai/run` answers this redirect (default 302) to `location`; null = normal. */
+  setAiRedirect(location: string | null, status?: 301 | 302 | 303 | 307 | 308): void;
+  /** T16 (additive): the model `GET /transcribe/status` reports (default "parakeet-tdt-0.6b-v3"); null = no model installed (`POST /transcribe` then answers 409). */
+  setTranscribeModel(model: string | null): void;
+  /** T16 (additive): how long a job stays queued and then running before it is done, in ms each (default 150). */
+  setJobStepMs(ms: number): void;
+  /** T16 (additive): the next job ends `failed` instead of `done`. */
+  failNextJob(): void;
+  /** T16 (additive): every request to `/transcribe*` and `/jobs/*`, oldest first. Not cleared by `stop`. */
+  transcribeRequests(): { method: string; route: string; body: unknown }[];
+  clearTranscribeRequests(): void;
+  /** T16 (additive): the jobs as the host holds them. */
+  jobs(): { id: string; path: string; state: "queued" | "running" | "done" | "failed"; transcriptPath?: string }[];
 }
+
+/** T9 (Lydia): a clip as the fake core's `GET /jolt/clips` lists it (test/T9-CONTRACT.md "Fake core routes"). `secret: true` = Jolt flagged it. */
+export interface FakeClip {
+  id: string;
+  kind: "text" | "markdown" | "code" | "image";
+  /** Text of a text, markdown or code clip; the caption of an image clip. */
+  text?: string;
+  /** An image clip's type and bytes (base64). */
+  mime?: string;
+  dataBase64?: string;
+  /** Which app copied it and on which device (invented names). */
+  app: string;
+  device: string;
+  /** ISO time. */
+  createdAt: string;
+  secret?: true;
+}
+/** T9 (Lydia): a Frag session as `GET /frag/sessions/{id}` returns it (the list returns the same without `summary` and with `shots` as a count). */
+export interface FakeFragSession {
+  id: string;
+  title: string;
+  startedAt: string;
+  endedAt?: string;
+  device: string;
+  summary: string;
+  shots: { id: string; name: string; mime: string; dataBase64: string }[];
+}
+/** T9 (Lydia): one request to a T9 core route. */
+export interface CoreRequest { method: string; route: string; query: string; auth: boolean }
 
 /** T8 (Lydia): one write-type request as the host saw it. `at` is Date.now() when the host handled it. */
 export interface HostWrite {
@@ -67,6 +127,19 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   let hang = false;
   let delayMs = 0;
   const hung = new Set<ServerResponse>();
+  let clips: FakeClip[] = [];
+  let hostFilters = false;
+  let frag: FakeFragSession[] = [];
+  const coreLog: CoreRequest[] = [];
+  const aiLog: FakeAiRequest[] = [];
+  let aiStatus = 0;
+  let aiDelay = 0;
+  let aiRedirect: { location: string; status: number } | null = null;
+  let tModel: string | null = FAKE_MODEL;
+  let stepMs = 150;
+  let failNext = false;
+  const tLog: { method: string; route: string; body: unknown }[] = [];
+  const jobsMap = new Map<string, { id: string; path: string; state: "queued" | "running" | "done" | "failed"; transcriptPath?: string; fail: boolean }>();
   let revN = 0;
   const newRev = () => `r${++revN}-${randomBytes(3).toString("hex")}`;
 
@@ -117,6 +190,14 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
   const jsonBody = async (req: IncomingMessage) => JSON.parse(new TextDecoder().decode(await body(req))) as unknown;
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    // T13 (additive): the web build calls the host from a page of another origin, so every answer carries CORS headers and a preflight is answered before the token check.
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Expose-Headers", "*");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS", "Access-Control-Allow-Headers": String(req.headers["access-control-request-headers"] ?? "*"), "Access-Control-Max-Age": "600" });
+      res.end();
+      return;
+    }
     if (req.headers.authorization !== `Bearer ${token}`) return json(res, 401, { error: "unauthorized" });
     const u = new URL(req.url ?? "/", "http://127.0.0.1");
     if (!u.pathname.startsWith(BASE_PATH + "/")) return json(res, 404, { error: "not found" });
@@ -141,6 +222,63 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
       });
     };
 
+    if ((route === "/transcribe/status" || route === "/transcribe" || route.startsWith("/jobs/")) && (method === "GET" || method === "POST")) {
+      const parsed: unknown = method === "POST" ? await jsonBody(req).catch(() => null) : null;
+      tLog.push({ method, route, body: parsed });
+      if (route === "/transcribe/status" && method === "GET") return json(res, 200, { model: tModel });
+      if (route === "/transcribe" && method === "POST") {
+        const path = clean(String((parsed as { path?: unknown } | null)?.path ?? ""));
+        if (!tModel) return json(res, 409, { error: "no-model" });
+        if (!path || !files.has(path)) return json(res, 404, { error: "not-found" });
+        const job = { id: `job-${jobsMap.size + 1}-${randomBytes(2).toString("hex")}`, path, state: "queued" as "queued" | "running" | "done" | "failed", transcriptPath: undefined as string | undefined, fail: failNext };
+        failNext = false;
+        jobsMap.set(job.id, job);
+        const t1 = setTimeout(() => void (job.state = "running"), stepMs);
+        const t2 = setTimeout(() => {
+          if (job.fail) return void (job.state = "failed");
+          const tp = transcriptPathOf(path);
+          put(tp, toBytes(fakeTranscript(path)));
+          job.state = "done";
+          job.transcriptPath = tp;
+          const ev = { cursor: events.length + 1, type: "transcript.done", path, transcriptPath: tp } as unknown as ChangeEvent;
+          events.push(ev);
+          for (const s of streams) if (match(path, s.paths)) send(s.res, ev);
+        }, 2 * stepMs);
+        t1.unref();
+        t2.unref();
+        return json(res, 200, { jobId: job.id });
+      }
+      if (route.startsWith("/jobs/") && method === "GET") {
+        const j = jobsMap.get(decodeURIComponent(route.slice("/jobs/".length)));
+        return j ? json(res, 200, { id: j.id, state: j.state, path: j.path, ...(j.transcriptPath ? { transcriptPath: j.transcriptPath } : {}) }) : json(res, 404, { error: "not-found" });
+      }
+    }
+    if (route === "/ai/run" && method === "POST") {
+      const parsed: unknown = await jsonBody(req).catch(() => null);
+      aiLog.push({ seq: aiLog.length + 1, body: parsed, credential: token, at: Date.now() });
+      if (aiDelay) await new Promise((r) => setTimeout(r, aiDelay));
+      if (aiRedirect) {
+        res.writeHead(aiRedirect.status, { Location: aiRedirect.location }).end();
+        return;
+      }
+      if (aiStatus) return json(res, aiStatus, { error: "ai failed" });
+      await streamFakeAi(res, fakeAiText(parsed as FakeAiBody));
+      return;
+    }
+    if ((route === "/jolt/clips" || route === "/frag/sessions" || route.startsWith("/frag/sessions/")) && method === "GET") {
+      coreLog.push({ method, route, query: u.search.replace(/^\?/, ""), auth: true });
+      if (route === "/jolt/clips") {
+        const n = Number(u.searchParams.get("limit") ?? "50");
+        const list = (hostFilters ? clips.filter((c) => !c.secret) : clips).slice(0, Number.isFinite(n) && n > 0 ? n : 50);
+        return json(res, 200, { clips: list });
+      }
+      if (route === "/frag/sessions") {
+        return json(res, 200, { sessions: frag.map((s) => ({ id: s.id, title: s.title, startedAt: s.startedAt, ...(s.endedAt ? { endedAt: s.endedAt } : {}), device: s.device, shots: s.shots.length })) });
+      }
+      const id = decodeURIComponent(route.slice("/frag/sessions/".length));
+      const found = frag.find((s) => s.id === id);
+      return found ? json(res, 200, found) : json(res, 404, { error: "not found" });
+    }
     if (route === "/changes" && method === "GET") {
       const paths = u.searchParams.get("paths") ?? "";
       const sinceRaw = u.searchParams.get("since");
@@ -326,6 +464,40 @@ export async function startFakeNetting(opts: { token?: string } = {}): Promise<F
     externalWrite: (path, content, opts) => put(clean(path), toBytes(content), undefined, opts?.pc),
     writes: () => writeLog.map((w) => ({ ...w })),
     clearWrites: () => void writeLog.splice(0),
+    setClips(list) {
+      clips = JSON.parse(JSON.stringify(list)) as FakeClip[];
+    },
+    setHostFiltersSecrets(on) {
+      hostFilters = on;
+    },
+    setFragSessions(list) {
+      frag = JSON.parse(JSON.stringify(list)) as FakeFragSession[];
+    },
+    coreRequests: () => coreLog.map((r) => ({ ...r })),
+    clearCoreRequests: () => void coreLog.splice(0),
+    aiRequests: () => aiLog.map((r) => ({ ...r })),
+    clearAiRequests: () => void aiLog.splice(0),
+    setAiStatus(s) {
+      aiStatus = s;
+    },
+    setAiDelay(ms) {
+      aiDelay = ms;
+    },
+    setTranscribeModel(m) {
+      tModel = m;
+    },
+    setJobStepMs(ms) {
+      stepMs = ms;
+    },
+    failNextJob() {
+      failNext = true;
+    },
+    transcribeRequests: () => tLog.map((r) => ({ ...r })),
+    clearTranscribeRequests: () => void tLog.splice(0),
+    jobs: () => [...jobsMap.values()].map((j) => ({ id: j.id, path: j.path, state: j.state, ...(j.transcriptPath ? { transcriptPath: j.transcriptPath } : {}) })),
+    setAiRedirect(location, status = 302) {
+      aiRedirect = location === null ? null : { location, status };
+    },
     lastPC: (path) => files.get(clean(path))?.pc ?? null,
     externalDelete(path) {
       const p = clean(path);

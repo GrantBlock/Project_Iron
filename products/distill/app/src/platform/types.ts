@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The one `platform` interface (T1): everything that touches disk, the Netting Agent or the OS goes through it.
 // desktop.ts calls the preload bridge window.distill; web.ts is a stub.
+import type { HandoffApp } from "../model/apps";
+import type { AiAction } from "../ai/model";
 import type { SaveInput, SaveResult, SettingsLoad } from "../settings/store";
 import type { ConflictRequest, ConflictResolution, ResolveResult, SyncSnapshot } from "../sync/types";
 
@@ -34,9 +36,9 @@ export interface StoreWatchEvent { type: "create" | "change" | "delete"; path: s
 export interface PlatformStore {
   list(library: string, folder: string): Promise<StoreEntry[]>;
   read(library: string, path: string): Promise<{ bytes: Uint8Array; rev: string }>;
-  /** Makes parent folders; rejects "exists". */
-  create(library: string, path: string, bytes: Uint8Array): Promise<{ rev: string }>;
-  write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string }): Promise<StoreWriteResult>;
+  /** Makes parent folders; rejects "exists". T10: `origin: "ai"` marks a write an AI action makes (the store's gate, "ai-manual"). */
+  create(library: string, path: string, bytes: Uint8Array, opts?: { origin?: "ai" }): Promise<{ rev: string }>;
+  write(library: string, path: string, bytes: Uint8Array, opts: { baseRev: string; origin?: "ai" }): Promise<StoreWriteResult>;
   /** `newName` with .md; the note's `.assets/` goes along. */
   rename(library: string, path: string, newName: string): Promise<{ path: string }>;
   /** T4: a folder (and its parents). */
@@ -95,6 +97,76 @@ export interface PlatformLibraryAdmin {
   pick(): Promise<string | null>;
 }
 
+/** T9 (test/T9-CONTRACT.md "The platform"): which integration backends answer now. */
+export interface IntegrationStatus { agent: boolean; host: boolean }
+/** T9: a file chosen in Jolt's picker; `path` is the Jolt path after the scheme (no "..", no "\\", not empty). */
+export interface JoltPick { scope: "local" | "shared"; path: string; name: string; device?: string }
+/** T9: a Jolt clip; never carries `secret` (flagged clips are dropped before the page sees them). */
+export interface Clip {
+  id: string;
+  kind: "text" | "markdown" | "code" | "image";
+  /** The clip's text, or an image clip's caption. */
+  text?: string;
+  mime?: string;
+  /** Image clips only. */
+  bytes?: Uint8Array;
+  app: string;
+  device: string;
+  createdAt: string;
+}
+export interface FragSessionInfo { id: string; title: string; startedAt: string; endedAt?: string; device: string; shots: number }
+export interface FragSession { id: string; title: string; startedAt: string; endedAt?: string; device: string; summary: string; shots: { id: string; name: string; mime: string; bytes: Uint8Array }[] }
+/** T9: Jolt and Collide through the Netting Agent, clips and Frag through the Netting core (main process). */
+export interface PlatformIntegrations {
+  /** Never throws: no bridge member, a rejection or a wrong shape is { agent: false, host: false }. */
+  status(): Promise<IntegrationStatus>;
+  jolt: {
+    /** null = Jolt's window closed with no choice. */
+    pick(req: { types: string[] }): Promise<JoltPick | null>;
+    reveal(req: { library: string; path: string }): Promise<void>;
+  };
+  /** One way (O12): resolves undefined whatever the bridge answers. */
+  apps: { open(req: { app: HandoffApp; library: string; path: string }): Promise<void> };
+  /** Default limit 50; flagged secrets dropped here as well (A). */
+  clips(limit?: number): Promise<Clip[]>;
+  /** The same as `clips`, with how many flagged clips this page dropped itself (the panel's `clips-hidden-note`, A). */
+  listClips(limit?: number): Promise<{ clips: Clip[]; hidden: number }>;
+  frag: { sessions(): Promise<FragSessionInfo[]>; session(id: string): Promise<FragSession> };
+}
+
+/** T10 (test/T10-CONTRACT.md "The platform"): which AI service answers now. */
+export interface AiStatus { host: boolean; claude: boolean }
+export interface AiRunRequest { action: AiAction; noteId: string; selection?: string; input: string }
+export interface AiRunResult { service: "core" | "claude"; text: string }
+/** T10: AI through Netting core or the device's own Claude connection (main process). The page never sees a key, a token or a URL. */
+export interface PlatformAi {
+  /** null = the bridge has no `ai` member (the web build, the older fake bridges). Never throws: a rejection or a wrong shape = both false. */
+  status(): Promise<AiStatus | null>;
+  /** Checked both ways; a bad request throws before the bridge. */
+  run(req: AiRunRequest): Promise<AiRunResult>;
+}
+
+/** T12 (test/T12-CONTRACT.md "Platform and bridge"): the pen is offered only where the bridge declares `ink`. */
+export interface PlatformInk {
+  /** { available: true } only when `window.distill.ink` is { version: 1 }; never throws. */
+  status(): Promise<{ available: boolean }>;
+}
+
+/** T16 (test/T16-CONTRACT.md "Platform and bridge"): the recorder is offered only where the bridge declares `audio`. */
+export interface PlatformAudio {
+  /** { available: true } only when `window.distill.audio` is { version: 1 }; never throws. */
+  status(): Promise<{ available: boolean }>;
+}
+export interface TranscribeJobInfo { id: string; state: "queued" | "running" | "done" | "failed"; path: string; transcriptPath?: string }
+/** T16: transcription through the Netting core only (never the direct Claude connection). */
+export interface PlatformTranscribe {
+  /** Never throws: no member, a rejection or a wrong shape = { host: false, model: null }. */
+  status(): Promise<{ host: boolean; model: string | null }>;
+  /** The library-relative path of the audio file; rejects without a host or a model ("unavailable: ..."). */
+  start(req: { library: string; path: string }): Promise<{ jobId: string }>;
+  job(jobId: string): Promise<TranscribeJobInfo>;
+}
+
 export interface Platform {
   info(): Promise<PlatformInfo>;
   /** T3: the libraries in per-device settings. Web: throws "not available on web". */
@@ -121,4 +193,14 @@ export interface Platform {
   settings: PlatformSettings;
   /** T14. Web: every member rejects "not available on web". */
   libraryAdmin: PlatformLibraryAdmin;
+  /** T9. Web: status() answers { agent: false, host: false }, every other member rejects "not available on web". */
+  integrations: PlatformIntegrations;
+  /** T10. Web: status() answers null, run() rejects "not available on web". */
+  ai: PlatformAi;
+  /** T12. Web: { available: false }. */
+  ink: PlatformInk;
+  /** T16. Web stub: { available: false }. */
+  audio: PlatformAudio;
+  /** T16. Web stub: status { host: false, model: null }, start and job reject "not available on web". */
+  transcribe: PlatformTranscribe;
 }

@@ -16,6 +16,7 @@ import {
 } from "../netting/contract";
 import { dateStamp, isHiddenName, isHiddenPath, isUnsupportedName, normPath, renameTarget, trashOriginal, writable } from "./paths";
 import { StoreError, type Entry, type Store, type StoreStatus, type WatchEvent, type Watcher } from "./types";
+import { uploadDeadlineMs } from "../audio/model";
 
 /** A copy with its own ArrayBuffer, which fetch accepts as a body. */
 const toBody = (b: Uint8Array): ArrayBuffer => b.slice().buffer as ArrayBuffer;
@@ -62,14 +63,14 @@ export function createSharedStore(deps: {
   };
   const watchers = new Set<Watcher>();
   /** One request and the reading of its reply, aborted after REQUEST_TIMEOUT_MS: then StoreError "offline". */
-  async function timed<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  async function timed<T>(fn: (signal: AbortSignal) => Promise<T>, ms: number = REQUEST_TIMEOUT_MS): Promise<T> {
     const ac = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         ac.abort();
         reject(new StoreError("offline"));
-      }, REQUEST_TIMEOUT_MS);
+      }, ms);
     });
     try {
       return await Promise.race([fn(ac.signal), expired]);
@@ -153,7 +154,8 @@ export function createSharedStore(deps: {
         const res = await call(`/files/${encodePath(full(p))}`, { method: "PUT", headers: { "If-None-Match": "*" }, body: toBody(bytes) }, signal);
         if (!res.ok) fail(res);
         return { rev: (await parse(res, putResponse)).rev };
-      });
+        // T16 review r1 must-fix 2b: an audio upload gets a deadline that scales with its size; every other file keeps the 10 s (T8).
+      }, /\.(m4a|webm|ogg)$/i.test(path) ? uploadDeadlineMs(bytes.length) : REQUEST_TIMEOUT_MS);
     },
     async write(path, bytes, opts) {
       return timed(async (signal) => {
@@ -269,6 +271,8 @@ export function createSharedStore(deps: {
         if (!r.success) return;
         cursor = Math.max(cursor ?? 0, r.data.cursor);
         if (r.data.client === clientId) return;
+        // T16: the transcript file's own create event follows (or came first); this one only moves the cursor on.
+        if (r.data.type === "transcript.done") return;
         const rel = toRel(r.data.path);
         if (!rel || isHiddenPath(rel)) return;
         cb({ type: r.data.type, path: rel, ...(r.data.rev ? { rev: r.data.rev } : {}), ...(r.data.pc ? { pc: r.data.pc } : {}) });
