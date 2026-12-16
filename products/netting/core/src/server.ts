@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import Fastify, { type FastifyInstance } from "fastify";
 import { mkdirSync } from "node:fs";
+import { createServer as createNetServer, type Server as NetServer, type Socket } from "node:net";
+import { createServer as createTlsServer, type Server as TlsServer } from "node:tls";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDb, migrate, getMeta } from "./db";
@@ -29,6 +31,7 @@ import { noopSpeech, type SpeechAdapter } from "./adapters/speech";
 import { createSpeech } from "./voice/speech";
 import { createTranscribe } from "./voice/transcribe";
 import { createVoiceSessions, ensureVoiceTables } from "./voice/sessions";
+import { createTlsManager, type TlsManager, type TlsOptions } from "./tls/ca";
 
 export interface CoreOptions {
   dataDir: string;
@@ -74,11 +77,19 @@ export interface CoreOptions {
   setupMarkerPath?: string;
   /** NR2: where completeSetup writes the speech service's `ai` token (0600). Unset: no token is issued. */
   speechTokenPath?: string;
+  /** NR9: core's private CA (ca.key from LoadCredential) and the names on the host certificate. Needed for `tls` binds. */
+  tls?: TlsOptions;
 }
+
+/** NR9: one listener. `tls: true` serves HTTPS from the Netting CA; without it, plain HTTP and loopback only. */
+export interface BindSpec { host: string; port: number; tls?: boolean }
+export interface BoundAddress { host: string; port: number; tls: boolean; url: string }
 
 export interface Core {
   app: FastifyInstance;
   listen(): Promise<{ url: string }>;
+  /** NR9: listens on every bind; all feed the one Fastify instance. A plain non-loopback bind, or a tls bind without `tls` options, throws. */
+  listenBinds(binds: BindSpec[]): Promise<BoundAddress[]>;
   close(): Promise<void>;
   /** In-process publisher for the event feed (SPEC 3.2). */
   events: { publish(e: PublishInput): FeedEvent; openStreams(): number };
@@ -106,7 +117,10 @@ export function createCore(opts: CoreOptions): Core {
   const clock: Clock = opts.clock ?? { now: () => Date.now() };
   const started = Date.now();
   const app = Fastify({ logger: fastifyLogger(opts.logger), bodyLimit: BODY_LIMIT, trustProxy: false });
-  registerHostGuard(app, opts.allowedHosts ?? [host, "localhost", ...(isLoopback(host) && host !== "127.0.0.1" ? ["127.0.0.1"] : [])]);
+  registerHostGuard(app, [
+    ...(opts.allowedHosts ?? [host, "localhost", ...(isLoopback(host) && host !== "127.0.0.1" ? ["127.0.0.1"] : [])]),
+    ...(opts.tls ? [opts.tls.hostName] : []), // NR9: the name on the host certificate is always served
+  ]);
   let db: DatabaseSync | undefined;
   const getDb = () => { if (!db) throw new Error("core is not listening"); return db; };
 
@@ -128,6 +142,8 @@ export function createCore(opts: CoreOptions): Core {
   const firstRun = createFirstRun({
     enabled: opts.firstRun === true, markerPath: opts.setupMarkerPath,
     hasAdmin: () => identity.hasAdmin(), onComplete: () => completeSetup(),
+    createAdmin: (body) => identity.createFirstAdmin(body),
+    reissueAdminCode: () => identity.reissueFirstAdminCode(),
   });
   firstRun.register(app);
   devices.register(app);
@@ -156,6 +172,42 @@ export function createCore(opts: CoreOptions): Core {
   createVoiceSessions({ speech, files, ai: aiRouter, clock, records: sessionStore.voice, db: getDb }).register(app);
   app.addHook("preClose", async () => events.closeAll());
   let bootstrap: { userId: string; token: string } | undefined;
+  let listening: Promise<{ url: string }> | undefined;
+  let opened = false;
+  // NR9: TLS from the Netting CA. The leaf is swapped on every tls listener by setSecureContext (no restart).
+  const tls: TlsManager | undefined = opts.tls
+    ? createTlsManager({ ...opts.tls, dataDir: opts.dataDir, clock, log: (m) => app.log.info(m) })
+    : undefined;
+  const binds: Array<NetServer | TlsServer> = [];
+  const sockets = new Set<Socket>();
+  let renewTimer: NodeJS.Timeout | undefined;
+  tls?.onRenew((ctx) => { for (const s of binds) if ("setSecureContext" in s) s.setSecureContext(ctx); });
+  /** Opens the database and the modules once (shared by listen and listenBinds). */
+  function open(): void {
+    if (opened) return;
+    mkdirSync(opts.dataDir, { recursive: true });
+    db = openDb(join(opts.dataDir, "netting.db"));
+    migrate(db);
+    migrateDevices(db);
+    migrateClips(db);
+    migratePorts(db);
+    ensureAiTables(db);
+    ensureSessionTables(db);
+    ensureVoiceTables(db);
+    migrateSchedules(db);
+    files.start();
+    schedules.start();
+    if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
+    opened = true;
+  }
+  async function start(): Promise<{ url: string }> {
+    open();
+    await app.listen({ host, port });
+    const addr = app.server.address();
+    const actualPort = typeof addr === "object" && addr ? addr.port : port;
+    const urlHost = host.includes(":") ? `[${host}]` : host;
+    return { url: `http://${urlHost}:${actualPort}` };
+  }
   /** NR2: speech token (needs an admin), then the setup marker. Also reached by POST /setup/complete (NR2 r2). */
   async function completeSetup(): Promise<void> {
     if (opts.speechTokenPath) {
@@ -163,6 +215,41 @@ export function createCore(opts: CoreOptions): Core {
       ensureSpeechToken(opts.speechTokenPath, () => identity.issueServiceDevice(SPEECH_DEVICE, ["ai"]));
     }
     await firstRun.complete();
+  }
+
+  // NR9: the root's public certificate, for the Agent installer and the phone profile. Public, any bind.
+  app.get("/ca.crt", async (_req, reply) => {
+    const pem = tls?.rootPem();
+    if (!pem) return reply.code(404).send({ code: "not_found", message: "This core has no CA" });
+    return reply.header("content-type", "application/x-pem-file").header("x-content-type-options", "nosniff").send(pem);
+  });
+
+  async function listenBinds(specs: BindSpec[]): Promise<BoundAddress[]> {
+    for (const b of specs) {
+      assertNotWildcard(b.host);
+      if (b.tls === true && !tls) throw new Error(`tls bind ${b.host}:${b.port} needs the Netting CA (CoreOptions.tls / NETTING_TLS_HOSTNAME)`);
+      if (b.tls !== true && !isLoopback(b.host)) throw new Error(`refusing plain HTTP on ${b.host}: plain binds are loopback only; mark it tls`);
+      if (opts.testHook === true && !isLoopback(b.host)) throw new Error("testHook is only allowed when every bind is loopback");
+    }
+    if (tls && specs.some((b) => b.tls === true)) tls.load(); // throws naming ca.key before anything listens
+    open();
+    await app.ready();
+    if (tls && !renewTimer) { renewTimer = setInterval(() => { tls.renewIfDue(); }, 3_600_000); renewTimer.unref(); } // (A) hourly check
+    const out: BoundAddress[] = [];
+    for (const b of specs) {
+      const isTls = b.tls === true;
+      const srv: NetServer | TlsServer = isTls
+        ? createTlsServer({ ...tls!.context(), minVersion: "TLSv1.2", ALPNProtocols: ["http/1.1"] }, (sock) => { app.server.emit("connection", sock); })
+        : createNetServer((sock) => { app.server.emit("connection", sock); });
+      srv.on("connection", (sock: Socket) => { sockets.add(sock); sock.once("close", () => sockets.delete(sock)); });
+      if (isTls) srv.on("tlsClientError", () => {}); // plain HTTP or a bad handshake: the socket is dropped, nothing served
+      await new Promise<void>((resolve, reject) => { srv.once("error", reject); srv.listen(b.port, b.host, () => { srv.off("error", reject); resolve(); }); });
+      binds.push(srv);
+      const addr = srv.address();
+      const actual = typeof addr === "object" && addr ? addr.port : b.port;
+      out.push({ host: b.host, port: actual, tls: isTls, url: `${isTls ? "https" : "http"}://${b.host.includes(":") ? `[${b.host}]` : b.host}:${actual}` });
+    }
+    return out;
   }
 
   app.get("/api/v1/health", async () => ({
@@ -187,38 +274,31 @@ export function createCore(opts: CoreOptions): Core {
   return {
     app,
     events: { publish: (e) => events.publish(e), openStreams: () => events.openStreams() },
-    maintenance: { async run() { await files.maintenance.run(); return { schedules: await schedules.maintenance() }; } },
+    maintenance: { async run() { await files.maintenance.run(); const tlsRenewed = tls?.renewIfDue() ?? false; return { schedules: await schedules.maintenance(), tlsRenewed }; } },
     schedules: { seed: (i) => schedules.seed(i) },
     stats: () => ({ bruteForceEntries: identity.bruteForceEntries() }),
     completeSetup,
-    async listen() {
-      mkdirSync(opts.dataDir, { recursive: true });
-      db = openDb(join(opts.dataDir, "netting.db"));
-      migrate(db);
-      migrateDevices(db);
-      migrateClips(db);
-      migratePorts(db);
-      ensureAiTables(db);
-      ensureSessionTables(db);
-      ensureVoiceTables(db);
-      migrateSchedules(db);
-      files.start();
-      schedules.start();
-      if (opts.testHook === true && opts.bootstrapAdmin === true) bootstrap = identity.bootstrap();
-      await app.listen({ host, port });
-      const addr = app.server.address();
-      const actualPort = typeof addr === "object" && addr ? addr.port : port;
-      const urlHost = host.includes(":") ? `[${host}]` : host;
-      return { url: `http://${urlHost}:${actualPort}` };
+    // NR8: a second listen() while listening returns the same URL instead of failing (the tests and callers that need the
+    // URL after boot ask again). A failed listen is not cached, so it can be retried.
+    listen() {
+      listening ??= start().catch((e) => { listening = undefined; throw e; });
+      return listening;
     },
+    listenBinds,
     async close() {
+      listening = undefined;
+      if (renewTimer) { clearInterval(renewTimer); renewTimer = undefined; }
+      for (const s of binds.splice(0)) s.close();
       transcribe.stop();
       files.stop();
       schedules.stop();
       await app.close();
+      for (const s of sockets) s.destroy();
+      sockets.clear();
       db?.close();
       db = undefined;
       bootstrap = undefined;
+      opened = false;
     },
   };
 }

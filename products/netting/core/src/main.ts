@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Core entrypoint (NT15, ISSUES 6): env -> config; wildcard binds refused; the test hook only on loopback.
 // NR1: flags from the host unit (repeatable --bind host:port, --data-dir, --first-run) override the env.
+// NR9: --tls-port marks binds as HTTPS from the Netting CA; NETTING_TLS_HOSTNAME + ca.key give cfg.tls.
 // NR2: speechUrl (NETTING_SPEECH_URL, loopback only) and speechTokenPath (NETTING_SPEECH_TOKEN_PATH) wire speech.
-import { createServer, type Server } from "node:net";
+import { isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 import { isAbsolute, join } from "node:path";
 import { createCore, isLoopback, type Core, type CoreOptions } from "./server";
+import type { TlsOptions } from "./tls/ca";
 import { httpSpeech, parseSpeechUrl } from "./adapters/speech";
 import { DEFAULT_SPEECH_TOKEN_PATH } from "./speechToken";
 import { assertNotWildcard, isBindableHost } from "./security";
 import { DEFAULT_AI_EGRESS } from "./egress";
 
-export interface MainConfig { host: string; port: number; dataDir: string; testHook: boolean; allowedHosts: string[]; egressAllowlist: string[]; speechUrl: string; speechTokenPath: string }
+export interface MainConfig { host: string; port: number; dataDir: string; testHook: boolean; allowedHosts: string[]; egressAllowlist: string[]; speechUrl: string; speechTokenPath: string; tls?: TlsOptions }
 
 /** NR2 (A): the speech service's default loopback URL (netting-speech ExecStart --port 8765). */
 export const DEFAULT_SPEECH_URL = "http://127.0.0.1:8765";
@@ -38,7 +40,23 @@ export function loadConfig(env: Record<string, string | undefined>): MainConfig 
   if (rawTokenPath.includes("\0") || rawTokenPath.split(/[\\/]+/).includes("..")) throw new Error("NETTING_SPEECH_TOKEN_PATH must not contain .. segments");
   // (A) relative = under the data dir (kept: the NR2 r1 test requires it).
   const speechTokenPath = isAbsolute(rawTokenPath) ? rawTokenPath : join(dataDir, rawTokenPath);
-  return { host, port, dataDir, testHook, allowedHosts, egressAllowlist, speechUrl, speechTokenPath };
+  const tls = loadTls(env);
+  return { host, port, dataDir, testHook, allowedHosts, egressAllowlist, speechUrl, speechTokenPath, ...(tls ? { tls } : {}) };
+}
+
+const TLS_HOSTNAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+
+/** NR9: NETTING_TLS_HOSTNAME (the tailnet name), NETTING_TAILNET_IP, and ca.key from NETTING_CA_KEY_PATH or $CREDENTIALS_DIRECTORY. */
+function loadTls(env: Record<string, string | undefined>): TlsOptions | undefined {
+  const raw = env.NETTING_TLS_HOSTNAME?.trim();
+  if (!raw) return undefined;
+  const hostName = raw.replace(/\.$/, "").toLowerCase();
+  if (!TLS_HOSTNAME.test(hostName) || isIP(hostName)) throw new Error("NETTING_TLS_HOSTNAME is not a valid host name");
+  const caKeyPath = env.NETTING_CA_KEY_PATH || (env.CREDENTIALS_DIRECTORY ? join(env.CREDENTIALS_DIRECTORY, "ca.key") : undefined);
+  if (!caKeyPath) throw new Error("NETTING_TLS_HOSTNAME is set but there is no CA key: set NETTING_CA_KEY_PATH or run under systemd with LoadCredential=ca.key ($CREDENTIALS_DIRECTORY)");
+  const tailnetIp = env.NETTING_TAILNET_IP?.trim() || undefined;
+  if (tailnetIp && !isIP(tailnetIp)) throw new Error("NETTING_TAILNET_IP is not an IP address");
+  return { caKeyPath, hostName, tailnetIp };
 }
 
 /** NR2: the one place core is built from config: httpSpeech from cfg.speechUrl and the speech token path. */
@@ -50,7 +68,7 @@ export function createConfiguredCore(cfg: MainConfig, overrides: Partial<CoreOpt
   });
 }
 
-export interface Bind { host: string; port: number }
+export interface Bind { host: string; port: number; tls?: boolean }
 export interface ParsedArgs { binds: Bind[]; dataDir: string | undefined; firstRun: boolean }
 
 /** "host:port" or "[v6]:port" -> {host, port}; brackets stripped. Wildcard, empty host or bad port throw. */
@@ -72,6 +90,7 @@ export function parseBind(value: string): Bind {
 /** NR1: argv without node and the script (process.argv.slice(2)). Unknown flags and missing values throw. */
 export function parseArgs(argv: string[]): ParsedArgs {
   const out: ParsedArgs = { binds: [], dataDir: undefined, firstRun: false };
+  const tlsPorts = new Set<number>();
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
@@ -85,35 +104,35 @@ export function parseArgs(argv: string[]): ParsedArgs {
     switch (flag) {
       case "--bind": out.binds.push(parseBind(value())); break;
       case "--data-dir": { const d = value(); if (!d) throw new Error("--data-dir needs a value"); out.dataDir = d; break; }
+      case "--tls-port": {
+        const v = value();
+        const n = /^\d{1,5}$/.test(v) ? Number(v) : NaN;
+        if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`--tls-port "${v}": port must be 1-65535`);
+        tlsPorts.add(n); break;
+      }
       case "--first-run": if (eq > 0) throw new Error("--first-run takes no value"); out.firstRun = true; break;
       default: throw new Error(`unknown argument: ${arg}`);
     }
   }
+  for (const b of out.binds) if (tlsPorts.has(b.port)) b.tls = true;
   return out;
 }
 
-/** Starts core: the first bind is Fastify's own listener, each further bind feeds the same HTTP server. */
+/** Starts core on every --bind (NR9: tls binds serve HTTPS from the Netting CA, plain binds are loopback only). */
 export async function run(argv: string[], env: Record<string, string | undefined>): Promise<void> {
   const args = parseArgs(argv);
-  const [first, ...rest] = args.binds;
+  const [first] = args.binds;
   const merged = { ...env };
   if (first) { merged.NETTING_BIND = first.host; merged.NETTING_PORT = String(first.port); }
   if (args.dataDir) merged.NETTING_DATA_DIR = args.dataDir;
   if (args.binds.length && !merged.NETTING_ALLOWED_HOSTS) merged.NETTING_ALLOWED_HOSTS = [...new Set([...args.binds.map((b) => b.host), "localhost"])].join(",");
   const cfg = loadConfig(merged);
-  if (cfg.testHook && rest.some((b) => !isLoopback(b.host))) throw new Error("NETTING_TEST_HOOK=1 is only allowed when every bind is loopback");
+  if (cfg.testHook && args.binds.some((b) => !isLoopback(b.host))) throw new Error("NETTING_TEST_HOOK=1 is only allowed when every bind is loopback");
+  if (args.binds.some((b) => b.tls) && !cfg.tls) throw new Error("--tls-port needs NETTING_TLS_HOSTNAME (core.env) and the CA key");
   const core = createConfiguredCore(cfg, { firstRun: args.firstRun });
-  const { url } = await core.listen();
-  process.stdout.write(`netting core listening on ${url}\n`);
-  const extra: Server[] = [];
-  for (const b of rest) {
-    assertNotWildcard(b.host);
-    const srv = createServer((sock) => core.app.server.emit("connection", sock));
-    await new Promise<void>((resolve, reject) => { srv.once("error", reject); srv.listen(b.port, b.host, () => resolve()); });
-    extra.push(srv);
-    process.stdout.write(`netting core listening on http://${b.host.includes(":") ? `[${b.host}]` : b.host}:${b.port}\n`);
-  }
-  const stop = () => { for (const s of extra) s.close(); void core.close().finally(() => process.exit(0)); };
+  const binds = args.binds.length ? args.binds : [{ host: cfg.host, port: cfg.port }];
+  for (const b of await core.listenBinds(binds)) process.stdout.write(`netting core listening on ${b.url}\n`);
+  const stop = () => { void core.close().finally(() => process.exit(0)); };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 }
