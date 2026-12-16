@@ -14,7 +14,7 @@ After this run Grant can install Netting OS on the Boxx from one guide and one `
 ## Host facts the guide must use (Grant 2026-12-12 and 2026-12-14)
 
 - Boxx: Ubuntu Server 24.04 LTS, Linux only. RTX A4000 now, RTX 3090 later. 500 GB system disk (EFI, `/boot`, LUKS `/`); two 1 TB NVMe as md RAID 1 + LUKS + ext4 at `/srv/netting` (about 0.9 TB), with a key file on the system disk; TPM2 unlock with clevis, passphrase kept offline (`SPEC.md` §7.1).
-- `[headscale-url]` is a subdomain of Grant's own domain, whose DNS is on **Cloudflare** (Grant 2026-12-14). The real name never goes in the repo.
+- `[headscale-url]` is a name under Grant's product domain **netting.dev**, which replaces the earlier subdomain of his business domain (Grant 2026-12-15). DNS on Cloudflare as before (A, until Grant confirms the netting.dev zone is there). The exact host name stays a placeholder in the repo.
 - `[tailnet-domain]` uses the `.internal` suffix (Grant 2026-12-14); the guide shows it only as the placeholder and says to pick a `<name>.internal`.
 - Router today: Google Nest Wifi Pro (option A is fine for the first host check); OPNsense later (§7.0).
 - Backups stay deferred.

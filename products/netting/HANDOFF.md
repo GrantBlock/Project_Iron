@@ -46,7 +46,8 @@ Netting is the hub every other app depends on: an always-on, self-hosted private
 | Schedules | Burst store, occurrences, runs, ingest, rules, Netting hook script | — | Netting as the scheduler; `.ics`; CalDAV editing |
 | Desktop app | Shell (Electron + browser build), taskbar, tab bar, hub D1–D8 | — | Kiosk mode for hardware |
 | Install | Host installer (Ubuntu `.deb` + systemd), Agent installers (Windows offline, Linux `.deb`) | Speech model download step | macOS Agent; hardware image |
-| Network | Headscale + embedded DERP, ACL tags, fail2ban jail | — | Peer relays at a second location |
+| Network | Headscale + embedded DERP, ACL tags, fail2ban jail | — | Peer relays at a second location; browser access from a customer's PC (F2) |
+| Sharing | — | — | Coworker users and permissions on Shared files (F1) |
 
 ## Components and boundaries
 

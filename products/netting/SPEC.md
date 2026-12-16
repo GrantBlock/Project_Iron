@@ -657,7 +657,16 @@ Fixtures are synthetic: no real keys, tailnet names, device names or customer da
 
 ### 9c. Out of scope (Run 1)
 
-Window streaming, Agent AI workloads, 3D apps on the host, peer relays, backups, macOS Agent, multi-tenant enterprise, per-file encryption, Netting as the scheduler, CalDAV editing, notifications, the Netting hardware image, and the app changes in §10.
+Window streaming, Agent AI workloads, 3D apps on the host, peer relays, backups, macOS Agent, multi-tenant enterprise, per-file encryption, Netting as the scheduler, CalDAV editing, notifications, the Netting hardware image, the app changes in §10, and the further scope in §9d (F1 coworker permissions, F2 browser access).
+
+### 9d. Further scope (Grant 2026-12-15)
+
+Not in any run yet. Each item needs Grant's approval of its design before a run takes it.
+
+| # | Item | What Grant asked for | Draft (not yet approved by Grant): first design notes |
+| --- | --- | --- | --- |
+| F1 | **Multi-user permissions for coworkers and shared files** | Coworkers get their own users on Grant's Netting, and Shared files can be shared between users with permissions | Builds on C18 (users with `admin` and `member`, `userId` on every record). Adds: a coworker user kind with no access to other users' devices, VNC, ports or Shatter; per-folder and per-file grants on Shared items (`read`, `read-write`, owner) to a user or a group; a "Shared with me" view in Jolt, Hoard and Distill; grants checked by core on every file call and event; an audit line per grant change. Open: groups, guest (outside) users, link sharing, quota for shared folders, how conflicts work when two users write |
+| F2 | **Browser access from someone else's PC** (Grant's use case: a Distill note, Burst or Hoard while working at a customer site) | Reach his notes and apps from a PC he doesn't own, without installing the VPN client there | Cloudflare Tunnel from the Boxx (outgoing only, no new router ports) with Cloudflare Access sign-in in front, on names under netting.dev (for example `hoard.` and `burst.`); short sessions; only the listed web apps, never PCs, VNC, Shatter or the hub. Changes N5 ("Headscale is the only public listener"). Needs F1's permissions, Distill T13 and Hoard H13 (Distill in Hoard), and a Burst web build on the Boxx. Phones and Grant's own laptop already work through the tailnet |
 
 ## 10. App changes for Netting (later runs, after Grant's feedback)
 
