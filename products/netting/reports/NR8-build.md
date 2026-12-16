@@ -29,3 +29,10 @@ Contract: tickets/NR8.md item 5 (A, Draft (not yet approved by Grant)), ISSUES 6
 ### Results
 - `pnpm vitest run`: 2108 passed, 16 todo, 0 failed.
 - `pnpm -r run build`: all packages Done.
+
+## Retest (Lydia, 2026-12-16)
+Branch `netting/NR8-first-admin` at r1b, review r1 PASS (Farengar).
+- `pnpm vitest run` x2: 2108 passed, 16 todo, 0 failed each (114 files passed, 1 skipped).
+- `pnpm -r run build`: all packages Done, no errors.
+- Result: PASS in the cloud. Host checks (admin create, pair, New code, Finish, speech start, 404, journal) are listed in `TESTER-NOTES.md`, "Run 2b NR8 host check", for Grant on the Boxx.
+- Follow-up noted: until Finish any local process can reissue an admin code; `/setup/admin/code` is Draft (not yet approved by Grant).
