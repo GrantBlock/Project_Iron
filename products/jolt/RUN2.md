@@ -22,14 +22,14 @@ Planner (Irileth), Wed 2026-12-16, start 07:47Z (1:47 AM Central). Approved by G
 
 | # | Task | Level | Branch | Result |
 | --- | --- | --- | --- | --- |
-| R2-1 | Reference harness on prototype v2 | Must | `jolt/R2-1-ref-v2` | |
-| R2-2 | Open from another app: request tab, orange bar, dimmed files, Open in <host>, Cancel; picker window retired | Must | `jolt/R2-2-open-in` | |
-| R2-3 | Save to Jolt: full app with a Save here bar; Save picker window retired | Must | `jolt/R2-3-save-here` | |
-| R2-4 | T12: demo installer gets its own "Jolt Demo" user-data folder | Must | `jolt/R2-4-demo-folder` | |
-| R2-5 | Clipboard sections per prototype v2 | Should | `jolt/R2-5-clip-sections` | |
-| R2-6 | Conflict window per prototype v2 | Should | `jolt/R2-6-conflict-v2` | |
-| R2-7 | Netting offline switch (demo builds) | Should | `jolt/R2-7-offline-switch` | |
-| R2-8 | Handoff: HANDOFF, PROGRESS, ISSUES, TESTER-NOTES, draft PR, sprint summaries | Must | (on `jolt/run2`) | |
+| R2-1 | Reference harness on prototype v2 | Must | `jolt/R2-1-ref-v2` || Done: app 50/50, prototype only ISSUES 5/13 after R2-2; review 1 round |
+| R2-2 | Open from another app: request tab, orange bar, dimmed files, Open in <host>, Cancel; picker window retired | Must | `jolt/R2-2-open-in` || Done: client 34, Vitest 770, t8 21/21, Electron 50; review 1 round (sources for files, failed cancel); ISSUES 30 |
+| R2-3 | Save to Jolt: full app with a Save here bar; Save picker window retired | Must | `jolt/R2-3-save-here` || Done: Vitest 815, t8 34/34, Electron 57; picker window removed; review PASS + hardening; ISSUES 32 |
+| R2-4 | T12: demo installer gets its own "Jolt Demo" user-data folder | Must | `jolt/R2-4-demo-folder` || Done: Vitest 756, Electron 48, Linux demo writes `Jolt Demo`; review 1 round; ISSUES 28 |
+| R2-5 | Clipboard sections per prototype v2 | Should | `jolt/R2-5-clip-sections` || Done: Vitest 818, Electron 58; review 1 round; ISSUES 33 |
+| R2-6 | Conflict window per prototype v2 | Should | `jolt/R2-6-conflict-v2` || Done: e2e/ref pass on both projects; review PASS; ISSUES 29 |
+| R2-7 | Netting offline switch (demo builds) | Should | `jolt/R2-7-offline-switch` || Done: Vitest 783, Electron 51, R2-7 e2e 8/8; review PASS |
+| R2-8 | Handoff: HANDOFF, PROGRESS, ISSUES, TESTER-NOTES, draft PR, sprint summaries | Must | (on `jolt/run2`) || Done: final suites below; draft PR; sprint summary |
 
 Order: R2-1 → R2-2 → R2-3 → R2-4 → R2-5 → R2-6 → R2-7 → R2-8. Not reached tonight rolls to the next night in this order.
 
@@ -80,3 +80,6 @@ Order: R2-1 → R2-2 → R2-3 → R2-4 → R2-5 → R2-6 → R2-7 → R2-8. Not 
 ## Run log
 
 - 07:45Z: `jolt/run2` cut from `origin/development` (88f3ae9 at merge time) + `origin/claude/epic-ride-cccqra` + `origin/claude/wizardly-mccarthy-8aivw6` (fast-forward); push check passed.
+- 08:47Z–10:20Z: R2-1, R2-4, R2-6, R2-2 squash-merged (tests first, build, review, retest each). R2-2 and R2-7 conflicted in `Shell.tsx`; the Planner kept both sides (tsc, lint, Vitest 797 clean).
+- 10:20Z–10:50Z: R2-7, R2-3, R2-5 squash-merged.
+- Final suites (Lydia, alone on the ports): format 123 + tsc, clip-filter 385, client 35 + tsc, app Vitest 818, lint/build clean, e2e 284/284 (second run; first run stopped at one t4 drag-move flake, ISSUES 34), ref 120 + the 2 known prototype failures (ISSUES 5, 13), Electron 58.
