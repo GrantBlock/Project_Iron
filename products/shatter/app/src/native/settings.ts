@@ -3,6 +3,7 @@
 // renamed), the host port (D5: 3600) and the host address; T2 adds the save location. Later tasks add fields (clip count, storage limit, ...).
 // Nothing here imports Node or Electron: `fs` and `path` are passed in, so the tests run with a temp folder.
 // The renderer uses the same defaults and checks (src/shell/prefs.ts imports them).
+import { checkHeadscaleUrl } from "./headscale";
 
 /** The Shatter host port (D5), separate from the snip tool's 3500. */
 export const DEFAULT_PORT = 3600;
@@ -19,15 +20,28 @@ export interface ShatterSettings {
   /** T2: the Shatter host's save location, the folder that holds one folder per session (D19).
    *  "" = the default <home>/Shatter/sessions (A). */
   saveLocation: string;
+  /** S1: the Headscale server (D17), passed to the Tailscale client as `up --login-server <url>`; "" = not set
+   *  (the client's current server). Only a value checkHeadscaleUrl accepts is kept. */
+  headscaleUrl: string;
 }
 
-export const DEFAULT_SETTINGS: ShatterSettings = { mode: "host", port: DEFAULT_PORT, host: "", saveLocation: "" };
+/** What a caller may pass to be saved: headscaleUrl may be missing (an older page or file; it reads as ""). */
+export type SettingsInput = Omit<ShatterSettings, "headscaleUrl"> & { headscaleUrl?: string };
+
+export const DEFAULT_SETTINGS: ShatterSettings = { mode: "host", port: DEFAULT_PORT, host: "", saveLocation: "", headscaleUrl: "" };
 export const FILE_NAME = "settings.json";
 
 /** A port as a whole number 1-65535 (a number or digits), or null. */
 export function validPort(v: unknown): number | null {
   const n = typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v.trim()) : v;
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
+}
+
+/** S1: a Headscale server the check accepts (trimmed), else "" (a bad or missing value never reaches the CLI). */
+function headscaleOf(v: unknown): string {
+  if (typeof v !== "string") return DEFAULT_SETTINGS.headscaleUrl;
+  const c = checkHeadscaleUrl(v);
+  return c.ok ? c.value : DEFAULT_SETTINGS.headscaleUrl;
 }
 
 /** Settings from anything (a parsed file, a value from the page): each bad or missing field gets its default. */
@@ -40,6 +54,7 @@ export function readSettings(raw: unknown): ShatterSettings {
     port: validPort(r.port) ?? d.port,
     host: typeof r.host === "string" ? r.host.trim().slice(0, 255) : d.host,
     saveLocation: typeof r.saveLocation === "string" ? r.saveLocation.trim().slice(0, 1024) : d.saveLocation,
+    headscaleUrl: headscaleOf(r.headscaleUrl),
   };
 }
 

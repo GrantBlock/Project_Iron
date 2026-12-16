@@ -6,6 +6,7 @@ import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, RuntimeStatus } from "../native/bridge";
 import { checkClaudePath, checkNettingHost, type FragSettings } from "../frag/settings";
 import type { Session } from "../native/session";
+import { checkHeadscaleUrl, HEADSCALE_HINT } from "../native/headscale";
 import { AURA_GROUNDS, CLIP_COUNT_RANGE, DEFAULT_CLIP_PREFS, DEFAULT_HANDOFF_PREFS, DEFAULT_PORT, DEFAULT_REMOTE_PREFS, THEMES, validPort, type AuraGround, type ClipPrefs, type HandoffPrefs, type RemotePrefs, type Settings, type Theme } from "./prefs";
 import { DEFAULT_VNC_PORT, parsePorts } from "../native/vnc/target";
 import { formatSavedPorts, parseSavedPorts } from "../native/ports/parse";
@@ -207,10 +208,15 @@ export function FoldersCard({ folders, onSave, onChooseFolder }: { folders: Coll
 }
 
 /** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved. */
-export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string; saveLocation: string }): { settings: Settings } | { error: string } {
+export const PORT_ERROR = "The port must be a whole number from 1 to 65535.";
+/** The fields of the "This computer" card, checked: the settings to save, or the reason they cannot be saved.
+ *  S1: headscaleUrl goes through checkHeadscaleUrl (trimmed; a bad one is refused with the check's error). */
+export function checkDraft(d: { mode: Settings["mode"]; port: string; host: string; saveLocation: string; headscaleUrl?: string }): { settings: Settings } | { error: string } {
   const port = validPort(d.port);
-  if (port === null) return { error: "The port must be a whole number from 1 to 65535." };
-  return { settings: { mode: d.mode, port, host: d.host.trim(), saveLocation: d.saveLocation.trim() } };
+  if (port === null) return { error: PORT_ERROR };
+  const hs = checkHeadscaleUrl(d.headscaleUrl ?? "");
+  if (!hs.ok) return { error: hs.error };
+  return { settings: { mode: d.mode, port, host: d.host.trim(), saveLocation: d.saveLocation.trim(), headscaleUrl: hs.value } };
 }
 
 /** What the host server is doing, in words (desktop app). */
@@ -266,6 +272,7 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
   const [port, setPort] = useState(String(saved.port));
   const [host, setHost] = useState(saved.host);
   const [saveLocation, setSaveLocation] = useState(saved.saveLocation);
+  const [headscaleUrl, setHeadscaleUrl] = useState(saved.headscaleUrl);
   const [password, setPassword] = useState("");
   const [clipCount, setClipCount] = useState(String(clipPrefs.clipCount));
   const [storageMB, setStorageMB] = useState(String(clipPrefs.storageLimitMB));
@@ -281,10 +288,15 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
     setPort(String(saved.port));
     setHost(saved.host);
     setSaveLocation(saved.saveLocation);
+    setHeadscaleUrl(saved.headscaleUrl);
   }, [saved]);
-  const checked = checkDraft({ mode, port, host, saveLocation });
+  const checked = checkDraft({ mode, port, host, saveLocation, headscaleUrl });
   const error = "error" in checked ? checked.error : null;
-  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host || saveLocation.trim() !== saved.saveLocation;
+  const portError = validPort(port) === null ? PORT_ERROR : null;
+  // S1: the Headscale server's own error, shown under its field.
+  const hsCheck = checkHeadscaleUrl(headscaleUrl);
+  const hsError = hsCheck.ok ? null : hsCheck.error;
+  const dirty = mode !== saved.mode || port !== String(saved.port) || host.trim() !== saved.host || saveLocation.trim() !== saved.saveLocation || !hsCheck.ok || hsCheck.value !== saved.headscaleUrl;
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = focus ? body.current?.querySelector<HTMLElement>(`[data-section="${focus}"]`) : null;
@@ -340,11 +352,21 @@ export function SettingsTab({ saved, onSave, theme, aura, onTheme, onAura, onClo
           )}
           <label className="field">
             <span className="hint">Host port (default {DEFAULT_PORT})</span>
-            <input type="text" inputMode="numeric" value={port} aria-invalid={!!error} aria-label="Host port" onChange={(e) => setPort(e.target.value.trim())} />
+            <input type="text" inputMode="numeric" value={port} aria-invalid={!!portError} aria-label="Host port" onChange={(e) => setPort(e.target.value.trim())} />
           </label>
-          {error && (
+          {portError && (
             <span className="hint" role="alert">
-              {error}
+              {portError}
+            </span>
+          )}
+          <label className="field">
+            <span className="hint">Headscale server</span>
+            <input type="text" aria-label="Headscale server" value={headscaleUrl} placeholder="[headscale-url]" spellCheck={false} autoComplete="off" aria-invalid={!!hsError} onChange={(e) => setHeadscaleUrl(e.target.value)} />
+            <span className="hint">{HEADSCALE_HINT}</span>
+          </label>
+          {hsError && (
+            <span className="hint" role="alert">
+              {hsError}
             </span>
           )}
           {desktop && onPassword && (
