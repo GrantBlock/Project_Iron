@@ -33,6 +33,8 @@ export interface CollideTabFiles {
 
 /** The most a Collide tab opens (A: Collide's own unpacked limit). */
 export const MAX_OPEN_BYTES = 256 * 1024 * 1024;
+/** The largest clip record (`<clipId>.json`) read (A: a Clip is a few hundred bytes). */
+export const MAX_CLIP_RECORD_BYTES = 1024 * 1024;
 const CLIP_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const ANNOTATIONS = "annotations.json";
 
@@ -132,8 +134,16 @@ export function createCollideTabFiles(deps: CollideTabFilesDeps): CollideTabFile
         if (typeof id !== "string" || !CLIP_ID.test(id)) throw new Error("That clip id is not valid. Open the clip from the Clipboard list.");
         const json = path.join(folder, "clips", `${id}.json`);
         if (!fs.existsSync(json)) throw new Error("That clip is not in the session any more. Pick another clip.");
-        const parsed = ClipSchema.safeParse(JSON.parse(new TextDecoder().decode(new Uint8Array(fs.readFileSync(json)))));
-        if (!parsed.success) throw new Error("That clip's record cannot be read. Pin it again from the PC it came from.");
+        const unreadable = () => new Error("That clip's record cannot be read. Pin it again from the PC it came from.");
+        let record: unknown;
+        try {
+          if (fs.statSync(json).size > MAX_CLIP_RECORD_BYTES) throw unreadable();
+          record = JSON.parse(new TextDecoder().decode(new Uint8Array(fs.readFileSync(json))));
+        } catch {
+          throw unreadable();
+        }
+        const parsed = ClipSchema.safeParse(record);
+        if (!parsed.success) throw unreadable();
         const name = clipSource(parsed.data.type, parsed.data.files.map((f) => f.name));
         if (!name) throw new Error(`${parsed.data.name} is not a snip, a Markdown file or a .collide file, so it does not open in a markup tab.`);
         return openFile(folder, path.join(folder, "clips", id, name));
@@ -147,10 +157,12 @@ export function createCollideTabFiles(deps: CollideTabFilesDeps): CollideTabFile
       if (!target) throw new Error(`${baseName(r.file)} is not a file a markup tab saves. Only .collide, .png snips (saved as .collide) and .md files are saved.`);
       const at = check(folder, target.file);
       const data = checkSaveBytes(target.format, bytes, at.file);
-      // A temporary name in the same folder, then a rename over the target: a failed write never leaves half a file.
-      const tmp = path.join(path.dirname(at.real), `.${path.basename(at.real)}.${Date.now().toString(36)}.saving`);
-      fs.writeFileSync(tmp, data);
+      if (data.length > MAX_OPEN_BYTES) throw new Error(`${baseName(at.file)} was not saved: it would be larger than 256 MB. Remove some pictures or items, then save again.`);
+      // A temporary name in the same folder (never an existing file: "wx"), then a rename over the target: a failed or
+      // partial write is removed and never leaves half a file.
+      const tmp = path.join(path.dirname(at.real), `.${path.basename(at.real)}.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.saving`);
       try {
+        fs.writeFileSync(tmp, data, { flag: "wx" });
         fs.renameSync(tmp, at.real);
       } catch (e) {
         fs.rmSync?.(tmp, { force: true });
