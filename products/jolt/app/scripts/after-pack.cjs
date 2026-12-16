@@ -61,7 +61,7 @@ exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== "win32") return;
   const info = context.packager.appInfo;
   const exePath = join(context.appOutDir, `${info.productFilename}.exe`);
-  const iconPath = join(context.packager.projectDir, "electron", "icons", "app.ico");
+  const iconPath = join(context.packager.projectDir, "electron", "icons", "icon.ico");
   await editExe({
     exePath,
     iconPath,

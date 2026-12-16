@@ -9,10 +9,11 @@ import { describe, expect, it } from "vitest";
 //
 // What the app must provide:
 //   - package.json: name "jolt", productName "Jolt", version "0.2.0" (Grant 2026-12-16), build.appId "com.blockconcepts.jolt",
-//     build.productName "Jolt", build.win.icon "electron/icons/app.ico" (was icon.ico; ISSUES 35), no build.publish (nor win.publish),
+//     build.productName "Jolt", build.win.icon "electron/icons/icon.ico" (ISSUES 35, 40), no build.publish (nor win.publish),
 //     installer artifactName "Jolt-Setup-${version}.exe", nothing named Collide;
-//   - electron/icons/icon.png, icon.ico, favicon.svg: byte-identical to design/app-icons/Jolt/white-on-flame/
-//     favicon-512.png, favicon.ico, favicon.svg (repo root);
+//   - electron/icons/icon.png, favicon.svg: byte-identical to design/app-icons/Jolt/white-on-flame/
+//     favicon-512.png, favicon.svg (repo root); icon.ico keeps every image of favicon.ico byte for byte and
+//     adds a 256 px image (the Windows build needs one; PR #29, ISSUES 40);
 //   - src/ds/JoltMark.tsx: the inline mark, fill="currentColor", data-testid="jolt-mark", the path data of
 //     design/app-icons/Jolt/black-on-transparent/jolt-icon-512.svg verbatim, no <img>;
 //   - index.html: one favicon link to favicon.svg, <title>Jolt</title>;
@@ -64,7 +65,7 @@ describe("T1 package.json", () => {
 
   it("uses the Jolt icon for Windows and has no update feed", () => {
     const p = pkg();
-    expect(p.build?.win?.icon).toBe("electron/icons/app.ico"); // build fix 2026-12-16 (ISSUES 35): the exe icon needs a 256 px image
+    expect(p.build?.win?.icon).toBe("electron/icons/icon.ico");
     expect(p.build).toBeDefined();
     expect(Object.prototype.hasOwnProperty.call(p.build, "publish")).toBe(false);
     expect(p.build?.win && Object.prototype.hasOwnProperty.call(p.build.win, "publish")).toBe(false);
@@ -79,7 +80,7 @@ describe("T1 package.json", () => {
     for (const i of installers) {
       if ("shortcutName" in i) expect(i.shortcutName).toBe("Jolt");
       if ("uninstallDisplayName" in i) expect(i.uninstallDisplayName).toBe("Jolt");
-      if ("installerIcon" in i) expect(i.installerIcon).toBe("electron/icons/app.ico");
+      if ("installerIcon" in i) expect(i.installerIcon).toBe("electron/icons/icon.ico");
     }
     expect(pkgText()).not.toMatch(/collide/i);
   });
@@ -88,7 +89,6 @@ describe("T1 package.json", () => {
 describe("T1 icons", () => {
   const pairs: [string, string][] = [
     ["icon.png", "favicon-512.png"],
-    ["icon.ico", "favicon.ico"],
     ["favicon.svg", "favicon.svg"],
   ];
   for (const [ours, theirs] of pairs) {
@@ -100,6 +100,31 @@ describe("T1 icons", () => {
       expect(Buffer.compare(bytes, readFileSync(flame(theirs)))).toBe(0);
     });
   }
+
+  // An .ico is a list of images: width byte at 6+16*i (0 means 256), then size and offset of the image data.
+  const icoImages = (bytes: Buffer) =>
+    Array.from({ length: bytes.readUInt16LE(4) }, (_, i) => {
+      const e = 6 + 16 * i;
+      const size = bytes.readUInt32LE(e + 8);
+      const offset = bytes.readUInt32LE(e + 12);
+      return { width: bytes[e] || 256, height: bytes[e + 1] || 256, data: bytes.subarray(offset, offset + size) };
+    });
+
+  it("electron/icons/icon.ico keeps every image of design/app-icons/Jolt/white-on-flame/favicon.ico, byte for byte", () => {
+    const ours = icoImages(readFileSync(at("electron", "icons", "icon.ico")));
+    const design = icoImages(readFileSync(flame("favicon.ico")));
+    expect(design.length).toBeGreaterThan(0);
+    for (const d of design) {
+      const match = ours.find((o) => o.width === d.width && o.height === d.height);
+      expect(match, `${d.width} px image`).toBeDefined();
+      expect(Buffer.compare(match!.data, d.data), `${d.width} px image`).toBe(0);
+    }
+  });
+
+  it("electron/icons/icon.ico has a 256 x 256 image (the Windows exe and portable build need one)", () => {
+    const ours = icoImages(readFileSync(at("electron", "icons", "icon.ico")));
+    expect(ours.some((o) => o.width === 256 && o.height === 256)).toBe(true);
+  });
 
   it("index.html links favicon.svg and is titled Jolt", () => {
     const html = readFileSync(at("index.html"), "utf8");

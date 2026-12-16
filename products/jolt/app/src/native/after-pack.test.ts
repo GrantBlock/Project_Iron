@@ -35,12 +35,12 @@ describe("the resedit route, no Wine", () => {
 });
 
 describe("the exe icon", () => {
-  it("app.ico (the exe and installer icon) has a 256x256 image (the portable target refuses a smaller one) and the favicon's sizes", () => {
-    const ico = readFileSync(new URL("../../electron/icons/app.ico", import.meta.url));
+  it("icon.ico (the exe and installer icon) has a 256x256 image (the portable target refuses a smaller one) and the favicon's sizes", () => {
+    const ico = readFileSync(new URL("../../electron/icons/icon.ico", import.meta.url));
     const count = ico.readUInt16LE(4);
     const sizes = Array.from({ length: count }, (_, i) => ico[6 + 16 * i] || 256);
     expect(sizes).toContain(256);
     expect(sizes).toEqual(expect.arrayContaining([16, 32, 48]));
-    expect(pkg.build.win.icon).toBe("electron/icons/app.ico");
+    expect(pkg.build.win.icon).toBe("electron/icons/icon.ico");
   });
 });
