@@ -281,3 +281,19 @@ V1–V9 from `VOICE.md`, unchanged, with endpoints under `/api/v1` (SPEC §2.7).
 ## Run 2b (NR8–NR10, `RUN2.md` "Added 2026-12-15")
 
 - **Started 2026-12-16 07:02Z (Wednesday 1:02 AM Central)** by Irileth (Planner), from the run queue (Shatter Run 2 done; Netting NR8–NR10 next, then Jolt Run 2). Merged `origin/development` (PR #22 merged), `origin/claude/epic-ride-cccqra` (decision-log conflict: both sides kept) and `origin/claude/wizardly-mccarthy-8aivw6` into `netting/run`. New draft PR for NR8–NR10. No new task after 8:30 AM Central, close-out by 9:00 AM.
+
+## Run 2b result (2026-12-16, NR10)
+
+- **Board:** NR8 and NR9 Done, NR10 this handoff. Lydia's tests first → Hrongar builds → Farengar reviews (both PASS in round 1) → Lydia retests; squash-merged into `netting/run`. Details in `PROGRESS.md`, `reports/NR8-build.md`, `reports/NR9-build.md`, `reviews/NR8-review-r1.md`, `reviews/NR9-review-r1.md`.
+- **NR8 first admin (install-day blocker 1, resolved in code):** during first-run, on the host only (loopback socket), the `/setup` page creates the one admin and shows a one-time pairing code (10 min, hashed, never logged); pair your PC with it, then Finish writes the speech token and `setup-done`. "New code" reissues a code until Finish. Planner (A): no passwords, because Netting signs in by pairing code → device token (NT03).
+- **NR9 core TLS (install-day blocker 2, resolved in code):** core's private CA (from the `ca.key` credential, never written or logged) issues a 90-day host certificate for the tailnet name, tailnet IP, 127.0.0.1 and localhost, renewed automatically without a restart; the 443 addresses serve HTTPS only; 127.0.0.1:3800 stays plain HTTP on loopback for the speech service; `GET /ca.crt` serves the root. The guide is back to `https://`, with one expected certificate warning until your PC trusts the root. Verified with `openssl verify -x509_strict`; ISSUES 61 resolved.
+- **Tests:** 2135 Vitest + 16 todo, 359 pytest, build green. Nothing run on real hardware; host checks in `TESTER-NOTES.md` "Run 2b NR8 host check" and "Run 2b NR9 host check".
+- **Planner decisions (A, Grant to review in PR #27):** pairing-code admin instead of a password (ISSUES 68–69); `POST /setup/admin/code` reissue route (Draft: until Finish any local process can reissue a code); `localhost` in the certificate; `NETTING_TLS_HOSTNAME` from `tailscale status --json` (ISSUES 70); core needs the tailnet name to start (same rule as the tailnet IP).
+- **Follow-ups (not blocking):** no connection timeouts on the TLS listeners; no mode check on `ca.key`; no chmod on the root-cert directory under the data dir; leaf CN can exceed 64 characters; without the tailnet name core does not start, so 127.0.0.1:3800 and speech are down too (NR9-d, same rule as the tailnet IP).
+
+## For Grant: install day (updated after Run 2b)
+
+- **Blockers left:** only the five model hashes, pinned on the Boxx on install day (guide Step 11, your 2026-12-15 decision). First admin and TLS are now built.
+- **Host checks to run on the day:** `TESTER-NOTES.md` "Run 2 NR1–NR5 host check" and "Run 2b NR8 host check", "Run 2b NR9 host check".
+- **Still open:** `.deb` built on a dev PC vs a prebuilt download; Nest Wifi Pro first vs OPNsense; NT17 scope (`packages/netting-api`); NR5's extra Draft hardening; speech retries when tailscale is down; keep `/setup/admin/code`; connection timeouts on the TLS listeners now or later; the NR9 (A) choices in `reports/NR9-build.md`.
+- **Ended 2026-12-16 ~1:50 AM Central** (Irileth). Next in the run queue: Jolt Run 2, then the queue pauses (Grant 2026-12-15).
