@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // NR8 (tests first): POST /setup/admin creates the first admin user during --first-run, then POST /setup/complete works.
-// Contract (A, see tickets/NR8.md): body { name, password }; 201 { id, name, role: "admin" } and nothing secret.
+// Contract (Planner 2026-12-16, tickets/NR8.md): no passwords. Body { name }; 201 { user: { id, name, role: "admin" }, pairingCode, expiresAt }.
+// The pairing code is one-time (kind "pc", hashed, never logged); sign-in is POST /api/v1/devices/pair (NT03).
 // Synthetic data only; placeholders only.
 import { describe, it, expect, afterEach } from "vitest";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -12,9 +13,9 @@ import { fakeHeadscale, fakeClock } from "./identity/helpers";
 
 const cores: Core[] = [];
 afterEach(async () => { while (cores.length) await cores.pop()!.close(); });
+const fakeNow = Date.parse("2026-01-01T00:00:00.000Z");
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
 
-const PASSWORD = "[admin-pass]-Correct-Horse-42";
 interface Boot { core: Core; tokenPath: string; marker: string; dataDir: string; logs: string[] }
 
 /** Builds core as run() does, with --first-run (default), no pre-made admin, and a captured logger. */
@@ -35,7 +36,7 @@ async function boot(o: { firstRun?: boolean; dataDir?: string; tokenPath?: strin
 }
 
 type Opts = { remoteAddress?: string; contentType?: string; payload?: string; headers?: Record<string, string> };
-const body = (name = "[admin-1]", password = PASSWORD) => JSON.stringify({ name, password });
+const body = (name = "[admin-1]") => JSON.stringify({ name });
 const admin = (b: Boot, o: Opts = {}) =>
   b.core.app.inject({
     method: "POST", url: "/setup/admin", remoteAddress: o.remoteAddress ?? "127.0.0.1",
@@ -52,17 +53,19 @@ async function adminRows(dataDir: string) {
 }
 
 describe("NR8: POST /setup/admin creates the first admin", () => {
-  it("loopback JSON POST during --first-run: 201, role admin, one user, no secret in the body", async () => {
+  it("loopback JSON POST during --first-run: 201, role admin, one user, a one-time pairing code, no token or hash", async () => {
     const b = await boot();
     const r = await admin(b);
     expect(r.statusCode).toBe(201);
     const j = JSON.parse(r.body);
-    expect(j).toMatchObject({ name: "[admin-1]", role: "admin" });
-    expect(typeof j.id).toBe("string");
-    expect(Object.keys(j).sort()).toEqual(["id", "name", "role"]);
-    expect(r.body).not.toContain(PASSWORD);
+    expect(Object.keys(j).sort()).toEqual(["expiresAt", "pairingCode", "user"]);
+    expect(j.user).toMatchObject({ name: "[admin-1]", role: "admin" });
+    expect(Object.keys(j.user).sort()).toEqual(["id", "name", "role"]);
+    expect(typeof j.pairingCode).toBe("string");
+    expect(j.pairingCode.length).toBeGreaterThanOrEqual(6);
+    expect(Number.isNaN(Date.parse(j.expiresAt))).toBe(false);
     expect(r.body).not.toMatch(/token|hash|password/i);
-    expect(await adminRows(b.dataDir)).toEqual([{ id: j.id, name: "[admin-1]", role: "admin" }]);
+    expect(await adminRows(b.dataDir)).toEqual([{ id: j.user.id, name: "[admin-1]", role: "admin" }]);
   });
 
   it("works over a real loopback socket (as the curl on the host would)", async () => {
@@ -98,7 +101,7 @@ describe("NR8: POST /setup/admin creates the first admin", () => {
   it("refuses a non-JSON body with 415 and creates nothing", async () => {
     const b = await boot();
     for (const ct of ["application/x-www-form-urlencoded", "text/plain", "multipart/form-data; boundary=x"]) {
-      expect((await admin(b, { contentType: ct, payload: "name=a&password=b" })).statusCode).toBe(415);
+      expect((await admin(b, { contentType: ct, payload: "name=a" })).statusCode).toBe(415);
     }
     expect(await adminRows(b.dataDir)).toEqual([]);
   });
@@ -110,10 +113,10 @@ describe("NR8: POST /setup/admin creates the first admin", () => {
     }
   });
 
-  it("a bad body (missing or empty name, missing password, not an object) is 400 and creates nothing", async () => {
+  it("a bad body (missing or empty name, not an object) is 400 and creates nothing", async () => {
     const b = await boot();
-    for (const payload of [JSON.stringify({ password: PASSWORD }), JSON.stringify({ name: "  ", password: PASSWORD }),
-      JSON.stringify({ name: "[admin-1]" }), "[]", "null", "{not json"]) {
+    for (const payload of [JSON.stringify({}), JSON.stringify({ name: "  " }), JSON.stringify({ name: "x".repeat(101) }),
+      JSON.stringify({ name: 5 }), "[]", "null", "{not json"]) {
       expect((await admin(b, { payload })).statusCode).toBe(400);
     }
     expect(await adminRows(b.dataDir)).toEqual([]);
@@ -122,7 +125,7 @@ describe("NR8: POST /setup/admin creates the first admin", () => {
   it("a second call is 409 admin_exists and changes nothing", async () => {
     const b = await boot();
     expect((await admin(b)).statusCode).toBe(201);
-    const r = await admin(b, { payload: body("[admin-2]", PASSWORD + "x") });
+    const r = await admin(b, { payload: body("[admin-2]") });
     expect(r.statusCode).toBe(409);
     expect(JSON.parse(r.body).code).toBe("admin_exists");
     expect(await adminRows(b.dataDir)).toHaveLength(1);
@@ -153,34 +156,44 @@ describe("NR8: POST /setup/admin creates the first admin", () => {
   });
 });
 
-describe("NR8: password rules and hygiene", () => {
-  // (A) NT03 has no password at all (users are name + role; sign-in is pairing). NR8 adds the first one: at least 12
-  // characters, not equal to the name. Planner to confirm or replace the rule.
-  it.each(["", "short", "12345678901", "[admin-1]"])("a weak password %j is 400 and creates nothing", async (pw) => {
+describe("NR8: no passwords; the pairing code is one-time and never logged", () => {
+  it("a body with a password field is 400 and creates nothing", async () => {
     const b = await boot();
-    const r = await admin(b, { payload: body("[admin-1]", pw) });
-    expect(r.statusCode).toBe(400);
-    if (pw.length > 3 && pw !== "[admin-1]") expect(r.body).not.toContain(pw);
+    expect((await admin(b, { payload: JSON.stringify({ name: "[admin-1]", password: "[admin-pass]" }) })).statusCode).toBe(400);
     expect(await adminRows(b.dataDir)).toEqual([]);
   });
 
-  it("a rejected weak attempt does not use up the one admin: a good password after it gives 201", async () => {
+  it("a rejected body does not use up the one admin: a good one after it gives 201", async () => {
     const b = await boot();
-    expect((await admin(b, { payload: body("[admin-1]", "short") })).statusCode).toBe(400);
+    expect((await admin(b, { payload: JSON.stringify({}) })).statusCode).toBe(400);
     expect((await admin(b)).statusCode).toBe(201);
   });
 
-  it("the password is never in the logs (success, weak, 409, 415, 404), the response or any file of dataDir (stored hashed)", async () => {
+  it("the pairing code is never in the logs (success, 409, 415, 400, 404) or in any file of dataDir (stored hashed)", async () => {
     const b = await boot();
-    const weak = "weak-pass-[x]";
-    await admin(b); await admin(b); await admin(b, { payload: body("[admin-1]", weak) });
-    await admin(b, { contentType: "text/plain", payload: body() }); await admin(b, { remoteAddress: "192.0.2.10" });
+    const code = JSON.parse((await admin(b)).body).pairingCode as string;
+    await admin(b); await admin(b, { contentType: "text/plain", payload: body() });
+    await admin(b, { payload: "{}" }); await admin(b, { remoteAddress: "192.0.2.10" });
+    await b.core.close(); cores.splice(cores.indexOf(b.core), 1); // flush the db files
     const all = b.logs.join("");
     expect(all.length).toBeGreaterThan(0); // the capture works
-    expect(all).not.toContain(PASSWORD);
-    expect(all).not.toContain(weak);
+    expect(all).not.toContain(code);
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
-    for (const f of walk(b.dataDir)) expect(readFileSync(f).includes(Buffer.from(PASSWORD))).toBe(false);
+    for (const f of walk(b.dataDir)) expect(readFileSync(f).includes(Buffer.from(code))).toBe(false);
+  });
+
+  it("the code is stored like any pairing code: one hashed row, 10 minutes, kind pc, for the admin", async () => {
+    const b = await boot();
+    const j = JSON.parse((await admin(b)).body);
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(join(b.dataDir, "netting.db"));
+    const rows = db.prepare("SELECT user_id, kind, code_hash, expires_at, used_at FROM pairing_codes").all() as any[];
+    db.close();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ user_id: j.user.id, kind: "pc", used_at: null });
+    expect(rows[0].code_hash).not.toBe(j.pairingCode);
+    expect(rows[0].expires_at).toBe(j.expiresAt);
+    expect(Date.parse(j.expiresAt) - fakeNow).toBe(10 * 60_000);
   });
 });
 
@@ -214,13 +227,23 @@ describe("NR8: then POST /setup/complete, then /setup is gone", () => {
     expect((await admin(b2)).statusCode).toBe(404);
   });
 
-  // Sign-in: NT03 has no password login route (sign-in is a pairing code -> device token). Until the Planner names the
-  // route that checks the NR8 password, this cannot be a failing test without inventing the route.
-  it.todo("the created admin can sign in through the normal login with the password (BLOCKED: no login route exists; Planner to name it)");
+  it("sign-in is the normal one: POST /api/v1/devices/pair with the shown code returns a device token whose user is the admin; the code works once", async () => {
+    const b = await boot();
+    const j = JSON.parse((await admin(b)).body);
+    const pair = (code: string) => b.core.app.inject({ method: "POST", url: "/api/v1/devices/pair", remoteAddress: "127.0.0.1",
+      headers: { "content-type": "application/json" }, payload: JSON.stringify({ code, name: "[pc-1]", kind: "pc", os: "linux" }) });
+    const r = await pair(j.pairingCode);
+    expect(r.statusCode).toBe(201);
+    const { token } = JSON.parse(r.body);
+    const me = await b.core.app.inject({ method: "GET", url: "/api/v1/me", remoteAddress: "127.0.0.1", headers: { authorization: `Bearer ${token}` } });
+    expect(me.statusCode).toBe(200);
+    expect(JSON.parse(me.body).user).toMatchObject({ id: j.user.id, name: "[admin-1]", role: "admin" });
+    expect((await pair(j.pairingCode)).statusCode).toBe(401);
+  });
 });
 
 describe("NR8: GET /setup page", () => {
-  it("has a create-admin form (name, password) that calls /setup/admin, and a Finish control that calls /setup/complete", async () => {
+  it("has a create-admin form (name only) that calls /setup/admin, shows the pairing code once, and a Finish control that calls /setup/complete", async () => {
     const b = await boot();
     const r = await get(b, "/setup");
     expect(r.statusCode).toBe(200);
@@ -228,11 +251,11 @@ describe("NR8: GET /setup page", () => {
     expect(h).toContain("/setup/admin");
     expect(h).toContain("/setup/complete");
     expect(h).toMatch(/<input[^>]+name=["']?name/i);
-    expect(h).toMatch(/<input[^>]+type=["']?password/i);
+    expect(h).not.toMatch(/type=["']?password/i);
+    expect(h).toMatch(/pairingCode/);
     expect(h).toMatch(/<(button|input)[^>]*>[^<]*(finish)|(finish)[^<]*<\/button>/i);
     expect(h).toMatch(/application\/json/);          // the page sends JSON, not a form post
     expect(h).not.toMatch(/<form[^>]+method=["']?post/i); // no native form post (415 by design)
-    expect(h).not.toContain(PASSWORD);
     expect(r.headers["cache-control"]).toBe("no-store");
   });
 });

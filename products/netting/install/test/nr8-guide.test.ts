@@ -21,10 +21,16 @@ describe("NR8 guide Step 12", () => {
     expect(s).toMatch(/127\.0\.0\.1/);
     expect(s).toMatch(/create the admin/i);
   });
-  it("uses a placeholder password, never a real-looking one, and keeps it out of shell history", () => {
+  it("sends only a name (placeholder <admin>), no password", () => {
     const s = step12();
-    expect(s).toMatch(/\[admin-password\]|\[admin-pass\]/);
-    expect(s).toMatch(/history|read -s|stdin|@-|--data-binary @/i);
+    expect(s).toMatch(/\{"name":"<admin>"\}/);
+    expect(s).not.toMatch(/password/i);
+  });
+  it("says to pair your PC with the code the page (or the curl) shows, before finishing", () => {
+    const s = step12();
+    expect(s).toMatch(/pairingCode|pairing code/i);
+    expect(s).toMatch(/pair/i);
+    expect(s.search(/pairing code/i)).toBeLessThan(s.indexOf("/setup/complete"));
   });
   it("the finish step is still POST /setup/complete and says the page's Finish button does the same", () => {
     const s = step12();
@@ -41,7 +47,7 @@ describe("NR8 guide Step 12", () => {
     expect(s).not.toMatch(/nothing in production creates the first admin/i);
     expect(s).not.toMatch(/Do not create the user another way/i);
   });
-  it("the Check covers the admin and sign-in, not only setup-done", () => {
+  it("the Check covers the admin and the paired PC, not only setup-done", () => {
     const c = /\*\*Check\*\*[\s\S]*$/.exec(step12())?.[0] ?? "";
     expect(c).toMatch(/admin/i);
     expect(c).toMatch(/setup-done/);
