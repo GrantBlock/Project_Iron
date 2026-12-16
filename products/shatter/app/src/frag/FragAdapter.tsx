@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { AI_OFF_MESSAGE, FragMark, FragPanel, type AskFn, type PanelParts, type Rect } from "../../../../../packages/frag";
 import { createShatterHost, nodePortOf, viewLabel, type ShatterHost, type ShatterView } from "./host";
 import { demoAppName, isAppThreadKey, threadKeyOf } from "./threads";
+import { baseName } from "../collide/files";
 import "./FragAdapter.css";
 
 /** What electron/frag-preload.cjs exposes. */
@@ -260,7 +261,8 @@ export function FragSidebarParts({ host, ask, aiOff, sessionId, threadKey, pause
 
 /** What Shell knows of the view in front. */
 export interface FragViewInput {
-  kind: "web" | "vnc";
+  /** S2: "collide" = a Collide tab; `url` is then its file's path. */
+  kind: "web" | "vnc" | "collide";
   url: string;
   title?: string;
 }
@@ -310,7 +312,7 @@ export interface FragAdapter {
   refresh: () => void;
 }
 
-/** The capture element of the view in front: ViewingArea's web-frame (S14: the framed page) or VncView's [data-testid="vnc-view"] (data-frag-capture). */
+/** The capture element of the view in front: ViewingArea's web-frame (S14: the framed page), VncView's [data-testid="vnc-view"] or (S2) a Collide tab's collide-area (data-frag-capture). */
 function captureRect(): Rect | null {
   const el = typeof document === "undefined" ? null : document.querySelector<HTMLElement>("[data-frag-capture]");
   if (!el || !el.isConnected || el.closest("[hidden]")) return null;
@@ -322,7 +324,7 @@ function captureRect(): Rect | null {
 function shatterView({ session, view, stale, builds }: FragShellState, rect: Rect | null): ShatterView | null {
   if (!session || !view) return null;
   const where = nodePortOf(view);
-  const app = view.kind === "web" ? demoAppName(view.url, builds ?? []) : null;
+  const app = view.kind === "web" ? demoAppName(view.url, builds ?? []) : view.kind === "collide" ? baseName(view.url) : null;
   return { kind: view.kind, rect, ...(where ?? {}), session: session.name, stale, ...(view.title ? { title: view.title } : {}), ...(app ? { app } : {}) };
 }
 

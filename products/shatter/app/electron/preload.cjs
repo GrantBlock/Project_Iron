@@ -4,7 +4,8 @@
 // src/native/preload.test.ts checks them against bridge.ts.
 "use strict";
 
-const { contextBridge, ipcRenderer } = require("electron");
+const electron = require("electron");
+const { contextBridge, ipcRenderer } = electron;
 
 /** Call the main process; a failure rejects with the main process's cause-and-fix message. */
 async function call(channel, ...args) {
@@ -87,6 +88,16 @@ contextBridge.exposeInMainWorld("shatter", {
   collide: {
     folders: () => call("shatter:collide-folders"),
     saveFolders: (folders) => call("shatter:collide-save-folders", folders),
+    // S2: a Collide tab's file (ids and paths only; main resolves and checks), and a dropped file's path.
+    open: (ref) => call("shatter:collide-open", ref),
+    save: (ref, bytes) => call("shatter:collide-save", ref, bytes),
+    pathOf: (file) => {
+      try {
+        return (electron.webUtils && electron.webUtils.getPathForFile(file)) || "";
+      } catch {
+        return "";
+      }
+    },
   },
   // T6: summaries on the Shatter host and this PC's inbox (Unsorted).
   summaries: {

@@ -143,6 +143,8 @@ export interface Runtime {
   setPassword(password: string): Promise<RuntimeStatus>;
   /** T8, Connected PC: where the host's VNC bridge is and the key for it (main process only; never to the window). */
   bridgeAccess(): { host: string; port: number; key: string } | null;
+  /** S2: the session's folder on this PC (host mode: <save location>/<slug>); null for an unknown session or a Connected PC. */
+  sessionFolder?(sessionId: string): string | null;
   close(): Promise<void>;
 }
 
@@ -466,6 +468,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         deps.fs.writeFileSync(keyFile(), deps.secrets.encrypt(password));
       }
       return apply();
+    },
+    sessionFolder(sessionId) {
+      if (settings.mode !== "host" || !hub || typeof sessionId !== "string") return null;
+      return hub.storage.dirOf(sessionId);
     },
     bridgeAccess() {
       if (settings.mode !== "connected" || !settings.host) return null;

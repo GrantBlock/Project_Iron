@@ -3,7 +3,7 @@
 // (Sessions), the viewing area (the empty session area or Settings) and the right panel (Clipboard, empty until T5),
 // and the status bar. Theme and Settings live in prefs.ts (and settings.json in the desktop app). The test hook
 // window.__shatter.state() is refState.ts (reference/HOOK.md).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Icon, ShatterMark } from "../ds";
 import type { CollideFoldersState, FragSettings, RuntimeStatus, ShatterBridge, VpnSnapshot, VpnState } from "../native/bridge";
 import { defaultName, sortForList, type Session, type SessionPatch } from "../native/session";
@@ -45,12 +45,20 @@ import { BuildsPanel } from "./BuildsPanel";
 import type { BuildApp, BuildsStatus } from "../native/bridge";
 import { BUILDS_NONE, type RefBuilds } from "./refState";
 import { FragSidebarParts, fragStale, useFragAdapter } from "../frag/FragAdapter";
+import { loadCollideBackend, type CollideBackend, type CollideOpened, type CollideRef } from "../collide/backend";
+import { baseName, fileKind } from "../collide/files";
+import type { CollideLive, PreparedCollide } from "../collide/CollideTab";
+
+/** S2: Collide's editor (and its packages) load with the first Collide tab, not with the shell. */
+const CollideTab = lazy(() => import("../collide/CollideTab"));
 
 /** T8: a VNC view's status before its first frame. */
 const VNC_START: VncStatus = { state: "connecting", frames: 0, fullscreen: false, barHidden: false };
 /** T7 web view or T8 VNC view of a session (for a VNC view `url` is its host:port). T9: a PortConnection's view
  *  carries its own stand-in shortcut (`conn`), never saved in shortcuts.json. */
-type ViewEntry = { kind?: "web" | "vnc"; shortcutId: string; url: string; port?: number; opened?: number; shortcut?: Shortcut; conn?: boolean };
+type ViewEntry = { kind?: "web" | "vnc" | "collide"; shortcutId: string; url: string; port?: number; opened?: number; shortcut?: Shortcut; conn?: boolean; collide?: CollideView };
+/** S2: a Collide tab is the session's one view (kind "collide"): the file as opened (then as saved) and its editor session. */
+type CollideView = { file: CollideOpened; prepared: PreparedCollide };
 
 /** The phone layout (shell.css): the side panels start hidden there and open over the viewing area (A). */
 export const PHONE_QUERY = "(max-width: 820px)";
@@ -168,6 +176,13 @@ export function Shell() {
   // S16: the launcher's last rows with their ports, for Frag's label of a demo app's web view.
   const [buildRows, setBuildRows] = useState<readonly { name: string; port: number }[]>([]);
   const demosPending = useRef<Promise<Session> | null>(null);
+  // S2: Collide tabs (desktop: main's checked files; dev browser with ?fake: the test door), the hook's reader of the one in
+  // front, and the newest open (an older open that answers late is dropped).
+  const [collideBackend, setCollideBackend] = useState<CollideBackend | null>(null);
+  const collideLive = useRef<(() => CollideLive) | null>(null);
+  const collideOpens = useRef(0);
+  // The session whose Collide open is under way: its current Collide tab steps aside until the new one (or the error) is there.
+  const [collidePending, setCollidePending] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -222,6 +237,21 @@ export function Shell() {
     return () => {
       live = false;
       loaded?.close?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    loadCollideBackend(window.location.search, bridge())
+      .then((b) => {
+        if (!live) return;
+        setCollideBackend(b);
+        // Warm the editor's module, so the first Collide tab opens without waiting for it.
+        if (b) void import("../collide/CollideTab").catch(() => undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
     };
   }, []);
 
@@ -526,7 +556,24 @@ export function Shell() {
     },
     [frames, frontAppKey],
   );
-  const viewer: RefViewer = frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.conn ? null : frontView.shortcutId, stale, staleSince: stale ? staleSince : null, frame: frontFrame } : VIEWER_NONE;
+  // S2: the Collide tab of the session in front (it replaced any web or VNC view of that session).
+  const frontCollideEntry = frontViewRaw?.kind === "collide" ? frontViewRaw : null;
+  const frontCollide = frontCollideEntry?.collide ?? null;
+  const viewer: RefViewer = frontCollide
+    ? {
+        mode: "control",
+        shortcut: null,
+        stale: false,
+        staleSince: null,
+        frame: "fit",
+        kind: "collide",
+        get collide() {
+          const l = collideLive.current?.() ?? { dirty: false, shapes: 0, text: null };
+          const f = frontCollide.file;
+          return { name: f.name, file: f.file, format: f.format, dirty: l.dirty, shapes: l.shapes, text: l.text };
+        },
+      }
+    : frontView ? { mode: control ? "control" : "view-only", shortcut: frontView.conn ? null : frontView.shortcutId, stale, staleSince: stale ? staleSince : null, frame: frontFrame } : VIEWER_NONE;
   const vncKey = frontVnc ? `${frontId}:${frontVnc.opened ?? 0}` : null;
   useEffect(() => {
     setVncStatus(VNC_START);
@@ -537,7 +584,7 @@ export function Shell() {
   const frag = useFragAdapter({
     sessionIds,
     session: frontSession ? { id: frontSession.id, name: frontSession.name } : null,
-    view: frontSession && frontView ? { kind: frontView.kind ?? "web", url: frontView.url, title: frontView.shortcut.label } : null,
+    view: frontSession && frontView ? { kind: frontView.kind ?? "web", url: frontView.url, title: frontView.shortcut.label } : frontSession && frontCollide ? { kind: "collide", url: frontCollide.file.file, title: frontCollide.file.name } : null,
     // A VNC view that is not connected has no live picture either (the banner and Control keep using `stale`).
     stale: fragStale(stale, frontVnc ? vncStatus.state : null),
     builds: buildRows,
@@ -809,6 +856,50 @@ export function Shell() {
   };
 
   const closeView = (sessionId: string) => setViews((v) => Object.fromEntries(Object.entries(v).filter(([id]) => id !== sessionId)));
+
+  // S2: open a file as a Collide tab in `sessionId`: it replaces the session's one view. A file the editor cannot open shows
+  // Collide's own cause-and-fix text in the toast, and no view.
+  const openCollide = async (sessionId: string, ref: CollideRef | (() => Promise<CollideRef>)) => {
+    const b = collideBackend;
+    if (!b) return;
+    const n = ++collideOpens.current;
+    const mod = import("../collide/CollideTab");
+    setCollidePending(sessionId);
+    try {
+      const file = await b.open(typeof ref === "function" ? await ref() : ref);
+      const prepared = await (await mod).prepareCollide(file);
+      if (n !== collideOpens.current) return;
+      setViews((v) => ({ ...v, [sessionId]: { kind: "collide", shortcutId: `collide-${n}`, url: file.file, opened: n, collide: { file, prepared } } }));
+      setControl(false);
+      setStalled(false);
+    } catch (e) {
+      if (n !== collideOpens.current) return;
+      const text = await mod.then((m) => m.collideErrorText(e)).catch(() => message(e));
+      fail(new Error(text));
+    } finally {
+      if (n === collideOpens.current) setCollidePending(null);
+    }
+  };
+  const collideSaved = (sessionId: string, file: string) =>
+    setViews((v) => {
+      const e = v[sessionId];
+      if (e?.kind !== "collide" || !e.collide) return v;
+      const format = fileKind(file) === "markdown" ? "markdown" : "collide";
+      return { ...v, [sessionId]: { ...e, url: file, collide: { ...e.collide, file: { ...e.collide.file, file, name: baseName(file), format } } } };
+    });
+  // S2: a .collide, .png or .md dropped on the viewing area opens the same way (main checks the path on the desktop).
+  const dragOver = (e: DragEvent) => {
+    if (collideBackend && e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+  };
+  const drop = (e: DragEvent) => {
+    const f = e.dataTransfer?.files?.[0];
+    if (!collideBackend || !f) return;
+    e.preventDefault();
+    if (!frontSession) return fail(new Error("Open a session first, then drop the file on its viewing area."));
+    if (!fileKind(f.name)) return fail(new Error(`${f.name} does not open here. Drop a .collide file, a .png snip or a .md file.`));
+    const sid = frontSession.id;
+    void openCollide(sid, async () => ({ sessionId: sid, file: await collideBackend.dropped(f) }));
+  };
   const saveRemote = (next: RemotePrefs) => {
     setRemote(next);
     saveRemotePrefs(next);
@@ -1153,7 +1244,7 @@ export function Shell() {
             builds={<BuildsPanel backend={buildsBackend} onOpen={(a) => void openBuild(a)} onStatus={onBuildsStatus} />}
           />
         )}
-        <main className={`view${front?.kind !== "settings" && frontSession && frontView ? " hasweb" : ""}`}>
+        <main className={`view${front?.kind !== "settings" && frontSession && (frontView || frontCollide) ? " hasweb" : ""}`} data-testid="viewing-area" onDragOver={dragOver} onDrop={drop}>
           {front?.kind === "settings" ? (
             <SettingsTab
               saved={settings}
@@ -1187,6 +1278,23 @@ export function Shell() {
             />
           ) : frontSession ? (
             <>
+              {frontCollide && collideBackend && collidePending !== frontSession.id && (
+                <Suspense fallback={null}>
+                  <CollideTab
+                    key={`${frontSession.id}:${frontCollideEntry?.opened ?? 0}`}
+                    sessionId={frontSession.id}
+                    file={frontCollide.file}
+                    prepared={frontCollide.prepared}
+                    backend={collideBackend}
+                    liveRef={collideLive}
+                    themeKey={`${theme}:${aura}`}
+                    onSaved={(file) => collideSaved(frontSession.id, file)}
+                    onError={fail}
+                    onNotice={(text) => setNotice({ tone: "success", text })}
+                    onClose={() => closeView(frontSession.id)}
+                  />
+                </Suspense>
+              )}
               {frontVnc && (
                 <VncView
                   key={vncKey}
@@ -1271,6 +1379,7 @@ export function Shell() {
             onCopy={(c) => void clipAction(async () => writeText(await cb().clipText(c)))}
             onUnpin={unpin}
             onOpen={(c) => void clipAction(() => cb().open(c))}
+            onOpenCollide={collideBackend && frontSession ? (c) => void openCollide(frontSession.id, { sessionId: c.sessionId, clipId: c.id }) : undefined}
             onPin={pin}
             onCopyLocal={(c) => void writeText(c.text)}
             pullOpen={pullOpen}

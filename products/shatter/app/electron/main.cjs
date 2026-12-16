@@ -482,6 +482,13 @@ app.whenReady().then(() => {
     runtime,
     vpn,
     collide,
+    // S2: a Collide tab's files, only in the session's folder or a Collide folder (main checks every path, realpath too).
+    collideTabs: native.createCollideTabFiles({
+      fs,
+      path,
+      sessionFolder: (id) => (runtime && runtime.sessionFolder ? runtime.sessionFolder(id) : null),
+      collideFolders: () => (collide ? collide.folders().folders : []),
+    }),
     clipboard: clipboardService,
     handoff,
     openShortcut,

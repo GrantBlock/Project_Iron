@@ -4,6 +4,7 @@
 import type { Clip, ClipPreview } from "./clip";
 import type { LocalClip } from "./clipboard/types";
 import type { CollideFoldersState } from "./collide/folders";
+import type { CollideOpened, CollideRef } from "./collide/files";
 import type { FragSettings } from "../frag/settings";
 import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
@@ -48,6 +49,7 @@ export interface PeerClip {
   clip: ClipPreview;
 }
 export type { CollideFoldersState } from "./collide/folders";
+export type { CollideOpened, CollideRef } from "./collide/files";
 export type { FragSettings } from "../frag/settings";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
@@ -78,6 +80,8 @@ export const INVOKE_CHANNELS = {
   "clipboard.setLimits": "shatter:clipboard-set-limits",
   "collide.folders": "shatter:collide-folders",
   "collide.saveFolders": "shatter:collide-save-folders",
+  "collide.open": "shatter:collide-open",
+  "collide.save": "shatter:collide-save",
   "summaries.list": "shatter:summaries-list",
   "summaries.body": "shatter:summaries-body",
   "summaries.add": "shatter:summaries-add",
@@ -190,6 +194,12 @@ export interface ShatterBridge {
   collide: {
     folders(): Promise<CollideFoldersState>;
     saveFolders(folders: string[]): Promise<CollideFoldersState>;
+    /** S2: a Collide tab's file, by clip id or by path; main checks it is in the session folder or a Collide folder. */
+    open(ref: CollideRef): Promise<CollideOpened>;
+    /** S2: write the bytes Collide's own writer made to saveTarget(file) (a PNG snip: the .collide beside it). */
+    save(ref: { sessionId: string; file: string }, bytes: Uint8Array): Promise<{ file: string }>;
+    /** S2 (A): the path of a dropped file (Electron webUtils.getPathForFile); "" when it has none. */
+    pathOf?(file: File): string;
   };
   /** T6: session summaries on the Shatter host. */
   summaries: {

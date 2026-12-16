@@ -202,3 +202,12 @@ Main process (`SHATTER_E2E=1` only): `globalThis.__shatterMain.buildsBase: strin
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `frag.route` | `"netting" \| "claude" \| "off" \| null` | `null` | The Frag engine's last status answer (the AI rule): `"netting"` = Netting core answers, `"claude"` = no Netting host reachable and Claude Code is signed in on this PC, `"off"` = neither. `null` = no answer yet, or the last status call failed (unknown = AI hidden). Asked at start, after a Settings → Frag save and every 30 s while the right sidebar is shown. Present only with `frag` (desktop app). Details: `../tickets/S6-CONTRACT.md` section 3. |
+
+## Fields added in S2 (still version 1; written by the Coder from Lydia's contract)
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `viewer.kind` | `"collide"` | absent | Present only while a Collide tab is the view of the session in front (it replaced any web or VNC view of that session). Absent otherwise, so every older exact `viewer` check is unchanged. With it: `viewer.mode` `"control"`, `viewer.shortcut` `null`, `viewer.stale` `false`, `viewer.frame` `"fit"`. |
+| `viewer.collide` | `{ name: string, file: string, format: "collide" \| "markdown" \| "png", dirty: boolean, shapes: number, text: string \| null }` | absent | The Collide tab in front: `file` its path (browser `?fake`: `fake/<clipId>/<name>`, a dropped file `fake/dropped/<name>`), `name` its base name, `format` as opened or saved (a PNG snip becomes `source.collide`, `"collide"`, after its first Save), `dirty` Collide's unsaved flag, `shapes` the items of the snip document (a PNG snip: its `annotations.json` shapes) or of the Markdown page, `text` the Markdown text (`null` for a snip). |
+
+Frag (desktop): a Collide tab's thread key is `collide:<file name>` (kept like an app key: a session delete never drops it); its label is `Shatter · <file name>`; the capture element is `[data-testid="collide-area"][data-frag-capture="collide"]`. Dev door (`?fake`, shared `__shatterFake`): `collideFiles = { put(clipId, name, base64), read(file) -> base64 | null, writes() -> string[] }`. Contract: `../tickets/S2-CONTRACT.md`.
