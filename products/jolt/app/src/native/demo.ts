@@ -5,6 +5,8 @@
 // "Demo data" badge. A normal packaged build (`pnpm dist`, `pnpm dist:offline`) has neither the field nor the file, so
 // nothing here can start fakes in it. Unpackaged, JOLT_FAKES=1 stays the way (shell.ts fakesEnabled).
 
+import { httpCoreControl, type CoreControl } from "../shell/offlineSwitch";
+
 /** The command-line switch that starts the demo build on its fake Netting. */
 export const DEMO_FLAG = "--jolt-demo";
 /** The page's query parameter that shows the badge (set only by main.cjs on the main window's start URL). */
@@ -50,4 +52,12 @@ export function userDataName(o: {
   env: Record<string, string | undefined>;
 }): "Jolt Demo" | "Jolt" {
   return o.packaged === true && o.joltDemo === true ? "Jolt Demo" : "Jolt";
+}
+
+/**
+ * R2-7: the main process's control of the "Netting offline" demo switch (window.jolt.demo): the in-process fake Agent's
+ * demo-only route `/v1/test/core-online` (test/R2-7-CONTRACT.md section 3). main.cjs makes it only when the fakes run.
+ */
+export function createDemoControl(o: { fetch: typeof fetch; fakeAgentUrl: string }): CoreControl {
+  return httpCoreControl({ fetch: o.fetch, agentUrl: o.fakeAgentUrl });
 }

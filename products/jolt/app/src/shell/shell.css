@@ -164,6 +164,9 @@ body { margin: 0; background: var(--bg); color: var(--t1); font: 400 13.5px/1.45
 /* Status bar: text only. */
 .statusbar { height: var(--status-h); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-3); flex: none; border-top: var(--border-w) solid var(--line); background: var(--bg); color: var(--t3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; }
 .statusbar .net { font-family: var(--font-mono); color: var(--t4); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* R2-7: the "Netting offline" demo switch (demo runs only), beside the pill. */
+.statusbar .offt { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--t3); cursor: pointer; }
+.statusbar .offt input { margin: 0; accent-color: var(--accent); }
 /* T2: the Netting status pill. */
 .statusbar .pill { flex: none; padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--sunk); color: var(--t3); font-size: var(--fs-xs); }
 .statusbar .pill[data-state="connected"] { background: var(--accent-soft); color: var(--t1); }
