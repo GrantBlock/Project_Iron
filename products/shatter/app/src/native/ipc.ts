@@ -6,6 +6,7 @@ import type { Runtime } from "./runtime";
 import type { SettingsStore, ShatterSettings } from "./settings";
 import type { VpnSnapshot } from "./vpnWatcher";
 import type { CollideService } from "./collide/service";
+import type { CollideTabFiles } from "./collide/files";
 import type { ClipboardService } from "./clipboard/service";
 import type { HandoffService } from "./handoff/service";
 import type { Shortcut } from "./shortcut";
@@ -45,6 +46,8 @@ export interface BridgeDeps {
   vpn?: { current(): VpnSnapshot; connect(): Promise<VpnSnapshot>; disconnect(): Promise<VpnSnapshot> };
   /** T4: the watched folders and the active session for the transfer (collide/service.ts). */
   collide?: Pick<CollideService, "folders" | "setFolders" | "setActive">;
+  /** S2: a Collide tab's files (collide/files.ts): open and save inside the session folder or a Collide folder. */
+  collideTabs?: CollideTabFiles;
   /** T5: clipboard capture, Copies, Pin, Pull and the clip limits (clipboard/service.ts). */
   clipboard?: Omit<ClipboardService, "start" | "stop" | "history" | "answer" | "pinLatest">;
   /** T6: the inbox (handoff/service.ts). */
@@ -169,6 +172,13 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("collide.folders", () => collide().folders());
   // From the page: folders.ts checks the list.
   handle("collide.saveFolders", (list) => collide().setFolders(list));
+  // S2: the page sends a session id and a clip id or a path; collide/files.ts resolves and checks every path.
+  const collideTabs = () => {
+    if (!deps.collideTabs) throw new Error(NOT_READY);
+    return deps.collideTabs;
+  };
+  handle("collide.open", (ref) => collideTabs().open(ref));
+  handle("collide.save", (ref, bytes) => collideTabs().save(ref, bytes));
   // T6: summaries (the values come from the page: summary.ts checks them with zod on the host).
   handle("summaries.list", (sid) => runtime().summaries.list(text(sid, "session")));
   handle("summaries.body", (sid, id) => runtime().summaries.body(text(sid, "session"), text(id, "summary")));

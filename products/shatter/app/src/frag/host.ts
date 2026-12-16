@@ -7,9 +7,12 @@ import { HOST_API_VERSION, type HostApi, type HostCapture, type HostContext, typ
 
 export const SHATTER_AREA_ID = "shatter";
 export const SHATTER_APP = "Shatter";
+/** S2: the tab type's name (the context's detail for a Collide tab). */
+const COLLIDE_TAB = "Collide";
 
 export interface ShatterView {
-  kind: "web" | "vnc";
+  /** S2: "collide" is a Collide tab (its editor area, [data-testid="collide-area"]); its label is `Shatter · <file name>` (app). */
+  kind: "web" | "vnc" | "collide";
   /** Rect of the view's pixels in CSS px (web: [data-testid="web-frame"], the framed page (S14), VNC: [data-testid="vnc-view"]), or null when not shown. A zero side counts as not shown. */
   rect: Rect | null;
   /** node:port of the source (nodePortOf); both set or both left out. */
@@ -88,7 +91,8 @@ export function viewLabel(view: ShatterView): string {
 const PORT = /^\d{1,5}$/;
 
 /** node:port of a view: a VNC url is "node:port"; a web url counts only with an explicit port. null otherwise. */
-export function nodePortOf(view: { kind: "web" | "vnc"; url: string }): { node: string; port: number } | null {
+export function nodePortOf(view: { kind: "web" | "vnc" | "collide"; url: string }): { node: string; port: number } | null {
+  if (view.kind === "collide") return null;
   if (view.kind === "vnc") {
     const i = view.url.lastIndexOf(":");
     if (i <= 0) return null;
@@ -134,7 +138,7 @@ export function createShatterHost(deps: ShatterHostDeps): ShatterHost {
       check(id);
       const view = deps.view();
       if (!view) return { app: SHATTER_APP, area: SHATTER_APP };
-      return { app: SHATTER_APP, area: viewLabel(view), ...(view.title ? { title: view.title } : {}), detail: view.kind === "vnc" ? "VNC desktop" : "Web page" };
+      return { app: SHATTER_APP, area: viewLabel(view), ...(view.title ? { title: view.title } : {}), detail: view.kind === "vnc" ? "VNC desktop" : view.kind === "collide" ? COLLIDE_TAB : "Web page" };
     },
     noPictureReason: () => {
       if (deps.paused()) return NO_PICTURE.paused;

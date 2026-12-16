@@ -122,6 +122,19 @@ export interface RefViewer {
   staleSince: string | null;
   /** S14: the web view's device frame; "fit" with no view and for VNC. */
   frame: "phone" | "tablet" | "fit";
+  /** S2: present only while a Collide tab is in front. */
+  kind?: "collide";
+  collide?: RefCollide;
+}
+
+/** S2 (reference/HOOK.md, "Fields added in S2"): the Collide tab in front. */
+export interface RefCollide {
+  name: string;
+  file: string;
+  format: "collide" | "markdown" | "png";
+  dirty: boolean;
+  shapes: number;
+  text: string | null;
 }
 export const VIEWER_NONE: RefViewer = { mode: "none", shortcut: null, stale: false, staleSince: null, frame: "fit" };
 

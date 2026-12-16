@@ -8,6 +8,7 @@ import { Icon } from "../ds";
 import { ORIGIN_LABEL, type Clip, type ClipOrigin } from "../native/clip";
 import type { LocalClip } from "../native/clipboard/types";
 import type { PeerClip } from "./clips";
+import { opensAsCollide } from "../collide/files";
 
 const TYPE_ICON: Record<string, string> = { snip: "image", markdown: "file-text", image: "image", text: "type", file: "file" };
 
@@ -49,10 +50,15 @@ export interface ClipActions {
   onCopy?: (c: Clip) => void;
   onUnpin?: (c: Clip) => void;
   onOpen?: (c: Clip) => void;
+  /** S2: open a snip, a Markdown clip or a .collide file clip as a Collide tab in the session in front. */
+  onOpenCollide?: (c: Clip) => void;
 }
 
-export function ClipList({ clips, onCopy, onUnpin, onOpen }: { clips: readonly Clip[] } & ClipActions) {
-  const actions = !!(onCopy || onUnpin || onOpen);
+/** S2: the row action's name (the only place it is named). */
+const OPEN_IN_COLLIDE = "Open in Collide";
+
+export function ClipList({ clips, onCopy, onUnpin, onOpen, onOpenCollide }: { clips: readonly Clip[] } & ClipActions) {
+  const actions = !!(onCopy || onUnpin || onOpen || onOpenCollide);
   return (
     <>
       <ul className="cliplist" aria-label="Clipboard">
@@ -65,6 +71,7 @@ export function ClipList({ clips, onCopy, onUnpin, onOpen }: { clips: readonly C
                 <RowButton label="Copy" icon="copy" title="Copy to this PC's clipboard" onClick={() => onCopy?.(c)} />
                 <RowButton label="Unpin" icon="pin-off" title="Unpin from the session's clipboard" onClick={() => onUnpin?.(c)} />
                 <RowButton label="Open" icon="external-link" title="Open with its app" onClick={() => onOpen?.(c)} />
+                {onOpenCollide && opensAsCollide(c) && <RowButton label={OPEN_IN_COLLIDE} icon="pen-line" onClick={() => onOpenCollide(c)} />}
               </span>
             )}
             <Meta origin={c.origin} pc={c.sourcePC} at={c.createdAt} extra={c.pullOnly ? "pull only" : undefined} />
@@ -172,7 +179,7 @@ export function RightSidebar(p: RightSidebarProps) {
   const inner = (
     <>
       <Section title="Clipboard" collapsed={p.clipboardCollapsed} onToggle={p.onToggleClipboard} count={p.hasSession ? p.clips.length : undefined}>
-        {p.hasSession ? <ClipList clips={p.clips} onCopy={p.onCopy} onUnpin={p.onUnpin} onOpen={p.onOpen} /> : <p className="empty">Open a session to see its clipboard. Pinned clips from every PC in the session show here.</p>}
+        {p.hasSession ? <ClipList clips={p.clips} onCopy={p.onCopy} onUnpin={p.onUnpin} onOpen={p.onOpen} onOpenCollide={p.onOpenCollide} /> : <p className="empty">Open a session to see its clipboard. Pinned clips from every PC in the session show here.</p>}
       </Section>
       <Section
         title="Copies"
