@@ -165,6 +165,8 @@ export function Shell() {
   // for the hook, and the Open that waits for the "Project Iron demos" session.
   const [buildsBackend, setBuildsBackend] = useState<BuildsBackend | null>(null);
   const [builds, setBuilds] = useState<RefBuilds>(BUILDS_NONE);
+  // S16: the launcher's last rows with their ports, for Frag's label of a demo app's web view.
+  const [buildRows, setBuildRows] = useState<readonly { name: string; port: number }[]>([]);
   const demosPending = useRef<Promise<Session> | null>(null);
 
   useEffect(() => {
@@ -529,6 +531,7 @@ export function Shell() {
     view: frontSession && frontView ? { kind: frontView.kind ?? "web", url: frontView.url, title: frontView.shortcut.label } : null,
     // A VNC view that is not connected has no live picture either (the banner and Control keep using `stale`).
     stale: fragStale(stale, frontVnc ? vncStatus.state : null),
+    builds: buildRows,
   });
   const resumable = useMemo(() => new Set(Object.entries(shortcutsBy).filter(([, l]) => l.length > 0).map(([id]) => id)), [shortcutsBy]);
 
@@ -697,6 +700,8 @@ export function Shell() {
     openPort: { open: portDialog === "open-port", scanning: scanning.length ? scanning[scanning.length - 1] : null, scanned },
     savedChats: frontChats,
     builds,
+    // threads is read when the hook is called: a key's panel is made in FragSidebarParts' layout effect, after this render.
+    ...(frag ? { frag: { threadKey: frag.threadKey, label: frag.label, get threads() { return frag.keeper.all().map((k) => k.key); } } } : {}),
   };
   useEffect(() => installHook(() => snapshot.current!), []);
 
@@ -952,7 +957,13 @@ export function Shell() {
 
   // S13: Open a running build: T7's web view (View only) of http://localhost:<port><path> in the session in front;
   // with no session in front (empty area or Settings), in the session "Project Iron demos", created once and reused.
-  const onBuildsStatus = useCallback((st: BuildsStatus) => setBuilds({ online: st.online, apps: st.apps.map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) }), []);
+  const onBuildsStatus = useCallback((st: BuildsStatus) => {
+    setBuilds({ online: st.online, apps: st.apps.map((a) => ({ name: a.name, status: a.status, running: a.running, web: a.web })) });
+    setBuildRows((prev) => {
+      const next = st.apps.map((a) => ({ name: a.name, port: a.port }));
+      return prev.length === next.length && prev.every((r, i) => r.name === next[i].name && r.port === next[i].port) ? prev : next;
+    });
+  }, []);
   const openBuild = async (app: BuildApp) => {
     const url = buildUrl(app);
     if (!isWebUrl(url)) return fail(new Error(`${app.name} has no web address Shatter can show.`));
@@ -1244,7 +1255,7 @@ export function Shell() {
             fragParts={
               frag
                 ? (inner) => (
-                    <FragSidebarParts host={frag.host} ask={frag.ask} aiOff={frag.aiOff} sessionId={frontId} paused={frag.paused} onTogglePaused={frag.togglePaused} onPin={frag.pin} keeper={frag.keeper}>
+                    <FragSidebarParts host={frag.host} ask={frag.ask} aiOff={frag.aiOff} sessionId={frontId} threadKey={frag.threadKey} paused={frag.paused} onTogglePaused={frag.togglePaused} onPin={frag.pin} keeper={frag.keeper}>
                       {inner}
                     </FragSidebarParts>
                   )
