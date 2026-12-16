@@ -154,4 +154,9 @@ contextBridge.exposeInMainWorld("shatter", {
     start: (name) => call("shatter:builds-start", name),
     stop: (name) => call("shatter:builds-stop", name),
   },
+  // S6: Settings → Frag (frag.json per PC).
+  frag: {
+    settings: () => call("shatter:frag-settings"),
+    saveSettings: (v) => call("shatter:frag-save-settings", v),
+  },
 });

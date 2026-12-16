@@ -24,3 +24,4 @@ export { createPortsService, readScanEnv } from "./ports/service";
 export { localChatAdapter, logChatAdapter } from "./helper/chat";
 export { createBuildsService } from "./builds/service";
 export { createFragEngine, createFragMain, registerFragIpc, FRAG_CHANNELS, windowsSpawnPlan } from "../frag/main";
+export { createFragSettings } from "../frag/settings";

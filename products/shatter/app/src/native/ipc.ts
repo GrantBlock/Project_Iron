@@ -17,6 +17,7 @@ import type { PortsService } from "./ports/service";
 import { createChatOpener, type ChatWindowAdapter } from "./helper/chat";
 import { isLoopbackNode } from "./savedChat";
 import type { BuildsService } from "./builds/service";
+import type { FragSettingsStore } from "../frag/settings";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -68,6 +69,8 @@ export interface BridgeDeps {
   chatHelper?: (node: string) => ChatWindowAdapter | null;
   /** S13: main's client to this PC's demo launcher (builds/service.ts). Names only. */
   builds?: Pick<BuildsService, "status" | "start" | "stop">;
+  /** S6: Settings → Frag (src/frag/settings.ts): frag.json, read and checked in main. */
+  fragSettings?: FragSettingsStore;
 }
 
 export const UNTRUSTED_SENDER = "This page may not use Shatter's desktop features. Restart Shatter.";
@@ -270,5 +273,12 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("builds.status", () => builds().status());
   handle("builds.start", (name) => builds().start(appName(name)));
   handle("builds.stop", (name) => builds().stop(appName(name)));
+  // S6: Settings → Frag. save() checks both fields and throws the field's message (never the typed value).
+  const fragSettings = () => {
+    if (!deps.fragSettings) throw new Error(NOT_READY);
+    return deps.fragSettings;
+  };
+  handle("frag.settings", () => fragSettings().read());
+  handle("frag.saveSettings", (v) => fragSettings().save(v));
   return registered;
 }

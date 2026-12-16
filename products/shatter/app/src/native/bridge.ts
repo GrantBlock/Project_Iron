@@ -4,6 +4,7 @@
 import type { Clip, ClipPreview } from "./clip";
 import type { LocalClip } from "./clipboard/types";
 import type { CollideFoldersState } from "./collide/folders";
+import type { FragSettings } from "../frag/settings";
 import type { RuntimeEvent, RuntimeStatus } from "./runtime";
 import type { NewSession, Session, SessionPatch } from "./session";
 import type { ShatterSettings } from "./settings";
@@ -47,6 +48,7 @@ export interface PeerClip {
   clip: ClipPreview;
 }
 export type { CollideFoldersState } from "./collide/folders";
+export type { FragSettings } from "../frag/settings";
 
 /** Request/reply channels (`ipcRenderer.invoke`), keyed by bridge method. */
 export const INVOKE_CHANNELS = {
@@ -97,6 +99,8 @@ export const INVOKE_CHANNELS = {
   "builds.status": "shatter:builds-status",
   "builds.start": "shatter:builds-start",
   "builds.stop": "shatter:builds-stop",
+  "frag.settings": "shatter:frag-settings",
+  "frag.saveSettings": "shatter:frag-save-settings",
 } as const;
 export type InvokeMethod = keyof typeof INVOKE_CHANNELS;
 
@@ -258,7 +262,13 @@ export interface ShatterBridge {
     start(name: string): Promise<{ name: string; status: string }>;
     stop(name: string): Promise<{ name: string; status: string }>;
   };
+  /** S6: Settings → Frag (frag.json per PC in the user-data folder; never in a session folder or synced). */
+  frag: {
+    settings(): Promise<FragSettings>;
+    /** Checked in main; a refused value rejects with the field's message. Resolves with what was stored. */
+    saveSettings(v: FragSettings): Promise<FragSettings>;
+  };
 }
 
 /** The top-level keys of `window.shatter`, sorted (preload.test.ts keeps the preload in step). */
-export const BRIDGE_KEYS = ["builds", "chats", "clipboard", "clips", "collide", "dialog", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
+export const BRIDGE_KEYS = ["builds", "chats", "clipboard", "clips", "collide", "dialog", "frag", "host", "inbox", "ports", "sessions", "settings", "shortcuts", "summaries", "vnc", "vpn"] as const;
