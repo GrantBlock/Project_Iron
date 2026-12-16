@@ -2,6 +2,7 @@
 import { expect, filterButton, panel, rows, section, stateT6, test } from "../t6-helpers";
 import type { Page } from "@playwright/test";
 
+// R2-5 tightens the header regexes to v2-only wording and adds a check that a blocked stub shows Delete only.
 // T6 reference spec (Lydia, written before the app): the Clipboard column on the prototype first, then on the app. README
 // "Prototype layout": "Clipboard (far right): sync switch, All/Text/Images/Code filters, Pinned then Recent clips with source PC,
 // app and time; per clip Copy, Pin, Save to Shared. Collapses to a thin strip like Open."
@@ -104,7 +105,7 @@ test("Copy and Save to Shared answer with a message", async ({ page, openClips }
   await expect(page.getByRole("status").filter({ hasText: /Saved/ })).not.toHaveCount(0);
 });
 
-test("the filters narrow the list by type and state().clips follows", async ({ page, openClips }) => {
+test("the filters narrow the list by type and state().clips follows", async ({ page, openClips }, testInfo) => {
   await openClips();
   const total = (await stateT6(page)).clips.count;
   expect(total).toBeGreaterThan(2);
@@ -117,8 +118,13 @@ test("the filters narrow the list by type and state().clips follows", async ({ p
     await expect(filterButton(page, name)).toHaveAttribute("aria-pressed", "true");
     await expect(filterButton(page, "All")).toHaveAttribute("aria-pressed", "false");
     const k = await kinds();
-    // v2: the prototype's only images are other PCs' clips (peer rows), so the filter shows something when either list does
-    expect(k.length + (await panel(page).getByTestId("peer-row").and(page.locator(`[data-kind='${kind}']`)).count()), `${name} shows something`).toBeGreaterThan(0);
+    // v2 prototype only: its images are other PCs' clips (peer rows), so a visible peer row of the kind also counts.
+    // The app project keeps the original check: visible clip rows > 0.
+    const visiblePeers =
+      testInfo.project.name === "prototype"
+        ? (await panel(page).getByTestId("peer-row").and(page.locator(`[data-kind='${kind}']`)).evaluateAll((els) => els.filter((e) => (e as HTMLElement).getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden").length))
+        : 0;
+    expect(k.length + visiblePeers, `${name} shows something`).toBeGreaterThan(0);
     expect(k.every((x) => x === kind), `${name} shows only ${kind}: ${k.join(",")}`).toBe(true);
     expect(await stateT6(page)).toEqual(expect.objectContaining({ clips: { count: k.length, filter: key } }));
   }
