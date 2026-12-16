@@ -19,7 +19,7 @@ function setup(over: Partial<BridgeDeps> = {}) {
     files: {} as never,
     conflict: { answer: async () => undefined },
     clipboard: {} as never,
-    picker: { call: async () => undefined, isPickerSender: (id) => id === 7 },
+    picker: { requests: () => [], answerPick: async () => undefined, answerSave: async () => undefined },
     ...over,
   });
   const call = (method: keyof typeof INVOKE_CHANNELS, event: IpcEventLike, ...args: unknown[]) => handlers.get(INVOKE_CHANNELS[method])!(event, ...args);
@@ -40,7 +40,8 @@ describe("demo channels", () => {
     expect(await call("demo.coreOnline", main)).toEqual({ ok: true, value: true });
     expect(await call("demo.setCoreOnline", main, false)).toEqual({ ok: true, value: false });
     expect(await call("demo.setCoreOnline", main, "no")).toEqual({ ok: false, error: expect.any(String) });
-    expect(await call("demo.setCoreOnline", { senderFrame: { url: APP }, sender: { id: 7 } }, true)).toEqual({ ok: false, error: expect.any(String) });
+    // R2-3: no picker window exists any more; an old picker page's address is not Jolt's main page and is refused.
+    expect(await call("demo.setCoreOnline", { senderFrame: { url: "https://elsewhere.example/?picker=r-1" }, sender: { id: 7 } }, true)).toEqual({ ok: false, error: expect.any(String) });
     expect(await call("demo.setCoreOnline", { senderFrame: { url: "https://elsewhere.example/" }, sender: { id: 1 } }, true)).toEqual({ ok: false, error: expect.any(String) });
     expect(demo.setOnline).toHaveBeenCalledTimes(1);
   });
@@ -65,6 +66,7 @@ describe("preload and main.cjs", () => {
   it("main.cjs passes the argument to the main window only while the fakes run", () => {
     expect(mainCjs).toContain("webPreferences(fakes ? [native.DEMO_CONTROL_ARG] : [])");
     expect(mainCjs.match(/DEMO_CONTROL_ARG/g)).toHaveLength(2);
-    expect(mainCjs).toContain("webPreferences: webPreferences() });");
+    // R2-3: no other window (the picker windows are gone), so no other webPreferences call.
+    expect(mainCjs.match(/webPreferences\(/g)).toHaveLength(1);
   });
 });

@@ -2,10 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { INVOKE_CHANNELS } from "./bridge";
 import { createKeyfileLog } from "./keyfileLog";
-import { PICKER_ONLY, UNTRUSTED_SENDER, registerBridge, type IpcEventLike } from "./ipc";
+import { UNTRUSTED_SENDER, registerBridge, type IpcEventLike } from "./ipc";
 
 // T4 review r1, change 4 (Lydia): the two channels T4 added are a security boundary. `jolt:local-call` (This PC through the main
-// process) and `jolt:keyfile-report` (the key-file log) refuse a frame that is not Jolt's own page, refuse a picker window, and the
+// process) and `jolt:keyfile-report` (the key-file log) refuse a frame that is not Jolt's own page, and the
 // report refuses any entry that carries a name, a path or an extra key. Through registerBridge, as picker.test.ts does.
 
 function setup() {
@@ -22,7 +22,7 @@ function setup() {
     files: {} as never,
     conflict: { answer: async () => undefined },
     clipboard: {} as never,
-    picker: { isPickerSender: (id) => id === 7, call: async () => "ok" },
+    picker: { requests: () => [], answerPick: async () => undefined, answerSave: async () => undefined },
     hostApps: { registrations: async () => [], decide: async () => undefined },
     local: {
       info: async () => (localCalls.push(["info"]), { pc: "pc-1", root: "/r" }),
@@ -39,7 +39,6 @@ function setup() {
 }
 
 const fromMain: IpcEventLike = { senderFrame: { url: "jolt://app/" }, sender: { id: 1 } };
-const fromPicker: IpcEventLike = { senderFrame: { url: "jolt://app/?picker=r-1" }, sender: { id: 7 } };
 const fromWeb: IpcEventLike = { senderFrame: { url: "https://example.test/" }, sender: { id: 3 } };
 const ENTRY = { at: "2026-12-12T10:00:00.000Z", pattern: ".env", action: "warned" };
 
@@ -54,14 +53,6 @@ describe("jolt:local-call and jolt:keyfile-report", () => {
     expect(await t.call("local.call", fromWeb, "list", ["/"])).toEqual({ ok: false, error: UNTRUSTED_SENDER });
     expect(await t.call("local.call", { sender: { id: 3 } }, "list", ["/"])).toEqual({ ok: false, error: UNTRUSTED_SENDER });
     expect(await t.call("keyfile.report", fromWeb, ENTRY)).toEqual({ ok: false, error: UNTRUSTED_SENDER });
-    expect(t.localCalls).toEqual([]);
-    expect(t.keyfile.entries()).toEqual([]);
-  });
-
-  it("refuse a picker window (even one on a trusted page), and run nothing", async () => {
-    const t = setup();
-    expect(await t.call("local.call", fromPicker, "list", ["/"])).toEqual({ ok: false, error: PICKER_ONLY });
-    expect(await t.call("keyfile.report", fromPicker, ENTRY)).toEqual({ ok: false, error: PICKER_ONLY });
     expect(t.localCalls).toEqual([]);
     expect(t.keyfile.entries()).toEqual([]);
   });

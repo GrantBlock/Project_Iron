@@ -29,6 +29,7 @@ import type { RequestSource } from "../picker/requests";
 import { RequestBar } from "../picker/RequestBar";
 import { useRequests } from "../picker/useRequests";
 import type { Item } from "../contract";
+import { SAVE_FOLDER } from "../clipboard/saveName";
 import { SettingsView } from "../settings/Settings";
 import type { SettingsSource } from "../settings/source";
 import { AddressBar, ArchiveNote, AskDialog, ConflictDialog, FileList, FolderTabs, MoveDialog, NameDialog, OpenView, Sidebar, StatusText, Toasts, Toolbar, TrashDialog } from "../explorer/ui";
@@ -151,9 +152,26 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
     const side = sideOf(i.path);
     return (side === "shared" || side === "pc") && !archiveOpen(i) && !/\.(jolt|zip)\//i.test(i.path);
   }, [sideOf, archiveOpen]);
-  const requests = useRequests(requestSource, x, sendable);
+  // R2-3: where Save here would write (the folder on screen) and whether it may.
+  const shownPath = x.shownPath;
+  const shownSide = x.shownSide;
+  const archiveShown = x.archive !== null || /\.(jolt|zip)(\/|$)/i.test(shownPath);
+  const saveWhere = useMemo(() => ({ loc: shownPath, side: shownSide, archive: archiveShown, connected: netting === "connected" }), [shownPath, shownSide, archiveShown, netting]);
+  const sharedApi = x.api;
+  const ensureInbox = useCallback(async () => {
+    try {
+      await sharedApi.list(SAVE_FOLDER);
+      return true;
+    } catch {
+      await sharedApi.mkdir(SAVE_FOLDER);
+      return true;
+    }
+  }, [sharedApi]);
+  const requests = useRequests(requestSource, x, sendable, saveWhere, ensureInbox);
   tabClosed.current = requests.tabClosed;
   const req = requests.view;
+  // A save tab has no Open in <Host> and dims nothing (R2-3): only a pick's view reaches the files, Open and the clips.
+  const pickReq = req && !req.save ? req : null;
   const refreshDevices = x.refreshDevices;
   const c = useClipboard({ source: clipSource, pins: pinSource, devices: x.otherDevices, api: x.api, netting, names: x.names, refreshDevices: useCallback(() => void refreshDevices(), [refreshDevices]), say: x.say, warn: x.warn });
   // R2-5: the footer note's limits: read at start, on a stream (re)open, when Netting connects and after Settings saved.
@@ -166,11 +184,10 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
       settingsSource && {
         ...settingsSource,
         save: async (next: Parameters<typeof settingsSource.save>[0]) => {
-          try {
-            return await settingsSource.save(next);
-          } finally {
-            refreshLimits();
-          }
+          // Read the limits back only after a Save that went through (a failed Save changed nothing).
+          const saved = await settingsSource.save(next);
+          refreshLimits();
+          return saved;
         },
       },
     [settingsSource, refreshLimits],
@@ -288,7 +305,7 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
         {settingsOpen && <SettingsView source={settingsForView} netting={netting} prefs={prefs} onTheme={setTheme} onAura={setAura} onClose={closeSettings} />}
         <div className="explore" hidden={settingsOpen}>
           <Pane col="open" name="Open" icon="eye" collapsed={openCollapsed} onToggle={() => setOpenCollapsed((c) => !c)}>
-            <OpenView x={x} req={req} />
+            <OpenView x={x} req={pickReq} />
           </Pane>
           <Sidebar x={x} />
           <section className="files" data-col="files" data-testid="col-files" aria-label="Files" data-stale={x.stale}>
@@ -299,11 +316,11 @@ export function Shell({ netting: nettingSource, explorer: explorerSource, clipbo
                 {x.staleText}
               </p>
             )}
-            <FileList x={x} req={req} />
+            <FileList x={x} req={pickReq} />
           </section>
         </div>
         <Pane col="clipboard" name="Clipboard" icon="clipboard" collapsed={clipboardCollapsed} onToggle={() => setClipboardCollapsed((v) => !v)}>
-          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={req ? { host: req.host, action: req.clipAction } : null} limits={clipLimits.limits} />
+          <ClipboardPanel c={c} devices={syncDevices(x.names)} openIn={pickReq ? { host: pickReq.host, action: pickReq.clipAction } : null} limits={clipLimits.limits} />
         </Pane>
       </div>
 

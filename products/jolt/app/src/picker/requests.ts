@@ -4,15 +4,19 @@
 // `resolvePick` lists the folder (or the clips) again and builds the T8 PickResult from what the Agent itself returned, with
 // every T8 rule (accepted types only, a masked or blocked clip never, clips only when the request lists the clipboard source,
 // one item unless `multiple`).
-//   Browser build: `httpRequestSource` (the page's Agent: the queue, jolt.* events, /result).
-//   Electron: `bridgeRequestSource` over window.jolt.requests; the main process (src/native/picker.ts) resolves and answers.
+// R2-3 (test/R2-3-CONTRACT.md): save requests open a tab the same way; Save here sends `{name, loc}` only (the folder on
+// screen as a location), and `resolveSave` checks the name and the place and turns a This PC folder into the OS path itself.
+//   Browser build: `httpRequestSource` (the page's Agent: the queue, jolt.* events, /result, /save).
+//   Electron: `bridgeRequestSource` over window.jolt.hostApps; the main process (src/native/picker.ts) resolves and answers.
 import { JoltRequestsResponseSchema, type Clip, type Item, type JoltQueuedRequest, type PickResult } from "../contract";
 import type { SharedApi } from "../explorer/api";
 import type { LocalApi } from "../explorer/local";
 import { innerOf, isLocation, isSharedPath, nameOf, parentOf, pcOf } from "../explorer/paths";
-import { osPath } from "../explorer/pcpaths";
+import { isProtectedRel, osPath } from "../explorer/pcpaths";
 import { stripClipList } from "../clipboard/strip";
+import { safeFileName } from "../clipboard/saveName";
 import type { JoltEvent } from "../native/agentClient";
+import { createRequestAnswers, type SaveTarget } from "./api";
 import { accepts, cancelledResult, clipMime, sourcesOf } from "./model";
 
 /** What the page sends for one chosen entry: where it is, never what it is. */
@@ -91,15 +95,75 @@ async function findItem(ref: { loc: string; id: string }, deps: ResolveDeps): Pr
   return os === null ? undefined : { ...found, path: os };
 }
 
+// ---- R2-3: Save here ----
+
+/** What the page sends for Save here: the name typed and the folder on screen (a Shared path or `<pc>:/…`), nothing else. */
+export interface SaveRef {
+  name: string;
+  loc: string;
+}
+
+/** Checks the page's Save here answer (shape only: exactly `{name, loc}` of strings); throws on anything else. */
+export function checkSaveRef(raw: unknown): SaveRef {
+  const o = raw as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("Save here needs a name and a folder.");
+  const keys = Object.keys(o).sort();
+  if (keys.length !== 2 || keys[0] !== "loc" || keys[1] !== "name" || typeof o.name !== "string" || typeof o.loc !== "string") throw new Error("Save here needs a name and a folder.");
+  return { name: o.name, loc: o.loc };
+}
+
+/** The longest file name Save here sends (A: the common file-system limit, in characters). */
+export const MAX_SAVE_NAME = 255;
+
+/** A segment that is an archive (A: `.jolt` or `.zip`, any case): Jolt shows it read-only, nothing is saved into it. */
+const ARCHIVE_SEGMENT = /\.(jolt|zip)$/i;
+
+/** Where the Agent writes for Save here, checked: the name (`safeFileName`, refused, never rewritten), a Shared folder or a
+ *  folder of THIS PC (its OS path made here from the Local root), never another PC's or one inside an archive; the folder
+ *  must be listable now. Throws a sentence otherwise. */
+export async function resolveSave(req: JoltQueuedRequest, raw: SaveRef, deps: Pick<ResolveDeps, "listShared" | "local">): Promise<Required<SaveTarget>> {
+  if (req.mode !== "save") throw new Error("This request is not a save.");
+  const { name, loc } = checkSaveRef(raw);
+  if (Array.from(name).length > MAX_SAVE_NAME) throw new Error(`That name is too long: use at most ${MAX_SAVE_NAME} characters.`);
+  if (!safeFileName(name)) throw new Error("That name cannot be used: choose another name.");
+  if (!isLocation(loc)) throw new Error("Jolt cannot save there.");
+  const pc = pcOf(loc);
+  const inner = innerOf(loc);
+  if (inner.split("/").some((seg) => ARCHIVE_SEGMENT.test(seg))) throw new Error("Jolt cannot save inside a .jolt or .zip.");
+  if (pc === null) {
+    try {
+      await deps.listShared(inner);
+    } catch {
+      throw new Error("That Shared folder cannot be opened.");
+    }
+    return { name, scope: "shared", folder: inner };
+  }
+  if (!deps.local) throw new Error("Jolt cannot save on This PC here.");
+  const info = await deps.local.info();
+  if (pc !== info.pc) throw new Error("Jolt cannot save to another device.");
+  // Review r1: a protected folder of This PC is refused here, whatever the listing says.
+  if (isProtectedRel(inner)) throw new Error("Jolt never saves into a protected folder of This PC.");
+  try {
+    await deps.local.list(inner);
+  } catch {
+    throw new Error("That folder of This PC cannot be opened.");
+  }
+  const folder = osPath(info.root, inner);
+  if (folder === null) throw new Error("Jolt cannot save there.");
+  return { name, scope: "local", folder };
+}
+
 // ---- where the page learns of requests and sends its answer ----
 
 export interface RequestSource {
-  /** The open pick requests (save requests keep their window until R2-3). */
+  /** The open requests, pick and save (R2-3). */
   list(): Promise<JoltQueuedRequest[]>;
   /** Something changed: read the list again. */
   onChange(cb: () => void): () => void;
-  /** Open in <Host> (`refs`) or cancel (null). */
+  /** Open in <Host> (`refs`) or cancel (null, either mode). */
   answer(requestId: string, refs: PickRef[] | null): Promise<void>;
+  /** R2-3: Save here into the folder `loc` with the name typed. */
+  answerSave(requestId: string, save: SaveRef): Promise<void>;
 }
 
 export type RequestFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
@@ -127,10 +191,12 @@ export function httpRequestSource(
     local: deps.local,
     clips: async () => stripClipList(await getJson("/v1/clips")),
   };
+  const answers = createRequestAnswers(fetchFn, agentUrl);
+  /** One Save here at a time per request: a second press while one is in flight sends nothing and is refused. */
+  const saving = new Set<string>();
+  const list = async () => JoltRequestsResponseSchema.parse(await getJson("/v1/jolt/requests")).requests;
   return {
-    async list() {
-      return JoltRequestsResponseSchema.parse(await getJson("/v1/jolt/requests")).requests.filter((r) => r.mode === "pick");
-    },
+    list,
     onChange(cb) {
       const a = events.onJoltEvent((e) => {
         if (e.type === "jolt.pick.requested" || e.type === "jolt.pick.closed") cb();
@@ -142,15 +208,21 @@ export function httpRequestSource(
       };
     },
     async answer(requestId, refs) {
-      const req = (await this.list()).find((r) => r.requestId === requestId);
+      const req = (await list()).find((r) => r.requestId === requestId);
       if (!req) throw new Error("This request is no longer open.");
       const result = refs === null ? cancelledResult(requestId) : await resolvePick(req, checkRefs(refs), resolveDeps);
-      const res = await fetchFn(`${base}/v1/jolt/requests/${encodeURIComponent(requestId)}/result`, {
-        method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify(result),
-      });
-      if (!res.ok) throw new Error(await errorText(res));
+      await answers.answer(requestId, result);
+    },
+    async answerSave(requestId, save) {
+      if (saving.has(requestId)) throw new Error("Jolt is already answering this request.");
+      saving.add(requestId);
+      try {
+        const req = (await list()).find((r) => r.requestId === requestId);
+        if (!req) throw new Error("This request is no longer open.");
+        await answers.save(requestId, await resolveSave(req, save, resolveDeps));
+      } finally {
+        saving.delete(requestId);
+      }
     },
   };
 }
@@ -158,14 +230,16 @@ export function httpRequestSource(
 /** window.jolt.hostApps' request part (electron/preload.cjs): the main process's own copy of the queue and its answer. */
 export interface RequestsBridge {
   requests(): Promise<unknown>;
-  answerRequest(requestId: string, refs: PickRef[] | null): Promise<void>;
+  /** null cancels (either mode), references answer a pick, `{name, loc}` is Save here (R2-3). */
+  answerRequest(requestId: string, answer: PickRef[] | SaveRef | null): Promise<void>;
   onRequestsChanged(cb: () => void): () => void;
 }
 
 export function bridgeRequestSource(bridge: RequestsBridge): RequestSource {
   return {
-    list: async () => JoltRequestsResponseSchema.parse({ requests: await bridge.requests() }).requests.filter((r) => r.mode === "pick"),
+    list: async () => JoltRequestsResponseSchema.parse({ requests: await bridge.requests() }).requests,
     onChange: (cb) => bridge.onRequestsChanged(cb),
     answer: (id, refs) => bridge.answerRequest(id, refs),
+    answerSave: (id, save) => bridge.answerRequest(id, save),
   };
 }

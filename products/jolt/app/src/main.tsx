@@ -12,31 +12,13 @@ import "./clipboard/clipboard.css";
 import { applyTheme, loadPrefs } from "./shell/prefs";
 import { bridgeSource } from "./explorer/source";
 import "./picker/picker.css";
-import { PickerPage } from "./picker/Picker";
-import { defaultPickerApi } from "./shell/netting";
 
 // The theme goes on <html> before the first paint, so the window does not flash another theme.
 const prefs = loadPrefs();
 applyTheme(prefs.theme, prefs.aura);
 
-// T8: `?picker=<requestId>` of a Save request is the Save picker page (Electron: its own always-on-top window; browser build:
-// the page alone), until R2-3. R2-2: a pick request has no picker page: any other `?picker=` is the normal main app.
-const pickerId = new URLSearchParams(window.location.search).get("picker");
-if (pickerId) {
-  const api = defaultPickerApi(pickerId);
-  api.request().then(
-    (req) => (req?.mode === "save" ? renderPicker(api) : startApp()),
-    () => startApp(),
-  );
-} else startApp();
-
-function renderPicker(api: ReturnType<typeof defaultPickerApi>) {
-  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <React.StrictMode>
-      <PickerPage api={api} />
-    </React.StrictMode>,
-  );
-}
+// R2-3: there is no picker page for any mode (test/R2-3-CONTRACT.md): `?picker=` is ignored, the page is the main app.
+startApp();
 
 function startApp() {
   void bridgeSource().then(

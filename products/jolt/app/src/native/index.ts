@@ -5,7 +5,6 @@ export { forwardClipChanges, forwardHostApps, forwardItemChanged, forwardNetting
 export { createPinsMain } from "./pins";
 export { createPickerHost } from "./picker";
 export { httpHostApps } from "../picker/hostApps";
-export { pickerWindowOptions, pickerUrl } from "./shell";
 export { createClipboardMain } from "./clipboard";
 export { agentAddress, createAgentClient, DEFAULT_AGENT_URL } from "./agentClient";
 export { DEMO_FLAG, createDemoControl, demoEnabled, demoStartUrl, joltDemoOf, userDataName } from "./demo";
