@@ -97,11 +97,14 @@ let pickers = null;
 const windowIcon = path.join(ICONS, native.WINDOW_ICON_FILE);
 
 // The same locked-down page for every window (the main one and each picker): no Node, isolated, sandboxed.
-const webPreferences = () => ({
+// R2-7: `extra` = the main window's additionalArguments (DEMO_CONTROL_ARG only while the fakes run: the preload then
+// exposes window.jolt.demo, the "Netting offline" switch); a picker window never gets it.
+const webPreferences = (extra = []) => ({
   preload: path.join(__dirname, "preload.cjs"),
   contextIsolation: true,
   sandbox: true,
   nodeIntegration: false,
+  ...(extra.length ? { additionalArguments: extra } : {}),
 });
 
 function createMainWindow() {
@@ -115,7 +118,7 @@ function createMainWindow() {
     autoHideMenuBar: true,
     show: false,
     icon: windowIcon,
-    webPreferences: webPreferences(),
+    webPreferences: webPreferences(fakes ? [native.DEMO_CONTROL_ARG] : []),
   });
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => {
@@ -258,7 +261,10 @@ app.whenReady().then(async () => {
       localApi = native.createHttpLocalApi(agentFetch, agentUrl);
     },
   });
-  native.registerBridge({ ipcMain, isTrusted: isAppUrl, settings: settingsMain, agent: settingsMain.agent, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, pins: pinsMain, ipcLog });
+  // R2-7: the "Netting offline" demo switch, only while the fakes run (unpackaged JOLT_FAKES=1 or the packaged demo flavour
+  // with its switch): the fake Agent's demo-only route. Without fakes the channels refuse and the preload exposes nothing.
+  const demoControl = fakes ? native.createDemoControl({ fetch: (url, init) => globalThis.fetch(url, init), fakeAgentUrl: fakes.agent.url }) : undefined;
+  native.registerBridge({ demo: demoControl, ipcMain, isTrusted: isAppUrl, settings: settingsMain, agent: settingsMain.agent, netting: agentClient, shared, explorer, files, conflict: asker, clipboard: clips, picker: pickers, hostApps, local, keyfile, pins: pinsMain, ipcLog });
   native.forwardHostApps(hostApps, contents, isAppUrl, () => {
     if (main && !main.isDestroyed()) showMain();
   });

@@ -16,6 +16,7 @@ import { bridgePickerApi, createHttpPickerApi, type PickerApi, type PickerBridge
 import { bridgeSettingsSource, browserSettingsSource, keepLimitsPushed, readStoredSettings, type SettingsSource } from "../settings/source";
 import type { SettingsFetch } from "../settings/agentApi";
 import type { JoltBridge } from "../native/bridge";
+import { bridgeCoreControl, detectCoreControl, type CoreControl, type DemoBridge } from "./offlineSwitch";
 import { agentAddress, createAgentClient, DEFAULT_AGENT_URL, type AgentClient, type FetchLike, type NettingState } from "../native/agentClient";
 
 export type { NettingState } from "../native/agentClient";
@@ -133,4 +134,18 @@ export function defaultSettingsSource(win: Window = window): SettingsSource {
   if (bridge?.settings && bridge.agent) return bridgeSettingsSource({ settings: bridge.settings, agent: bridge.agent });
   const { url } = browserAgent(win);
   return browserSettingsSource(((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as SettingsFetch, url, () => storageOf(win));
+}
+
+/** R2-7: the "Netting offline" demo switch's control, or null when the page must not show it (src/shell/offlineSwitch.ts):
+ *  Electron: window.jolt.demo (the preload exposes it only when the main process runs the fakes); the browser build: only
+ *  with `?demo=1`, and only if the page's Agent answers GET /v1/test/core-online (never asked without `?demo=1`). */
+export function defaultCoreControl(win: Window = window): Promise<CoreControl | null> {
+  const bridge = (win as unknown as { jolt?: { demo?: DemoBridge } }).jolt;
+  const jolt = bridge ? (bridge.demo ? { demo: bridgeCoreControl(bridge.demo) } : {}) : undefined;
+  return detectCoreControl({
+    search: win.location.search,
+    ...(jolt ? { jolt } : {}),
+    fetch: ((u: string, init?: RequestInit) => win.fetch(u, init)) as unknown as typeof fetch,
+    agentUrl: pageAgentUrl(win),
+  });
 }

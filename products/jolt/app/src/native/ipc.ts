@@ -17,6 +17,7 @@ import type { HostAppsSource } from "../picker/hostApps";
 import { runLocalCall, type LocalApi } from "../explorer/local";
 import type { KeyfileLog } from "./keyfileLog";
 import type { PinsMain } from "./pins";
+import type { CoreControl } from "../shell/offlineSwitch";
 
 export interface IpcEventLike {
   senderFrame?: { url: string } | null;
@@ -58,6 +59,8 @@ export interface BridgeDeps {
   keyfile?: Pick<KeyfileLog, "report">;
   /** T7: pins and other PCs' clips (pins.ts createPinsMain). */
   pins?: PinsMain;
+  /** R2-7: the "Netting offline" demo switch's control; only while the fakes run (main.cjs). Without it both channels refuse. */
+  demo?: CoreControl;
   /** T6, JOLT_E2E only: called with every reply of a jolt:clipboard-* channel, exactly as it crosses. */
   ipcLog?: (channel: string, value: unknown) => void;
 }
@@ -165,6 +168,16 @@ export function registerBridge(deps: BridgeDeps): string[] {
   handle("agent.newEnrolCode", () => agent().newEnrolCode());
   handle("agent.denylist", () => agent().denylist());
   handle("agent.saveDenylist", (list) => agent().saveDenylist(list));
+  // R2-7: the demo switch; main window only (a picker window is refused above), and only while the fakes run.
+  const demo = (): CoreControl => {
+    if (!deps.demo) throw new Error("The Netting offline switch exists only in Jolt's demo runs.");
+    return deps.demo;
+  };
+  handle("demo.coreOnline", () => demo().online());
+  handle("demo.setCoreOnline", (online) => {
+    if (typeof online !== "boolean") throw new Error("setCoreOnline needs true or false.");
+    return demo().setOnline(online);
+  });
   return registered;
 }
 
