@@ -22,6 +22,7 @@ function loadNative() {
 const native = loadNative();
 
 const APP_ID = "com.blockconcepts.jolt";
+const APP_ID_DEMO = "com.blockconcepts.jolt.demo"; // electron-builder.demo.cjs appId
 const SCHEME = native.SCHEME;
 const APP_URL = `${SCHEME}://app/`;
 const DIST = path.join(__dirname, "..", "dist");
@@ -54,8 +55,13 @@ const demo = native.demoEnabled(app.isPackaged, readJoltDemo(), process.argv, pr
 // T12 (ISSUES 26): the packaged demo flavour keeps its own user-data folder (%APPDATA%/Jolt Demo/), with or without the
 // switch, so it never touches the real app's settings, cache or tokens (%APPDATA%/Jolt/). Set before anything reads it.
 const userDataFolder = native.userDataName({ packaged: app.isPackaged, joltDemo: readJoltDemo(), argv: process.argv, env: process.env });
-// An explicit --user-data-dir (Chromium switch; the Electron tests use it) still wins.
-if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", path.join(app.getPath("appData"), userDataFolder));
+// Only packaged: dev and unpackaged runs keep Electron's default folder. An explicit --user-data-dir (Chromium switch)
+// wins only unpackaged or with the JOLT_E2E test hook, so a packaged demo can never be pointed at the real Jolt folder.
+const userDataDirGiven = (!app.isPackaged || testHook) && app.commandLine.hasSwitch("user-data-dir");
+if (app.isPackaged && !userDataDirGiven) app.setPath("userData", path.join(app.getPath("appData"), userDataFolder));
+// T12, Planner (A): the demo flavour (packaged and joltDemo, as userDataName) has its own Windows AppUserModelId, so it
+// does not group with the real app on the taskbar.
+const demoFlavour = app.isPackaged && readJoltDemo() === true;
 const useFakes = useFakesDev || demo;
 // T3, tests and dev only: JOLT_AGENT_URL=<loopback http> joins another Agent (a second Jolt instance on the first one's
 // fakes); with it set no fakes start. A packaged app never reads it.
@@ -138,7 +144,7 @@ app.on("web-contents-created", (_event, contents) => {
   });
 });
 
-if (process.platform === "win32") app.setAppUserModelId(APP_ID);
+if (process.platform === "win32") app.setAppUserModelId(demoFlavour ? APP_ID_DEMO : APP_ID);
 
 app.whenReady().then(async () => {
   protocol.handle(SCHEME, serveDist);
