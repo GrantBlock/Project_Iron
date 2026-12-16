@@ -29,3 +29,9 @@ Branch `netting/NR9-core-tls` (NR8 `netting/NR8-first-admin` merged in; no confl
 - `core/src/tls/ca.ts`: leaf SANs now include `DNS:localhost` alongside the host name (ISSUES 70). No test edits.
 - `pnpm vitest run`: 2135 passed, 16 todo, 0 failed.
 - `pnpm -r run build`: all packages pass.
+
+## Retest (Lydia, 2026-12-16, `netting/NR9-core-tls` r1b)
+- `pnpm vitest run` x2: 2135 passed, 16 todo, 0 failed each (116 files). `pnpm -r run build`: all pass. Speech pytest: 359 passed.
+- ISSUES 70 marked Resolved (nr1 test allows `tailscale status --json`; leaf SAN `localhost` test passes).
+- Review r1 PASS with nits; follow-ups NR9-a to NR9-d and the Boxx host check are in `TESTER-NOTES.md` (Run 2b NR9 host check).
+- Verdict: PASS (cloud). Host checks open.

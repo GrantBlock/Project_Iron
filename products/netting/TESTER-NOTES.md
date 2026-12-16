@@ -201,3 +201,18 @@ From Farengar's NR6 review r1 (PASS, nits only, not blocking):
 - (NR6-b) Heartbeat: `lastBeat` entries are never removed when a device is revoked; a core clock that steps backwards rate-limits that device until it catches up.
 - (NR6-c) Voice sessions: answered sessions the client never ends with `/end` stay in memory forever; a session with unwritten PendingWrites after `/end` stays too while the store is down (per V6 r2 B1). Worth an ISSUES row.
 - (NR6-d) `/setup/complete`: two concurrent first calls can both run `onComplete` (token issued twice). The marker `wx` flag keeps the marker safe.
+
+## Run 2b NR9 host check (Lydia, retest on `netting/NR9-core-tls` r1b, 2026-12-16)
+Cloud retest: `pnpm vitest run` x2 = 2135 passed, 16 todo, 0 failed each; `pnpm -r run build` OK; speech pytest 359 passed. Host checks open (Grant, on the Boxx):
+- [ ] After install `core.env` has `NETTING_TLS_HOSTNAME` (the tailnet DNS name, lower-case, no trailing dot).
+- [ ] `curl -sk https://127.0.0.1/api/v1/health` works; plain `http://127.0.0.1:443/` fails.
+- [ ] From a PC on the tailnet, `https://[netting-host]/` warns once until the root from `/ca.crt` is trusted, then not.
+- [ ] `openssl s_client -connect [netting-host]:443 -servername [netting-host]` shows a 90-day leaf with SANs: tailnet name, tailnet IP, 127.0.0.1, localhost.
+- [ ] `ss -ltnp` shows 3800 only on 127.0.0.1, plain.
+- [ ] A speech voice turn still works (speech reaches core on `http://127.0.0.1:3800`).
+
+Known follow-ups (NR9 review r1, not blocking; Planner to decide):
+- (NR9-a) No mode check on `ca.key` (warn if group/other-readable).
+- (NR9-b) Leaf CN is the full host name and may exceed 64 characters (SAN carries the name).
+- (NR9-c) No connection (headers/idle) timeouts on the TLS bind listeners.
+- (NR9-d) Core does not start without the tailnet name (same rule as the tailnet IP), so 3800 and speech are down too.
