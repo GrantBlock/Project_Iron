@@ -109,7 +109,7 @@ D = 0.7·blur(shape, 0.9px) + 0.3·blur(shape, 3.5px)       // per-app mix overr
     favicon.ico (16/32/48)     (same file set, mark #000000, no tile)
     favicon.svg (32 grid)
     <app>-icon-512.svg (128 grid)
-    favicon-16.png, -32, -48, -180, -192, -512.png
+    favicon-16.png, -32, -48, -180, -192, -256, -512.png
 ```
 
 ## 6. Aura base tokens to pair with the icons in app UI
