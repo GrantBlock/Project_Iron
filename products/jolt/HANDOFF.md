@@ -116,3 +116,7 @@ Checklist: `TESTER-NOTES.md`, "Run 2". Decisions:
 6. **Conflict window (R2-6):** the window no longer shows the folder path (v2 shows only the name); and the plain-file window keeps Cancel first (the prototype has none). OK?
 7. **Offline switch (R2-7):** shown only in the demo build and on fakes (A). OK?
 8. Still open from Run 1: other unmerged `claude/*` branches (ISSUES 1); prototype theme vs Aura Lichen and the History pin marker (ISSUES 5, 13; still differ in v2).
+
+## Run 2 next step
+
+Draft pull request #28 `jolt/run2` → `development`; sprint summary on issue #2 (2026-12-16). Grant: review PR #28 and the For Grant list, then test Jolt locally (`TESTER-NOTES.md` "Run 2"). The run queue starts nothing until Mon 2026-12-21 9:00 PM Central.
