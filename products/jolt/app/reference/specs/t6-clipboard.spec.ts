@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, filterButton, panel, rows, section, stateT6, test } from "../t6-helpers";
+import type { Page } from "@playwright/test";
 
 // T6 reference spec (Lydia, written before the app): the Clipboard column on the prototype first, then on the app. README
 // "Prototype layout": "Clipboard (far right): sync switch, All/Text/Images/Code filters, Pinned then Recent clips with source PC,
@@ -10,6 +11,9 @@ import { expect, filterButton, panel, rows, section, stateT6, test } from "../t6
 // until T7, so no spec here clicks it.
 
 const TIME = /(now|\d+ (min|h|d)|Yesterday)$/;
+
+/** Clean Recent rows (v2's This PC also holds a blocked stub, which has Delete only). */
+const cleanRecent = (page: Page) => rows(page).and(page.locator("[data-section='recent'][data-status='clean']"));
 
 test("the column starts with the sync switch, then the filters All, Text, Images, Code, then Pinned above Recent", async ({ page, openClips }) => {
   await openClips();
@@ -48,7 +52,7 @@ test("each section's header counts its rows and the rows sit under their own hea
   }
   for (const which of ["pinned", "recent"] as const) {
     const count = all.filter((r) => r.section === which).length;
-    await expect(section(page, which)).toHaveText(new RegExp(`^${which === "pinned" ? "Pinned" : "Recent"} · ${count}$`));
+    await expect(section(page, which)).toHaveText(new RegExp(`^${which === "pinned" ? "Pinned(?: · on Netting)?" : "(?:Recent|This PC)"} · ${count}$`));
   }
   expect(all.filter((r) => r.section === "recent").length).toBeGreaterThan(0);
 });
@@ -67,7 +71,7 @@ test("every clip row shows its source PC, app and time", async ({ page, openClip
 
 test("selecting a clip shows Copy, Pin and Save to Shared on it; a second click hides them; one clip at a time", async ({ page, openClips }) => {
   await openClips();
-  const recent = rows(page).and(page.locator("[data-section='recent']"));
+  const recent = cleanRecent(page);
   const first = recent.nth(0);
   const second = recent.nth(1);
   await expect(first).toHaveAttribute("aria-selected", "false");
@@ -92,7 +96,7 @@ test("selecting a clip shows Copy, Pin and Save to Shared on it; a second click 
 
 test("Copy and Save to Shared answer with a message", async ({ page, openClips }) => {
   await openClips();
-  const row = rows(page).and(page.locator("[data-section='recent']")).first();
+  const row = cleanRecent(page).first();
   await row.getByTestId("clip-meta").click();
   await row.getByTestId("clip-action-copy").click();
   await expect(page.getByRole("status").filter({ hasText: /Copied/ })).not.toHaveCount(0);
@@ -113,7 +117,8 @@ test("the filters narrow the list by type and state().clips follows", async ({ p
     await expect(filterButton(page, name)).toHaveAttribute("aria-pressed", "true");
     await expect(filterButton(page, "All")).toHaveAttribute("aria-pressed", "false");
     const k = await kinds();
-    expect(k.length, `${name} shows something`).toBeGreaterThan(0);
+    // v2: the prototype's only images are other PCs' clips (peer rows), so the filter shows something when either list does
+    expect(k.length + (await panel(page).getByTestId("peer-row").and(page.locator(`[data-kind='${kind}']`)).count()), `${name} shows something`).toBeGreaterThan(0);
     expect(k.every((x) => x === kind), `${name} shows only ${kind}: ${k.join(",")}`).toBe(true);
     expect(await stateT6(page)).toEqual(expect.objectContaining({ clips: { count: k.length, filter: key } }));
   }
