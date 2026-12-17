@@ -28,6 +28,7 @@ Beyond the Tech stack table and test tooling:
 - `pdfjs-dist` 4.10.38 (pinned: the last 4.x, for Electron 33's Chromium; worker bundled by Vite, no CDN) and `pdf-lib` 1.17 — RUN3 T38 PDF open/draw and Export. Approved by Grant (T38 scope, 2026-11-15; named in the T38 brief).
 - CodeMirror 6, exact pins: `@codemirror/state` 6.7.6, `@codemirror/view` 6.43.15, `@codemirror/commands` 6.11.1, `@codemirror/lang-markdown` 6.5.2, `@codemirror/language` 6.13.1 (MIT; only their own transitive deps: `@lezer/*`, `style-mod`, `w3c-keyname`, `crelt`, `@marijn/find-cluster-break`, and through `lang-markdown` `@codemirror/autocomplete`, `lang-html`, `lang-css`, `lang-javascript`, `lint`, `streamparser`, all MIT) — T49 the one live Markdown editor (replaces the Edit textarea; `markdown-it` stays for Copy/Export). Approved by Grant 2026-11-20 (ticket T49).
 - `electron-updater` 6.8.11 — updates from Collide's release folder on Cloudflare R2 (generic provider); bundled into `dist-electron/updater.cjs`, loaded only by the installed app. Approved by Grant (web installer and updates on Cloudflare, 2026-11-17).
+- `tesseract.js` (Apache-2.0), pinned to an exact version at install, with the English language data bundled in the app (works offline, no CDN; worker bundled by Vite) — OCR for Copy on scanned PDF pages (improvement plan I-05). Approved by Grant 2026-12-17.
 - Fonts: Geist via Google Fonts link, as the design system's `tokens/fonts.css` does (⚠ substitute, per readme).
 
 ## Usage budget
@@ -39,3 +40,4 @@ Beyond the Tech stack table and test tooling:
 - 2026-11-14: order change only — T07 (export) runs before T06 (save/open) so T06 writes `export.png` with the real `flatten()` instead of a stub. Both depend only on T04.
 - 2026-11-19: Run 4 (`RUN4.md`) is Grant's improvements from testing, on `collide/run-4`. It adds no dependency. Order: T41, T42, T43 (must), T44 to T46 if usage remains, T47 last. Any new dependency still needs a row in this file first.
 - 2026-11-20: Dependency approved by Grant for T49: CodeMirror 6 (`@codemirror/state`, `view`, `commands`, `lang-markdown`, `language`; MIT), pinned exact versions. Replaces the Markdown Edit textarea.
+- 2026-12-17: Dependency approved by Grant for I-05: `tesseract.js`, OCR of scanned PDF pages for Copy, run with click, pause, click (first click starts it with progress and Cancel; the second click copies).
