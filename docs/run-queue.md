@@ -35,7 +35,7 @@ Distill Run 1 (its remaining stretch items, including T13 web build), Hoard and 
 | 6b | tonight first (Grant 2026-12-14) | **Netting core Run 2** (`products/netting/RUN2.md`: installable `.deb`, one install guide, follow-ups, NT17) | **Yes** (Grant 2026-12-14) |
 | 7 | last (new apps go on the end, Grant 2026-12-12) | **Burst Run 1** | **Yes** (Grant 2026-12-12: O1–O14 recommended defaults, board approved; icon and `#8F8793` received) |
 
-Not in the queue: Collide (Grant is using it and working on it himself), Designer (DEAI, parked), Lite (parked), Team A routines (paused).
+Not in the queue: Collide (Grant is using it and working on it himself), Designer (DEAI, parked; except the light theme run below), Lite (parked), Team A routines (paused).
 
 ## Wakes (this session)
 
@@ -60,3 +60,13 @@ Not in the queue: Collide (Grant is using it and working on it himself), Designe
 - Jolt Run 2's scope and both picker defaults above are approved (no longer Draft): rework T8's Picker and Save picker into the full-app flow in this run; the Save variant opens the full app with a "Save here" bar.
 - Order stays: Shatter Run 2 → Netting NR8–NR10 → Jolt Run 2. Each finishes its board (over more nights if needed). Then the queue starts nothing.
 - The queue resumes Mon 2026-12-21 at 9:00 PM Central with the first ready item here, unless Grant starts it sooner.
+
+## Mon 2026-12-21 9:00 PM: Design Engineering light theme first (Grant 2026-12-18)
+
+Grant: "Put the light mode in the overnight scope on monday." When the queue resumes on Monday 12-21 at 9:00 PM Central, this run starts first, in its own lane. The queue items above wait until its board is done or parked.
+
+- **Run:** Design Engineering light theme. Light and dark for the prototype, and promo pictures that switch with the page's light/dark button.
+- **Brief:** `Builder v0.1/design/specs/light-theme-run.md` in the private Design Engineering repository (on `origin/development` once merged, else on `claude/affectionate-edison-mr7blf`). Board LT1–LT6. Branch `deai/light-theme`. One draft PR into that repository's `development`.
+- **Session:** source_url is the Design Engineering repository, not Project_Iron. Same environment, model opus, tags [deai, run-queue], title "DEAI light theme Run 1 — session <n>". Prompt: "You are Irileth (Planner) running the Design Engineering light theme run. Read `Builder v0.1/design/specs/light-theme-run.md` and follow it exactly, starting with its Setup. Stop starting tasks at 8:30 AM Central and finish by 9:00 AM."
+- **Report:** the usual sprint summary on issue #2, naming it only "Design Engineering light theme". This repository is public, so no other details.
+- **Ready:** Yes (Grant 2026-12-18). Its design choices are Draft for Grant's review in its PR.
