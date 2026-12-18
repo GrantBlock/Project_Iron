@@ -66,7 +66,8 @@ Not in the queue: Collide (Grant is using it and working on it himself), Designe
 Grant: "Put the light mode in the overnight scope on monday." When the queue resumes on Monday 12-21 at 9:00 PM Central, this run starts first, in its own lane. The queue items above wait until its board is done or parked.
 
 - **Run:** Design Engineering light theme. Light and dark for the prototype, and promo pictures that switch with the page's light/dark button.
-- **Brief:** `Builder v0.1/design/specs/light-theme-run.md` in the private Design Engineering repository (on `origin/development` once merged, else on `claude/affectionate-edison-mr7blf`). Board LT1–LT6. Branch `deai/light-theme`. One draft PR into that repository's `development`.
+- **Added (Grant 2026-12-18, "Add to Monday"):** the phone version of the promo site shows the prototype's phone screens (LT6 in the brief).
+- **Brief:** `Builder v0.1/design/specs/light-theme-run.md` in the private Design Engineering repository (on `origin/development` once merged, else on `claude/affectionate-edison-mr7blf`). Board LT1–LT7. Branch `deai/light-theme`. One draft PR into that repository's `development`.
 - **Session:** source_url is the Design Engineering repository, not Project_Iron. Same environment, model opus, tags [deai, run-queue], title "DEAI light theme Run 1 — session <n>". Prompt: "You are Irileth (Planner) running the Design Engineering light theme run. Read `Builder v0.1/design/specs/light-theme-run.md` and follow it exactly, starting with its Setup. Stop starting tasks at 8:30 AM Central and finish by 9:00 AM."
 - **Report:** the usual sprint summary on issue #2, naming it only "Design Engineering light theme". This repository is public, so no other details.
 - **Ready:** Yes (Grant 2026-12-18). Its design choices are Draft for Grant's review in its PR.
